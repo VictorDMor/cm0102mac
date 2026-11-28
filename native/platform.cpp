@@ -391,7 +391,27 @@ struct NativePlatform::Impl {
         }
     };
     std::optional<SyntheticDrag> drag;
-    NativePointerState pointer_now() { advance_drag(); return drag ? drag->state() : user_interface().pointer_state(); }
+    // While the game works (see next_event) main is busy drawing its frames,
+    // and a fresh pointer reading waits behind them: a quarter of a New Game's
+    // game thread. Then a reading serves for 50 ms, until input arrives;
+    // interactive screens and the automation's event pointer read every 4 ms.
+    std::optional<NativePointerState> working_pointer;
+    std::chrono::steady_clock::time_point working_pointer_at{};
+    bool polls_working = false;
+    const bool event_pointer = [] {
+        const auto value = std::getenv("CM_AOT_VALIDATION_EVENT_POINTER");
+        return value && std::string_view(value) == "1";
+    }();
+    NativePointerState pointer_now() {
+        advance_drag();
+        if (drag) return drag->state();
+        const auto now = std::chrono::steady_clock::now();
+        if (polls_working && !event_pointer && working_pointer && now - working_pointer_at < std::chrono::milliseconds(50))
+            return *working_pointer;
+        working_pointer = user_interface().pointer_state();
+        working_pointer_at = now;
+        return *working_pointer;
+    }
     void end_drag(bool delivered) {
         if (drag && drag->request && automation)
             automation->finish(*drag->request, delivered, delivered ? "dragged" : "the game never took the mouse-up");
@@ -1035,6 +1055,7 @@ struct NativePlatform::Impl {
                            !turbo_presentation.animating(poll_start, turbo_match_screen());
         // The poll right after heavy work, and every poll while work goes on, returns at once.
         const bool working = heavy || poll_start - worked_at < std::chrono::milliseconds(250);
+        polls_working = working;
         flush_pending_present(s, false);
         if (commands.ready) {
             if (commands.handler == 0x100ee9d0) command_status = "Original file dialog: awaiting interaction";
@@ -1093,6 +1114,7 @@ struct NativePlatform::Impl {
             // of times a second while they work: throttle those AppKit pumps.
             if (timeout > 0) flush_pending_present(s, true);  // never wait with a frame withheld
             auto available = user_interface().poll(event, timeout, sleep == 0);
+            if (available) { working_pointer.reset(); polls_working = false; }  // input: read the pointer afresh
             std::optional<AutomationRequest> request;
             if (!available && automation) {
                 request = automation->take(commands);
