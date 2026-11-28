@@ -965,9 +965,14 @@ struct NativePlatform::Impl {
     // zero-sleep poll waits up to 8 ms for input instead (input returns at
     // once). Polls while the game works (not interactive, or heavy work
     // between polls) are never delayed, so processing speed is unaffected.
-    // heavy_at is the last poll that followed heavy work.
+    // Nor is the sleep the original asks for in the background (30 ticks
+    // after a suspend event) honoured while it works: a New Game left behind
+    // another app would otherwise nap up to half a second per progress poll.
+    // Heavy work is guest instructions or, since native rewrites charge few,
+    // wall time between polls. heavy_at is the last poll that followed heavy
+    // work, worked_at the last that followed two within half a second.
     std::uint64_t polled_at = 0;
-    std::chrono::steady_clock::time_point quiet_since{}, heavy_at{};
+    std::chrono::steady_clock::time_point quiet_since{}, heavy_at{}, worked_at{}, returned_at{};
     std::string command_status = "Ready";
     bool next_event(State& s, std::uint16_t mask, std::uint32_t address, std::uint32_t sleep, std::uint32_t mouse_region) {
         // An isolated engine has no original game window or input source.
@@ -1002,24 +1007,33 @@ struct NativePlatform::Impl {
         }
         struct AutomationWait {
             Automation* automation; const State& s; std::uint64_t& polled_at;
-            AutomationWait(Automation* a, const State& state, std::uint64_t& polled) : automation(a), s(state), polled_at(polled) {
+            std::chrono::steady_clock::time_point& returned_at;
+            AutomationWait(Automation* a, const State& state, std::uint64_t& polled, std::chrono::steady_clock::time_point& returned)
+                : automation(a), s(state), polled_at(polled), returned_at(returned) {
                 if (automation) automation->enter(s.executed);
             }
-            ~AutomationWait() { if (automation) automation->leave(s.executed); polled_at = s.executed; }
-        } automation_wait(automation.get(), s, polled_at);
+            ~AutomationWait() {
+                if (automation) automation->leave(s.executed);
+                polled_at = s.executed;
+                returned_at = std::chrono::steady_clock::now();
+            }
+        } automation_wait(automation.get(), s, polled_at, returned_at);
         const auto poll_start = std::chrono::steady_clock::now();
         // One heavy pass on its own is not work: the career screen has one a
         // second (measured 2026-11-14), and taking it for work kept the game
         // spinning 250 ms of every second, a third of a core while idle. Work
         // is two heavy passes within half a second.
-        if (!commands.ready) quiet_since = poll_start;
-        else if (s.executed - polled_at > 200000) {
-            if (poll_start - heavy_at < std::chrono::milliseconds(500)) quiet_since = poll_start;
+        const bool heavy = s.executed - polled_at > 200000 || poll_start - returned_at > std::chrono::milliseconds(2);
+        if (heavy) {
+            if (poll_start - heavy_at < std::chrono::milliseconds(500)) worked_at = poll_start;
             heavy_at = poll_start;
         }
+        if (!commands.ready || worked_at == poll_start) quiet_since = poll_start;
         // A Turbo match that is drawing is working, not idle: the loop does not wait for input.
         const bool quiet = commands.ready && poll_start - quiet_since > std::chrono::milliseconds(250) &&
                            !turbo_presentation.animating(poll_start, turbo_match_screen());
+        // The poll right after heavy work, and every poll while work goes on, returns at once.
+        const bool working = heavy || poll_start - worked_at < std::chrono::milliseconds(250);
         flush_pending_present(s, false);
         if (commands.ready) {
             if (commands.handler == 0x100ee9d0) command_status = "Original file dialog: awaiting interaction";
@@ -1041,7 +1055,7 @@ struct NativePlatform::Impl {
                  event.kind == UIEvent::Kind::print_files || event.kind == UIEvent::Kind::launch)) return false;
             return (legacy_event_mask(event) & mask) != 0;
         };
-        const auto deadline = poll_start + std::chrono::duration<double>(sleep ? sleep / 60.0 : quiet ? 0.008 : 0.0);
+        const auto deadline = poll_start + std::chrono::duration<double>(working ? 0.0 : sleep ? sleep / 60.0 : quiet ? 0.008 : 0.0);
         auto pointer = pointer_now();
         auto mouse_outside = [&] {
             if (!mouse_region || !(mask & 0x8000)) return false;

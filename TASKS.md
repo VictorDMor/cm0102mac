@@ -3,6 +3,16 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## New Game: no waiting while the game works (Victor, 2026-11-28: "slower as soon as I leave the window"; take the waits out)
+
+Finish line: a one-league New Game (2001/02, isolated copy, production pointer) no slower behind another app than in front, the host waits it still does measured and the next one removed.
+
+- [x] The idle-screen wait decided "idle" by guest instructions; native rewrites charge few, so the load looked idle and took 8 ms waits (about 18 of 40 s). Behind another app the original asks for 30 ticks of sleep per poll (suspend event) and the host honoured it: the load did not finish in 10 minutes. Now wall time between polls counts as work too, and no poll waits while the game works. Five alternating pairs, game never activated: 39.6-40.8 s against 30.4-30.9 s; one pair behind another app: over 578 s (unfinished) against 30.6 s; idle CPU on the manager-name screen unchanged (0.47-0.50 s per 10 s in both).
+- [ ] Next: the synchronous frame present (about 20% of the game thread in the load) and the path checks' `realpath` on each of ~7,300 file opens (about 5-8%).
+- Found: during the load `commands.ready` is true (the league screen's context), since the "fewer than 2 million instructions between polls" test no longer sees native work either; automation and the direct-command menus treat the loading screen as interactive. Not changed.
+- Found: one driven New Game stopped at the original's "Erro no Espaço em Disco" box (FILE_LLIST.CPP 161, add_node: Cannot open file) with 107 GB free; it did not happen again in 13 later runs. Not explained.
+- Known failures, not caused by this: `main_program_launch_events` and `ui_replay_launch_events` ("Cannot open private match snapshot": a capture lost with the `.local` rebuild); `cm-event-checks` does not link (AppKit/CoreGraphics symbols undefined) with or without this change.
+
 ## New Game: player relations sorted natively (Victor, 2026-11-27)
 
 Why: the "Historial de Jogadores" stage of a New Game takes minutes, and the season checks' Super Cup run (148 s) is that stage. `seed_relations` appends every person's group relations unsorted, and each non-player at a club abroad goes through `add_to_relation(..., sort=1)`, which heapsorts the whole global relations array (hundreds of thousands of entries). Finish line: Super Cup check well under 60 s; guest memory and RNG identical to the original sort through New Game creation (check plus negative control); stack-contract evidence; paired timing.
@@ -13,7 +23,7 @@ Why: the "Historial de Jogadores" stage of a New Game takes minutes, and the sea
 - [x] Paired timing: Super Cup check (2002/03 New Game), five alternating pairs, native 54.4-56.7 s against original 138.9-142.0 s, median difference -84.6 s. Review (medium) done.
 - [x] Career import (Victor, 2026-11-28: no felt difference in the app). A one-league New Game on the 2001/02 data spends its "Historial dos jogadores" wait in `import_careers`, not `seed_relations`: `score_groups` adds each player's relations with `sort=1`. `import_careers` now runs under its own `RelationSeeding`. Equivalence (2002/03 Super Cup check, 38 import sorts): relations identical, memory identical but TickCount, registers identical; stack audit: the same stale reads (offsets and values) in both modes, only labelled with a different last guest PC (0x1030999c bsearch instead of 0x1030983c qsort; native code leaves the PC where the last guest call was). Review (medium): guard now hands over to the qsort when rows were removed (`sorted > count`), empty tail refused.
 - [x] Paired timing in the app (isolated copy via game_driver, one nation, from Next on the league screen to the manager-name screen), five alternating pairs with the display off: native 122.9-123.2 s against original 133.7-134.9 s (-10.8 s each); two earlier pairs with the display on: 38.1-38.9 s against 49.0-49.8 s.
-- Found: with the display off (idle display sleep, 10 min here) every thread of the game drops to priority 20 and the load takes ~3x as long (123 s against 38 s); with the display on and another app in front, priorities stay 46/31 (the existing user-initiated activity holds). The "slower in the background" report is likely the display sleeping during a long New Game.
+- Found: with the display off (idle display sleep, 10 min here) every thread of the game drops to priority 20 and the load takes ~3x as long (123 s against 38 s); with the display on and another app in front, priorities stay 46/31 (the existing user-initiated activity holds). The "slower in the background" report was mostly the original's background sleep (see "no waiting while the game works").
 - Follow-up: in-game callers (player regen 0x102e29a8/0x102e4bac, pages 0x1012e/0x1012f) also heapsort the whole array per insertion; out of scope here.
 
 ## Manager news (2026-11-26)

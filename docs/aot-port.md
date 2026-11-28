@@ -312,6 +312,15 @@ while idle. Since 2026-11-14 a heavy pass counts as work only when another came
 within the half second before it; the idle career screen went from about 34%
 to about 8% of a core (isolated copy, no automation, window without focus).
 
+Instruction counts stopped telling work from idleness once native rewrites
+took over the heavy routines: they charge few instructions. A one-league New
+Game (2001/02 data) looked idle to that test and spent about 18 of its 40 s in
+8 ms waits. Since 2026-11-28 more than 2 ms of wall time between two polls is
+a heavy pass too, and no poll waits while the game works (the poll right after
+a heavy pass, or within 250 ms of work): neither the 8 ms idle wait nor the
+original's background sleep. That load went from 40 s to 31 s, and idle
+screens still wait (about 5% of a core on the manager-name screen).
+
 Before 2026-11-16 the game did all its work on the main thread between those
 event calls. Behind another application or hidden, with no sound playing, macOS put it into
 App Nap, which stretches the waits of each AppKit pump: a sample of the hidden
@@ -319,9 +328,15 @@ process had 70% of the main thread blocked under `nextEventMatchingMask`. The
 same three days of the 26-country career (day 361 to 364 of 2001) took 196 s
 in front and 355 to 769 s behind. `NativeUI::poll` now begins a user-initiated
 activity when the application finishes launching (the system may still sleep
-when idle), and behind takes as long as in front. The original's own
-background sleep (30 ticks, set by a suspend event) is not involved: the
-global stays 0, since no suspend event reaches the game.
+when idle), and behind takes as long as in front.
+
+The original's own background sleep is a different matter. A suspend event
+sets the global WaitNextEvent sleep to 30 ticks (0 again on resume), and the
+host honoured it on every poll, the progress polls of a load included. A New
+Game whose window had been in front once and then went behind another app
+(2026-11-28, one league) did not finish in ten minutes, at 6% CPU with 90% of
+the game thread waiting in the poll; it takes 31 s since the sleep is
+skipped while the game works.
 
 Since 2026-11-16 the application runs the complete guest state, callbacks,
 audio completion delivery and save operations on one dedicated worker.
