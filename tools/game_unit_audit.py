@@ -55,10 +55,12 @@ The 2026-11-22 inventory gave the unit 27 routines, 38,933 instructions, 0x10118
 AMBIGUOUS_NEIGHBOURS is empty: every routine between FORMATION.CPP's last (0x10118ebc) and GAME_CONFIG.CPP's first (0x1013f030)
 is an entry above, and the words between them are zero padding.
 
-Production: nothing is routed yet. native/game_unit_routines.inc does not exist, so rewritten() is empty, COMPLETE is False
-and the hook helpers (game_unit_hook, require_game_unit_hooks) hook nothing; once the file lists a routine
-(GAME_UNIT_ROUTINE routes it, GAME_UNIT_DRAFT only runs it in the check tools) the generator hooks exactly the listed entries
-(GAME_UNIT_HOOKED) and every other entry runs its generated body.
+Production: the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
+162 instructions) are C++ (native/game_unit*.cpp). native/game_unit_routines.inc (with its block files) lists each C++ routine
+with the digest of the original body it replaces (GAME_UNIT_ROUTINE routes it, GAME_UNIT_DRAFT only runs it in the check tools);
+the generator hooks exactly the listed entries (GAME_UNIT_HOOKED), so every other entry runs its generated body. COMPLETE stays
+False until all 30 are routed, and the closing initializer 0x1013f000 is never listed: engine_initialization_adapter owns it
+(ENGINE_INITIALIZER). ROUTED in tools/test_game_unit_audit.py pins the set.
 """
 import re
 from pathlib import Path

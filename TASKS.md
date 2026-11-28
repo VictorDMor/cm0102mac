@@ -9,7 +9,7 @@ The whole module is 27 routines, 38,933 instructions by the inventory heuristic,
 
 - [x] Inventory closed: `tools/game_unit_audit.py` and its test. 30 entries, 38,963 instructions (the heuristic's 27 plus the qsort comparators 0x1013acf0, 0x1013ad10 and the closing initializer 0x1013f000, already C++ under engine_initialization). Not searched: function addresses built with lis/addi.
 - [x] Stack contract table rebuilt from ref-week and multi-week (both partial, `d2b7876d`): 141 reader sites. GAME.CPP: 0x10119e90 leaves bytes the import area reads at 0x10bf7bbc; 0x10131070 leaves bytes NATIONAL_TEAMS 0x102abbc0 reads; 0x1011c330 leaves bytes for HOST_COUNTRY 0x1049d430 and the import area, and reads leftovers itself at six sites. No capture's census reaches the module (both stop at their SetRect screen); evidence will come from --check-routines on ref-week and the module's own fixtures.
-- [ ] Scaffold (adapter, checker cm-game-unit-checks, CMake, generator hook, CM_GAME_UNIT_ORIGINAL) and the layer-0 block.
+- [x] Scaffold (adapter, checker cm-game-unit-checks, CMake, generator hook, CM_GAME_UNIT_ORIGINAL) and the `leaves` block (7 entries, 162 instructions) in production. Cost: about 326k tokens for the agent, mostly the scaffold.
 - [ ] The small routines' blocks; then the cost per instruction, and Victor decides the large four.
 
 ## New Game: no waiting while the game works (Victor, 2026-11-28: "slower as soon as I leave the window"; take the waits out)

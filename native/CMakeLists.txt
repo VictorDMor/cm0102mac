@@ -4804,6 +4804,39 @@ if(CM_PLAYER_REGEN_COVERAGE)
     target_link_options(cm-player-regen-checks PRIVATE "-fprofile-instr-generate=${CM_PLAYER_REGEN_PROFILE}" -fsanitize=undefined)
 endif()
 
+# GAME.CPP (tools/game_unit_audit.py): the application's game object (start-up, the daily loop and its helpers). The files are
+# game_unit*; game_config* is GAME_CONFIG.CPP, another unit. The module is not complete: the production test names no
+# --require-all until every entry is routed (COMPLETE).
+file(GLOB CM_GAME_UNIT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game_unit*.cpp")
+list(FILTER CM_GAME_UNIT_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+target_sources(cm_aot PRIVATE ${CM_GAME_UNIT_SOURCES})
+file(GLOB CM_GAME_UNIT_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game_unit_checks*.cpp")
+add_executable(cm-game-unit-checks ${CM_GAME_UNIT_CHECK_SOURCES})
+target_link_libraries(cm-game-unit-checks PRIVATE cm_aot)
+target_compile_options(cm-game-unit-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/program.json")
+    add_test(NAME game_unit_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_game_unit_audit.py")
+endif()
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    set(CM_GAME_UNIT_INPUTS --world "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    add_test(NAME game_unit_equivalence COMMAND cm-game-unit-checks ${CM_GAME_UNIT_INPUTS} --mutate 4 --call-trace)
+    add_test(NAME game_unit_production COMMAND cm-game-unit-checks ${CM_GAME_UNIT_INPUTS} --production)
+endif()
+option(CM_GAME_UNIT_COVERAGE "Instrument GAME.CPP checker only" OFF)
+if(CM_GAME_UNIT_COVERAGE)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/game-unit-coverage")
+    set(CM_GAME_UNIT_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/game-unit-coverage/check-%m.profraw")
+    add_library(cm_game_unit_coverage OBJECT ${CM_GAME_UNIT_SOURCES})
+    target_link_libraries(cm_game_unit_coverage PRIVATE cm_aot)
+    # Undefined behaviour the guest's wrapping arithmetic must never turn into: reported, not fatal.
+    target_compile_options(cm_game_unit_coverage PRIVATE "-fprofile-instr-generate=${CM_GAME_UNIT_PROFILE}" -fcoverage-mapping -ffp-contract=off
+        -fsanitize=signed-integer-overflow,shift,integer-divide-by-zero,float-cast-overflow)
+    target_compile_definitions(cm_game_unit_coverage PRIVATE CM_GAME_UNIT_COVERAGE=1)
+    target_sources(cm-game-unit-checks PRIVATE $<TARGET_OBJECTS:cm_game_unit_coverage>)
+    target_compile_definitions(cm-game-unit-checks PRIVATE CM_GAME_UNIT_COVERAGE=1)
+    target_link_options(cm-game-unit-checks PRIVATE "-fprofile-instr-generate=${CM_GAME_UNIT_PROFILE}" -fsanitize=undefined)
+endif()
+
 # The font engine (tools/font_engine_audit.py): the T2K scaler under the game's text, rewritten block by block. The module is not
 # complete: the production test names no --require-all until every entry is routed (COMPLETE). The inputs are a UI state with
 # fonts loaded (the save-info capture); the end-to-end comparison renders every glyph of every shipped font.

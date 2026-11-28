@@ -3006,6 +3006,24 @@ search and queued test, the two qsort comparators) and `candidate_score` (the po
   paired). CM_REGEN_PENDING_FULL=1 (every role byte, 6,144 ability cases): no difference. Live: season-day 1 call and same-save-continue 7 calls of 0x102dabb0 checked,
   0 differ; the pair replay MATCH=2.
 
+## GAME.CPP: the application's game object (tools/game_unit_audit.py)
+
+30 routines (38,963 instructions); the files are `native/game_unit*` (`game_config*` is GAME_CONFIG.CPP, another unit). Native-first, shaped
+as PLAYER_REGEN's: `cm-game-unit-checks`, tests `game_unit_equivalence` / `game_unit_production`, original bypass `CM_GAME_UNIT_ORIGINAL=1`.
+The closing initializer 0x1013f000 belongs to the engine-initialization adapter and is never listed here (the audit's test pins it).
+
+- Block `leaves` (162 instructions, `game_unit_leaves.cpp`): the byte clamp 0x1013aca0, the two qsort comparators 0x1013acf0 and 0x1013ad10
+  (descriptors 0x108b8aac and 0x108b8ab4), the day-in-cycle test 0x1013ad50 (the word modulo 365 and plus 120 and 240; its caller 0x1011c330
+  reads r7-r10 afterwards, so r4-r8 are left as the compiler's division leaves them), the marker test 0x1013ae10, the descriptor target
+  0x10131dd0 and the slot-table search 0x1013ef40. All seven compare r4-r10 (no volatile-free line); the stack audit lists no reader of their bytes.
+- Hooking a leaf changes the pages of its callers as well as its own (the call sites become in-place owner calls instead of the generator's inlined
+  copies): 11 pages for this block, the seven entries' own and the callers of 0x1013aca0, 0x1013ad50 and 0x1013ae10.
+- A callee that is an owner called in place by the original's page (the match engine's advance 0x101ccdb0, DATABASE's 0x100d9580) never reaches the
+  dispatcher on the original side: a case's `answers` and the call trace apply to the rewrite only, so a case runs those callees for real on both sides
+  (0x10131dd0 with an empty queue in scratch) and the call trace has no pairs for this block. The control for the callee path is
+  `CM_GAME_UNIT_CONTROL_CALL=1` (the callee answered on the rewrite's side: the check must fail).
+- The snapshot's r2 is not the program's TOC: a case that reads a TOC slot sets r2 to 0x108bba90.
+
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 
 263 routines at 0x10751350..0x10768080 (22,909 instructions, fourteen compilation units) are the font scaler the game links:

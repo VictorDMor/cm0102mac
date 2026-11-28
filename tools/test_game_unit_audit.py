@@ -1,9 +1,8 @@
-"""Certify GAME.CPP's 30 entries and the unit's bounds. Nothing is routed to C++ yet: native/game_unit_routines.inc does
-not exist, so no entry is listed, owned or hooked.
+"""Certify GAME.CPP's 30 entries, the unit's bounds and which of them are routed to C++ (the 7 of the block `leaves`).
 
-The private export is required evidence, rather than a reason to skip tests. The hook checker is exercised against pages
-generated from the export: it rejects a page that carries a hook for an entry that is not hooked, or lacks one for an
-entry that is (simulated), so it will catch the first routed block.
+The private export is required evidence, rather than a reason to skip tests. Production ownership is asserted, not skipped:
+exactly the routed entries are listed, owned and hooked, and the hook checker rejects a page that carries a hook for an entry
+that is not hooked or lacks one for an entry that is.
 """
 from contextlib import closing
 import json
@@ -52,6 +51,9 @@ ASSERT_LINES = (
 )
 ASSERT_ROUTINES = (0x10131520, 0x101317c0, 0x10131e10)
 ENTRIES = tuple(a for a, _, _, _ in CONTRACTS)
+# The routed entries: the block `leaves` (the qsort comparators 0x1013acf0 and 0x1013ad10, 0x1013aca0, 0x1013ae10, 0x1013ad50,
+# the descriptor target 0x10131dd0 and 0x1013ef40).
+ROUTED = {0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40}
 # The pool (TOC -0x54ec): a zero byte, "nomemcheck", the texts, then the name and the version format.
 POOL = 0x107a7524
 NAME = 0x107a7558
@@ -160,52 +162,70 @@ class GameUnitAuditTests(unittest.TestCase):
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             audit.require_game_unit_index(db, complete=False)
 
-    def test_nothing_is_routed_owned_or_hooked_and_the_checks_fail_when_they_should(self):
+    def test_exactly_the_routed_blocks_are_routed_and_hooked_and_the_hook_checks_fail_when_they_should(self):
         from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
+        pinned = {a: (b, d) for a, b, _, d in CONTRACTS}
         self.assertFalse(audit.COMPLETE)
-        self.assertFalse((ROOT / 'native' / 'game_unit_routines.inc').exists())
-        self.assertEqual(audit.rewritten(), [])
-        self.assertEqual(audit.rewritten(drafts=True), [])
-        self.assertEqual(audit.GAME_UNIT_HOOKED, ())
-        # No production owner is the game-unit adapter. The one entry another audit owns is the engine initializer.
+        listed = audit.rewritten(drafts=True)
+        for entry, end, expected in listed:
+            self.assertEqual(pinned[entry], (end, expected))
+        self.assertEqual({entry for entry, _, _ in listed}, ROUTED)
+        self.assertEqual({entry for entry, _, _ in audit.rewritten()}, ROUTED)
+        self.assertEqual(set(audit.GAME_UNIT_HOOKED), ROUTED)
+        self.assertNotIn(audit.ENGINE_INITIALIZER, ROUTED)
+        # The adapter owns exactly the routed entries. The one entry another audit owns is the engine initializer, which
+        # this unit never hooks: its owner stays the engine-initialization adapter.
         for entry in ENTRIES:
             owners = [owner for at, owner in OWNER_REPLACEMENTS if at == entry]
             semantic = [owner for at, owner in SEMANTIC_REPLACEMENTS if at == entry]
-            self.assertNotIn(audit.OWNER, owners + semantic, hex(entry))
-            expected = ['engine_initialization_adapter'] if entry == audit.ENGINE_INITIALIZER else []
-            self.assertEqual((owners, semantic), (expected, expected), hex(entry))
+            other = ['engine_initialization_adapter'] if entry == audit.ENGINE_INITIALIZER else []
+            self.assertEqual(owners, ([audit.OWNER] if entry in ROUTED else []) + other, hex(entry))
+            self.assertEqual(semantic, other, hex(entry))
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             audit.require_game_unit_index(db)
-            # The completeness check fails while no entry is routed.
+            # The completeness check fails while an entry is not routed.
             with self.assertRaisesRegex(ValueError, 'requires all 30'):
                 audit.require_game_unit_index(db, complete=True)
         selected = set(self.by_address)
-        # Every page of the unit: no entry carries a hook, and the checker rejects an injected or a missing one.
+        # Every page of the unit: its hooked entries carry the hook once, before the first step; the others none.
         for page in sorted({entry >> 12 for entry in ENTRIES}):
             part = [r for r in self.records if r['address'] >> 12 == page]
             normal = generate_page(page, part, selected, userops=self.program['userops'])
             audit.require_game_unit_hooks(page, part, normal)
-            self.assertNotIn('game_unit_adapter', normal, hex(page))
-            for entry in [entry for entry in ENTRIES if entry >> 12 == page]:
+            on_page = [entry for entry in ENTRIES if entry >> 12 == page]
+            hooked = [entry for entry in on_page if entry in ROUTED]
+            # The adapter header is included by every page that carries one of the unit's hooks (and by the callers' pages,
+            # where the call sites reach the owner in place).
+            if hooked:
+                self.assertIn('#include "game_unit_adapter.hpp"', normal, hex(page))
+            for entry in on_page:
                 hook = audit.game_unit_hook(entry)
                 step = f's.step(0x{entry:x});'
-                self.assertNotIn(hook, normal)
-                if step not in normal:
+                if entry not in ROUTED:
+                    self.assertNotIn(hook, normal)
                     # An entry that carries an owner's hook of its own (the engine initializer) has no plain step.
-                    continue
-                # An unrouted entry given a hook is rejected.
-                with self.assertRaisesRegex(ValueError, 'Unexpected'):
-                    audit.require_game_unit_hooks(page, part, normal.replace(step, hook + '\n' + step, 1))
-                # A hooked entry (simulated) without its hook, or with it misplaced, is rejected.
-                with mock.patch.object(audit, 'GAME_UNIT_HOOKED', (entry,)):
-                    with self.assertRaisesRegex(ValueError, 'Missing or misplaced'):
-                        audit.require_game_unit_hooks(page, part, normal)
-                    placed = normal.replace(step, hook + '\n' + step, 1)
-                    audit.require_game_unit_hooks(page, part, placed)
-                    moved = normal.replace(step, step + '\n' + hook, 1)
-                    for broken in (placed.replace(hook, hook + '\n' + hook), moved):
+                    if step not in normal:
+                        continue
+                    # An unrouted entry given a hook is rejected.
+                    with self.assertRaisesRegex(ValueError, 'Unexpected'):
+                        audit.require_game_unit_hooks(page, part, normal.replace(step, hook + '\n' + step, 1))
+                    # A hooked entry (simulated) without its hook, or with it misplaced, is rejected.
+                    with mock.patch.object(audit, 'GAME_UNIT_HOOKED', audit.GAME_UNIT_HOOKED + (entry,)):
                         with self.assertRaisesRegex(ValueError, 'Missing or misplaced'):
-                            audit.require_game_unit_hooks(page, part, broken)
+                            audit.require_game_unit_hooks(page, part, normal)
+                    continue
+                fragment = normal.split(f'i_{entry:x}:', 1)[-1].split(f'i_{entry + 4:x}:', 1)[0]
+                self.assertEqual(normal.count(hook), 1)
+                self.assertIn(hook, fragment)
+                self.assertLess(fragment.index(hook), fragment.index(step))
+                moved = normal.replace(hook, '').replace(step, step + '\n' + hook, 1)
+                for broken in (normal.replace(hook, ''), normal.replace(hook, hook + '\n' + hook), moved):
+                    with self.assertRaisesRegex(ValueError, 'Missing or misplaced'):
+                        audit.require_game_unit_hooks(page, part, broken)
+                # An entry that is not hooked is simulated: its hook is then unexpected.
+                with mock.patch.object(audit, 'GAME_UNIT_HOOKED', tuple(e for e in audit.GAME_UNIT_HOOKED if e != entry)):
+                    with self.assertRaisesRegex(ValueError, 'Unexpected'):
+                        audit.require_game_unit_hooks(page, part, normal)
 
     def test_unit_bounds_are_its_pool_assertion_lines_slots_descriptors_and_neighbours(self):
         pool = self.word(TOC - 0x54ec)
