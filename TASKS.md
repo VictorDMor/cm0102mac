@@ -15,6 +15,16 @@ The whole module is 27 routines, 38,933 instructions by the inventory heuristic,
 - [ ] Victor decides, with the measured cost: the other middle routines (0x10119530 598, 0x1011aa60 561, 0x1011b920 643, 0x1013cd10 676: about 1.2 M) and the large four (33,712 instructions: about 16 M at this rate).
 - Not verified in `helpers`: holiday_return's stop_for and stop_screen inside 0x1011b330 (no-ops without career rules in the checker states); the non-volatile registers kept at calls are compared only by the replay (21 calls); the answered callees (files, sound, graphics, screens) never ran for real in the checker.
 
+## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
+
+Inventory (read-only agent; the repo has no address-to-name table, so unnamed builders are identified by each agent first). One agent per family, each committing its own work; shared brief in the session scratchpad.
+- [ ] COMP_SCREENS: the competition tabs other than Table/Results/Calendar/Match Dates/History (sub-builders 0x100710a0..0x10072860), team comparison 0x10073d00.
+- [ ] SETUP: Game Settings 0x1033d030 (Yoga form), the New Game screens 0x103373a0, 0x10337890, 0x10337ca0, 0x10338370, 0x10339b80, 0x1033a780, 0x1033b370, 0x1033c330.
+- [ ] STAFF_SCREENS: Player Form profile views, non-playing profile tabs other than Info, Compare Players 0x1038e350.
+- [ ] MATCH_SCREENS: unidentified 0x1028fe50, 0x10292f00, 0x10295bf0, 0x1029d2c0, 0x1028ee30 and the module's 500-700-instruction routines.
+- [ ] The rest: CLUB_SCREENS 0x10054810, 0x100465c0, 0x10048e00 and unidentified club routines; FILE_SCREENS 0x100ee9d0, 0x100ef840, 0x100f0d70; MENUBAR 0x102aa490; 0x105c6250, 0x106b6f70, 0x106bc020, 0x10701690; MANAGER_SCREENS 0x101c6ed0, 0x101c9bc0; NATIONAL_TEAMS_SCREENS 0x102bcbb0, 0x102bd4a0.
+- Stay classic by design: modal groups, network sessions. Out of scope: PRINTOUTS (print jobs).
+
 ## New Game: no waiting while the game works (Victor, 2026-11-28: "slower as soon as I leave the window"; take the waits out)
 
 Finish line: a one-league New Game (2001/02, isolated copy, production pointer) no slower behind another app than in front, the host waits it still does measured and the next one removed.
