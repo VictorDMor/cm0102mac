@@ -5,7 +5,8 @@ namespace cm::aot {
 // of the friendly tour (builder 0x10046de0, opener 0x10046c80: a frame at 170,137-719,461, the option rows in a
 // four-column grid and a Cancel/OK footer inside the frame). The dialog is small and self-contained, so on a larger canvas it
 // is not stretched: the whole dialog keeps its size and its internal layout and moves to the middle of the canvas, every grid, standalone
-// control and measured text area by the same offset, which is the canvas' extra width and height halved. It declines
+// control and measured text area by the same offset, which is the canvas' extra width and height halved (a first grid that fills the window is a backdrop
+// under the dialog, such as the saved game's Info screen at 0x100ef840, and grows to the canvas instead). It declines
 // (classic geometry) a screen whose first grid is not a frame that holds all the others.
 void layout_centered_dialog(State& s, std::uint32_t display, GuiCanvas canvas) {
     guest::Cpu c(s);
@@ -21,7 +22,8 @@ void layout_centered_dialog(State& s, std::uint32_t display, GuiCanvas canvas) {
         if (box.left < frame.left || box.top < frame.top || box.right > frame.right || box.bottom > frame.bottom) return;
     }
     const int dx = (canvas.width - 800) / 2, dy = (canvas.height - 600) / 2;
-    if (!dx && !dy) return;
+    const bool backdrop = frame.left == 0 && frame.top == 0 && frame.right >= 799 && frame.bottom >= 599;
+    if (!dx && !dy && !(backdrop && !canvas.original())) return;
 
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);
@@ -38,7 +40,9 @@ void layout_centered_dialog(State& s, std::uint32_t display, GuiCanvas canvas) {
     for (unsigned i = 0; i < grids; ++i) {
         const auto grid = screen.grid(i);
         const auto box = screen.rect(grid);
-        screen.write(grid, {box.left + dx, box.top + dy, box.right + dx, box.bottom + dy});
+        // A frame as large as the window is the backdrop of the dialog (the saved game's Info screen): it covers the whole canvas.
+        if (i == 0 && backdrop) screen.write(grid, {0, 0, canvas.width - 1, canvas.height - 1});
+        else screen.write(grid, {box.left + dx, box.top + dy, box.right + dx, box.bottom + dy});
         screen.measure(grid);
         screen.publish(grid);
     }

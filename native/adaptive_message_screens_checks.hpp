@@ -21,18 +21,18 @@
 void message_screens_builder(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
-    constexpr unsigned scenarios = 52;
+    constexpr unsigned scenarios = 53;
     const char* names[scenarios]{"offer decision", "completion", "listing", "listing (loan)", "restriction", "feedback", "staff release", "apply for job", "rescind contract", "retire",
         "remove exchange player", "shortlist add", "shortlist remove", "compare first", "compare second", "withdraw bid", "release", "release (no contract)", "trial 2 weeks", "trial 1 week", "trial 4 weeks", "loan recall",
         "scout player", "two players needed", "Intertoto place", "job offer", "transfer request", "invalid squad (national team)", "invalid squad (under 21)", "friendly tournament invitation",
         "disk full", "no memory", "FA Cup round", "take control of a club", "reassume control", "appeal against punishment", "ultimatum to the board", "national squad: remove from the main squad", "national squad: remove from the reserve squad", "national squad: first-team limit", "national squad: Under-21 limit", "special holiday for a player", "counsellor for a player",
-        "quit (Exit the game)", "restart (Restart the game)", "quit without a career", "notice (Ok)", "notice without a career (Ok)", "long question", "long notice (Ok)", "very long question", "confirmation before the match"};
+        "quit (Exit the game)", "restart (Restart the game)", "quit without a career", "notice (Ok)", "notice without a career (Ok)", "long question", "long notice (Ok)", "very long question", "confirmation before the match", "friendly match invitation (news)"};
     const unsigned builders[scenarios]{0x10421fb0, 0x10423270, 0x1042a810, 0x1042a810, 0x10420b50, 0x10421070, 0x1009e8f0, 0x101c8730, 0x101c8b60, 0x101c98c0,
         0x10422b50, 0x10424f80, 0x10424f80, 0x104249e0, 0x104249e0, 0x104265c0, 0x1042ae90, 0x1042ae90, 0x1042b580, 0x1042b580, 0x1042b580, 0x1042f7c0, 0x103ac810, 0x103acc50, 0x10075410, 0x101c94e0, 0x10093bd0, 0x102bd090, 0x102bd920, 0x10049550,
         0x10340db0, 0x10341120, 0x104c65a0, 0x1033bdc0, 0x1033c970, 0x106fcbb0, 0x10702ba0, 0x102bc400, 0x102bc400, 0x102bc400, 0x102bc400, 0x10702580, 0x10702580,
-        0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x1029ad50};
+        0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x100f08c0, 0x1029ad50, 0x10048e00};
     // The control that answers No or Back: dismisses the screen without touching a record (0: none exercised).
-    const unsigned dismissals[scenarios]{1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 2, 2, 2, 11, 1, 1, 1, 3, 3, 3, 1, 54, 56, 1, 1, 34, 1, 1, 1, 51, 52, 2, 32, 37, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 3, 3, 1, 3, 1, 2};
+    const unsigned dismissals[scenarios]{1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 2, 2, 2, 11, 1, 1, 1, 3, 3, 3, 1, 54, 56, 1, 1, 34, 1, 1, 1, 51, 52, 2, 32, 37, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 3, 3, 1, 3, 1, 2, 1};
     for (unsigned scenario = 0; scenario < scenarios; ++scenario) {
         std::vector<std::uint8_t> baseline;
         for (bool adaptive : {false, true}) {
@@ -147,6 +147,15 @@ void message_screens_builder(const char* path) {
                     t.invoke(0x1029ab60, {});
                     break;
                 }   // the confirmation before the match, as the manager's next match opens it
+                case 52: {   // the invitation to a friendly match (opened from the news): the friendly's record names the managed club, the other two clubs and, in its date, nothing the builder needs
+                    const auto friendly = allocate(t.s, 0x40, true);
+                    unsigned second = 0;
+                    for (unsigned k = 0; k < c.u32(c.toc(-0x7b50)) && !second; ++k) if (clubs + k * 0x248 != t.managed && clubs + k * 0x248 != other) second = clubs + k * 0x248;
+                    c.put32(friendly + 0xc, t.managed); c.put32(friendly + 0x10, other); c.put32(friendly + 0x14, second);
+                    t.invoke(0x1073e4b0, {t.manager, c.toc(-0x58b4), c.toc(-0x58b8), 1, 0, 0});
+                    t.set_value(0, t.instance); t.set_value(1, 0); t.set_value(2, friendly);
+                    break;
+                }
                 default: t.invoke(0x1042f670, {t.person}); break;
                 }
                 require(t.builder() == builders[scenario], "Message screen did not open through its original opener");

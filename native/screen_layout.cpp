@@ -327,6 +327,8 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     case ScreenTemplate::transfer_status: layout_transfer_status(s, display, layout.canvas); break;
     case ScreenTemplate::previous_offers: layout_previous_offers(s, display, layout.canvas); break;
     case ScreenTemplate::message_screen: layout_message_screen(s, display, layout.canvas); break;
+    case ScreenTemplate::report_request: layout_report_request(s, display, layout.canvas); break;
+    case ScreenTemplate::proposal_players: layout_proposal_players(s, display, layout.canvas); break;
     case ScreenTemplate::board_confidence: layout_board_confidence(s, display, layout.canvas); break;
     case ScreenTemplate::manager_statistics: layout_manager_statistics(s, display, layout.canvas); break;
     case ScreenTemplate::world_rankings: layout_world_rankings(s, display, layout.canvas); break;
@@ -338,6 +340,7 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     case ScreenTemplate::bid_rejection: layout_bid_rejection(s, display, layout.canvas); break;
     case ScreenTemplate::friendly_countries: layout_friendly_countries(s, display, layout.canvas); break;
     case ScreenTemplate::friendly_dates: layout_friendly_dates(s, display, layout.canvas); break;
+    case ScreenTemplate::friendly_clubs: layout_friendly_clubs(s, display, layout.canvas); break;
     case ScreenTemplate::credits: layout_credits(s, display, layout.canvas); break;
     case ScreenTemplate::web_sites: layout_web_sites(s, display, layout.canvas); break;
     case ScreenTemplate::text_entry: layout_text_entry(s, display, layout.canvas); break;

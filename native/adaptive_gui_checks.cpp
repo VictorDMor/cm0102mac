@@ -1216,6 +1216,7 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_startup_checks.hpp"
 #include "adaptive_load_browser_checks.hpp"
 #include "adaptive_squad_numbers_checks.hpp"
+#include "adaptive_club_file_checks.hpp"
 
 void screens_preference() {
     Temporary temp;
@@ -1421,6 +1422,11 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--startup") startup_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--load-browser") load_browser_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--squad-numbers") squad_numbers_builder(argv[1]);
+        else if (argc >= 4 && std::string_view(argv[2]) == "--club-file-probe") club_file_probe(argv[1], argv[3]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--friendly-clubs") friendly_clubs_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--report-requests") report_requests_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--proposal-players") proposal_players_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--save-info") save_info_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--player-tabs") {
             player_builder(argv[1], 3); player_builder(argv[1], 4);
         }

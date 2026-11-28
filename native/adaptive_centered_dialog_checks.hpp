@@ -4,7 +4,9 @@
 // control, command, record and RNG draw and moves the whole dialog, grids, controls and measured text areas, by the same
 // offset (half of the canvas' extra width and height) without changing any size. Mutants must be refused by the same
 // checker. Needs TransferScene (adaptive_transfer_status_checks.hpp) and require_rejected (adaptive_paged_checks.hpp).
-inline void verify_centered_dialog(TransferScene& t, GuiCanvas size, const std::vector<std::uint8_t>& old, const char* what) {
+// With `backdrop` the first grid is a backdrop that filled the classic window (the saved game's Info screen): it must fill the canvas,
+// and its own cells stay out of the offset checks.
+inline void verify_centered_dialog(TransferScene& t, GuiCanvas size, const std::vector<std::uint8_t>& old, const char* what, bool backdrop = false) {
     auto& c = t.c;
     const std::string name = what;
     const int dx = (size.width - 800) / 2, dy = (size.height - 600) / 2;
@@ -12,13 +14,15 @@ inline void verify_centered_dialog(TransferScene& t, GuiCanvas size, const std::
     for (unsigned i = 0; i < t.grids(); ++i) {
         const unsigned old_at = 4 + i * 0xbf0;
         const ScreenRect before{display_word(old, old_at), display_word(old, old_at + 4), display_word(old, old_at + 8), display_word(old, old_at + 12)};
-        require(t.rect(t.grid(i)) == ScreenRect{before.left + dx, before.top + dy, before.right + dx, before.bottom + dy}, (name + ": a grid did not move with the dialog").c_str());
+        if (backdrop && i == 0) require(t.rect(t.grid(0)) == ScreenRect{0, 0, size.width - 1, size.height - 1}, (name + ": the backdrop does not fill the canvas").c_str());
+        else require(t.rect(t.grid(i)) == ScreenRect{before.left + dx, before.top + dy, before.right + dx, before.bottom + dy}, (name + ": a grid did not move with the dialog").c_str());
         for (unsigned field : {0xbb0u, 0xbb1u, 0xbefu}) require(old[old_at + field] == c.u8(t.grid(i) + field), (name + ": a grid changed its columns, rows or scrollbar").c_str());
     }
     unsigned moved = 0;
     for (unsigned i = 0; i < t.controls(); ++i) {
         const auto at = t.control(i); const unsigned old_at = 0xba864 + i * 0x17c;
         const auto box = t.rect(at + 0x10);
+        if (backdrop && c.i16(at + 0x72) == 0) continue;
         const ScreenRect before{display_word(old, old_at + 0x10), display_word(old, old_at + 0x14), display_word(old, old_at + 0x18), display_word(old, old_at + 0x1c)};
         const int x0 = display_word(old, old_at + 0x28), x1 = display_word(old, old_at + 0x2c), y0 = display_word(old, old_at + 0x30), y1 = display_word(old, old_at + 0x34);
         require(c.i32(at + 0x28) == (x0 || x1 ? x0 + dx : 0) && c.i32(at + 0x2c) == (x0 || x1 ? x1 + dx : 0) &&
@@ -31,7 +35,7 @@ inline void verify_centered_dialog(TransferScene& t, GuiCanvas size, const std::
             ++moved;
         }
     }
-    require(moved >= 20, (name + ": fixture found too few cells to check").c_str());
+    require(moved >= (backdrop ? 4u : 20u), (name + ": fixture found too few cells to check").c_str());
 }
 
 void centered_dialog_builder(const char* path) {

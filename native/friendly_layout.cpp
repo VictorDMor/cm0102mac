@@ -18,4 +18,11 @@ void layout_friendly_countries(State& s, std::uint32_t display, GuiCanvas canvas
 void layout_friendly_dates(State& s, std::uint32_t display, GuiCanvas canvas) {
     paged_screen::layout_table_screen(s, display, canvas, ScreenRect{110, 145, 780, 535}, 6, false, 0, true);
 }
+
+// Choose Club (builder 0x100465c0, opener 0x100464b0 from the club handler's action 0x17 with a link holding the club and the
+// nation): the clubs of the nation two per row, each a name, a nation code and a division code, in a table of six columns
+// (weights 5,1,1,5,1,1) with Cancel/Next under it. The two name columns share the extra width so the pairs stay balanced.
+void layout_friendly_clubs(State& s, std::uint32_t display, GuiCanvas canvas) {
+    paged_screen::layout_table_screen(s, display, canvas, ScreenRect{110, 145, 780, 535}, 6, false, 0b001001);
+}
 }

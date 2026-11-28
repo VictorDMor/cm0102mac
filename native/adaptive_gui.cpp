@@ -176,6 +176,7 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         return instance && read(instance + 0x24);
     case ScreenTemplate::friendly_countries:
     case ScreenTemplate::friendly_dates:
+    case ScreenTemplate::friendly_clubs:
         // The layout reads no record of the history; a friendly is arranged by a managed club.
         return instance && read(instance + 0x24);
     case ScreenTemplate::text_entry:
@@ -185,7 +186,12 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
     case ScreenTemplate::paged_table:
     case ScreenTemplate::tabbed_page:
     case ScreenTemplate::centered_dialog:
+        // The saved game's Info screen is also reached from the start screen's Load, before any career exists; it reads no record.
+        if (builder == 0x100ef840) return true;
+        [[fallthrough]];
     case ScreenTemplate::squad_numbers:
+    case ScreenTemplate::report_request:
+    case ScreenTemplate::proposal_players:
         // The layout reads no record (the dialogs name a person or two clubs of the career); it only moves what the
         // builder placed.
         return instance && read(instance + 0x24);

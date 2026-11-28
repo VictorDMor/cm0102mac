@@ -2666,6 +2666,31 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   message and footer follow the same panel. Monthly/yearly selection and the
   transfer cache remain owned by the existing handlers; the classic builder
   path keeps its original capacity and coordinates.
+- CLUB_SCREENS, FILE_SCREENS and person-menu screens of the third round (`--friendly-clubs`, `--report-requests`, `--proposal-players`, `--save-info`, and
+  scenario 52 of `--message-screens`; `--club-file-probe MODE` dumps a screen's grids and texts for exploring). What the unidentified builders are
+  (found with the decompiler and the screen's own texts on the reference week, all in Portuguese there): `0x100465c0` is the third step of the
+  friendly tour, "Choose Club" (opener `0x100464b0(link {club, nation})` from the club handler's action 0x17; Cancel/Next under a six-column table, two
+  clubs per row: `friendly_layout.cpp`, the two name columns share the width). `0x10048e00` is the invitation to a friendly match from the
+  news (opener `0x10048c60(instance, news ID)`; it looks the friendly up in the table at +0x2860 of the friendlies, which the capture leaves empty, so
+  the scenario pushes the screen with a synthetic record: +0xc the managed club, +0x10 and +0x14 two others): a one-column message and a
+  Back/No/Yes footer, so it maps to `message_screen`. `0x10054810` is Add Player to Proposal (opener `0x100546e0(offer)` from the proposal handler's action
+  0x19): a squad table of eight columns, two players per row, with the View/Sort menus in a two-column grid and the subtitle as a grid
+  (`proposal_players_layout.cpp`: the shared table recipe, the menus keep the panel's left edge, the subtitle follows the canvas with its text
+  centered). `0x106b6f70`, `0x106bc020` and `0x10701690` are the person menu's Medical Report (choose the physio), the fitness coach's report (choose
+  coaches, "Select all" above the panel) and Create Note (openers `0x106b6ed0`, `0x106bbe80`, `0x107014a0` from the handler at `0x103a7...`): a message
+  in a seven-column grid with two grids of three and two columns stacked over the same rectangle (the choices or fields, in the same row space), which
+  `layout_message_screen` handles with its new `layered` mode (`layout_report_request`: the same row offset and centering for every grid, one column
+  map per grid, a header button above the panel keeping its edge). `0x100ef840` is the saved game's Info (opener `0x100ef7d0(file name)` from the
+  browser's Info button, also before a career exists): a frame over a backdrop that fills the window, so `layout_centered_dialog` now grows a window-sized
+  first grid to the canvas and moves the rest. Not screens: `0x100f0d70` builds the save's Info block, `0x100ee9d0` is the Load/Save handler,
+  `0x101c6ed0` / `0x101c9bc0` / `0x102bcbb0` / `0x102bd4a0` / `0x10037ef0` / `0x1005e480` are handlers, `0x1005d010` / `0x1005f520` cell helpers,
+  `0x1001f6a0`, `0x10028e60`, `0x1002db60` the sub-pages of the club tables' builder `0x1001e2b0`, `0x1003be20` and the five ~380-instruction
+  `0x1003dc70..0x1003faa0` the tab bodies of the club Historial `0x1003b7f0`, and `0x105c6250` a tab body of the competition screen. `0x102aa490` is the
+  managers' chat (menu bar action 0x421, "Conversa Treinador", for network games): a log of 19 rows with an entry row under it that the table recipes
+  do not know, left classic. The checks open each screen through its original opener on the reference week at six canvases, compare records, RNG,
+  controls and the dismissal result with New Screens off, and refuse mutants (panel, stacked grid, rows, button, header, backdrop and frame left
+  classic). Unexercised: a Create Note with an existing note, other languages, the Yes/No/Select all answers, the Info of a real save (the checker's file
+  library answers an empty header), `--load-browser` (its snapshot `ui/game-load` is gone from `.local`), the look.
 - Career sidebar (0x102a1070) and progress (0x1076e5f0) have audited geometry pins in
   `tools/adaptive_gui_audit.py`. Sidebar background/menu grids follow canvas height, and all eight
   bottom status/action branches follow its bottom edge. Progress text, fill, frame and partial repaint

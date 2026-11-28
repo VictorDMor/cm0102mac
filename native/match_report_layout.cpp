@@ -36,7 +36,10 @@ ScreenRect place_zone_control(ScreenRect box, ScreenRect target) {
 // Read the laid-out frame so initial construction, partial repaints and
 // window resizes all use the same geometry without storing it in the match.
 ScreenRect live_match_update_rect(State& s, std::uint32_t display, int index, ScreenRect box) {
-    if (gui_canvas(s).original() || !adaptive_screen_available(s, 0x1028c430)) return box;
+    if (gui_canvas(s).original()) return box;
+    const bool live = adaptive_screen_available(s, 0x1028c430);
+    // The stand-alone Latest Scores screen (0x1028ee30) draws the same headings with the same refresh.
+    if (!live && !adaptive_screen_available(s, 0x1028ee30)) return box;
     guest::Cpu c(s);
     const auto manager = c.toc(-0x7bb0);
     if (display != c.u32(manager + 0x24)) return box;
@@ -45,6 +48,15 @@ ScreenRect live_match_update_rect(State& s, std::uint32_t display, int index, Sc
     const GuestScreen screen{c,display};
     const int count = c.u16(display + 0x129da6);
     if (index < 0 || index >= count) return box;
+    if (!live) {
+        const int owner = c.i16(screen.control(index) + 0x72);
+        if (owner >= 0 && owner < int(std::min<unsigned>(250, c.u16(display + 0x129da4))) &&
+            box.left == 125 && box.right > 125) {
+            const auto list = screen.rect(screen.grid(owner));
+            if (list.top == 145) return {box.left + list.left-110, box.top, box.right + list.left-110, box.bottom};
+        }
+        return box;
+    }
     if (slot(2) == 1) {
         const int frame = slot(33);
         if (frame >= 0 && (index == frame+3 || index == frame+4)) {
