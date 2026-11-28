@@ -2722,6 +2722,8 @@ add_test(NAME adaptive_gui_daily_fixtures_state COMMAND cm-adaptive-gui-checks "
 add_test(NAME adaptive_gui_competition_tabs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --competition-tabs)
 add_test(NAME adaptive_gui_staff_profile_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --staff-profile)
 add_test(NAME adaptive_gui_training_schedule_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --training-schedule)
+add_test(NAME adaptive_gui_staff_pages_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --staff-pages)
+add_test(NAME adaptive_gui_compare_players_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --compare-players)
 add_test(NAME adaptive_gui_training_coaches_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --training-coaches)
 add_test(NAME adaptive_gui_training_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --training)
 add_test(NAME adaptive_gui_nations_and_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --nations-and-clubs)

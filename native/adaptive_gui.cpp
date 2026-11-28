@@ -284,12 +284,31 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         if (!staff || !count ||
             std::int32_t(read(staff)) >= std::int32_t(read(count) - 16)) return false;
         const auto status = s.memory.read<1>(staff + 0x62);
-        if (!read(staff + 0x14))
-            return section == 1 && value(4) == 1 && read(staff + 0x1c) && status != 1 && status != 2;
+        if (!read(staff + 0x14)) {
+            // Non-playing staff: every page of the profile has the attributes page's frame. Status 2 is
+            // never opened for them, and the History tab of a non-player lists only the career and the
+            // manager's statistics (views 1 and 16).
+            if (value(4) != 1 || !read(staff + 0x1c) || status == 2) return false;
+            return section != 5 || value(5) == 1 || value(5) == 16;
+        }
         if (section == 1 && value(4) != 0) return false;
         if (section != 2 && (status == 2 || (section != 1 && status == 1))) return false;
         return section != 3 || s.memory.read<1>(staff + 0x60) != 5 ||
             (read(staff + 0x24) && status == 11);
+        if (builder == 0x1038e350) {
+            // Compare Players: the two players of the manager's comparison list (slots 1 and 2 of his
+            // club's entry), both real players, in the table view (history value 4 is the text view).
+            const auto count = read(toc - 0x7be4), list_cell = read(toc - 0x7b1c);
+            if (!instance || !count || !list_cell || value(4) == 1) return false;
+            const auto list = read(list_cell);
+            const auto slot = std::uint32_t(std::uint8_t(read(instance) - read(count) + 16));
+            if (!list || slot > 15) return false;
+            for (const auto at : {list + 0x68 + slot * 4, list + 0xa8 + slot * 4}) {
+                const auto person = read(at);
+                if (!person || !read(person + 0x14) || std::int32_t(read(person)) >= std::int32_t(read(count) - 16)) return false;
+            }
+            return true;
+        }
     }
     default: return true;
     }

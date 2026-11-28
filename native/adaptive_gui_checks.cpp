@@ -1212,6 +1212,9 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_training_schedule_checks.hpp"
 #include "adaptive_staff_profile_checks.hpp"
 #include "adaptive_training_checks.hpp"
+#include <map>
+#include <tuple>
+#include "adaptive_staff_views_checks.hpp"
 #include "adaptive_transfer_history_checks.hpp"
 #include "adaptive_startup_checks.hpp"
 #include "adaptive_load_browser_checks.hpp"
@@ -1416,6 +1419,8 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--training-coaches") training_builder(argv[1], TrainingPage::coaches);
         else if (argc == 3 && std::string_view(argv[2]) == "--training-schedule") training_builder(argv[1], TrainingPage::schedule);
         else if (argc == 3 && std::string_view(argv[2]) == "--training") training_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--staff-pages") staff_pages_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--compare-players") compare_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--nations-and-clubs") nations_and_clubs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--competition-tabs") competition_tabs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--transfer-history") transfer_history_builder(argv[1]);

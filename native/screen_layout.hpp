@@ -40,6 +40,8 @@ constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     // Message screens (title, one message at 110,140-780,545, a row of buttons that is a grid of one to
     // six columns or one standalone control): an offer for one of the manager's players from the news, a
     // completed transfer, a transfer-list confirmation, an offer's restriction and feedback messages, and a
+    // Compare Players (opened by 0x10389bf0): the same details frame under the title, laid out by layout_compare_players.
+    case 0x1038e350: return ScreenTemplate::player_details;
     // staff release. They get a dialog layout of their own.
     case 0x10421fb0: case 0x10423270: case 0x1042a810: case 0x10420b50: case 0x10421070:
     case 0x1009e8f0: return ScreenTemplate::message_screen;

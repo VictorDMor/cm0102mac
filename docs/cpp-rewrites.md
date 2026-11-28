@@ -2478,8 +2478,20 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   Historial and club Historial bodies (a tab's sub-builder fills them from text files that the check platform does not have: the
   bodies are one empty row), real news for the article, how a player reaches the tournament setup, other languages. Still classic:
   the competition team comparison 0x10073d00, the club Historial's file-backed sibling 0x101434a0 (needs its text file), the
-  compare-players screen 0x1038e350, 0x100465c0 / 0x10048450 / 0x10048e00 / 0x10054810 and the rest of the list in
+  0x100465c0 / 0x10048450 / 0x10048e00 / 0x10054810 and the rest of the list in
   `.local/rewrites/screens/NOTES.md`.
+- Non-playing profile pages and Compare Players (STAFF_SCREENS.CPP, `staff_profile_layout.cpp`, checks `--staff-pages` and `--compare-players`
+  in `adaptive_staff_views_checks.hpp`, both on `world/ref-week/initial.snapshot`). The profile builder `0x10389ce0` (opener `0x10389660`; history
+  values 1 section, 4 view, 5 history view) already adapted the Info page of non-players; `layout_staff_page` now gives their other pages the same
+  bounded frame (at most 1500 wide): Injuries & Bans (a message), Contract and Transfer (two-column tables, or a message without a contract), History
+  (view 1 the career, view 16 the manager statistics) and the Info page of the club chairman (status 1, no attributes table). The table keeps its rows
+  at most 32px, the job title sits right under it and Back/Next is compact. The gate admits them for any non-player with a staff record and view 1
+  (status 2 is never opened), and History only for views 1 and 16. Compare Players `0x1038e350` (opener `0x10389bf0`; the two players are slots 1 and
+  2 of the manager's comparison list, `0x103101b0`) is mapped to the player_details template and laid out by `layout_compare_players`: its tables are
+  bands that share a rectangle, restacked with their classic gaps and rows up to 32px; the text spanning the last two attribute columns follows them.
+  Unexercised: a career or manager-statistics page with real records (its list is read from game files that the check platform lacks, so the fixture
+  takes the first person whose original page builds, whose lists are empty), the second profile view of a person who is both player and staff
+  (history value 4 = 1 or 2: attributes above the player's season table) and the Compare Players text view (value 4 = 1), all still classic.
 - Squad Numbers and the European Squad (CLUB_SCREENS.CPP; one builder, `0x1004a4a0`, with the handler `0x10052740` and the destructor
   `0x10054680` in the descriptor at `0x108b876c`). History 2 tells the mode: 1 is the squad numbers (history 3 is 1 for the forthcoming
   season, 0 for a change during the season), 2 the European squad. Three openers push the 19 history values: `0x10049f80(instance, news

@@ -85,3 +85,4 @@ void layout_training(State&, std::uint32_t display, GuiCanvas);
 void layout_nations_and_clubs(State&, std::uint32_t display, GuiCanvas);
 void layout_club_information(State&, std::uint32_t display, GuiCanvas);
 }
+void layout_compare_players(State&, std::uint32_t display, GuiCanvas);

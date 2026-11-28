@@ -40,13 +40,15 @@ void check_staff_profiles(State& s, const GuestScreen& screen, unsigned engine,
         require(c.u32(c.u32(page)) == builder && c.u32(page + 0x14) == staff && c.u32(page + 0x1f4) == parent,
                 "Coach name opened a different profile");
         const auto status = c.u8(staff + 0x62);
-        for (unsigned excluded : {1u, 2u}) {
-            c.put8(staff + 0x62, excluded);
-            require(!adaptive_screen_available(s, builder), "Non-attribute staff view opted in");
-        }
+        // Status 2 is never opened for non-playing staff; the club chairman's Info page has no attributes
+        // table but the same frame (adaptive_staff_views_checks.hpp).
+        c.put8(staff + 0x62, 2);
+        require(!adaptive_screen_available(s, builder), "Status-2 staff view opted in");
+        c.put8(staff + 0x62, 1);
+        require(adaptive_screen_available(s, builder), "Chairman's profile did not opt in");
         c.put8(staff + 0x62, status);
         c.put32(page + 0x1c, 3);
-        require(!adaptive_screen_available(s, builder), "Staff contract opted into profile layout");
+        require(adaptive_screen_available(s, builder), "Staff contract did not opt into the page layout");
         c.put32(page + 0x1c, 1);
         const auto draw = [&](GuiCanvas canvas, bool enabled) {
             select_new_screens(enabled);

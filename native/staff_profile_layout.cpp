@@ -1,7 +1,9 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
 #include "gui_guest_scope.hpp"
+#include <algorithm>
 #include <array>
+#include <vector>
 
 namespace cm::aot {
 namespace {
@@ -18,10 +20,90 @@ bool is_rating(const guest::Cpu& c, std::uint32_t value) {
 }
 }
 
+// The other pages of a non-playing person's profile (Injuries & Bans, Contract, Transfer and History, and the
+// Info page of a person without an attributes table, the club chairman) keep the frame of the Info page: the
+// same bounded panel with the title, tabs, birth line and job title, the page's one table with the original
+// number of rows (each at most 32px), the job title right under it and the compact Back/Next pair. Messages
+// that the original centres in the table (no information, no contract) move with it.
+void layout_staff_page(State& s, std::uint32_t display, GuiCanvas canvas, unsigned section) {
+    guest::Cpu c(s);
+    const GuestScreen screen{c, display};
+    const ScreenLayout shell{canvas};
+    const auto count = std::min<unsigned>(250, c.u16(display + 0x129da4));
+    const auto controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    constexpr ScreenRect title{100,10,790,70}, name{100,25,790,55}, tabs{100,80,790,115}, bio{110,125,780,155},
+                         menu{110,125,360,145}, footer{100,555,790,590};
+    int body = -1;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto box = screen.rect(screen.grid(i));
+        if (box.left != 110 || box.right != 780 || box.bottom != 510 || box.height() < 100) continue;
+        if (body >= 0) return;
+        body = int(i);
+    }
+    if (body < 0 && section != 1) return;
+    const auto old_body = body < 0 ? ScreenRect{110,160,780,510} : screen.rect(screen.grid(body));
+    const int rows = body < 0 ? 16 : screen.rows(screen.grid(body));
+    if (!rows || rows > 30) return;
+
+    auto panel = shell.content(160);
+    const int width = std::min(1500, panel.width());
+    panel.left += (panel.width() - width) / 2;
+    panel.right = panel.left + width;
+    // The classic page leaves 35px under the table for the job title.
+    const int line = std::min(32, (panel.bottom - 35 - old_body.top - 5) / rows);
+    const ScreenRect body_box{panel.left, old_body.top, panel.right, old_body.top + rows * line};
+    const int role_top = body_box.bottom + 5;
+
+    GuiGuestScope preserve(s);
+    c.set(1, c.sp() - 0x400);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto area = screen.grid(i);
+        const auto old = screen.rect(area);
+        ScreenRect box = old;
+        if (int(i) == body) box = body_box;
+        else if (old == title || old == name || old == tabs || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
+        else if (old == menu) box = {panel.left, old.top, panel.left + old.width(), old.bottom};
+        else if (old == shell.footer() || old == footer) {
+            box = {panel.right - 340, role_top + 40, panel.right, role_top + 75};
+            c.put8(area + 0xbb2, 1); c.put8(area + 0xbb3, 1);
+        } else continue;
+        // Texts with explicit bounds (the name and its links, the birth line, a message in the table) are
+        // centred in their grid by the builder: carry them with it.
+        if (old == name || old == bio || int(i) == body) {
+            const int shift = (box.left + box.right - old.left - old.right) / 2;
+            for (unsigned j = 0; j < controls; ++j) {
+                const auto at = screen.control(j);
+                if (c.i16(at + 0x72) != int(i) || c.i32(at + 0x28) <= 0) continue;
+                c.put32(at + 0x28, c.i32(at + 0x28) + shift);
+                c.put32(at + 0x2c, c.i32(at + 0x2c) + shift);
+            }
+        }
+        screen.write(area, box);
+        screen.measure(area);
+        screen.publish(area);
+    }
+    for (unsigned i = 0; i < controls; ++i) {
+        const auto at = screen.control(i);
+        if (c.i16(at + 0x72) >= 0) continue;
+        const auto old = screen.rect(at + 0x10);
+        ScreenRect box;
+        if (old == ScreenRect{660,4,785,24}) box = {panel.right - 130,4,panel.right - 5,24};
+        else if (old == ScreenRect{110,515,780,545}) box = {panel.left, role_top, panel.right, role_top + 30};
+        else if (old == ScreenRect{110,150,780,180}) box = {panel.left, old.top, panel.right, old.bottom};
+        else continue;
+        screen.write(at + 0x10, box);
+        c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right);
+        c.put32(at + 0x30, box.top); c.put32(at + 0x34, box.bottom);
+    }
+}
+
 void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
     const ScreenLayout shell{canvas};
+    const auto history = c.u32(c.toc(-0x7bb0) + 0x10);
+    const auto section = c.u32(history + 0x14 + 8);
+    if (section != 1) return layout_staff_page(s, display, canvas, section);
     const auto count = std::min<unsigned>(250, c.u16(display + 0x129da4));
     unsigned attributes = count;
     for (unsigned i = 0; i + 1 < count; ++i) {
@@ -30,7 +112,7 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
             screen.columns(grid) == 4 && screen.columns(next) == 2 &&
             screen.rect(next).top == screen.rect(grid).bottom + 5 && screen.rect(next).right == 780) { attributes = i; break; }
     }
-    if (attributes == count) return;
+    if (attributes == count) return layout_staff_page(s, display, canvas, 1);
     const auto stats = screen.grid(attributes), prefs = screen.grid(attributes + 1);
     const int rows = screen.rows(stats), pref_rows = screen.rows(prefs);
     if (!rows || rows > 30 || !pref_rows || pref_rows > 30) return;
@@ -129,6 +211,102 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
         else if (old == ScreenRect{110,original_prefs.bottom + 5,780,original_prefs.bottom + 35})
             box = {panel.left,role_top,panel.right,role_top + 30};
         else continue;
+        screen.write(at + 0x10, box);
+        c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right);
+        c.put32(at + 0x30, box.top); c.put32(at + 0x34, box.bottom);
+    }
+}
+
+// Compare Players (0x1038e350, opened through 0x10389bf0 for the two players of the manager's comparison list):
+// the names, their ages and nations, then one stack of tables (the attributes in three pairs of columns, the
+// positions, the legend, the better/equal line), the positions as the job title line and Back/Next. The stack
+// keeps the classic order, rows and gaps; the tables take the panel's width of the profile pages and every row at
+// most 32px. The text that spans the last two columns of the attributes (the season heading) follows them.
+void layout_compare_players(State& s, std::uint32_t display, GuiCanvas canvas) {
+    guest::Cpu c(s);
+    const GuestScreen screen{c, display};
+    const ScreenLayout shell{canvas};
+    const auto count = std::min<unsigned>(250, c.u16(display + 0x129da4));
+    const auto controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    constexpr ScreenRect title{100,10,790,70}, name{100,25,790,55}, footer{100,555,790,590}, bio{110,80,780,110};
+    struct Band { int top, bottom, rows; };
+    std::vector<Band> bands;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto box = screen.rect(screen.grid(i));
+        if (box.left != 110 || box.right != 780 || box == bio || box.top < 115 || box.bottom > 510) continue;
+        const int rows = screen.rows(screen.grid(i));
+        const auto same = std::find_if(bands.begin(), bands.end(), [&](const Band& b) { return b.top == box.top && b.bottom == box.bottom; });
+        if (same == bands.end()) bands.push_back({box.top, box.bottom, rows});
+        else same->rows = std::max(same->rows, rows);
+    }
+    std::sort(bands.begin(), bands.end(), [](const Band& a, const Band& b) { return a.top < b.top; });
+    if (bands.empty() || bands.size() > 8) return;
+    int total_rows = 0, gaps = 0;
+    for (std::size_t i = 0; i < bands.size(); ++i) {
+        if (bands[i].rows < 1 || bands[i].rows > 30 || bands[i].bottom <= bands[i].top) return;
+        total_rows += bands[i].rows;
+        if (i + 1 < bands.size()) {
+            const int gap = bands[i + 1].top - bands[i].bottom;
+            if (gap < 0) return;
+            gaps += gap;
+        }
+    }
+    constexpr ScreenRect job_line{110,515,780,545};
+    const int job_gap = job_line.top - bands.back().bottom;
+    if (job_gap < 0) return;
+    auto panel = shell.content(115);
+    const int width = std::min(1500, panel.width());
+    panel.left += (panel.width() - width) / 2;
+    panel.right = panel.left + width;
+    const int line = std::min(32, (panel.bottom - 30 - job_gap - gaps - bands.front().top) / total_rows);
+    if (line < 1) return;
+    std::vector<Band> placed = bands;
+    for (std::size_t i = 0, cursor = std::size_t(bands[0].top); i < bands.size(); ++i) {
+        placed[i].top = int(cursor);
+        placed[i].bottom = placed[i].top + bands[i].rows * line;
+        cursor = std::size_t(placed[i].bottom + (i + 1 < bands.size() ? bands[i + 1].top - bands[i].bottom : 0));
+    }
+    const int role_top = placed.back().bottom + job_gap;
+
+    GuiGuestScope preserve(s);
+    c.set(1, c.sp() - 0x400);
+    for (unsigned i = 0; i < count; ++i) {
+        const auto area = screen.grid(i);
+        const auto old = screen.rect(area);
+        ScreenRect box = old;
+        const auto band = std::find_if(bands.begin(), bands.end(), [&](const Band& b) { return b.top == old.top && b.bottom == old.bottom; });
+        const bool in_stack = old.left == 110 && old.right == 780 && band != bands.end() && old != bio;
+        // The attribute table's columns, before and after: the season heading spans its last two.
+        const bool attributes = in_stack && screen.columns(area) == 6;
+        const int span_left = attributes ? old.left + c.i32(area + 0x1c + 4 * 4) : 0, span_right = attributes ? old.left + c.i32(area + 0x10c + 5 * 4) : 0;
+        if (in_stack) {
+            const auto& at = placed[std::size_t(band - bands.begin())];
+            box = {panel.left, at.top, panel.right, at.bottom};
+        } else if (old == title || old == name || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
+        else if (old == shell.footer() || old == footer) {
+            box = {panel.right - 340, role_top + 40, panel.right, role_top + 75};
+            c.put8(area + 0xbb2, 1); c.put8(area + 0xbb3, 1);
+        } else continue;
+        screen.write(area, box);
+        screen.measure(area);
+        const int shift = (box.left + box.right - old.left - old.right) / 2;
+        for (unsigned j = 0; j < controls; ++j) {
+            const auto at = screen.control(j);
+            if (c.i16(at + 0x72) != int(i) || c.i32(at + 0x28) <= 0) continue;
+            if (attributes && c.i32(at + 0x28) == span_left && c.i32(at + 0x2c) == span_right) {
+                c.put32(at + 0x28, box.left + c.i32(area + 0x1c + 4 * 4));
+                c.put32(at + 0x2c, box.left + c.i32(area + 0x10c + 5 * 4));
+            } else {
+                c.put32(at + 0x28, c.i32(at + 0x28) + shift);
+                c.put32(at + 0x2c, c.i32(at + 0x2c) + shift);
+            }
+        }
+        screen.publish(area);
+    }
+    for (unsigned i = 0; i < controls; ++i) {
+        const auto at = screen.control(i);
+        if (c.i16(at + 0x72) >= 0 || screen.rect(at + 0x10) != job_line) continue;
+        const ScreenRect box{panel.left, role_top, panel.right, role_top + 30};
         screen.write(at + 0x10, box);
         c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right);
         c.put32(at + 0x30, box.top); c.put32(at + 0x34, box.bottom);

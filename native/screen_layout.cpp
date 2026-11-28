@@ -314,7 +314,8 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     case ScreenTemplate::player_details: {
         guest::Cpu c(s);
         const auto history = c.u32(c.toc(-0x7bb0) + 0x10);
-        if (c.u32(c.u32(history + 0x14) + 0x14)) apply_player_details(s, display, layout);
+        if (builder == 0x1038e350) layout_compare_players(s, display, layout.canvas);
+        else if (c.u32(c.u32(history + 0x14) + 0x14)) apply_player_details(s, display, layout);
         else layout_staff_profile(s, display, layout.canvas);
         break;
     }
