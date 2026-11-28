@@ -50,6 +50,9 @@ SITE = re.compile(r"^\s+(0x[0-9a-f]+) reads (\d+) nonzero (\d+) at sp\+(.*?) lef
 COUNTED = re.compile(r" (-?(?:0x)?[0-9a-f]+)\(x(\d+)\)")
 
 
+PARTIAL = "stack audit of a replay that did not reach its end:"
+
+
 def parse_audit(text):
     """The sites of one --stack-audit-all report."""
     sites = []
@@ -115,6 +118,10 @@ def audit(capture, timeout):
     if status is None:
         return "TIMEOUT", []
     if status != 0:
+        # A capture whose last screen does not replay (the reference week's SetRect stop) prints the listing
+        # made up to there on the way out: its sites count, the capture is marked partial.
+        if PARTIAL in output:
+            return f"partial: {replay_sweep.divergence(output) or f'rc={status}'}", parse_audit(output)
         return f"failed: {replay_sweep.divergence(output) or f'rc={status}'}", []
     return "complete", parse_audit(output)
 
@@ -136,10 +143,10 @@ def run_audits(arguments):
     sites, used, unused = {}, [], []
     for capture, (status, found) in zip(captures, results):
         name = str(capture.relative_to(ROOT)) if capture.is_relative_to(ROOT) else str(capture)
-        if status != "complete":
+        if status != "complete" and not status.startswith("partial"):
             unused.append({"capture": name, "status": status})
             continue
-        used.append({"capture": name, "sites": len(found)})
+        used.append({"capture": name, "sites": len(found)} | ({"status": status} if status != "complete" else {}))
         for site in found:
             merged = sites.setdefault(site["pc"], {"reads": 0, "nonzero": 0, "offsets": set(), "writers": {}, "captures": []})
             merged["reads"] += site["reads"]
