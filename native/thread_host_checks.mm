@@ -4,6 +4,8 @@
 #include <pthread.h>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
@@ -364,6 +366,21 @@ int main(int argc, char** argv) {
                 require(caught, "Presentation error escaped the UI boundary");
                 const std::vector<std::uint8_t> pixels(800 * 600 * 4, 0x7f);
                 ui.present_window(1, 800, 600, 3200, pixels);
+                // Presenting does not wait for main: with main busy, two frames are
+                // handed over at once, and a capture queued after them sees the latest.
+                dispatch_async(dispatch_get_main_queue(), ^{ std::this_thread::sleep_for(300ms); });
+                const auto handed = std::chrono::steady_clock::now();
+                ui.present_window(1, 800, 600, 3200, std::vector<std::uint8_t>(800 * 600 * 4, 0x20));
+                ui.present_window(1, 800, 600, 3200, std::vector<std::uint8_t>(800 * 600 * 4, 0x40));
+                require(std::chrono::steady_clock::now() - handed < 150ms, "Presenting waited for the main thread");
+                const auto shots = ui.save_window_images(std::filesystem::temp_directory_path() /
+                                                         ("cm-thread-host-" + std::to_string(getpid())));
+                require(shots.size() == 1, "The presented window was not captured");
+                NSBitmapImageRep* shot = (NSBitmapImageRep*)[NSBitmapImageRep imageRepWithContentsOfFile:
+                    [NSString stringWithUTF8String:shots.front().c_str()]];
+                std::filesystem::remove_all(shots.front().parent_path());
+                require(shot && std::lround([shot colorAtX:400 y:300].redComponent * 255) == 0x40,
+                        "The capture did not show the latest presented frame");
                 on_main([=] {
                     [[NSApp windowWithWindowNumber:number] performClose:nil];
                 });

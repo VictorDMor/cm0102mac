@@ -10,6 +10,7 @@
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #include <deque>
+#include <mutex>
 #include <stdexcept>
 #include <map>
 #include <set>
@@ -1038,7 +1039,13 @@ struct NativeUI::Impl {
         if (NSApp.delegate == delegate) { [NSApp setMainMenu:nil]; [NSApp setDelegate:nil]; }
     }
 };
+// Frames handed from the game thread to main (see present_window).
+struct PendingFrames {
+    std::mutex mutex;
+    std::map<std::uint32_t, std::unique_ptr<PresentationFrame>> pending;
+};
 struct NativeUI::WorkerQueries {
+    std::shared_ptr<PendingFrames> frames = std::make_shared<PendingFrames>();
     bool launched = false;
     std::optional<NativePointerState> pointer;
     std::chrono::steady_clock::time_point pointer_at{};
@@ -1346,29 +1353,67 @@ void NativeUI::set_window_title(std::uint32_t token, const std::string& title) {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::set_window_title", [&] { return set_window_title(token, title); });
     @autoreleasepool { impl_->windows.at(token).title = [[NSString alloc] initWithUTF8String:title.c_str()]; }
 }
+namespace {
+// Installs a prepared frame in its window's view and draws it. Main thread only.
+void install_frame(NSWindow* window, PresentationFrame frame) {
+    @autoreleasepool {
+        CMNativeView* view = (CMNativeView*)window.contentView;
+        const auto width = CGImageGetWidth(frame.image.get()), height = CGImageGetHeight(frame.image.get());
+        view.renderedImage = [[NSImage alloc] initWithCGImage:frame.image.get() size:NSMakeSize(width, height)];
+        if (view->sourceImage) CGImageRelease(view->sourceImage);
+        view->sourceImage = frame.image.release();
+        if (view->nativeBackground) CGImageRelease(view->nativeBackground);
+        view->nativeBackground = frame.background.release();
+        view->nativeDrawing = std::move(frame.drawing);
+        view.needsDisplay = YES;
+        [view displayIfNeeded];
+        CM_PROFILE_FRAME("Presented frames");
+    }
+}
+}
 void NativeUI::present_window(std::uint32_t token, std::uint32_t width, std::uint32_t height,
                               std::uint32_t row_bytes, std::vector<std::uint8_t> argb,
                               std::shared_ptr<const NativeDrawing> native) {
     CM_PROFILE_ZONE("Present window");
     CM_PROFILE_VALUE(token);
     auto frame = prepare_presentation_frame(width, height, row_bytes, std::move(argb), std::move(native));
-    // Only installation and drawing need AppKit. Complete every frame before
-    // returning, retaining the original ordering with input, resize and capture.
-    CM_PROFILE_ON_MAIN("NativeUI::present_window", [&] {
+    if (on_main_thread()) {
         CM_PROFILE_ZONE("AppKit install and display");
-        CM_PROFILE_VALUE(token);
-        @autoreleasepool {
-            CMNativeView* view = (CMNativeView*)impl_->windows.at(token).contentView;
-            view.renderedImage = [[NSImage alloc] initWithCGImage:frame.image.get() size:NSMakeSize(width, height)];
-            if (view->sourceImage) CGImageRelease(view->sourceImage);
-            view->sourceImage = frame.image.release();
-            if (view->nativeBackground) CGImageRelease(view->nativeBackground);
-            view->nativeBackground = frame.background.release();
-            view->nativeDrawing = std::move(frame.drawing);
-            view.needsDisplay = YES;
-            [view displayIfNeeded];
-            CM_PROFILE_FRAME("Presented frames");
+        return install_frame(impl_->windows.at(token), std::move(frame));
+    }
+    // The game thread does not wait for the drawing: a loading screen asks
+    // for about 70 frames a second, and waiting for each was a fifth of a New
+    // Game. The frame waits in its window's slot; one main-queue block per
+    // slot draws whatever frame is there when it runs, so frames main had no
+    // time for are dropped and the latest is always drawn. Order with every
+    // other main-thread request holds: those are main-queue blocks too, queued
+    // after this one, so a capture, resize or close sees this frame first.
+    bool post = false;
+    {
+        std::lock_guard lock(worker_->frames->mutex);
+        auto& slot = worker_->frames->pending[token];
+        post = !slot;
+        slot = std::make_unique<PresentationFrame>(std::move(frame));
+    }
+    if (!post) return;
+    struct Post { std::shared_ptr<PendingFrames> frames; std::weak_ptr<Impl> impl; std::uint32_t token; };
+    dispatch_async_f(dispatch_get_main_queue(), new Post{worker_->frames, impl_, token}, [](void* value) {
+        const std::unique_ptr<Post> post(static_cast<Post*>(value));
+        std::unique_ptr<PresentationFrame> frame;
+        {
+            std::lock_guard lock(post->frames->mutex);
+            const auto found = post->frames->pending.find(post->token);
+            if (found == post->frames->pending.end()) return;
+            frame = std::move(found->second);
+            post->frames->pending.erase(found);
         }
+        CM_PROFILE_ZONE("AppKit install and display");
+        CM_PROFILE_VALUE(post->token);
+        const auto impl = post->impl.lock();
+        if (!impl || !frame) return;
+        // The window was closed after the frame was handed over.
+        const auto window = impl->windows.find(post->token);
+        if (window != impl->windows.end()) install_frame(window->second, std::move(*frame));
     });
 }
 std::vector<std::filesystem::path> NativeUI::save_window_images(const std::filesystem::path& directory) const {
