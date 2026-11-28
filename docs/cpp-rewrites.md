@@ -2646,6 +2646,19 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   geometry. No new exact-PC hooks or SETUP workflow reconstruction. Existing
   initialized startup captures verify choices, missing-file states, input,
   classic fallback, config/history/RNG and guest ABI preservation.
+- New Game setup screens (SETUP.CPP; `setup_layout.cpp`). Identified from the decompiled builders and the pool strings: `0x103373a0` Select
+  Start Season and `0x10337890` Network Play (the shared choice list `0x1074a650`, a 2- or 3-column grid at 110,145-780,535) map to
+  `ScreenTemplate::setup_choices` (the startup recipe: bounded 1120 panel, 44-66px rows placed at each button's own cell, compact
+  Back/Next; a list that scrolls, more cells than rows, stays classic); `0x10339b80` Enter Name (four one-row grids and Cancel/Next) to
+  `setup_name` (the entry dialog's 800px block, 52px rows); `0x1033a780` Select Nationality (4 columns) and `0x1033b370` Select Team
+  (6 columns) to `setup_list` (the nations-and-clubs recipe: up to 30 rows, the Filter/Nation menu at the table's edge); `0x1033c330`
+  Enter Password to the text entry layout, with a gate that needs no career. `0x10337ca0` Enter Network Game Name and `0x10338370`
+  Select Network Game create the network session while they build, so a gate that reads the session would flip them back to classic on
+  the next frame: they stay classic. Game Settings (`0x1033d030`, a modal over the menu or the start screen) is laid out from inside its
+  builder (`layout_game_settings`, called after the host rows are appended, a no-op on 800x600): the dimming grid covers the canvas,
+  the panel (at most 760 wide, rows up to 28px) is centered in the area right of the menu, with the classic panel's vertical tracks (10,
+  45, 10, 20, 10, body, 20, 30, 10), the pitch stripes transformed into the body and Cancel/OK compact at the right. The Debugging, New
+  Screens and Parallel Matches rows are cells of the same options grid and move with it. Checked by `cm-adaptive-gui-checks --setup`.
 - Load Saved Game (FILE_SCREENS builder `0x100ee220`) uses `load_browser_layout.cpp`
   after the existing native builder. Shared Yoga tracks align the filename field
   and list in a bounded 1120px panel; taller canvases expose up to 30 rows with

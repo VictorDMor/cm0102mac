@@ -20,6 +20,7 @@
 #include "match_debugging.hpp"
 #include "debug_match_results.hpp"
 #include "preferences_actions.hpp"
+#include "parallel_matches.hpp"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -1219,6 +1220,7 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_startup_checks.hpp"
 #include "adaptive_load_browser_checks.hpp"
 #include "adaptive_squad_numbers_checks.hpp"
+#include "adaptive_setup_checks.hpp"
 #include "adaptive_club_file_checks.hpp"
 
 void screens_preference() {
@@ -1427,6 +1429,7 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--startup") startup_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--load-browser") load_browser_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--squad-numbers") squad_numbers_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--setup") { setup_screens(argv[1]); setup_password_builder(argv[1]); game_settings_builder(argv[1]); }
         else if (argc >= 4 && std::string_view(argv[2]) == "--club-file-probe") club_file_probe(argv[1], argv[3]);
         else if (argc == 3 && std::string_view(argv[2]) == "--friendly-clubs") friendly_clubs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--report-requests") report_requests_builder(argv[1]);

@@ -13,10 +13,18 @@ struct ScreenRect {
     bool operator==(const ScreenRect&) const = default;
 };
 enum class LayoutAxis { fixed, stretch, trailing, centered };
-enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers };
+enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers,
+    setup_choices, setup_name, setup_list };
 constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     switch (builder) {
     case 0x10334550: return ScreenTemplate::startup;
+    // SETUP.CPP's New Game screens: Select Start Season and Network Play (a list of choices), Enter Name, Select Nationality and Select
+    // Team (tables), Enter Password (the text entry dialog). Enter Network Game Name (0x10337ca0) and Select Network Game (0x10338370)
+    // open the network session while they build, so they keep the classic geometry.
+    case 0x103373a0: case 0x10337890: return ScreenTemplate::setup_choices;
+    case 0x10339b80: return ScreenTemplate::setup_name;
+    case 0x1033a780: case 0x1033b370: return ScreenTemplate::setup_list;
+    case 0x1033c330: return ScreenTemplate::text_entry;
     case 0x10335500: return ScreenTemplate::league_selection;
     case 0x100ee220: return ScreenTemplate::load_browser;
     case 0x103b3c50: case 0x103baec0: return ScreenTemplate::tactics;

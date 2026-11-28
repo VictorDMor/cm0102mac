@@ -352,6 +352,9 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     case ScreenTemplate::tabbed_page: layout_tabbed_page(s, display, layout.canvas); break;
     case ScreenTemplate::centered_dialog: layout_centered_dialog(s, display, layout.canvas); break;
     case ScreenTemplate::squad_numbers: layout_squad_numbers(s, display, layout.canvas); break;
+    case ScreenTemplate::setup_choices: layout_setup_choices(s, display, layout.canvas); break;
+    case ScreenTemplate::setup_name: layout_setup_name(s, display, layout.canvas); break;
+    case ScreenTemplate::setup_list: layout_setup_list(s, display, layout.canvas, builder == 0x1033a780 ? 4 : 6); break;
     case ScreenTemplate::competition:
     case ScreenTemplate::competition_history: {
         guest::Cpu c(s);

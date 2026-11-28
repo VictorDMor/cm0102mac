@@ -1,3 +1,5 @@
+#include "adaptive_gui.hpp"
+#include "form_layout.hpp"
 #include "parallel_matches.hpp"
 #include "preferences_screen.hpp"
 #include "preferences_screen_detail.hpp"
@@ -132,6 +134,8 @@ void build_screen(State& s,SemanticDependencyDispatch* d,SemanticGuestObserver* 
     append_debugging_option(s);
     append_new_screens_option(s);
     append_parallel_matches_option(s);
+    // New Screens: the panel, body and footer take the canvas the screen under this modal has (a no-op on 800x600).
+    layout_game_settings(s, gui_canvas(s));
     detail::return_to_caller(a);
 }
 }

@@ -180,6 +180,9 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         // The layout reads no record of the history; a friendly is arranged by a managed club.
         return instance && read(instance + 0x24);
     case ScreenTemplate::text_entry:
+        // Enter Password is also asked while a new game is set up, before any career exists.
+        if (builder == 0x1033c330) return true;
+        [[fallthrough]];
     case ScreenTemplate::disciplinary:
     case ScreenTemplate::role_choice:
     case ScreenTemplate::head_to_head:
@@ -195,6 +198,11 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         // The layout reads no record (the dialogs name a person or two clubs of the career); it only moves what the
         // builder placed.
         return instance && read(instance + 0x24);
+    case ScreenTemplate::setup_choices:
+    case ScreenTemplate::setup_name:
+    case ScreenTemplate::setup_list:
+        // New Game setup comes before a career exists; the layouts read no record, and a network session never gets here.
+        return true;
     case ScreenTemplate::credits:
     case ScreenTemplate::web_sites:
         // Plain text pages of the Game menu, also reached from the start menu before any career exists.
