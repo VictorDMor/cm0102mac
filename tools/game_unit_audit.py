@@ -57,7 +57,8 @@ is an entry above, and the words between them are zero padding.
 
 Production: the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
 162 instructions) and the 8 of the block helpers (0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520,
-0x101317c0; 1,144 instructions) are C++ (native/game_unit*.cpp). native/game_unit_routines.inc (with its block files) lists each C++ routine
+0x101317c0; 1,144 instructions) and the 6 of the block lifecycle (0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070,
+0x10131070, 0x10119e90; 1,456 instructions) are C++ (native/game_unit*.cpp). native/game_unit_routines.inc (with its block files) lists each C++ routine
 with the digest of the original body it replaces (GAME_UNIT_ROUTINE routes it, GAME_UNIT_DRAFT only runs it in the check tools);
 the generator hooks exactly the listed entries (GAME_UNIT_HOOKED), so every other entry runs its generated body. COMPLETE stays
 False until all 30 are routed, and the closing initializer 0x1013f000 is never listed: engine_initialization_adapter owns it

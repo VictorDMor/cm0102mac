@@ -8,3 +8,8 @@
 0x1011b710,  // its one caller 0x101197f4 reads nothing after the call; direct calls only
 0x10131520,  // its two callers (0x10119290, 0x10119868) read nothing after the call; direct calls only
 0x101317c0,  // its one caller 0x10119590 reads nothing after the call; direct calls only
+0x10118ec0,  // its one caller 0x1076f3ac reads r3 only after the call (register_contract.py --after); reached by direct calls only (the audit)
+0x10118ef0,  // its one caller 0x1076f340 reads r3 only; direct calls only
+0x10118fe0,  // its two callers (0x1076f74c, 0x1076f814) read nothing after the call; direct calls only
+0x10119070,  // its one caller 0x10346b80 reads nothing after the call; direct calls only
+0x10131070,  // its two callers (0x1011928c, 0x10119864) read nothing after the call; direct calls only

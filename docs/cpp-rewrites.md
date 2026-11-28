@@ -3040,6 +3040,20 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   the splash's graph and sound calls): the case's `answers` then apply to both sides, and an entry listed several times answers its successive calls in
   order (the splash's picture loads, sound answers and clock). Typed direct calls: comp_util, contract_manager, database, date::month, league_base,
   qsort4x and the unit's own 0x1013ef40.
+- Block `lifecycle` (1,456 instructions, `game_unit_lifecycle.cpp`): the application's run 0x10118ec0, start-up 0x10118ef0 and shut-down 0x10118fe0, the day
+  loop 0x10119070, the daily schedule 0x10131070 and the pooled generator's draw 0x10119e90. Stack contract (ref-week, multi-week): 0x10119e90's prologue
+  bytes (stmw r23, link register, back chain: the import glue 0x10bf7bbc reads them) are left by building the original frame; 0x10131070's saved r15, r17 and
+  r19 (the three stale bytes beside the dates NATIONAL_TEAMS 0x102abbc0 reads at 0x102abc30, 0x102abc84, 0x102abcd8, sp+124/116/108) are the day loop's r15
+  (the human count), r17 (the progress step, already incremented) and r19 (the year the fixture manager last saw), which 0x10119070 holds as the original
+  does at its call; 0x10131070 builds the original frame (stmw r13).
+- The draw's large arm (limit beyond +-0xffff) is unrolled five levels deep in the original, but only two can run: the second draw's limit is
+  (limit * 10 wrapped in a word) / 0xffff, at most 0x8000 in magnitude, so it always takes the one-draw arm and the deeper levels (and the recursive call at
+  0x1011a5b8) are dead. The first level's registers r5-r8 (0xffff, the sign of the quotient, the sum, the sample) and the second's r5/r6 (its limit, its
+  sum) and r4 (the sign bit of the rounding quotient) are what callers (which read r6-r10) see, so they are set where the original writes them.
+- 0x10131070 carries the generated reference's three host boundaries (compile_recomp.py SUPER_CUP_BOUNDARIES at 0x101312a4/0x101313b4 and the retired
+  Inter-American Cup / Croatian Super Cup skip at 0x101312b8); the C++ calls them where the page does (the checker's states have no career rules, so they
+  are no-ops there). Its three virtual calls go through the import glue 0x10781320 with r12 the vtable's descriptor and r2 reloaded from sp+0x14 (a case that
+  answers the glue pokes that slot at each dispatch, or a later pass reads the TOC from a clobbered frame).
 
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 

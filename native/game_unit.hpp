@@ -75,4 +75,32 @@ void update_ranking_history(Cpu&);
 // skips the publisher's picture (compile_recomp.py, 0x10131c00). A picture that does not load reports
 // the assertion (lines 0x154d, 0x1557, 0x1560, 0x1569) and ends the routine, with the loaded ones still held.
 void show_splash(Cpu&);
+// Block `lifecycle` (game_unit_lifecycle.cpp): the application's run, start-up and shut-down, the day loop, the daily
+// schedule and the pooled generator's draw.
+// 0x10118ec0: one step of the application: 0x107474a0(0), then the driver 0x10119530. Returns 0.
+std::uint32_t run_application(Cpu&);
+// 0x10118ef0: start-up. Copies the argument text (the pool's empty string when `arguments` is 0) into the TOC -0x7410 buffer,
+// builds the configuration object (0x150 bytes, GAME_CONFIG's constructor) and the hall of fame (0x4f1a0 bytes), marks the
+// game started and, when the buffer holds text, asks 0x1077dda0 about it (a zero answer clears the TOC -0x741c byte).
+// Returns 1.
+std::uint32_t start_application(Cpu&, std::uint32_t arguments);
+// 0x10118fe0: shut-down: 0x1034dea0(1), frees the hall of fame object and destroys the configuration object, each cell
+// cleared, and clears the started byte.
+void end_application(Cpu&);
+// 0x10119070: the day loop. Runs one game day after another while the game date is before the target date (TOC -0x7a9c):
+// each pass builds the day's match driver object, runs the day's services (fixtures, competitions, the human managers'
+// updates at phase 2, the schedule 0x10131070, the ranking history) and advances the phase; the third phase moves the date on
+// one day and tests the two milestone dates. When the target is reached it stores the date 1 day on and opens the screen.
+void play_days(Cpu&);
+// 0x10131070: the daily schedule: the 34 rows of 0x4c bytes of the TOC -0x7b44 table, each due on the game day (rolled
+// forward by its step and then its competitions walked) or the day after (its four service routines run), with a progress
+// count shown when 10 or more steps are due. The two Croatian Super Cup boundaries and the Inter-American Cup skip of the
+// generated reference (compile_recomp.py SUPER_CUP_BOUNDARIES, 0x101312b8) run where the page runs them.
+void run_daily_schedule(Cpu&);
+// 0x10119e90: the pooled generator's draw below `limit` (0 for a limit of 0): the sample under the cursor plus the salt, taken as a
+// remainder of the limit (negated for a negative limit); the cursor moves two bytes first and, past the pool's last sample, returns
+// to the first and the salt is drawn afresh (0x1077b770). Beyond +-0xffff the sample, modulo 0xffff, scales limit / 0xffff (a
+// double) and a second draw below limit * 10 / 0xffff adds a tenth of itself, rounded; the sum is held at limit - 1. Returns it
+// (r3); r4-r10 are left as the original leaves them on every path (callers read r6-r10).
+std::int32_t pooled_draw(Cpu&, std::int32_t limit);
 }
