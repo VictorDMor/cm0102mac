@@ -26,7 +26,8 @@ struct Case {
     std::optional<double> f1;
     std::string label = {};
     // Another module's routines answered on both sides (entry, r3) when dispatched, with no
-    // body run: for paths that depend on what the snapshot can't produce.
+    // body run: for paths that depend on what the snapshot can't produce. An entry listed several times
+    // answers its successive calls in the order listed (the last repeats).
     std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {};
     // Memory written on both sides each time a routine the checked one calls is dispatched, before
     // it runs (or is answered): for outcomes that need a record to change in the middle of a call,

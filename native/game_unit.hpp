@@ -5,7 +5,10 @@
 // records and globals the routines read.
 //
 // Dependencies still generated, called through the dispatcher (c.call): the match engine's watched-day advance 0x101ccdb0
-// (its own adapter runs it; the call site's return address is how it knows who called).
+// (its own adapter runs it; the call site's return address is how it knows who called). Block `helpers` adds the unit's own
+// 0x1013b040 (the chain step), COMP_STATS.CPP's 0x10459b50, 0x100ea600, 0x1001dae0, 0x10489280, the list object's append and
+// next (0x10738d10, 0x10738e00), the host queries 0x1073afc0 and 0x1073b0b0 and the screens 0x103556e0, 0x101c7370,
+// 0x10338a90 (still generated or run by another unit's builder owner; listed in game_unit_helpers.cpp at each call).
 #include "guest_abi.hpp"
 
 namespace cm::aot::game_unit {
@@ -38,4 +41,38 @@ std::uint32_t advance_watched_fixtures(Cpu&);
 // dislikes (0x100d9580); 0 when `person` has no preferences record (+0x18) or none qualifies. Leaves r4 and the registers
 // the dislike query leaves as the original does.
 std::uint32_t first_disliked_in_slots(Cpu&, std::uint32_t table, std::uint32_t person);
+
+// Block `helpers` (game_unit_helpers.cpp): the callers of the leaves and small passes over the human managers, the
+// competitions and the clubs. None returns a value except 0x1011b330.
+// 0x1013ae50: for each of the 16 human managers (the last people) whose state byte is 1 and whose club's competition has
+// no marked entry row and is not yet in the list the pass keeps, announces the competition's pairings (0x104a0ab0) and
+// adds its id to the list.
+void announce_human_competitions(Cpu&);
+// 0x1013afc0: when the competition `competition`'s record id is active (0x104646d0), runs the chain step 0x1013b040 on it
+// and on each competition its +0x20 id names in turn, until the id is -1. Callers read r4-r10 afterwards.
+void run_competition_chain(Cpu&, std::uint32_t competition);
+// 0x1013edd0: for each person in the club's 50 squad slots who has a club contract and dislikes a squad-mate (0x1013ef40),
+// on a day where the person's id plus the day modulo 14 is zero: records the dislike (0x100ea600, kind 0/1/2 by whether
+// the disliked person is the club's +0x90, +0x94 or neither) and applies the contract's review condition 0x2000/0x1000/0x800.
+void settle_squad_dislikes(Cpu&, std::uint32_t club);
+// 0x1011b680: sends the notification (vtable slot +0x1c, with the game date and the flag word) to every competition object
+// of the table; with the flag's low byte set, then 0x10489280 on the fixture manager.
+void notify_competitions(Cpu&, std::uint32_t flag);
+// 0x1011b710: scales the reputation (+0x1ec) of each club in a competition with a stats row that qualifies, by a factor
+// from the row's games, marks and the competition's club count (double arithmetic, truncated to a halfword).
+void rescale_club_reputations(Cpu&);
+// 0x1011b330: the daily review of the human managers' news. `review` holds the date it last ran. Returns 1 when it ran or
+// was skipped to the screen, 0 when nothing needed attention (in the second mode).
+std::uint32_t review_human_news(Cpu&, std::uint32_t review);
+// 0x10131520: the ranking rows' history: the first call copies each row's first value over its history; on the day that
+// starts a month it ranks the rows (a sort of row/score pairs), and on the last month's day it also folds the row's
+// points into its newest value and shifts the history.
+void update_ranking_history(Cpu&);
+// 0x101317c0: the game's splash: loads the logo, one of two pictures chosen by one draw of the pooled generator (a sample plus
+// the salt, remainder modulo 20) and a third, plays the two intro sounds when there is a sound player, and shows the logo and
+// the third picture centred, each faded in and out (the logo while the second intro runs or for 2.5 seconds, the third for
+// 2.5 seconds; a skip request ends a wait). The second picture is loaded and freed but not shown: the generated reference
+// skips the publisher's picture (compile_recomp.py, 0x10131c00). A picture that does not load reports
+// the assertion (lines 0x154d, 0x1557, 0x1560, 0x1569) and ends the routine, with the loaded ones still held.
+void show_splash(Cpu&);
 }

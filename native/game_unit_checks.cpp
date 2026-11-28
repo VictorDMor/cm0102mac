@@ -243,6 +243,8 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 const std::vector<Case::Poke>* case_pokes = nullptr;
+// How many times each answered entry has been dispatched in the run of the child that counts (the parent never does).
+std::map<std::uint32_t, unsigned> answer_uses;
 const std::function<bool(State&)>* case_verify = nullptr;
 bool mutating = false;
 // Failed expectations (Case::verify), counted in memory the forked children share with the parent.
@@ -692,6 +694,7 @@ void run_cases(State& s, std::mt19937& random) {
         s.memory.observer = saved_observer;
         current_label = item.label;
         case_answers = &item.answers;
+        answer_uses.clear();
         case_pokes = &item.pokes;
         case_verify = &item.verify;
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
@@ -793,12 +796,22 @@ int main(int argc, char** argv) {
             if (case_pokes) for (const auto& poke : *case_pokes)
                 if (target.pc == poke.entry && !(routine_checker && routine_checker->wants(poke.entry)))
                     for (const auto& write : poke.writes) store(target, write, write.value);
-            if (case_answers) for (const auto& [entry, answer] : *case_answers)
-                if (target.pc == entry && !(routine_checker && routine_checker->wants(entry))) {
-                    guest::Cpu(target).set(3, answer);
-                    target.pc = target.r<4>(4128);
-                    return true;
+            // An entry listed more than once answers its calls in order (the last answer repeats): a callee that answers differently
+            // at its successive calls, as the splash's picture loads do. The count lives in the child that runs the side.
+            if (case_answers && !(routine_checker && routine_checker->wants(target.pc))) {
+                unsigned total = 0;
+                for (const auto& answer : *case_answers) total += answer.first == target.pc;
+                if (total != 0) {
+                    const auto wanted = std::min(answer_uses[target.pc]++, total - 1);
+                    unsigned seen = 0;
+                    for (const auto& [entry, answer] : *case_answers)
+                        if (entry == target.pc && seen++ == wanted) {
+                            guest::Cpu(target).set(3, answer);
+                            target.pc = target.r<4>(4128);
+                            return true;
+                        }
                 }
+            }
             if (target.pc != dialog_entry) return false;
             target.pc = target.r<4>(4128);
             return true;

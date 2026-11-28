@@ -931,6 +931,7 @@ def owner_entries_in_place(watched=frozenset()):
     other = (set(SPECIAL_LOWERINGS) | set(NATIVE_RECORD_FIELDS) | {NATIVE_SORT8_ENTRY} | set(NATIVE_DRAWING_BOUNDARIES) |
              set(PROFILE_BOUNDARIES) | set(CALENDAR_ADAPTER_ENTRIES) | set(RNG_CORE_ENTRIES) |
              set(CAPTURE_OBSERVATIONS) | {LIST_SEARCH_ENTRY, 0x101195e8, 0x10779ed8, 0x1071a828} | set(watched) |
+             set(HOLIDAY_RETURN_HOOKS) |  # an entry that carries a host hook (0x1011b330's slot hook) keeps its page's entry: an in-place call would skip it
              set(MATCH_SPEED_HUMAN_ENTRIES))  # the native speed wraps their hook, so no in-place call
     return {entry: module.removesuffix("_adapter") for entry, module in OWNER_REPLACEMENTS
             if module.endswith("_adapter") and module not in NONSTANDARD_OWNER_MODULES and counts[entry] == 1

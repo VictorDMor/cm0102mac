@@ -3023,6 +3023,23 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   (0x10131dd0 with an empty queue in scratch) and the call trace has no pairs for this block. The control for the callee path is
   `CM_GAME_UNIT_CONTROL_CALL=1` (the callee answered on the rewrite's side: the check must fail).
 - The snapshot's r2 is not the program's TOC: a case that reads a TOC slot sets r2 to 0x108bba90.
+- Block `helpers` (1,144 instructions, `game_unit_helpers.cpp`): the callers of the leaves and small passes: 0x1013ae50 (announce the pairings of the
+  human managers' competitions once each), 0x1013afc0 (the chain step along a competition's +0x20 ids while active), 0x1013edd0 (squad dislikes:
+  the day-modulo-14 settle), 0x1011b680 (the notification to every competition), 0x1011b710 (club reputations rescaled, double arithmetic through
+  `guest::Fpu`), 0x1011b330 (the daily news review of the human managers), 0x10131520 (the ranking rows' history and its sorted scratch array,
+  assertion line 0x14e3) and 0x101317c0 (the splash). Routines that call a generated callee keep its stack pointer (`Frame`) and write the original's
+  non-volatile registers before each call (`Kept`, from tools/call_registers.py): a callee saves them and the replay compares them at every import
+  below it (the first run without them stopped at 0x1011b330's disk query on r22).
+- The generated reference is not the binary at two places the C++ keeps: 0x10131c00 skips the publisher's second picture (its display, fades and wait;
+  the picture is still loaded and freed, the draw stays), and 0x1011b330 carries three holiday-return host hooks (HOLIDAY_RETURN_HOOKS: `slot` at its
+  entry, `stop_for` after its first news query of the second pass, `stop_screen` before its open). The page runs `slot` before the owner's hook, so
+  0x1011b330 is left out of in-place owner calls (`owner_entries_in_place` excludes HOLIDAY_RETURN_HOOKS entries) and the C++ calls the other two
+  itself, with r24 and r3/r4 set as the hooks read them. The checker's states have no career rules, so those two hooks are no-ops there: they are
+  unexercised by this checker (holiday_return's own checks drive the generated body).
+- Callees the cases must control are called through the dispatcher even where a typed owner exists (0x1011b330's news, human-manager and date calls,
+  the splash's graph and sound calls): the case's `answers` then apply to both sides, and an entry listed several times answers its successive calls in
+  order (the splash's picture loads, sound answers and clock). Typed direct calls: comp_util, contract_manager, database, date::month, league_base,
+  qsort4x and the unit's own 0x1013ef40.
 
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 

@@ -4,3 +4,4 @@
 // engine_initialization_adapter and is never listed here.
 // Each block appends the #include of its game_unit_routines_<block>.inc below.
 #include "game_unit_routines_leaves.inc"
+#include "game_unit_routines_helpers.inc"
