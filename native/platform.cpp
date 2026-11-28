@@ -16,6 +16,7 @@
 #include <atomic>
 #include "direct_commands.hpp"
 #include <mutex>
+#include <unordered_set>
 #include "quick_save.hpp"
 #include <functional>
 #include "quick_save_transaction.hpp"
@@ -1478,10 +1479,25 @@ struct NativePlatform::Impl {
         return master;
     }
 
+    // Whether a path resolves inside the game's folders. The answer is the
+    // input, normalised; only the decision reads the file system, and only a
+    // symbolic link in the path can change it, which the game cannot make. A
+    // one-league New Game opens about 7,300 files and asks several times for
+    // each, a realpath walk apiece (9% of its game thread), so accepted paths
+    // are remembered.
+    mutable std::mutex permitted_mutex;
+    mutable std::unordered_set<std::string> permitted;
     fs::path allowed(const fs::path& input) const {
+        {
+            std::lock_guard lock(permitted_mutex);
+            if (permitted.contains(input.native())) return input.lexically_normal();
+        }
         std::error_code error;
         const auto result = fs::weakly_canonical(input, error);
         if (error || (!under(result, game) && !under(result, writable))) throw FileError{directory_not_found};
+        std::lock_guard lock(permitted_mutex);
+        if (permitted.size() >= 65536) permitted.clear();
+        permitted.insert(input.native());
         return input.lexically_normal();
     }
     std::uint32_t directory_id(const fs::path& input) {
