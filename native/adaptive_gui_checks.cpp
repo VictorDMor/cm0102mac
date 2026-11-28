@@ -1206,6 +1206,7 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_live_match_checks.hpp"
 #include "adaptive_competition_fixtures_checks.hpp"
 #include "adaptive_competition_history_checks.hpp"
+#include "adaptive_competition_tabs_checks.hpp"
 #include "adaptive_daily_fixtures_checks.hpp"
 #include "adaptive_nations_and_clubs_checks.hpp"
 #include "adaptive_training_schedule_checks.hpp"
@@ -1415,6 +1416,7 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--training-schedule") training_builder(argv[1], TrainingPage::schedule);
         else if (argc == 3 && std::string_view(argv[2]) == "--training") training_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--nations-and-clubs") nations_and_clubs_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--competition-tabs") competition_tabs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--transfer-history") transfer_history_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--startup") startup_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--load-browser") load_browser_builder(argv[1]);

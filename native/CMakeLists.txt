@@ -2714,6 +2714,7 @@ add_test(NAME adaptive_gui_knockout_rounds_state COMMAND cm-adaptive-gui-checks 
 add_test(NAME adaptive_gui_competition_history_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --competition-history)
 add_test(NAME adaptive_gui_competition_fixtures_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --competition-fixtures)
 add_test(NAME adaptive_gui_daily_fixtures_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/match-tactics/initial.snapshot" --daily-fixtures)
+add_test(NAME adaptive_gui_competition_tabs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --competition-tabs)
 add_test(NAME adaptive_gui_staff_profile_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --staff-profile)
 add_test(NAME adaptive_gui_training_schedule_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --training-schedule)
 add_test(NAME adaptive_gui_training_coaches_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/tactics-views/initial.snapshot" --training-coaches)

@@ -2590,6 +2590,25 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   their measured width and center. Original date navigation, competition
   tabs, Print and Back/Next share the adaptive bounds. The local eligibility
   check does not query or resolve a competition stage.
+- The competition screen's remaining tabs (sections 5-10 of `0x10065340`, dispatched through the builder's
+  jump table at TOC-0x5778) use the same `competition_fixtures_layout.cpp` and are eligible for any
+  competition: 5 and 6 (`0x1006b190`, `0x1006b510`: the two-block team lists, four equal columns, type-0 grid
+  at 110,125), 7 and 8 (`0x1006c200`, `0x1006c7b0`: season statistics under the season menus at 110,125 and, for 8,
+  655,125; four columns weighted 2/12/10/3), 9 (`0x1006b9d0`: the group table, seven or eight columns, with a
+  stage menu and heading band only when the competition has stages) and 10 (`0x105c6250`: the club ranking, seven
+  columns, or its one-column message). The body grid is recognised by its original shape (top, column count, type);
+  it becomes the bounded centered panel (1600 px at most), the rows grow to 30 with the original scroll clamp and
+  weights for the new rows, season menus keep their sides, the heading band follows the panel. The team lists fill
+  their rows in two blocks (`half = rows` when the data fits), so they grow only up to their data (`last + 1`) and the
+  panel height follows the rows. The history screen's seven sub-builders (`0x10070340` ... `0x10072860`) were
+  already covered by `competition_history`. Check: `--competition-tabs` (ref-week snapshot, competitions 262/404/406;
+  tab 9 is exercised on a private 40-club record in the 24-byte layout the builder reads, with and without
+  stages) at five canvases, classic restored with New Screens off, game/guest state unchanged, a tab switch through
+  the original handler, two mutants refused. Not exercised: tab 5 and 6 with more than two blocks of data (the snapshot
+  has 17 entries), tab 7/8 season menu popups (they open from controls without an action of their own), other languages.
+  Still classic: the competition team comparison `0x10073d00`. Its chart is painted into the canvas pixels by the
+  builder (`0x1073b580` at 115,150-605,530, the chart object is freed before the layout runs), so moving the
+  grids would leave the picture behind; adapting it needs the chart redrawn at the new rectangle.
 - Games of the Day (MATCH_SCREENS.CPP 0x1028ae80) uses `daily_fixtures_layout.cpp`.
   Its nine-column list shares bounded tracks, retains original weights, initializes newly
   exposed rows (up to 30), and keeps its 20px navigation gap. Back/Next become equal 170px

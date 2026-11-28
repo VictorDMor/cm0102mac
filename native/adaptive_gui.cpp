@@ -124,8 +124,10 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         if (!competition) return false;
         const auto section = value(1);
         // Results, Calendar and Match Dates list games for the competition as
-        // a whole, including competitions with knockout stages.
-        if (section >= 2 && section <= 4) return true;
+        // a whole, including competitions with knockout stages; the tabs after
+        // them (teams, season statistics, group table, club ranking) are lists
+        // of the same screen and read no record in the layout.
+        if (section >= 2 && section <= 10) return true;
         if (section != 1 || value(4) > 2) return false;
         const auto last = std::int32_t(read(competition + 0x30));
         const auto selected = std::int32_t(value(2));

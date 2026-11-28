@@ -169,9 +169,9 @@ void league_standings_builder(const char* path) {
         require(adaptive_screen_available(s,0x10065340),"Unresolved simple league is unavailable");
         require(s.registers==gate_registers && s.unique==gate_unique && s.pc==gate_pc &&
                 s.memory.copy_out(competition,0xec)==gate_record && random_state(s)==gate_rng,"Standings gate ran guest code");
-        for(unsigned section:{0u,2u,3u,4u,7u,8u}) {
+        for(unsigned section:{0u,2u,3u,4u,5u,7u,8u,9u,10u,11u,255u}) {
             c.put32(setting(1),section);
-            require(adaptive_screen_available(s,0x10065340) == (section >= 2 && section <= 4),
+            require(adaptive_screen_available(s,0x10065340) == (section >= 2 && section <= 10),
                     "Competition tab eligibility changed unexpectedly");
         }
         c.put32(setting(1),1);

@@ -37,9 +37,19 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
             if ((section == 1 && box.top == 125 && columns >= 3 && columns <= 5 && type == 2) ||
                 (section != 1 && box.top == 190 && columns == 2 && type == 1))
                 body_index = int(i);
-        } else if (box.top == 125 && columns == 1 && type == 2) {
+        } else if (section < 5 && box.top == 125 && columns == 1 && type == 2) {
             body_index = int(i);
             message = true;
+        } else if (section >= 5) {
+            // The other tabs: the two-block team lists (5, 6, one level under the title), the
+            // season statistics (7, 8, under the season menus), the group table (9) and the
+            // club ranking (10, or its one-column message when it has no entries).
+            const bool shape = (section <= 6 && box.top == 125 && columns == 4 && type == 0) ||
+                               ((section == 7 || section == 8) && box.top == 190 && columns == 4 && type == 2) ||
+                               (section == 9 && (box.top == 125 || box.top == 190) && (columns == 7 || columns == 8) && type == 2) ||
+                               (section == 10 && box.top == 165 && columns == 7 && type == 2);
+            if (shape) { body_index = int(i); message = false; }
+            else if (section == 10 && box.top == 165 && columns == 1 && type == 2) { body_index = int(i); message = true; }
         } else if ((section == 4 && box.top == 125 && columns == 2 && type == 1) ||
                    (section != 4 && box.top == 190 && columns == 9 && type == 2)) {
             body_index = int(i);
@@ -52,7 +62,9 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
     // builder put them, at the original width.
     const bool records = historical && section != 1;
     const int font = records ? 2 : 3;
-    const int inset = records ? 0 : 16;
+    // Tabs 5, 6 and 9 build their grid to the full height; the others keep a 16-pixel margin below it.
+    const bool full_height = !historical && (section == 5 || section == 6 || section == 9);
+    const int inset = records || full_height ? 0 : 16;
     const int line_height = c.i32(c.toc(-0x740c)) != -1 ? (records ? 18 : 21)
         : c.i32(c.toc(-0x3bdc) + (font-1) * 0x1404);
     if (body_index >= 0) {
@@ -77,7 +89,14 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
             {original.height(), 1, std::max(original.height(), 30 * line_height + inset)}
         }};
         list = form_tracks(available, tracks, false).front();
-        if (!message) rows = std::clamp((list.height() - inset) / line_height, int(original_rows), 30);
+        if (!message) {
+            rows = std::clamp((list.height() - inset) / line_height, int(original_rows), 30);
+            // The team lists fill their rows in two blocks, so rows past the data would be blank.
+            if (!historical && (section == 5 || section == 6)) {
+                rows = std::clamp(c.i32(body + 0x14) + 1, int(original_rows), rows);
+                list.bottom = std::min(list.bottom, list.top + rows * line_height + inset);
+            }
+        }
     }
     const int heading_shift = list.left - original.left;
 
@@ -128,7 +147,9 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
         auto box = old;
         if (old == ScreenRect{100, 10, 790, 70}) box = window.title();
         else if (old == ScreenRect{110, 150, 780, 185}) box = {list.left, 150, list.right, 185};
-        else if (historical && old == ScreenRect{110,125,235,145}) box = {list.left,125,list.left+125,145};
+        else if (!historical && section == 10 && old == ScreenRect{110, 125, 780, 160}) box = {list.left, 125, list.right, 160};
+        else if ((historical || section == 7 || section == 8) && old == ScreenRect{110,125,235,145}) box = {list.left,125,list.left+125,145};
+        else if (!historical && (section == 8 || section == 9) && old == ScreenRect{655,125,780,145}) box = {list.right-125,125,list.right,145};
         else if (old == ScreenRect{710, 15, 785, 35}) box = window.anchor(old, LayoutAxis::trailing, LayoutAxis::fixed);
         else continue;
         screen.write(control + 0x10, box);
