@@ -3191,6 +3191,28 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   the checker (a direct call, below the entry stack pointer): it is checked against the listing instead. No capture reaches 0x1013b040 or 0x1013afc0 (ref-week and multi-week: 0 calls under
   `--check-routines`, and the same instruction count as the previous commit's run), so the real glue targets, heap and stats rows run only in the five cases of 0x1013afc0 on the career's competitions.
 
+- Block `develop` (9,124 instructions, `game_unit_develop.cpp`, written in three passes A/B/C): 0x10131e10, the daily development of one person, called by 0x1011c330 (which reads r3 only).
+  A: the character drift, the rate of progress from the peak age (the record's bytes +0x0f..+0x15), the four player values, the injury manager's and morale draws, the club's and
+  staff's scaling, the rate applied to the ability, the contract review. B: the ratings move by draws bounded by the step limit (near the peak), by two or three times it, or
+  by the rate. C: the ratings and the ability age by the person's band (30-32, 33-34, 35-37, 38 and over), then 0x100c2800 and 0x100da5b0, and the return byte (the rate in r14,
+  as a signed halfword, is not 0). 144 refill sites (0x1077b770), 44 inlined pooled draws; the pooled second level 0x10119e90 is reachable only for 3 * r20 and r20 * (r13 + 2)
+  of part B when the step table is poked above 21845 (every other limit is a byte, a halfword or a double of a bounded single), and in C never.
+- Quirks of 0x10131e10 kept: the age is the signed low byte of the halfword at +0x5c (a 0x80..0xff byte is negative and ends C at once); r14 may hold a raw word (the rate's
+  upper half is ignored by `extsh`, so keep the word as the instruction left it); a draw below a halfword or byte limit tests the limit against zero first (nothing is drawn
+  for 0), but a draw below a double truncated to 0 takes the small arm whose `divw` by 0 does not fault (the quotient feeds a `mullw` by the same divisor); in C the 33-34 band's
+  0x3d test is the only one that loses a point on a sample that is NOT a multiple of three; the else-if and the independent ifs of the bands differ per rating (`0x36` above 15 and
+  above 5 are both applied, `0x1b` above 15 and above 5 are exclusive in the 35-37 band); the nudges at +0x1e and +0x39 (a sample modulo 2 through the clamp 0x1013aca0,
+  held to -125..125) need the rating below 15 in the 30-32 band and not in the 33-34 band. 0x100c2800 reads r9 and r10, which no instruction of C writes: they are what the
+  callees of A and B (0x10187650's among them) left, and the rewrite keeps them because it never touches them either (the typed clamp and the typed draws write r3/r4 only).
+  The clamp 0x1013aca0 is called typed (`add_clamped`); every other callee goes through the dispatcher at the original's return address (`owner`), so the checks run the callee's
+  generated body on both sides; the stack contract lists no reader of the bytes this routine leaves (`stack_contract.py module GAME.CPP`).
+- Checker (cases: `game_unit_checks_develop.cpp`, about 23,600 cases of this routine in ref-week, 36,257 for the unit): real people with a player record, random and constant samples,
+  the cursor swept so that the refill falls at every draw ordinal, the table of steps poked, the record's bytes at the thresholds' edges (`c-edge`: the draw against the level plus
+  the ambition plus a bonus, one value at a time; `c-nudge`: the ratings at +0x1e and +0x39 around 15; `c-target`: sweeps that reach the six refill sites of C the random cases
+  seldom do). 0x10131e10 is in the volatile-free list (its caller reads r3 only). The routine's returned byte is `extsh r14 != 0`; r14 may hold a raw word between the passes, but
+  every raw writer that survives to C is a difference of two halfwords or 0.2 times one, so the word is zero exactly when its low halfword is (checked on 35,000 cases; the mutant
+  that tests the whole word is therefore equivalent).
+
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 
 263 routines at 0x10751350..0x10768080 (22,909 instructions, fourteen compilation units) are the font scaler the game links:

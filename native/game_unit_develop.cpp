@@ -10,9 +10,10 @@
 //                              positive rate, the draws on a young or old person's rate, the rate applied to the ability, the contract review, the last draw
 //   B  0x10135614..0x10138a00  the branch on the rate of progress (f30) against the single 5: near the peak (f30 below 5) the ratings move by draws below the step
 //                              limit; before it (f30 from 5) by draws below two or three times the limit and the morale count, then by draws below the rate
-//   C  0x10138a00..0x1013ac84  from the age test `age > 29` to the epilogue: the closing adjustments and the return byte
-// The routine is GAME_UNIT_DRAFT until pass C's checks pass: a draft never runs in production. For the part still to come the rewrite hands the routine back to the
-// generated body at that part's first instruction (`Develop::resume_original`), so the draft is whole and the checker compares it with the original from the start.
+//   C  0x10138a00..0x1013ac84  from the age test `age > 29` to the epilogue: the ageing of the person's ratings and ability by age band (30-32, 33-34, 35-37, 38 and
+//                              over), the two closing calls (0x100c2800, 0x100da5b0) and the return byte (the rate is not 0)
+// While part C was still to write the rewrite handed the routine back to the generated body at the part's first instruction and ran it (a draft, never in production);
+// pass C wrote it, and the routine is routed.
 //
 // Registers. The original keeps its TOC cells and constants in r13-r31 for the whole routine and several variables in r13, r14, r16, r18, r20-r22 and f25-f31; a
 // callee saves them, and the call trace compares r13-r31 and f14-f31 at every call through the dispatcher, so each variable that the original holds in a register is
@@ -149,8 +150,43 @@ struct Develop {
     void before_peak();
     // The tail of both arms before the peak (0x101382f0..0x10138a00): two draws below the rate r14 against a draw below 100 move two signed ratings.
     void rate_draws();
-    // Hands the routine back to the generated body at `pc` (see its definition).
-    void resume_original(Frame& frame, std::uint32_t pc);
+    // Part C (0x10138a00..0x1013ac84): the ageing of the ratings by the person's age; then the closing calls and the return byte (0x1013ac60..0x1013ac84).
+    std::uint32_t part_c();
+    // Age 38 and over (0x10138a1c..0x1013943c).
+    void age_38_and_over();
+    // Ages 35 to 37 (0x1013943c..0x10139c28).
+    void ages_35_to_37();
+    // Ages 33 and 34 (0x10139c28..0x1013a518).
+    void ages_33_to_34();
+    // Ages 30 to 32 (0x1013a518..0x1013ac60).
+    void ages_30_to_32();
+
+    // The record's signed byte at `offset`.
+    std::int32_t rating(std::uint32_t offset) { return sext8(c.u8(record + offset)); }
+    // The ability falls by a draw: a draw below the ability (a signed halfword, none for 0) is above the level plus the ambition plus `bonus`; then the ability drops by a
+    // sample modulo `modulus`. `draw_back` is the first draw's refill return address, `sample_back` the second one's.
+    void ability_falls(std::int32_t bonus, std::int32_t modulus, std::uint32_t draw_back, std::uint32_t sample_back) {
+        const auto ability = sext16(c.u16(record + player_record::current));
+        k[16] = std::uint32_t(ability);
+        k[13] = std::uint32_t(below(ability, draw_back));
+        if (std::int32_t(k[13]) <= rating(player_record::level) + byte_of(person_field::ambition) + bonus) return;
+        const auto drop = sample(sample_back) % modulus;
+        c.put16(record + player_record::current, std::uint32_t(sext16(c.u16(record + player_record::current)) - drop));
+    }
+    // The rating at `offset` loses a sample modulo `modulus` (plus `plus`): the low byte of the difference.
+    void fade(std::uint32_t offset, std::int32_t modulus, std::int32_t plus, std::uint32_t refill_back) {
+        const auto lost = sext8(std::uint32_t(sample(refill_back) % modulus + plus));
+        c.put8(record + offset, std::uint32_t(rating(offset) - lost));
+    }
+    // The rating at `offset` loses 1 when a sample is (or, for `when_zero` false, is not) a multiple of three.
+    void fade_one_in_three(std::uint32_t offset, std::uint32_t refill_back, bool when_zero = true) {
+        if ((sample(refill_back) % 3 == 0) == when_zero) c.put8(record + offset, std::uint32_t(rating(offset) - 1));
+    }
+    // A sample modulo 2 (-1, 0 or 1; none when 0) moves the signed rating at `offset` (held in -125..125).
+    void nudge(std::uint32_t offset, std::uint32_t refill_back) {
+        const auto change = sext8(std::uint32_t(sample(refill_back) % 2));
+        if (change != 0) grow(offset, change, -0x7d, 0x7d);
+    }
 };
 
 bool Develop::open(Frame& frame, std::uint32_t argument) {
@@ -857,17 +893,122 @@ void Develop::rate_draws() {
     move(0x24, 0x101386a8, 0x10138790, 0x10138820, 0x10138890, 0x10138978);
 }
 
-// Part C is written by the next pass (.local/rewrites/game_unit/big_notes.md). Until then the rewrite hands the routine back to the generated body at the
-// first instruction of the part still to write: the registers the original holds there are in place (k and the FPRs), the generated code runs to
-// its own epilogue, which pops the frame and returns to the caller, and the frame's own epilogue afterwards restores the same values from the same slots. This makes
-// the draft comparable with the original (A is checked by what the generated tail does with the state it hands over) and it never runs in production (a draft).
-void Develop::resume_original(Frame& frame, std::uint32_t pc) {
-    k.sync();
-    // The link register is dead here (the tail's epilogue loads it from the frame); a value outside the module keeps the checker's call trace from pairing this entry
-    // into the middle of the routine with the last callee's `bl`.
-    c.set_lr(0);
-    c.s.pc = pc;
-    run_until(c.s, c.u32(frame.caller() + 8));
+void Develop::age_38_and_over() {
+    using namespace player_record;
+    // A person with the record's byte +0x14 or +0x15 at 20 and an ability above 50: the ability falls by a sample modulo 20 when a draw below it is above the level plus the
+    // ambition plus 10; with another byte of +0x10..+0x13 at 20 and such an ability, by a sample modulo 10 when the draw is above the level plus the ambition.
+    if (c.u8(record + attribute_14) == 0x14 || c.u8(record + attribute_15) == 0x14) {
+        if (sext16(c.u16(record + current)) > 0x32) ability_falls(10, 20, 0x10138a78, 0x10138bf4);
+    } else if (c.u8(record + attribute_11) == 0x14 || c.u8(record + attribute_13) == 0x14 || c.u8(record + attribute_10) == 0x14 || c.u8(record + attribute_12) == 0x14) {
+        if (sext16(c.u16(record + current)) > 0x32) ability_falls(0, 10, 0x10138cac, 0x10138e24);
+    }
+    if (rating(0x2e) > 15) fade(0x2e, 3, 0, 0x10138e98);
+    else if (rating(0x2e) > 5 && sample(0x10138f10) % 3 == 0) fade(0x2e, 2, 0, 0x10138f68);
+    if (rating(0x1b) > 8) fade(0x1b, 3, 1, 0x10138fd0);
+    if (rating(0x1b) > 4) fade_one_in_three(0x1b, 0x10139048);
+    if (rating(0x36) > 8) fade(0x36, 3, 1, 0x101390bc);
+    if (rating(0x36) > 4) fade_one_in_three(0x36, 0x10139134);
+    if (rating(0x1d) > 10) fade_one_in_three(0x1d, 0x101391a8);
+    if (rating(0x34) > 4) fade_one_in_three(0x34, 0x1013921c);
+    if (rating(0x3c) > 7) fade(0x3c, 3, 0, 0x10139290);
+    else if (rating(0x3c) > 4) fade_one_in_three(0x3c, 0x10139308);
+    if (rating(0x3d) > 7) fade(0x3d, 3, 0, 0x1013937c);
+    else if (rating(0x3d) > 4) fade_one_in_three(0x3d, 0x101393f4);
+}
+
+void Develop::ages_35_to_37() {
+    using namespace player_record;
+    if ((c.u8(record + attribute_14) == 0x14 || c.u8(record + attribute_15) == 0x14) && sext16(c.u16(record + current)) > 0x32)
+        ability_falls(10, 10, 0x101394a4, 0x10139620);
+    if (rating(0x2e) > 17) fade(0x2e, 2, 0, 0x10139694);
+    else if (rating(0x2e) > 10 && sample(0x10139700) % 3 == 0) fade(0x2e, 2, 0, 0x10139758);
+    if (rating(0x1b) > 15) fade(0x1b, 3, 0, 0x101397c0);
+    else if (rating(0x1b) > 5) fade_one_in_three(0x1b, 0x10139838);
+    if (rating(0x36) > 15) fade(0x36, 3, 0, 0x101398ac);
+    if (rating(0x36) > 5) fade_one_in_three(0x36, 0x10139920);
+    if (rating(0x1d) > 10) fade_one_in_three(0x1d, 0x10139994);
+    if (rating(0x34) > 8) fade_one_in_three(0x34, 0x10139a08);
+    if (rating(0x3c) > 15) fade(0x3c, 3, 0, 0x10139a7c);
+    else if (rating(0x3c) > 8) fade_one_in_three(0x3c, 0x10139af4);
+    if (rating(0x3d) > 15) fade(0x3d, 3, 0, 0x10139b68);
+    else if (rating(0x3d) > 10) fade_one_in_three(0x3d, 0x10139be0);
+}
+
+void Develop::ages_33_to_34() {
+    using namespace player_record;
+    // A person with a kind byte (+0x0f) or +0x11 / +0x12 at 20: an ambition above a sample modulo 11 plus 10 and the record's byte +0x44 above a sample modulo 15 plus 6
+    // let a draw below the ambition (not 0) nudge the signed ratings at +0x1e and +0x39 by a sample modulo 2 each.
+    if (c.u8(record + attribute_11) == 0x14 || c.u8(record + attribute_12) == 0x14 || rating(kind) != 0) {
+        if (byte_of(person_field::ambition) > sample(0x10139c7c) % 11 + 10 && rating(0x44) > sample(0x10139ce8) % 15 + 6) {
+            const auto ambition = byte_of(person_field::ambition);
+            k[16] = std::uint32_t(ambition);
+            k[13] = std::uint32_t(below(ambition, 0x10139d6c));
+            if (k[13] != 0) {
+                nudge(0x1e, 0x10139ed0);
+                nudge(0x39, 0x10139f34);
+            }
+        }
+    }
+    if ((c.u8(record + attribute_14) == 0x14 || c.u8(record + attribute_15) == 0x14) && sext16(c.u16(record + current)) > 100) {
+        const auto ability = sext16(c.u16(record + current));
+        k[16] = std::uint32_t(ability);
+        k[13] = std::uint32_t(below(ability, 0x10139fd0));
+        if (std::int32_t(k[13]) > rating(level) + byte_of(person_field::ambition) + 0x32) {
+            const auto drop = sample(0x1013a14c) % 6;
+            c.put16(record + current, std::uint32_t(sext16(c.u16(record + current)) - drop));
+        }
+    }
+    if (rating(0x1b) > 15) fade(0x1b, 2, 0, 0x1013a1bc);
+    else if (rating(0x1b) > 10) fade_one_in_three(0x1b, 0x1013a228);
+    if (rating(0x36) > 15) fade(0x36, 2, 0, 0x1013a29c);
+    else if (rating(0x36) > 10) fade_one_in_three(0x36, 0x1013a308);
+    if (c.u8(record + 0x1d) == 0x14) fade_one_in_three(0x1d, 0x1013a378);
+    if (rating(0x34) > 15) fade_one_in_three(0x34, 0x1013a3ec);
+    if (rating(0x3c) > 18) fade_one_in_three(0x3c, 0x1013a460);
+    // The rating at +0x3d loses 1 when the sample is NOT a multiple of three (the other tests lose on a multiple).
+    if (c.u8(record + 0x3d) == 0x14) fade_one_in_three(0x3d, 0x1013a4d0, false);
+}
+
+void Develop::ages_30_to_32() {
+    using namespace player_record;
+    // A person with +0x10, +0x11, +0x12 or the kind byte at 20: an ambition above a sample modulo 11 plus 10 and the byte +0x44 above a sample modulo 10 plus 6 let a draw
+    // below the ambition (not 0) nudge the signed ratings at +0x1e and +0x39 (each only below 15) by a sample modulo 2.
+    if (c.u8(record + attribute_11) == 0x14 || c.u8(record + attribute_12) == 0x14 || c.u8(record + kind) == 0x14 || c.u8(record + attribute_10) == 0x14) {
+        if (byte_of(person_field::ambition) > sample(0x1013a578) % 11 + 10 && rating(0x44) > sample(0x1013a5e4) % 10 + 6) {
+            const auto ambition = byte_of(person_field::ambition);
+            k[16] = std::uint32_t(ambition);
+            k[13] = std::uint32_t(below(ambition, 0x1013a664));
+            if (k[13] != 0) {
+                if (rating(0x1e) < 15) nudge(0x1e, 0x1013a7d8);
+                if (rating(0x39) < 15) nudge(0x39, 0x1013a84c);
+            }
+        }
+    } else if (c.u8(record + attribute_15) == 0x14 || c.u8(record + attribute_14) == 0x14 || c.u8(record + attribute_13) == 0x14) {
+        // +0x13..+0x15 at 20: an ambition above a sample modulo 6 plus 15 and the byte +0x44 above a sample modulo 11 plus 10; then only the rating at +0x1e (below 15).
+        if (byte_of(person_field::ambition) > sample(0x1013a8d8) % 6 + 15 && rating(0x44) > sample(0x1013a940) % 11 + 10) {
+            const auto ambition = byte_of(person_field::ambition);
+            k[16] = std::uint32_t(ambition);
+            k[13] = std::uint32_t(below(ambition, 0x1013a9c0));
+            if (k[13] != 0 && rating(0x1e) < 15) nudge(0x1e, 0x1013ab34);
+        }
+    }
+    if (rating(0x1b) > 18) fade_one_in_three(0x1b, 0x1013aba8);
+    if (rating(0x36) > 18) fade_one_in_three(0x36, 0x1013ac1c);
+}
+
+std::uint32_t Develop::part_c() {
+    // The person's age is the signed low byte of the halfword at +0x5c (the original reloads and tests it at each band).
+    const auto person_age = [&] { return sext8(c.u16(person + person_field::age)); };
+    if (person_age() > 29) {
+        if (person_age() > 37) age_38_and_over();
+        else if (person_age() > 34) ages_35_to_37();
+        else if (person_age() > 32) ages_33_to_34();
+        else ages_30_to_32();
+    }
+    // The closing calls (0x1013ac60), then the byte the caller tests: the rate (a signed halfword in r14) is not 0.
+    owner(0x100c2800, 0x1013ac68, {person});
+    owner(0x100da5b0, 0x1013ac70, {person});
+    return sext16(k[14]) != 0 ? 1u : 0u;
 }
 }  // namespace
 
@@ -888,7 +1029,6 @@ std::uint32_t develop_person(Cpu& c, std::uint32_t person) {
     d.contract_review();
     d.close_part_a();
     d.part_b();
-    d.resume_original(frame, 0x10138a00);  // pass C replaces this by part C and the epilogue
-    return c.r(3);
+    return d.part_c();
 }
 }

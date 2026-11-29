@@ -5,8 +5,8 @@
 // attribute bytes the peak age reads, years, level, ability, limit, ratings), its club (reputation, flag byte, links) and the injury manager's condition of the person, and
 // sets the pooled generator's cursor, salt and samples (`Setup::samples` are what the draws read in order; `cursor_back` samples before the pool's end the refill falls at
 // that draw), so that each draw site, its refill and the tests that depend on the draws and the data are reached; the refill 0x1077b770 is answered with a list. Some cases
-// force the first-call table build (the unit's guard bytes) and the missing record's assertion. The routine runs to its end on both sides: the draft hands the part not
-// written yet to the generated body (Develop::resume_original), so what is written is compared by what the tail does with the state it receives and by the call trace.
+// force the first-call table build (the unit's guard bytes) and the missing record's assertion. The routine runs to its end on both sides (pass A and B were written
+// while the part not yet written ran as the generated body, so each pass was compared by what that tail did with the state it received; pass C is the last part).
 //
 // Environment, for searches and coverage (never needed by the tests): CM_GAME_UNIT_TRACE_ALL=1 traces every case (the checker traces a sample), then `--show-sites` and
 // .local/rewrites/game_unit/big/sites.py count the call sites reached; CM_GAME_UNIT_DEVELOP_ALL=1 makes one case of every developable person.
@@ -15,7 +15,12 @@
 // so that the step limit r20 and the rate r14 at B's entry are known (r20 = max(step, -8); a value above 21845 makes the draws below three times it take their large arm,
 // whose second level 0x10119e90 the call trace pairs), the ages and the peak-age bytes of the record put f30 in each of its three ranges, and the record's bytes B reads
 // and writes (the ratings, the level and the years), the person's ambition, the club's flag byte and the row of the record in the table the cell -0x7a7c leads to are set
-// to their edges. Pass C adds its own cases in the same way (its draw sites need the cursor at their ordinals: `cursor_back`; and the samples poked as above).
+// to their edges.
+//
+// Part C's cases (the ageing by age band, from age 30): the person's age over 29 in each of its four bands (30-32, 33-34, 35-37, 38 and over), the record's attribute bytes
+// +0x0f..+0x15 at 20, the ability (+4) around 50 and 100, the ambition and the bytes +0x44, the ratings at +0x1b +0x1d +0x1e +0x2e +0x34 +0x36 +0x39 +0x3c +0x3d and the level
+// at the edges of the thresholds C tests (the passes before C move them too, so the setups are many), samples that are all one value (every draw modulo m and every test of a
+// draw comes out the same way in turn), and sweeps of the cursor from 0 to 130 so that the refill falls at each of C's 58 draws in turn (the draws before C take about 70).
 #include "game_unit_checks.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -366,6 +371,150 @@ GAME_UNIT_CASES("develop") {
             build(p);
         }
     }
+    // Part C (0x10138a00..0x1013ac84). The bands of the person's age, the attribute bytes at 20, the ability around 50 and 100, the ambition, the byte +0x44 and the ratings at
+    // their thresholds' edges, the samples random or one value, and the cursor swept so that the refill falls at each of C's draws.
+    const std::vector<std::uint32_t> c_ages{30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 41, 44, 29, 0x7f, 0x80, 0xc8, 0xff};
+    const std::vector<std::uint32_t> c_ratings{0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19, 20, 21, 0x7d, 0x7f, 0x80, 0xf0, 0xff};
+    const std::vector<std::uint32_t> c_abilities{0x30, 0x31, 0x32, 0x33, 0x34, 0x50, 0x63, 0x64, 0x65, 0x66, 0x96, 0xc8, 0x400, 0x7fff, 0x8000, 0, 1};
+    const std::vector<std::uint32_t> c_ambitions{0, 1, 2, 5, 10, 11, 12, 15, 16, 17, 20, 21, 22, 25, 30, 50, 100, 0x7f, 0x80, 0xff};
+    const std::vector<std::uint32_t> c_bytes44{0, 5, 6, 7, 10, 11, 12, 15, 16, 17, 20, 21, 22, 30, 0x7f, 0x80, 0xff};
+    const auto random_c = [&](unsigned ordinal) {
+        Setup p;
+        p.person = !managed.empty() && random() % 4 == 0 ? pick(managed) : pick(candidates);
+        p.age = pick(c_ages);
+        p.salt = pick(salts);
+        p.cursor_back = pick(backs);
+        p.reseeds = {pick(reseeds), pick(reseeds), pick(reseeds)};
+        p.label = "c " + std::to_string(ordinal);
+        const auto record = scenario.r32(p.person + 0x14);
+        if (random() % 5 != 0) { p.samples = random_samples(); p.salt = 0; p.reseeds = {0, 0, 0}; }
+        for (const std::uint32_t offset : {0x1bu, 0x1du, 0x1eu, 0x2eu, 0x34u, 0x36u, 0x39u, 0x3cu, 0x3du})
+            if (random() % 2 == 0) p.tweaks.push_back(w8(record + offset, pick(c_ratings)));
+        if (random() % 2 == 0) p.tweaks.push_back(w8(record + 0x44, pick(c_bytes44)));
+        for (const std::uint32_t offset : {0x0fu, 0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u})
+            if (random() % 3 == 0) p.tweaks.push_back(w8(record + offset, random() % 6 == 0 ? pick(bytes) : 0x14));
+        if (random() % 4 != 0) {
+            p.tweaks.push_back(w16(record + 4, pick(c_abilities)));
+            p.tweaks.push_back(w16(record + 6, 0x7fff));
+        }
+        if (random() % 4 != 0) p.tweaks.push_back(w8(p.person + 0x67, pick(c_ambitions)));
+        if (random() % 4 == 0) p.tweaks.push_back(w8(p.person + 0x14, 0));
+        return p;
+    };
+    for (unsigned i = 0; i < 1400; ++i) {
+        auto p = random_c(11000 + i);
+        // Peak ages lower than the person's age (+0x15 at 20 gives 28): the rate of progress is negative and the routine passes the near-peak part as most people of this age do.
+        if (random() % 3 == 0) p.tweaks.push_back(w8(scenario.r32(p.person + 0x14) + 0x15, 0x14));
+        build(p);
+    }
+    // Every sample the same value: the draws modulo 2, 3, 6, 10, 11, 15 and 20 and the draws below a limit come out the same way in turn.
+    for (const std::uint32_t value : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 9u, 10u, 11u, 12u, 14u, 15u, 16u, 19u, 20u, 21u, 24u, 30u, 33u, 60u, 99u, 0x7fffu, 0xffffu})
+        for (unsigned i = 0; i < 24; ++i) {
+            auto p = random_c(12000 + i);
+            p.samples = std::vector<std::uint32_t>(140, value);
+            p.salt = 0;
+            p.reseeds = {0, 0, 0};
+            p.cursor_back = pick(backs);
+            p.label = "c-constant " + std::to_string(value);
+            build(p);
+        }
+    // The refill at each draw of C's paths: the cursor swept over a few setups per band of ages.
+    for (unsigned i = 0; i < 22; ++i) {
+        auto p = random_c(13000 + i);
+        p.age = c_ages[i % 12];
+        p.samples = random_samples();
+        p.samples.resize(140, 1);
+        for (auto& v : p.samples) if (random() % 3 == 0) v = 0;
+        p.salt = 0;
+        p.reseeds = {0, 0, 0};
+        for (std::int32_t back = 0; back <= 130; ++back) {
+            p.cursor_back = back;
+            p.label = "c-sweep " + std::to_string(i);
+            build(p);
+        }
+    }
+    // The draws the random setups seldom put the refill at (the last draw of the oldest band, the ability's drop in the 33-34 band, the 0x3d byte's test that loses on a non-multiple,
+    // and the second alternative of the 30-32 band): a person whose record sends C down exactly one path with every sample one value, the cursor swept over every draw ordinal.
+    struct Target { const char* name; unsigned age; std::uint32_t sample; std::vector<std::pair<std::uint32_t, std::uint32_t>> bytes; std::uint32_t ability; std::uint32_t ambition; };
+    const std::vector<Target> targets{
+        {"oldest-0x3d", 38, 0, {{0x3d, 5}, {0x14, 0}, {0x15, 0}, {0x1b, 0}, {0x1d, 0}, {0x2e, 0}, {0x34, 0}, {0x36, 0}, {0x3c, 0}}, 0x20, 10},
+        {"oldest-0x3d-more", 41, 3, {{0x3d, 6}, {0x14, 0}, {0x15, 0}, {0x1b, 0}, {0x1d, 0}, {0x2e, 0}, {0x34, 0}, {0x36, 0}, {0x3c, 0}}, 0x20, 10},
+        {"33-ability", 33, 20000, {{0x14, 0x14}, {0x15, 0}, {0x0f, 0}, {0x11, 0}, {0x12, 0}}, 0x7000, 0},
+        {"34-ability", 34, 9999, {{0x14, 0}, {0x15, 0x14}, {0x0f, 0}, {0x11, 0}, {0x12, 0}}, 0x7000, 0},
+        {"33-0x3d", 33, 1, {{0x3d, 0x14}, {0x14, 0}, {0x15, 0}, {0x0f, 0}, {0x11, 0}, {0x12, 0}}, 0x20, 10},
+        {"30-second", 31, 7, {{0x15, 0x14}, {0x14, 0}, {0x13, 0}, {0x10, 0}, {0x11, 0}, {0x12, 0}, {0x0f, 0}, {0x44, 50}, {0x1e, 0}}, 0x20, 50},
+        {"32-second", 32, 7, {{0x13, 0x14}, {0x14, 0}, {0x15, 0}, {0x10, 0}, {0x11, 0}, {0x12, 0}, {0x0f, 0}, {0x44, 50}, {0x1e, 3}}, 0x20, 50},
+    };
+    for (const auto& target : targets)
+        for (unsigned who = 0; who < 3; ++who) {
+            Setup p;
+            p.person = candidates[(who * 977 + target.age * 31) % candidates.size()];
+            p.age = target.age;
+            const auto record = scenario.r32(p.person + 0x14);
+            for (const auto& [offset, value] : target.bytes) p.tweaks.push_back(w8(record + offset, value));
+            p.tweaks.push_back(w16(record + 4, target.ability));
+            p.tweaks.push_back(w16(record + 6, 0x7fff));
+            p.tweaks.push_back(w8(p.person + 0x67, target.ambition));
+            p.samples = std::vector<std::uint32_t>(190, target.sample);
+            p.salt = 0;
+            p.reseeds = {0, 0, 0};
+            for (std::int32_t back = 0; back <= 170; ++back) {
+                p.cursor_back = back;
+                p.label = std::string("c-target ") + target.name;
+                build(p);
+            }
+        }
+    // The edges of C's comparisons against a drawn value (a draw below the ability against the level plus the ambition plus a bonus; the ratings at +0x1e and +0x39 against 15):
+    // the sample is one value v and the draw below the ability a large value gives v itself, so v takes every value around level + ambition + bonus for several levels and
+    // ambitions (the passes before C move the level by a few, hence the many values), and the ratings at +0x1e and +0x39 run around 15.
+    struct Edge { unsigned age; std::vector<std::pair<std::uint32_t, std::uint32_t>> bytes; std::uint32_t ability; };
+    const std::vector<Edge> edges{
+        {38, {{0x14, 0x14}, {0x15, 0}}, 0x7000},                                  // 38 and over: the bonus 10 (+0x14)
+        {39, {{0x14, 0}, {0x15, 0}, {0x11, 0x14}}, 0x7000},                        // 38 and over: the bonus 0 (+0x11)
+        {36, {{0x14, 0x14}, {0x15, 0}}, 0x7000},                                  // 35 to 37: the bonus 10
+        {33, {{0x14, 0x14}, {0x15, 0}, {0x0f, 0}, {0x11, 0}, {0x12, 0}}, 0x7000},  // 33 and 34: the bonus 0x32 (+0x14, ability above 100)
+    };
+    for (const auto& edge : edges)
+        for (const std::uint32_t level : {2u, 6u, 11u})
+            for (const std::uint32_t ambition : {0u, 5u, 20u})
+                for (std::uint32_t v = 4; v <= 90; ++v) {
+                    Setup p;
+                    p.person = candidates[(edge.age * 131 + level * 7 + ambition) % candidates.size()];
+                    p.age = edge.age;
+                    const auto record = scenario.r32(p.person + 0x14);
+                    for (const auto& [offset, value] : edge.bytes) p.tweaks.push_back(w8(record + offset, value));
+                    p.tweaks.push_back(w16(record + 4, edge.ability));
+                    p.tweaks.push_back(w16(record + 6, 0x7fff));
+                    p.tweaks.push_back(w8(record + 0x3c, level));
+                    p.tweaks.push_back(w8(p.person + 0x67, ambition));
+                    p.samples = std::vector<std::uint32_t>(190, v);
+                    p.salt = 0;
+                    p.reseeds = {0, 0, 0};
+                    p.label = "c-edge";
+                    build(p);
+                }
+    // The nudged ratings at +0x1e and +0x39 in the 30-32 band (each only below 15): both around 15, with the draw below the ambition not 0 and the sample odd.
+    for (const std::uint32_t first : {13u, 14u, 15u, 16u, 17u})
+        for (const std::uint32_t second : {13u, 14u, 15u, 16u, 17u})
+            for (const bool alternative : {false, true})
+                for (const std::uint32_t v : {5u, 7u, 9u, 11u, 13u, 19u}) {
+                    Setup p;
+                    p.person = candidates[(first * 17 + second * 3 + v) % candidates.size()];
+                    p.age = 31;
+                    const auto record = scenario.r32(p.person + 0x14);
+                    for (const std::uint32_t offset : {0x0fu, 0x10u, 0x11u, 0x12u, 0x13u, 0x14u, 0x15u}) p.tweaks.push_back(w8(record + offset, 0));
+                    p.tweaks.push_back(w8(record + (alternative ? 0x15 : 0x11), 0x14));
+                    p.tweaks.push_back(w8(record + 0x44, 60));
+                    p.tweaks.push_back(w8(record + 0x1e, first));
+                    p.tweaks.push_back(w8(record + 0x39, second));
+                    p.tweaks.push_back(w16(record + 4, 0x20));
+                    p.tweaks.push_back(w8(p.person + 0x67, 60));
+                    p.samples = std::vector<std::uint32_t>(190, v);
+                    p.salt = 0;
+                    p.reseeds = {0, 0, 0};
+                    p.label = "c-nudge";
+                    build(p);
+                }
     // The first call's table build, and the missing record's assertion.
     for (unsigned i = 0; i < 3; ++i) {
         Setup p;

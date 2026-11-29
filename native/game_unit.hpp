@@ -137,11 +137,11 @@ void review_squad_dislikes(Cpu&);
 // least 500 and between the club's floor (+0xc) and ceiling (+0x10). The rows are freed. No result; its caller (0x1013afc0) hands r4-r10 on, so they are the last callee's.
 void run_chain_step(Cpu&, std::uint32_t competition);
 
-// Block `develop` (game_unit_develop.cpp), written in three passes (the routine is GAME_UNIT_DRAFT until the last): the daily development of one person.
+// Block `develop` (game_unit_develop.cpp), written in three passes (A, B, C): the daily development of one person.
 // 0x10131e10: the person's character bytes drift on one draw in ten; the rate of progress from the age's distance to the peak and its effect on the player record's
 // ratings; the four player values, the noise and the table steps; the injury manager's draws against the person's condition and injury; the club's and staff's scaling
 // of a positive rate; the draws on a young or an old person's rate; the rate applied to the current ability (+4 of the player record), the competition's pull on it,
-// the contract review it may ask for, and the ability held to the record's limit (+6). Pass A (0x10131e10..0x10135614) is written; pass B (0x10135614..) and
-// pass C (to the epilogue) run as the generated body from 0x10135614 (Develop::resume_original). Returns r3: one byte, the final rate's nonzero test (pass C), 0 after the missing-record assertion.
+// the contract review it may ask for, and the ability held to the record's limit (+6); then the ratings by branches on the rate of progress (pass B), and by the
+// person's age band, the two closing calls 0x100c2800 and 0x100da5b0 (pass C). Returns r3: one byte, the final rate's nonzero test, 0 after the missing-record assertion.
 std::uint32_t develop_person(Cpu&, std::uint32_t person);
 }
