@@ -367,6 +367,7 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     }
     case ScreenTemplate::match_report: layout_match_report(s, display, layout.canvas); break;
     case ScreenTemplate::daily_fixtures: layout_daily_fixtures(s, display, layout.canvas); break;
+    case ScreenTemplate::latest_scores: layout_latest_scores(s, display, layout.canvas); break;
     case ScreenTemplate::training_schedule: layout_training_schedule(s, display, layout.canvas); break;
     case ScreenTemplate::training_coaches: layout_training_coaches(s, display, layout.canvas); break;
     case ScreenTemplate::training: layout_training(s, display, layout.canvas); break;

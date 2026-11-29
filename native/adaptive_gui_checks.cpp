@@ -1212,14 +1212,15 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_nations_and_clubs_checks.hpp"
 #include "adaptive_training_schedule_checks.hpp"
 #include "adaptive_staff_profile_checks.hpp"
-#include "adaptive_training_checks.hpp"
 #include <map>
 #include <tuple>
 #include "adaptive_staff_views_checks.hpp"
+#include "adaptive_training_checks.hpp"
 #include "adaptive_transfer_history_checks.hpp"
 #include "adaptive_startup_checks.hpp"
 #include "adaptive_load_browser_checks.hpp"
 #include "adaptive_squad_numbers_checks.hpp"
+#include "adaptive_latest_scores_checks.hpp"
 #include "adaptive_setup_checks.hpp"
 #include "adaptive_club_file_checks.hpp"
 
@@ -1416,25 +1417,26 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--league-standings") league_standings_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--competition-history") competition_history_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--competition-fixtures") competition_fixtures_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--competition-tabs") competition_tabs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--daily-fixtures") daily_fixtures_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--staff-pages") staff_pages_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--compare-players") compare_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--staff-profile") training_builder(argv[1], TrainingPage::staff_profile);
         else if (argc == 3 && std::string_view(argv[2]) == "--training-coaches") training_builder(argv[1], TrainingPage::coaches);
         else if (argc == 3 && std::string_view(argv[2]) == "--training-schedule") training_builder(argv[1], TrainingPage::schedule);
         else if (argc == 3 && std::string_view(argv[2]) == "--training") training_builder(argv[1]);
-        else if (argc == 3 && std::string_view(argv[2]) == "--staff-pages") staff_pages_builder(argv[1]);
-        else if (argc == 3 && std::string_view(argv[2]) == "--compare-players") compare_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--nations-and-clubs") nations_and_clubs_builder(argv[1]);
-        else if (argc == 3 && std::string_view(argv[2]) == "--competition-tabs") competition_tabs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--transfer-history") transfer_history_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--startup") startup_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--load-browser") load_browser_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--squad-numbers") squad_numbers_builder(argv[1]);
-        else if (argc == 3 && std::string_view(argv[2]) == "--setup") { setup_screens(argv[1]); setup_password_builder(argv[1]); game_settings_builder(argv[1]); }
+        else if (argc == 3 && std::string_view(argv[2]) == "--latest-scores") latest_scores_builder(argv[1]);
         else if (argc >= 4 && std::string_view(argv[2]) == "--club-file-probe") club_file_probe(argv[1], argv[3]);
         else if (argc == 3 && std::string_view(argv[2]) == "--friendly-clubs") friendly_clubs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--report-requests") report_requests_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--proposal-players") proposal_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--save-info") save_info_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--setup") { setup_screens(argv[1]); setup_password_builder(argv[1]); game_settings_builder(argv[1]); }
         else if (argc == 3 && std::string_view(argv[2]) == "--player-tabs") {
             player_builder(argv[1], 3); player_builder(argv[1], 4);
         }

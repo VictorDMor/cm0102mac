@@ -102,6 +102,19 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         return first >= 0 && last >= first && std::uint32_t(last) < read(queue + 0x24) &&
                entries && read(entries + std::uint32_t(first) * 0x6c);
     }
+    case ScreenTemplate::latest_scores: {
+        // The group of the match day's queue this screen lists (history slot 14) and the entry the screen
+        // reads for the manager's own match (queue + 0x38); the opener hands both over for a live queue.
+        const auto queue_slot = read(toc - 0x7420);
+        const auto queue = queue_slot ? read(queue_slot) : 0;
+        if (!queue || !read(queue + 0x38)) return false;
+        const auto group = value(14), groups = read(queue + 0x10), count = read(queue + 0x18);
+        if (!group || !groups || group < groups || (group - groups) % 0x20 || (group - groups) / 0x20 >= count) return false;
+        const auto first = std::int32_t(read(group + 4)), last = std::int32_t(read(group + 8));
+        const auto entries = read(queue + 0x1c);
+        return first >= 0 && last >= first && std::uint32_t(last) < read(queue + 0x24) &&
+               entries && read(entries + std::uint32_t(first) * 0x6c);
+    }
     case ScreenTemplate::transfer_history:
         return transfer_browser_native_enabled();
     case ScreenTemplate::training_schedule:
@@ -277,6 +290,20 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         return mode >= 1 && mode <= 4;
     }
     case ScreenTemplate::player_details: {
+        if (builder == 0x1038e350) {
+            // Compare Players: the two players of the manager's comparison list (slots 1 and 2 of his
+            // club's entry), both real players, in the table view (history value 4 is the text view).
+            const auto count = read(toc - 0x7be4), list_cell = read(toc - 0x7b1c);
+            if (!instance || !count || !list_cell || value(4) == 1) return false;
+            const auto list = read(list_cell);
+            const auto slot = std::uint32_t(std::uint8_t(read(instance) - read(count) + 16));
+            if (!list || slot > 15) return false;
+            for (const auto at : {list + 0x68 + slot * 4, list + 0xa8 + slot * 4}) {
+                const auto person = read(at);
+                if (!person || !read(person + 0x14) || std::int32_t(read(person)) >= std::int32_t(read(count) - 16)) return false;
+            }
+            return true;
+        }
         const auto section = value(1);
         if (section < 1 || section > 5) return false;
         if (section == 5) {
@@ -303,20 +330,6 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
         if (section != 2 && (status == 2 || (section != 1 && status == 1))) return false;
         return section != 3 || s.memory.read<1>(staff + 0x60) != 5 ||
             (read(staff + 0x24) && status == 11);
-        if (builder == 0x1038e350) {
-            // Compare Players: the two players of the manager's comparison list (slots 1 and 2 of his
-            // club's entry), both real players, in the table view (history value 4 is the text view).
-            const auto count = read(toc - 0x7be4), list_cell = read(toc - 0x7b1c);
-            if (!instance || !count || !list_cell || value(4) == 1) return false;
-            const auto list = read(list_cell);
-            const auto slot = std::uint32_t(std::uint8_t(read(instance) - read(count) + 16));
-            if (!list || slot > 15) return false;
-            for (const auto at : {list + 0x68 + slot * 4, list + 0xa8 + slot * 4}) {
-                const auto person = read(at);
-                if (!person || !read(person + 0x14) || std::int32_t(read(person)) >= std::int32_t(read(count) - 16)) return false;
-            }
-            return true;
-        }
     }
     default: return true;
     }

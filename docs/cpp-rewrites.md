@@ -2621,6 +2621,19 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   Still classic: the competition team comparison `0x10073d00`. Its chart is painted into the canvas pixels by the
   builder (`0x1073b580` at 115,150-605,530, the chart object is freed before the layout runs), so moving the
   grids would leave the picture behind; adapting it needs the chart redrawn at the new rectangle.
+- The stand-alone Latest Scores screen (MATCH_SCREENS.CPP builder 0x1028ee30, opener 0x1028eca0 called by MATCH_DAY 0x101cb9d0 for each
+  group of the day's queue and by the menu bar, handler 0x1028ef40 with the screen's own commands in 0x10299ec0: 5 chooses a group, 6/8
+  turn the page, 7 toggles automatic paging) uses `latest_scores_layout.cpp`. It builds the same list as the live match's tab 8 through
+  0x10297e30/0x102988f0 (history slot 0 = 0 selects this wide variant): a 4-column list at 110,145-780,535 whose 17-row page capacity
+  is fixed by the builder (history slot 15), so the layout bounds and centres the list (up to 1320 px, rows up to 28 px) and keeps the
+  page; the title, the competition name with its link (145-640), the group drop-down (105-120, present when the queue marks two or more
+  groups, +0x2d) and the three pager controls (666-785 at y 85-105) follow its edges, and the footer becomes the compact equal Back/Next.
+  The headings' measured bounds (125...) shift with the list, and the refresh 0x102988f0 sends its bounds through the interpreter's
+  `live_match_update_rect`, which now also follows this screen's list. Gate: the history's group (slot 14) must be one of the live queue's
+  groups with a readable first fixture, and the queue's own entry (queue+0x38) must exist. The ref-week capture is not on a match day, so
+  `--latest-scores` builds the queue with the game's constructor 0x101cb060 for the capture's date (evening slot: 3 groups, 18 fixtures;
+  afternoon slot: 1 fixture) and marks the drop-down groups as 0x101cc810 would. Unexercised: a refresh after more than 17 results (page
+  turns reach only one page in the fixtures), the menu bar's own call, and other languages.
 - Games of the Day (MATCH_SCREENS.CPP 0x1028ae80) uses `daily_fixtures_layout.cpp`.
   Its nine-column list shares bounded tracks, retains original weights, initializes newly
   exposed rows (up to 30), and keeps its 20px navigation gap. Back/Next become equal 170px

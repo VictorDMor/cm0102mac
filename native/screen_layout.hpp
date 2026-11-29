@@ -13,7 +13,7 @@ struct ScreenRect {
     bool operator==(const ScreenRect&) const = default;
 };
 enum class LayoutAxis { fixed, stretch, trailing, centered };
-enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers,
+enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, latest_scores, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers,
     setup_choices, setup_name, setup_list };
 constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     switch (builder) {
@@ -33,11 +33,15 @@ constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     case 0x10065340: return ScreenTemplate::competition;
     case 0x1028c430: case 0x1028f280: return ScreenTemplate::match_report;
     case 0x1028ae80: return ScreenTemplate::daily_fixtures;
+    // MATCH_SCREENS' Latest Scores (opened by 0x1028eca0 from the match day and the menu bar).
+    case 0x1028ee30: return ScreenTemplate::latest_scores;
     case 0x103dc920: return ScreenTemplate::training_schedule;
     case 0x103ddd10: return ScreenTemplate::training_coaches;
     case 0x103d6db0: return ScreenTemplate::training;
     case 0x10103850: return ScreenTemplate::nations_and_clubs;
     case 0x10389ce0: return ScreenTemplate::player_details;
+    // Compare Players (opened by 0x10389bf0): the same details frame under the title, laid out by layout_compare_players.
+    case 0x1038e350: return ScreenTemplate::player_details;
     case 0x1031af20: return ScreenTemplate::search_tables;
     case 0x10329fd0: return ScreenTemplate::search_filters;
     case 0x10426aa0: return ScreenTemplate::transfer_history;
@@ -48,8 +52,6 @@ constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     // Message screens (title, one message at 110,140-780,545, a row of buttons that is a grid of one to
     // six columns or one standalone control): an offer for one of the manager's players from the news, a
     // completed transfer, a transfer-list confirmation, an offer's restriction and feedback messages, and a
-    // Compare Players (opened by 0x10389bf0): the same details frame under the title, laid out by layout_compare_players.
-    case 0x1038e350: return ScreenTemplate::player_details;
     // staff release. They get a dialog layout of their own.
     case 0x10421fb0: case 0x10423270: case 0x1042a810: case 0x10420b50: case 0x10421070:
     case 0x1009e8f0: return ScreenTemplate::message_screen;
