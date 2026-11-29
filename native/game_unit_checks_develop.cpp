@@ -11,7 +11,11 @@
 // Environment, for searches and coverage (never needed by the tests): CM_GAME_UNIT_TRACE_ALL=1 traces every case (the checker traces a sample), then `--show-sites` and
 // .local/rewrites/game_unit/big/sites.py count the call sites reached; CM_GAME_UNIT_DEVELOP_ALL=1 makes one case of every developable person.
 //
-// Passes B and C add cases for the parts they write (their draw sites need the cursor at their ordinals: `cursor_back`; and the samples poked as above).
+// Part B's cases (the branch on the rate of progress f30): the table of steps (the halfwords the rate and the step limit index) is poked to constants or to random values
+// so that the step limit r20 and the rate r14 at B's entry are known (r20 = max(step, -8); a value above 21845 makes the draws below three times it take their large arm,
+// whose second level 0x10119e90 the call trace pairs), the ages and the peak-age bytes of the record put f30 in each of its three ranges, and the record's bytes B reads
+// and writes (the ratings, the level and the years), the person's ambition, the club's flag byte and the row of the record in the table the cell -0x7a7c leads to are set
+// to their edges. Pass C adds its own cases in the same way (its draw sites need the cursor at their ordinals: `cursor_back`; and the samples poked as above).
 #include "game_unit_checks.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -253,6 +257,114 @@ GAME_UNIT_CASES("develop") {
         p.tweaks.push_back(w8(scenario.global(-0x7b9c) + scenario.r32(p.person) * 100 + 0xa, i % 2 == 0 ? 9 : 10));
         p.label = "review";
         build(p);
+    }
+    // Part B (0x10135614..0x10138a00). The table of steps is poked (every halfword to a constant, or each to a random value: the step limit r20 and the rate r14 at B's entry come
+    // from it), the record's bytes B reads and writes and the ambition to their edges, the byte at +4 of the person's row in the table the cell -0x7a7c leads to (its signed high
+    // nibble is compared with a draw modulo 4 plus 3), the club's flag byte; the ages and the peak bytes put the rate of progress in each of its ranges.
+    const auto steps = scenario.toc(-0x5508);
+    const auto rows_base = scenario.r32(scenario.global(-0x7a7c) + 0x6328);
+    const std::vector<std::uint32_t> step_values{0xfff4, 0xfff8, 0xfffd, 0xffff, 0, 1, 2, 3, 5, 8, 12, 20, 25, 100, 21845, 21846, 0x7fff, 0x8000};
+    const std::vector<std::uint32_t> rating_bytes{0, 1, 2, 5, 10, 14, 15, 16, 19, 20, 21, 50, 98, 99, 100, 101, 0x7d, 0x7e, 0x7f, 0x80, 0x83, 0xec, 0xff};
+    const std::vector<std::uint32_t> nibble_bytes{0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xa0, 0xf0, 0x0f, 0xff, 0x8f};
+    const std::vector<std::uint32_t> ambitions{0, 1, 3, 5, 6, 10, 15, 20, 0x80, 0xff};
+    const auto random_b = [&](unsigned ordinal) {
+        auto p = random_setup(ordinal);
+        const auto record = scenario.r32(p.person + 0x14), club = scenario.r32(p.person + 0x24);
+        p.label = "b " + std::to_string(ordinal);
+        p.age = pick(std::vector<unsigned>{15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 35, 38});
+        if (random() % 3 == 0) for (unsigned i = 0; i < 13; ++i) p.tweaks.push_back(w16(steps + 2 * i, pick(step_values)));
+        else if (random() % 2 == 0) { const auto v = pick(step_values); for (unsigned i = 0; i < 13; ++i) p.tweaks.push_back(w16(steps + 2 * i, v)); }
+        for (const std::uint32_t offset : {0x1bu, 0x1du, 0x21u, 0x24u, 0x1eu, 0x2cu, 0x2eu, 0x2fu, 0x34u, 0x36u, 0x39u, 0x3au, 0x3cu, 0x3du, 0x42u, 0x43u, 0x11u})
+            if (random() % 3 == 0) p.tweaks.push_back(w8(record + offset, pick(rating_bytes)));
+        if (random() % 2 == 0) p.tweaks.push_back(w8(p.person + 0x67, pick(ambitions)));
+        if (random() % 2 == 0) p.tweaks.push_back(w8(rows_base + scenario.r32(record) * 8 + 4, pick(nibble_bytes)));
+        if (random() % 3 == 0) p.tweaks.push_back(w8(club + 0x240, pick(rating_bytes)));
+        if (random() % 4 == 0) p.tweaks.push_back(w8(record + 0x15, 0x14));
+        return p;
+    };
+    for (unsigned i = 0; i < 1500; ++i) build(random_b(7000 + i));
+    // The step limit above 21845 (every halfword of the table): the draws below three times it take their large arm, whose second level is the pooled draw 0x10119e90; the
+    // young person puts f30 above cn(3), and the samples are small and arbitrary ones so that the draw modulo 2 that scales one of the limits comes out odd as well as even.
+    for (unsigned i = 0; i < 400; ++i) {
+        auto p = random_b(9000 + i);
+        p.age = pick(std::vector<unsigned>{15, 16, 17, 18, 19, 20, 21});
+        const auto v = pick(std::vector<std::uint32_t>{21846, 22000, 30000, 0x7fff, 0x7fff, 21846});
+        for (unsigned j = 0; j < 13; ++j) p.tweaks.push_back(w16(steps + 2 * j, v));
+        p.samples = random_samples();
+        p.salt = 0;
+        p.reseeds = {0, 0, 0};
+        p.cursor_back = pick(backs);
+        p.label = "b-large " + std::to_string(i);
+        build(p);
+    }
+    // Pass A's open mutant: the condition test of the rate's hold in apply_rate (the condition above 0x41a, the rate negative, the person under 30). The table of steps holds
+    // the negative rate in every halfword (nothing before the test changes a negative rate of a person of 28 or 29 with an ambition of 10 and a peak of 28), the ability is
+    // small and large (the hold is -1 or a twentieth of the ability: -2 and below needs 40 and more), and the condition is at, one below and one above the edge.
+    for (const std::uint32_t condition : {0x419u, 0x41au, 0x41bu, 0x41cu})
+        for (const unsigned age : {28u, 29u})
+            for (const std::uint32_t rate : {0xfffeu, 0xfffdu, 0xfffbu, 0xfff4u, 0xffecu})
+                for (const std::uint32_t ability : {1u, 2u, 10u, 20u, 39u, 40u, 41u, 60u, 99u, 100u, 120u}) {
+                    Setup p;
+                    p.person = candidates[(condition + age + rate + ability) % candidates.size()];
+                    if (std::ranges::find(injured, p.person) != injured.end()) p.person = candidates[(condition + age + rate + ability + 1) % candidates.size()];
+                    p.age = age;
+                    p.samples = std::vector<std::uint32_t>(100, 0);
+                    p.salt = 0;
+                    p.reseeds = {0, 0, 0};
+                    set_condition(p, condition);
+                    for (unsigned j = 0; j < 13; ++j) p.tweaks.push_back(w16(steps + 2 * j, rate));
+                    const auto record = scenario.r32(p.person + 0x14);
+                    p.tweaks.push_back(w16(record + 4, ability));
+                    p.tweaks.push_back(w16(record + 6, 0x7fff));
+                    p.tweaks.push_back(w8(record + 0x15, 0x14));
+                    p.tweaks.push_back(w8(p.person + 0x67, 10));
+                    p.label = "hold";
+                    build(p);
+                }
+    // A young person far before the peak with every sample the same (31, 32, ...): the injured-condition draws lower the morale count r18 (the condition 1200 passes the
+    // second test: 1200 above the sample plus 750; the draw modulo 3 of 31 is 1), and the club's flag byte at the edge of the draw modulo 31 (0 for 31, 1 for 32) decides
+    // whether the negative count is forgiven in far_before_peak.
+    for (const std::uint32_t sample_value : {31u, 32u, 61u, 62u, 93u, 124u, 155u})
+        for (const std::uint32_t flag : {0u, 1u, 2u, 3u, 20u, 0x7fu})
+            for (const unsigned age : {15u, 17u, 20u}) {
+                Setup p;
+                p.person = managed.empty() ? candidates[(sample_value * 5 + flag + age) % candidates.size()] : managed[(sample_value * 5 + flag + age) % managed.size()];
+                if (std::ranges::find(injured, p.person) != injured.end()) p.person = candidates[(sample_value + flag + age) % candidates.size()];
+                p.age = age;
+                p.samples = std::vector<std::uint32_t>(100, sample_value);
+                p.salt = 0;
+                p.reseeds = {0, 0, 0};
+                set_condition(p, 1200);
+                p.tweaks.push_back(w8(scenario.r32(p.person + 0x24) + 0x240, flag));
+                p.tweaks.push_back(w8(p.person + 0x67, 10));
+                p.label = "morale";
+                build(p);
+            }
+    // The refill at the draw below a positive morale count (before the peak, the count above 0 and the level above 15): sweeps over young people with the level byte at 16..20.
+    for (unsigned i = 0; i < 40; ++i) {
+        auto p = random_b(10000 + i);
+        p.age = pick(std::vector<unsigned>{15, 16, 17, 18, 19, 20, 21, 22});
+        p.tweaks.push_back(w8(scenario.r32(p.person + 0x14) + 0x3c, 16 + random() % 5));
+        p.samples = random_samples();
+        p.salt = 0;
+        p.reseeds = {0, 0, 0};
+        for (std::int32_t back = 20; back <= 100; ++back) {
+            p.cursor_back = back;
+            p.label = "b-level " + std::to_string(i);
+            build(p);
+        }
+    }
+    // The refill at each draw of B's paths: a sweep of the cursor over fewer setups.
+    for (unsigned i = 0; i < 36; ++i) {
+        auto p = random_b(8000 + i);
+        p.samples = random_samples();
+        p.salt = 0;
+        p.reseeds = {0, 0, 0};
+        for (std::int32_t back = 20; back <= 100; ++back) {
+            p.cursor_back = back;
+            p.label = "b-sweep " + std::to_string(i);
+            build(p);
+        }
     }
     // The first call's table build, and the missing record's assertion.
     for (unsigned i = 0; i < 3; ++i) {

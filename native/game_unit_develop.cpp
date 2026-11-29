@@ -8,7 +8,8 @@
 //   A  0x10131e10..0x10135614  the opening (the sort tables of the first call, the record, the peak age), the character drift, the rate of progress and its effect
 //                              on the ratings, the four player values, the noise and the step table, the injury and morale draws, the club's and staff's scaling of a
 //                              positive rate, the draws on a young or old person's rate, the rate applied to the ability, the contract review, the last draw
-//   B  0x10135614..0x10138a00  the branch on the rate of progress (f30) against the single 5
+//   B  0x10135614..0x10138a00  the branch on the rate of progress (f30) against the single 5: near the peak (f30 below 5) the ratings move by draws below the step
+//                              limit; before it (f30 from 5) by draws below two or three times the limit and the morale count, then by draws below the rate
 //   C  0x10138a00..0x1013ac84  from the age test `age > 29` to the epilogue: the closing adjustments and the return byte
 // The routine is GAME_UNIT_DRAFT until pass C's checks pass: a draft never runs in production. For the part still to come the rewrite hands the routine back to the
 // generated body at that part's first instruction (`Develop::resume_original`), so the draft is whole and the checker compares it with the original from the start.
@@ -24,6 +25,7 @@
 // Callees go through the dispatcher at the original's return addresses (`owner`), never typed: a check leaves the other units' hooks off, so the original runs their
 // generated bodies, and a typed owner would leave other r4-r10 than the generated body does (0x100c2800 in part C reads r9 and r10 that 0x10187650 leaves).
 #include "aot_runtime.hpp"
+#include "game_unit.hpp"
 #include "game_unit_detail.hpp"
 #include "game_unit_pool.hpp"
 #include <bit>
@@ -89,6 +91,15 @@ struct Develop {
         if (limit == 0) return std::int32_t(0u - std::uint32_t(sample(refill_back)));
         return draw_word(c, k, pool, limit, result, k[25], refill_back, call_back);
     }
+    // The draw below a limit that may reach beyond +-0xffff and that the original tests against zero first (a limit of 0 draws nothing and gives 0): a larger one takes the
+    // large arm (a double's quotient, then the second level 0x10119e90 called at `call_back`); `result` is the register that holds the quotient at that call.
+    std::int32_t below_nonzero(std::int32_t limit, unsigned result, std::uint32_t refill_back, std::uint32_t call_back) {
+        return limit == 0 ? 0 : draw_word(c, k, pool, limit, result, k[25], refill_back, call_back);
+    }
+    // `value + change` at a byte of the player record, held between `minimum` and `maximum` (0x1013aca0, called as the original does: record byte, change, bounds).
+    void grow(std::uint32_t offset, std::int32_t change, std::int32_t minimum, std::int32_t maximum) {
+        c.put8(record + offset, std::uint32_t(std::uint8_t(add_clamped(c, std::int8_t(c.u8(record + offset)), std::int8_t(change), std::int8_t(minimum), std::int8_t(maximum)))));
+    }
     // `bl` to another unit's routine (an owner the original's page calls in place, or a generated one): through the dispatcher at the original's return address, the
     // non-volatile registers as held. A typed call would run the owner's C++ on both sides of a check, where the original's callee runs generated (the checks leave the
     // other units' hooks off) and leaves other volatile registers (0x100c2800 in part C reads r9 and r10, which these callees leave): the dispatcher keeps both alike.
@@ -128,6 +139,16 @@ struct Develop {
     void contract_review();
     // The draw that replaces f30 (0x1013541c..0x10135614), the last of part A.
     void close_part_a();
+    // Part B (0x10135614..0x10138a00): the branch on the rate of progress f30 against the single 5.
+    void part_b();
+    // f30 below 5: the person is near or past the peak (0x10135620..0x10136904): the ratings of the record move by draws bounded by the step limit r20.
+    void near_peak();
+    // f30 above the constant cn(3): far before the peak (0x10136914..0x101375d4): draws bounded by three times the step limit.
+    void far_before_peak();
+    // f30 between 5 and cn(3) (0x101375d4..0x101382f0): the morale count and the ratings, on draws bounded by twice the step limit.
+    void before_peak();
+    // The tail of both arms before the peak (0x101382f0..0x10138a00): two draws below the rate r14 against a draw below 100 move two signed ratings.
+    void rate_draws();
     // Hands the routine back to the generated body at `pc` (see its definition).
     void resume_original(Frame& frame, std::uint32_t pc);
 };
@@ -694,7 +715,149 @@ void Develop::close_part_a() {
     put_f(30, from_signed_single(std::int32_t(k[13])));
 }
 
-// Parts B and C are written by the next passes (.local/rewrites/game_unit/big_notes.md). Until then the rewrite hands the routine back to the generated body at the
+void Develop::part_b() {
+    fp.fcmp(0, f(30), fl(5));
+    if (!(f(30) >= fl(5))) {
+        near_peak();
+        return;
+    }
+    fp.fcmp(0, f(30), cn(3));
+    if (f(30) > cn(3)) far_before_peak();
+    else before_peak();
+    rate_draws();
+}
+
+void Develop::near_peak() {
+    using namespace player_record;
+    // f25: a single from the record's years: cn(0x30) * single(cn(0x25) * years + cn(0x2a)) / cn(8), at least cn(3) (below it the single 6).
+    put_f(25, fp.frsp(fp.multiply_add(0x10135658, cn(0x25), from_signed(sext8(c.u8(record + years))), cn(0x2a))));
+    put_f(25, fp.frsp(fp.fdiv(fp.fmul(cn(0x30), f(25)), cn(8))));
+    fp.fcmp(0, f(25), cn(3));
+    if (!(f(25) >= cn(3))) put_f(25, fl(6));
+    const auto limit = [&] { return sext16(k[20]); };
+    // A draw below the step limit, divided by f25, moves a rating up (held in 1..20).
+    const auto step = [&](std::uint32_t offset, std::uint32_t refill_back, std::uint32_t call_back) {
+        k[13] = std::uint32_t(below_nonzero(limit(), 13, refill_back, call_back));
+        grow(offset, truncated(fp.fdivs(from_signed_single(std::int32_t(k[13])), f(25))), 1, 0x14);
+    };
+    step(0x1b, 0x101356a8, 0x10135790);
+    step(0x1d, 0x10135870, 0x10135958);
+    step(0x2e, 0x10135a38, 0x10135b20);
+    step(0x34, 0x10135c00, 0x10135ce8);
+    step(0x36, 0x10135dc8, 0x10135eb0);
+    // The rating at +0x3c also takes the morale count (a single) with the draw.
+    k[13] = std::uint32_t(below_nonzero(limit(), 13, 0x10135f90, 0x10136078));
+    grow(0x3c, truncated(fp.fadds(from_signed_single(sext8(k[18])), fp.fdivs(from_signed_single(std::int32_t(k[13])), f(25)))), 1, 0x14);
+    step(0x3d, 0x1013617c, 0x10136264);
+    // A draw below the rate (a signed halfword) moves the signed rating at +0x3a (held in -125..125).
+    k[13] = std::uint32_t(below_nonzero(sext16(k[14]), 13, 0x10136344, 0x1013642c));
+    grow(0x3a, std::int32_t(k[13]), -0x7d, 0x7d);
+    // A rating below 100 (the one at +0x43 also above 0) becomes the larger of cn(0x26) times itself and itself plus five.
+    const auto stretch = [&](std::uint32_t offset, bool positive_only) {
+        const auto value = sext8(c.u8(record + offset));
+        if ((positive_only && value <= 0) || value >= 100) return;
+        const auto scaled = fp.fmul(cn(0x26), from_signed(value));
+        const auto plus_five = from_signed(value + 5);
+        fp.fcmp(0, scaled, plus_five);
+        // Both arms compute their value again (the floating-point status follows the last operation).
+        const auto chosen = scaled > plus_five ? fp.fmul(cn(0x26), from_signed(value)) : from_signed(value + 5);
+        c.put8(record + offset, std::uint32_t(truncated(chosen)));
+    };
+    stretch(0x43, true);
+    // A draw below the person's ambition against a draw modulo 50: a hit moves the rating at +0x21 by a draw modulo 2.
+    k[16] = std::uint32_t(byte_of(person_field::ambition));
+    k[13] = std::uint32_t(below(std::int32_t(k[16]), 0x101365c8));
+    if (std::int32_t(k[13]) > sample(0x10136724) % 50) grow(0x21, sample(0x10136784) % 2, 1, 0x14);
+    if (sext8(c.u8(record + attribute_11)) > sample(0x101367e4) % 5 + 15) stretch(0x39, false);
+}
+
+void Develop::far_before_peak() {
+    // Draws below three times the step limit: tenths of them move the ratings at +0x21, +0x42 and +0x2c; the +0x2f one follows a sample modulo 2 that scales its limit.
+    const auto triple = [&](std::uint32_t offset, std::uint32_t refill_back, std::uint32_t call_back) {
+        k[13] = std::uint32_t(below_nonzero(3 * sext16(k[20]), 13, refill_back, call_back));
+        grow(offset, std::int32_t(k[13]) / 10, 1, 0x14);
+    };
+    triple(0x21, 0x1013694c, 0x10136a40);
+    k[13] = std::uint32_t(sample(0x10136b14) % 2);
+    k[16] = std::uint32_t(below_nonzero(sext16(k[20]) * (std::int32_t(k[13]) + 2), 16, 0x10136b74, 0x10136c7c));
+    grow(0x2f, std::int32_t(k[16]) / 10, 1, 0x14);
+    triple(0x42, 0x10136d74, 0x10136e68);
+    triple(0x2c, 0x10136f54, 0x10137048);
+    // r13 holds the address of the record's row in the table the game's cell -0x7a7c leads to (+0x6328, eight bytes a row) across the next draw. The row's byte at +4 has
+    // a signed nibble in its high half: above a draw modulo 4 plus 3 the morale count rises.
+    k[13] = c.u32(cell(c, -0x7a7c) + 0x6328) + (c.u32(c.u32(person + person_field::record_ptr)) << 3);
+    const auto roll = sample(0x10137138) % 4;
+    const auto nibble = sext8(c.u8(k[13] + 4)) >> 4;
+    if (nibble > roll + 3) k[18] = std::uint32_t(sext8(k[18] + 1));
+    // A club with a flag byte above a draw modulo 31 forgives a negative morale count.
+    if (club != 0) {
+        const auto chance = sample(0x101371ac) % 31;
+        if (sext8(c.u8(club + 0x240)) > chance && sext8(k[18]) < 0) k[18] = 0;
+    }
+    using namespace player_record;
+    const auto share = [&](std::uint32_t offset, std::uint32_t refill_back, std::uint32_t call_back) {
+        k[13] = std::uint32_t(below_nonzero(3 * sext16(k[20]), 13, refill_back, call_back));
+        grow(offset, divide(std::int32_t(k[13]), 10 - 2 * sext8(k[18])), 1, 0x14);
+    };
+    if (sext8(c.u8(record + level)) < sext8(c.u8(record + years)) + 5) share(0x3c, 0x10137258, 0x1013734c);
+    share(0x3d, 0x10137430, 0x10137524);
+}
+
+void Develop::before_peak() {
+    using namespace player_record;
+    // A negative morale count: reset to 0 when the years exceed the level by more than 2, or on a draw below the years above a draw modulo 20; else the count moves up by a
+    // draw below itself plus one.
+    if (sext8(k[18]) < 0) {
+        if (sext8(c.u8(record + years)) > sext8(c.u8(record + level)) + 2) k[18] = 0;
+        else {
+            k[16] = std::uint32_t(sext8(c.u8(record + years)));
+            k[13] = std::uint32_t(below(std::int32_t(k[16]), 0x10137634));
+            if (std::int32_t(k[13]) > sample(0x10137790) % 20) k[18] = 0;
+            else {
+                const auto limit = sext8(k[18]) + 1;
+                k[13] = std::uint32_t(limit == 0 ? 0 : below(limit, 0x1013780c));
+                k[18] = std::uint32_t(sext8(k[18] + k[13]));
+            }
+        }
+    }
+    // A positive count with the level above 15 becomes a draw below itself; the count moves the level.
+    if (sext8(k[18]) > 0 && sext8(c.u8(record + level)) > 15) {
+        k[13] = std::uint32_t(below(sext8(k[18]), 0x101379c4));
+        k[18] = std::uint32_t(sext8(k[13]));
+    }
+    grow(level, std::int32_t(k[18]), 1, 0x14);
+    // A level more than five above the years: on a draw below the ambition that comes out 0, a draw modulo 2 lowers it.
+    if (sext8(c.u8(record + level)) > sext8(c.u8(record + years)) + 5) {
+        k[16] = std::uint32_t(byte_of(person_field::ambition));
+        k[13] = std::uint32_t(below(std::int32_t(k[16]), 0x10137b88));
+        if (k[13] == 0) c.put8(record + level, std::uint32_t(sext8(c.u8(record + level)) - sample(0x10137cec) % 2));
+    }
+    const auto doubled = [&](std::uint32_t offset, std::uint32_t refill_back, std::uint32_t call_back) {
+        k[13] = std::uint32_t(below_nonzero(2 * sext16(k[20]), 13, refill_back, call_back));
+        grow(offset, std::int32_t(k[13]) / 10, 1, 0x14);
+    };
+    doubled(0x21, 0x10137d58, 0x10137e4c);
+    k[13] = std::uint32_t(below_nonzero(2 * sext16(k[20]), 13, 0x10137f30, 0x10138024));
+    grow(0x2f, divide(std::int32_t(k[13]), sample(0x101380c4) % 6 + 10), 1, 0x14);
+    doubled(0x42, 0x1013814c, 0x10138240);
+}
+
+void Develop::rate_draws() {
+    // The rate r14 (a signed halfword) bounds a draw (the zero rate draws nothing); a draw modulo 100 below it lets a second draw below the rate move a signed rating (held
+    // in -125..125), twice: the ratings at +0x1e and +0x24.
+    const auto move = [&](std::uint32_t offset, std::uint32_t first_refill, std::uint32_t first_call, std::uint32_t roll_refill, std::uint32_t second_refill,
+                          std::uint32_t second_call) {
+        k[13] = std::uint32_t(below_nonzero(sext16(k[14]), 13, first_refill, first_call));
+        if (std::int32_t(k[13]) > sample(roll_refill) % 100) {
+            k[13] = std::uint32_t(below_nonzero(sext16(k[14]), 13, second_refill, second_call));
+            grow(offset, std::int32_t(k[13]), -0x7d, 0x7d);
+        }
+    };
+    move(0x1e, 0x10138320, 0x10138408, 0x10138498, 0x10138508, 0x101385f0);
+    move(0x24, 0x101386a8, 0x10138790, 0x10138820, 0x10138890, 0x10138978);
+}
+
+// Part C is written by the next pass (.local/rewrites/game_unit/big_notes.md). Until then the rewrite hands the routine back to the generated body at the
 // first instruction of the part still to write: the registers the original holds there are in place (k and the FPRs), the generated code runs to
 // its own epilogue, which pops the frame and returns to the caller, and the frame's own epilogue afterwards restores the same values from the same slots. This makes
 // the draft comparable with the original (A is checked by what the generated tail does with the state it hands over) and it never runs in production (a draft).
@@ -724,7 +887,8 @@ std::uint32_t develop_person(Cpu& c, std::uint32_t person) {
     d.apply_rate();
     d.contract_review();
     d.close_part_a();
-    d.resume_original(frame, 0x10135614);  // pass B replaces this by part B and resumes at part C's first instruction; pass C removes the resume
+    d.part_b();
+    d.resume_original(frame, 0x10138a00);  // pass C replaces this by part C and the epilogue
     return c.r(3);
 }
 }
