@@ -9,3 +9,4 @@
 #include "game_unit_routines_middle.inc"
 #include "game_unit_routines_squad.inc"
 #include "game_unit_routines_chain.inc"
+#include "game_unit_routines_develop.inc"

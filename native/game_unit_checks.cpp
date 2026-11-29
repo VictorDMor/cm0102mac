@@ -499,6 +499,7 @@ void compare_traces(State& s, std::uint32_t entry) {
                     accepted_finding(call.back, call.target, 3 + n)) { ++accepted_seen; continue; }
                 auto& finding = trace_findings[{call.back, call.target, 3 + n}];
                 if (!finding.count++) { finding.original = call.arguments[n]; finding.rewrite = other.arguments[n]; }
+                if (options.show_faults) std::cerr << "argument finding in [" << current_label << "]: r" << 3 + n << " at " << hex_address(call.back - 4) << " original " << std::hex << call.arguments[n] << " rewrite " << other.arguments[n] << std::dec << '\n';
             }
         // Native-first under the per-reader contract: only the arguments a callee reads are compared. The
         // stack audit's readers of what this unit leaves (tools/stack_contract.py module GAME.CPP; the brief

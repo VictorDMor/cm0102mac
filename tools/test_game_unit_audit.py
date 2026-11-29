@@ -58,6 +58,9 @@ ROUTED = {0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0
           0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520, 0x101317c0,
           0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070, 0x10131070, 0x10119e90,
           0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0, 0x1013b040}
+# Written but not routed: GAME_UNIT_DRAFT entries run in the check tools only (their page carries the hook, which declines outside a checker): the block `develop`
+# (0x10131e10, the person's daily development) while its parts B and C are being written.
+DRAFTS = {0x10131e10}
 # The pool (TOC -0x54ec): a zero byte, "nomemcheck", the texts, then the name and the version format.
 POOL = 0x107a7524
 NAME = 0x107a7558
@@ -173,9 +176,9 @@ class GameUnitAuditTests(unittest.TestCase):
         listed = audit.rewritten(drafts=True)
         for entry, end, expected in listed:
             self.assertEqual(pinned[entry], (end, expected))
-        self.assertEqual({entry for entry, _, _ in listed}, ROUTED)
+        self.assertEqual({entry for entry, _, _ in listed}, ROUTED | DRAFTS)
         self.assertEqual({entry for entry, _, _ in audit.rewritten()}, ROUTED)
-        self.assertEqual(set(audit.GAME_UNIT_HOOKED), ROUTED)
+        self.assertEqual(set(audit.GAME_UNIT_HOOKED), ROUTED | DRAFTS)
         self.assertNotIn(audit.ENGINE_INITIALIZER, ROUTED)
         # The adapter owns exactly the routed entries. The one entry another audit owns is the engine initializer, which
         # this unit never hooks: its owner stays the engine-initialization adapter.
@@ -183,7 +186,7 @@ class GameUnitAuditTests(unittest.TestCase):
             owners = [owner for at, owner in OWNER_REPLACEMENTS if at == entry]
             semantic = [owner for at, owner in SEMANTIC_REPLACEMENTS if at == entry]
             other = ['engine_initialization_adapter'] if entry == audit.ENGINE_INITIALIZER else []
-            self.assertEqual(owners, ([audit.OWNER] if entry in ROUTED else []) + other, hex(entry))
+            self.assertEqual(owners, ([audit.OWNER] if entry in ROUTED | DRAFTS else []) + other, hex(entry))
             self.assertEqual(semantic, other, hex(entry))
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             audit.require_game_unit_index(db)
@@ -197,7 +200,7 @@ class GameUnitAuditTests(unittest.TestCase):
             normal = generate_page(page, part, selected, userops=self.program['userops'])
             audit.require_game_unit_hooks(page, part, normal)
             on_page = [entry for entry in ENTRIES if entry >> 12 == page]
-            hooked = [entry for entry in on_page if entry in ROUTED]
+            hooked = [entry for entry in on_page if entry in ROUTED | DRAFTS]
             # The adapter header is included by every page that carries one of the unit's hooks (and by the callers' pages,
             # where the call sites reach the owner in place).
             if hooked:
@@ -205,7 +208,7 @@ class GameUnitAuditTests(unittest.TestCase):
             for entry in on_page:
                 hook = audit.game_unit_hook(entry)
                 step = f's.step(0x{entry:x});'
-                if entry not in ROUTED:
+                if entry not in ROUTED | DRAFTS:
                     self.assertNotIn(hook, normal)
                     # An entry that carries an owner's hook of its own (the engine initializer) has no plain step.
                     if step not in normal:
