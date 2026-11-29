@@ -3156,6 +3156,21 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   0x10780fc0 is served by the checker. A routine the rewrite calls typed, bypassing the dispatcher (0x10718360 month, 0x10718130 days between, owners called in place),
   must not be answered: the answer would reach the original only. 0x1011b920 reads r8-r10 at its return through HOST_COUNTRY (volatile mask 0x70).
 
+- Block `squad` (1,418 instructions, `game_unit_squad.cpp`): 0x1013d7a0, the daily pass over the squads' dislikes: ten pairs of squad-mates at random clubs, then on days divisible
+  by 50 a hundredth of the clubs settled (0x1013edd0), on any other day every person but the last 16 with a record, a preferences record, a club and a contract scored and
+  maybe recorded (0x1013ef40, 0x100ea600, 0x1037fa80). It reads no stack and its callees read only r3-r5 (all explicit); its caller reads nothing after it, so no leftover
+  register is mirrored (`volatile_free`). The shared draw code (`Pool`, `next_sample`, `draw_small`, `draw_word`) moved to `game_unit_pool.hpp`. 16 refill sites, 11
+  inlined large arms of which only the two club-count draws can run (every other limit is a signed byte plus 5 or a sum of five bytes less 43).
+- Quirks of 0x1013d7a0 kept: the first pass leaves `r22` at 10, and the third pass uses it as a squad slot (`10082f90(manager, club.slot[10], club)`, not the person's);
+  the squad slot of a pair is the signed `divw` remainder (a salt poked beyond 0x7fffffff indexes below the slots; the refill masks the salt to 16 bits, so only a poked cell
+  gets there).
+- Callees: DATABASE.CPP's owners 0x100d9580, 0x100d9b80, 0x100d9960, 0x100d9e10 and 0x100d9e90 are called *in place* by the original's page (`try_modern_database`), so the
+  rewrite calls them typed (a case's answer would reach the rewrite only) and the cases run them for real on scratch preferences; the contract manager's 0x10082f20 and
+  0x10082f90 and 0x100ea600, 0x100eb5e0 and the builder owner 0x1037fa80 go through the dispatcher at the original's frame (`Frame` stmw r15), 0x1013ef40, 0x1013edd0 and the
+  draw's second level 0x10119e90 directly. The driver now calls 0x1013d7a0 directly, and its cases run it for real with the script's answers.
+- Checker: `scratch_size` is 192 MB of address space (backed only where written) so that a club table in its middle can be indexed by the large arm's draws in both directions; the
+  cases pin the large arm's quotient through the salt (the sample plus the salt is 0xffff + the wanted quotient).
+
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 
 263 routines at 0x10751350..0x10768080 (22,909 instructions, fourteen compilation units) are the font scaler the game links:

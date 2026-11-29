@@ -16,8 +16,9 @@
 namespace cm::aot::game_unit_checks {
 inline constexpr std::uint32_t module_start = 0x10118ec0, module_end = 0x1013f02c;
 inline constexpr std::size_t module_routines = 30;
-// A mapped area outside the game's memory for rows a case builds.
-inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0x100000;
+// A mapped area outside the game's memory for rows a case builds (192 MB of address space, backed only where written: a club table the large arm of the
+// club draws can index anywhere in, around the middle).
+inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0xc000000;
 struct Write { unsigned size; std::uint32_t address, value; };
 struct Case {
     std::uint32_t entry = 0;

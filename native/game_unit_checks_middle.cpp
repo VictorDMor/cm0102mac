@@ -290,7 +290,7 @@ GAME_UNIT_CASES("middle_driver") {
             {0x101cb9d0, 0}, {0x103868c0, 0}, {0x101cb780, 0}, {0x100c6a10, 0xfffffffeu}, {0x103ea840, 0}, {0x10079050, 0}, {0x10700400, 0}, {0x10715b20, d.rescale},
             {0x10433080, 0}, {0x10185410, 0}, {0x100df2d0, 0}, {0x104b3b60, 0}, {0x104364e0, 0}, {0x1011c330, 0}, {0x1049d430, 0}, {0x102abbc0, 0}, {0x103568e0, 0},
             {0x10357d30, 0}, {0x100fa6e0, 0}, {0x102d8920, 0}, {0x102dabb0, 0}, {0x103d0950, 0}, {0x102d86c0, 0}, {0x100cae30, 0}, {0x102d15d0, 0}, {0x10370e10, 0},
-            {0x10196390, 0}, {0x104af1d0, 0}, {0x10004070, 0}, {0x1070c510, 0}, {0x10109e20, 0}, {0x1013d7a0, 0}, {0x106fd990, 0}, {0x100edaf0, 0}, {0x10717890, 0},
+            {0x10196390, 0}, {0x104af1d0, 0}, {0x10004070, 0}, {0x1070c510, 0}, {0x10109e20, 0}, {0x106fd990, 0}, {0x100edaf0, 0}, {0x10717890, 0},
             {0x10717b20, 0}, {0x10013650, 0}, {0x10311230, 0}, {0x103660b0, d.human_state}, {0x10357cb0, 0}, {0x1036d6e0, 0}, {0x10698f50, 0}, {0x1069e480, 0},
             {0x10716eb0, 0}, {0x10743120, 0}, {0x1034dea0, 0}, {0x1077b770, 0x1234},
             // The splash (three pictures load, no sound player), the competitions' notice, the news review, the schedule, the club and people passes.
@@ -301,7 +301,7 @@ GAME_UNIT_CASES("middle_driver") {
             {0x10147e70, 0}, {0x102ce710, 0}, {0x1001dae0, 0}, {0x10715880, 0}, {0x107156f0, 0}, {0x100df260, 0}, {0x10370db0, 0}, {0x1036ff60, 0}, {0x10011bd0, 0},
             {0x10302b20, 0}, {0x100fcfd0, 0}, {0x103861e0, 0}, {0x1013b040, 0}, {0x10727890, 0}, {0x104a0ab0, 0}, {0x104646d0, 0}, {0x10082f20, 0}, {0x10082f90, 0}, {0x1037fa70, 0},
             {0x100d9520, 0}, {0x100d9580, 0}, {0x1037fa80, 0}, {0x1037f7d0, 0}, {0x100d3570, 0}, {0x10003dc0, 0}, {0x103d4390, 0}, {0x10187680, 0},
-            {0x10007a50, 0}, {0x100ea600, 0}};
+            {0x10007a50, 0}, {0x100ea600, 0}, {0x100eb5e0, 0}};
         // The date routines write their result buffers: the driver's (frame + 0x50: the date after the phase wraps; frame + 0x58: 25 days after the second date) and the
         // schedule's (its frame is 0x180 below the driver's: + 0x58 and + 0x40).
         std::vector<Write> dates = put_date(frame + 0x50, today + 1, year + d.wrap_years, 2);
