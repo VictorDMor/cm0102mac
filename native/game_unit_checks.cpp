@@ -242,6 +242,7 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 
 std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
+const std::vector<std::uint32_t>* case_answered_checked = nullptr;
 std::uint32_t case_glue_log = 0;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 // How many times each answered entry has been dispatched in the run of the child that counts (the parent never does).
@@ -699,6 +700,7 @@ void run_cases(State& s, std::mt19937& random) {
         s.memory.observer = saved_observer;
         current_label = item.label;
         case_answers = &item.answers;
+        case_answered_checked = &item.answered_checked;
         case_glue_log = item.glue_log;
         answer_uses.clear();
         exit_uses.clear();
@@ -720,6 +722,7 @@ void run_cases(State& s, std::mt19937& random) {
         }
         s.memory.observer = saved_observer;
         case_answers = nullptr;
+        case_answered_checked = nullptr;
         case_exits = nullptr;
         case_pokes = nullptr;
         case_verify = nullptr;
@@ -819,7 +822,8 @@ int main(int argc, char** argv) {
                     for (const auto& write : poke.writes) store(target, write, write.value);
             // An entry listed more than once answers its calls in order (the last answer repeats): a callee that answers differently
             // at its successive calls, as the splash's picture loads do. The count lives in the child that runs the side.
-            if (case_answers && !(routine_checker && routine_checker->wants(target.pc))) {
+            if (case_answers && (!(routine_checker && routine_checker->wants(target.pc)) ||
+                                 (case_answered_checked && std::ranges::find(*case_answered_checked, target.pc) != case_answered_checked->end()))) {
                 unsigned total = 0;
                 for (const auto& answer : *case_answers) total += answer.first == target.pc;
                 if (total != 0) {

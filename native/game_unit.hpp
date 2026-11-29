@@ -144,4 +144,10 @@ void run_chain_step(Cpu&, std::uint32_t competition);
 // the contract review it may ask for, and the ability held to the record's limit (+6); then the ratings by branches on the rate of progress (pass B), and by the
 // person's age band, the two closing calls 0x100c2800 and 0x100da5b0 (pass C). Returns r3: one byte, the final rate's nonzero test, 0 after the missing-record assertion.
 std::uint32_t develop_person(Cpu&, std::uint32_t person);
+
+// Block `daily` (game_unit_daily*.cpp, a draft written in sections): the daily pass over the people.
+// 0x1011c330: for each person but the last record whose +0xc word is set and whose contract row is not of kind 2: the contract and
+// club lookups, then the person's day (the player arms, the develop call 0x10131e10, the staff and contract passes). At the end,
+// when a pass asked for it, the progress table's rows are sorted and held to their limits. No result.
+void daily_pass(Cpu&);
 }

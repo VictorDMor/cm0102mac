@@ -10,3 +10,4 @@
 #include "game_unit_routines_squad.inc"
 #include "game_unit_routines_chain.inc"
 #include "game_unit_routines_develop.inc"
+#include "game_unit_routines_daily.inc"

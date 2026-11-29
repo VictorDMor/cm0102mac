@@ -18,3 +18,4 @@
 0x1013cd10,  // its one caller 0x10119984 reads nothing after the call, and the callees after it read r3-r5 (explicit) only (call_arguments.py); direct calls only
 0x1013d7a0,  // its one caller 0x10119530 reads nothing after the call (register_contract.py --after 0x1013d7a0), and the callee after it (0x1013cd10) takes no arguments; direct calls only
 0x10131e10,  // its one caller 0x1011c330 (at 0x10130ac4) reads r3 only after the call (register_contract.py --after 0x10131e10); direct calls only (the audit)
+0x1011c330,  // its one caller 0x10119530 (at 0x1011984c) reads nothing after the call (register_contract.py --after 0x1011c330); the loop end leaves r5 from the progress sort, which nothing reads

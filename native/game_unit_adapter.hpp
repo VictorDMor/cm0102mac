@@ -28,4 +28,10 @@ void game_unit_run_original(State& s, std::uint32_t entry);
 void game_unit_run_rewrite(State& s, std::uint32_t entry);
 // Set while every routine runs its original body.
 extern bool game_unit_declining;
+// The splice points of 0x1011c330 (game_unit_daily_sections.inc; tools/game_unit_audit.py GAME_UNIT_SPLICES): each carries
+// `if (game_unit_splicing) [[unlikely]] if (game_unit_splice(s, pc)) return true;` before its step. The flag is set only
+// while the draft's C++ driver (game_unit_daily.cpp) runs a stretch of the generated body; the app and every original run
+// leave it false, so production pays one predictable branch.
+extern bool game_unit_splicing;
+bool game_unit_splice(State& s, std::uint32_t pc);
 }

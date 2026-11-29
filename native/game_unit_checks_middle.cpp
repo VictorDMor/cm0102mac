@@ -310,7 +310,10 @@ GAME_UNIT_CASES("middle_driver") {
         std::vector<Case::Poke> pokes{{0x10717890, dates}, {0x10717b20, dates}, {0x1073c730, {w32(human_object + 8, 0)}},
                                       {0x10781320, {w32(frame - 0x50 + 0x14, program_toc), w32(frame - 0xa0 + 0x14, program_toc), w32(frame - 0x180 + 0x14, program_toc)}}};
         Case item{.entry = 0x10119530, .registers = with_saved(with_leftovers({{2, program_toc}})), .memory = std::move(memory), .label = "driver " + label,
-                  .answers = std::move(answers), .pokes = std::move(pokes), .exits = {{0x10716eb0, d.loops}}, .clear_fpscr = true};
+                  .answers = std::move(answers), .pokes = std::move(pokes), .exits = {{0x10716eb0, d.loops}}, .clear_fpscr = true,
+                  // The daily pass over the people stays answered (it was before it became a draft): its draft runs develop's C++, whose
+                  // callees go through the dispatcher on the rewrite's side only, where this case's answers would reach them alone.
+                  .answered_checked = {0x1011c330}};
         if (d.first == 0) item.exits.clear();
         if (d.stop != 0) {
             item.exits = {{d.stop, 1}};

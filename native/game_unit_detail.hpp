@@ -113,6 +113,8 @@ public:
     explicit Kept(Cpu& cpu) : c(cpu) { for (unsigned n = first; n <= 31; ++n) value[n - first] = cpu.r(n); }
     std::uint32_t& operator[](unsigned n) { return value[n - first]; }
     void sync() { for (unsigned n = first; n <= 31; ++n) c.set(n, value[n - first]); }
+    // The registers as the guest holds them now (after generated code ran with them).
+    void reload() { for (unsigned n = first; n <= 31; ++n) value[n - first] = c.r(n); }
 private:
     static constexpr unsigned first = 13;
     Cpu& c;

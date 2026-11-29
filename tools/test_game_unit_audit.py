@@ -60,7 +60,7 @@ ROUTED = {0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0
           0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0, 0x1013b040, 0x10131e10}
 # Written but not routed: GAME_UNIT_DRAFT entries run in the check tools only (their page carries the hook, which declines outside a checker). None now: the block
 # `develop` (0x10131e10, the person's daily development) was one until its last part was written.
-DRAFTS = set()
+DRAFTS = {0x1011c330}  # the daily pass, written in sections (native/game_unit_daily.hpp)
 # The pool (TOC -0x54ec): a zero byte, "nomemcheck", the texts, then the name and the version format.
 POOL = 0x107a7524
 NAME = 0x107a7558

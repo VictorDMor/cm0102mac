@@ -153,6 +153,36 @@ def game_unit_hook(address):
     return f"if (try_modern_game_unit(s, 0x{address:x})) return true;"
 
 
+# Splice points of the daily pass over the people 0x1011c330 (native/game_unit_daily_sections.inc, read here and by the C++): the
+# section entries where a check tool's C++ driver (native/game_unit_daily.cpp) takes control back from the generated body. The page
+# tests one global flag first, false in the app and in every original run, so production never leaves the generated code there.
+# Section agents fill C++ bodies only; the table is fixed with the section map.
+SPLICES_PATH = ROOT / "native" / "game_unit_daily_sections.inc"
+SPLICE_LINE = re.compile(r'^GAME_UNIT_DAILY_ENTRY\((0x[0-9a-f]+), *(\w+)\)', re.M)
+DAILY_PASS = (0x1011c330, 0x10131070)
+
+
+def daily_splices(path=SPLICES_PATH):
+    if not path.exists():
+        return frozenset()
+    text = path.read_text()
+    found = [int(address, 16) for address, _ in SPLICE_LINE.findall(text)]
+    # Every uncommented use must parse: a reformatted line would otherwise drop its hook silently.
+    uses = [line for line in text.splitlines() if "GAME_UNIT_DAILY_ENTRY" in line and not line.lstrip().startswith("//")]
+    if len(uses) != len(found) or not found:
+        raise ValueError("game_unit_daily_sections.inc: a GAME_UNIT_DAILY_ENTRY line does not parse, or the table is empty")
+    if len(set(found)) != len(found) or not all(DAILY_PASS[0] < a < DAILY_PASS[1] and a % 4 == 0 for a in found):
+        raise ValueError("game_unit_daily_sections.inc: a splice point is repeated or outside 0x1011c330's body")
+    return frozenset(found)
+
+
+GAME_UNIT_SPLICES = daily_splices()
+
+
+def game_unit_splice_hook(address):
+    return f"if (game_unit_splicing) [[unlikely]] if (game_unit_splice(s, 0x{address:x})) return true;"
+
+
 def require_game_unit_hooks(page, instructions, code):
     """Each hooked entry on the page carries the hook once, before its first step; an unhooked entry carries none."""
     addresses = {r['address'] for r in instructions}
@@ -167,6 +197,15 @@ def require_game_unit_hooks(page, instructions, code):
             continue
         if code.count(hook) != 1 or hook not in fragment or step not in fragment or fragment.index(hook) > fragment.index(step):
             raise ValueError(f'Missing or misplaced GAME.CPP hook at {entry:x}')
+    for point in GAME_UNIT_SPLICES:
+        if point >> 12 != page:
+            continue
+        if point not in addresses:
+            raise ValueError(f'GAME.CPP splice point {point:x} is not an instruction of its page')
+        hook, step = game_unit_splice_hook(point), f's.step(0x{point:x});'
+        fragment = code.split(f'i_{point:x}:', 1)[-1].split(f'i_{point + 4:x}:', 1)[0]
+        if code.count(hook) != 1 or hook not in fragment or step not in fragment or fragment.index(hook) > fragment.index(step):
+            raise ValueError(f'Missing or misplaced GAME.CPP splice hook at {point:x}')
 
 
 def main():
