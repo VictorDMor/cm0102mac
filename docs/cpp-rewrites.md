@@ -3137,6 +3137,25 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   are no-ops there). Its three virtual calls go through the import glue 0x10781320 with r12 the vtable's descriptor and r2 reloaded from sp+0x14 (a case that
   answers the glue pokes that slot at each dispatch, or a later pass reads the TOC from a clobbered frame).
 
+- Block `middle` (2,478 instructions, `game_unit_middle.cpp`): the game driver 0x10119530 and three passes that draw from the pooled generator, 0x1011aa60 (weekly, on
+  days divisible by 7: each club's squad need, the players' 0x10000000 flag, the rating row), 0x1011b920 (clubs with one draw in seven: attitude shifts through
+  0x100d3570) and 0x1013cd10 (a window of count / 250 people). The driver never returns but when its first query 0x103342b0 answers 0; it calls its siblings directly
+  and the generated 0x1011c330 and 0x1013d7a0 through the dispatcher at its own stack pointer with the registers it holds (`Kept`). Stack contract (ref-week and multi-week
+  `--stack-audit-all`, identical values at all readers): NATIONAL_TEAMS reads the r15, r17 and r19 that 0x10131070's stmw saved, which are the driver's (r15 the end of the
+  people loop, r17 and r19 the monthly pass's club and parity, or the caller's), and HOST_COUNTRY and the import glue read what 0x1011c330's prologue left, with 0x1011b920
+  (frame stmw r16) between: its frame is built as the original's.
+- The draws are inlined at each call site (cursor + 2, wrapping to the start with a refill 0x1077b770 called with the registers held there). Only 0x1011b920's first limit
+  and 0x1013cd10's window length are words: they take the large arm and call 0x10119e90 (`pooled_draw`) directly for the second level; every other limit is a signed byte (or
+  a twelfth of one), so the original's large arm cannot run there. The second draw of 0x1011b920's sign test is a draw with limit -5 (`-(sample % 5)`). `divw` by a zero
+  divisor faults as the generated page does (0x1011b920's first limit divides by an attribute sum that can be 0). 0x1013cd10's first low-rating draw leaves r5 = the cursor
+  (`lwz r5,0(r30)`), which the following 0x10007a50 (mask ff) reads; r15 of that routine is not re-wrapped to a byte between additions, only at its tests.
+- Checker: `Case::exits` ends a loop the original never leaves at the nth dispatch of an entry (the driver's cases end at 0x10716eb0 of the nth pass, or at NATIONAL_TEAMS to
+  read the three stale words); an answered 0x10781320 (the indirect-call glue) stores the caller's r2 at sp+0x14 as the stub does; an answered routine passes r4-r10
+  through, so a rewrite's leftover registers reach later callees as the original's do (the splash's r8, the window width minus the picture's, and the driver's
+  r5-r7 at 0x101196ec are mirrored for that; `CM_GAME_UNIT_ANSWER_JUNK=1` makes answers clobber r4-r10 instead, for diagnosis only); the pow import
+  0x10780fc0 is served by the checker. A routine the rewrite calls typed, bypassing the dispatcher (0x10718360 month, 0x10718130 days between, owners called in place),
+  must not be answered: the answer would reach the original only. 0x1011b920 reads r8-r10 at its return through HOST_COUNTRY (volatile mask 0x70).
+
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 
 263 routines at 0x10751350..0x10768080 (22,909 instructions, fourteen compilation units) are the font scaler the game links:

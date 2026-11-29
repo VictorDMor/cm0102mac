@@ -37,6 +37,10 @@ struct Case {
     // other is a finding, and the ones that fire on neither are counted (pokes_unfired).
     struct Poke { std::uint32_t entry; std::vector<Write> writes; };
     std::vector<Poke> pokes = {};
+    // The run ends as the game's exit would (ApplicationExit, what the original does at 0x1076f7d0) when `entry` is dispatched for the nth time (1-based), on
+    // both sides: for a loop the original never leaves (the game driver). The case's expectation (`verify`) runs on the state at that moment, and the comparison
+    // is of the memory written up to it (and the imports seen), not of the registers.
+    std::vector<std::pair<std::uint32_t, unsigned>> exits = {};
     // An expectation checked on the final state of both runs (not of the mutated ones): false is a failure of the whole check. For what
     // the two runs can agree on and still get wrong (the bytes of a file against an independent serialization, a round trip).
     std::function<bool(State&)> verify = nullptr;

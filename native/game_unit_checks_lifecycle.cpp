@@ -26,12 +26,14 @@ std::vector<std::pair<unsigned, std::uint32_t>> with_leftovers(std::vector<std::
 }
 }
 
-// 0x10118ec0: the step: two callees, both answered (the driver would run a day of the game).
+// 0x10118ec0: the step: 0x107474a0 (answered), then the game driver 0x10119530. The driver is a routine of this unit under check too (block `middle`), so it is
+// not answered: the run ends where it is entered (Case::exits), with the link register the call leaves (the address after the original's `bl`).
 GAME_UNIT_CASES("lifecycle_run") {
-    cases.push_back({.entry = 0x10118ec0, .registers = with_leftovers({{2, program_toc}}), .label = "run, callees answered",
-                     .answers = {{0x107474a0, 0x1234}, {0x10119530, 7}}, .verify = [](State& s) { return reg3(s) == 0; }});
-    cases.push_back({.entry = 0x10118ec0, .registers = with_leftovers({{2, program_toc}, {3, 99}}), .label = "run, callees answer zero",
-                     .answers = {{0x107474a0, 0}, {0x10119530, 0}}, .verify = [](State& s) { return reg3(s) == 0; }});
+    const auto at_the_driver = [](State& s) { return std::uint32_t(s.r<4>(guest::reg::lr)) == 0x10118ed8; };
+    cases.push_back({.entry = 0x10118ec0, .registers = with_leftovers({{2, program_toc}}), .label = "run, the driver entered",
+                     .answers = {{0x107474a0, 0x1234}}, .exits = {{0x10119530, 1}}, .verify = at_the_driver});
+    cases.push_back({.entry = 0x10118ec0, .registers = with_leftovers({{2, program_toc}, {3, 99}}), .label = "run, the first callee answers zero",
+                     .answers = {{0x107474a0, 0}}, .exits = {{0x10119530, 1}}, .verify = at_the_driver});
 }
 
 // 0x10118ef0: start-up: the argument text or the pool's empty string, two allocations (each may fail), the cells they fill and the

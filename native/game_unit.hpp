@@ -4,7 +4,7 @@
 // read (game_unit_routines*.inc lines call it with the guest ABI's arguments and set r3). game_unit_detail.hpp names the
 // records and globals the routines read.
 //
-// Dependencies still generated, called through the dispatcher (c.call): the match engine's watched-day advance 0x101ccdb0
+// Dependencies still generated, called through the dispatcher (c.call; block `middle` adds the driver's callees, the large 0x1011c330 and 0x1013d7a0 among them, listed in game_unit_middle.cpp at each call): the match engine's watched-day advance 0x101ccdb0
 // (its own adapter runs it; the call site's return address is how it knows who called). Block `helpers` adds the unit's own
 // 0x1013b040 (the chain step), COMP_STATS.CPP's 0x10459b50, 0x100ea600, 0x1001dae0, 0x10489280, the list object's append and
 // next (0x10738d10, 0x10738e00), the host queries 0x1073afc0 and 0x1073b0b0 and the screens 0x103556e0, 0x101c7370,
@@ -103,4 +103,23 @@ void run_daily_schedule(Cpu&);
 // double) and a second draw below limit * 10 / 0xffff adds a tenth of itself, rounded; the sum is held at limit - 1. Returns it
 // (r3); r4-r10 are left as the original leaves them on every path (callers read r6-r10).
 std::int32_t pooled_draw(Cpu&, std::int32_t limit);
+
+// Block `middle` (game_unit_middle.cpp): the game driver and the three weekly and monthly passes over clubs and people that draw from the pooled generator.
+// 0x10119530: the game driver, the loop the application runs (it never returns but when the first query 0x103342b0 answers 0): the splash, the human managers'
+// competitions, then pass after pass: the screen requests of the human manager object, the day's fixture queue object, and, when the date or the phase differs from
+// the last pass's, the day's services (the clubs' and the people's state, and at phase 2 the competition passes below, the schedule, the ranking history and the
+// milestone notices), the review of the human managers' news until it asks for nothing more, the phase (and the date after phase 2), a monthly pass over the clubs
+// with two draws, the progress screen and the event pump. Calls the generated 0x1011c330 and 0x1013d7a0 and the dispatcher's NATIONAL_TEAMS and HOST_COUNTRY with the
+// original stack pointer and registers (they read stack bytes the callees before them left).
+void run_game_loop(Cpu&);
+// 0x1011aa60: on every seventh day, for each club that is not a human's, has a squad and a competition (or a high reputation): the club's squad need (the signed byte at
+// +4 of its row, from the competition's size, the club's reputation and the statistics row's two marks, through pow), the count of its qualifying players (+5),
+// the 0x10000000 flag of the players' contract records set or cleared (one draw below a signed byte), and the club's rating row lowered by five (held within 1..10000).
+void review_club_squads(Cpu&);
+// 0x1011b920: for each club that is not a human's, with one draw in seven: the players' weighted contract sum, then for each player a draw below a scaled share and a
+// draw below a sixth of its contract byte, and by their signed sum one draw each way, a call 0x100d3570(person, -1 or +1, 1) (a morale or attitude shift, inferred).
+void shift_squad_attitudes(Cpu&);
+// 0x1013cd10: a window of count / 250 consecutive people starting at one draw's offset: each person with a club who is not otherwise exempt gets a score from the person's
+// fields, and with draws below it, or below a signed byte, is passed to 0x10007a50 (on the first draw that comes out zero).
+void review_player_window(Cpu&);
 }

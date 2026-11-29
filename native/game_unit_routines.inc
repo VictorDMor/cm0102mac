@@ -6,3 +6,4 @@
 #include "game_unit_routines_leaves.inc"
 #include "game_unit_routines_helpers.inc"
 #include "game_unit_routines_lifecycle.inc"
+#include "game_unit_routines_middle.inc"

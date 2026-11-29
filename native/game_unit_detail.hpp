@@ -140,6 +140,20 @@ inline void enter(Cpu& c, std::uint32_t back, std::initializer_list<std::uint32_
     c.link(back);
 }
 
+// The date struct the game keeps: halfword day +0 (signed), halfword year +2 (unsigned), byte +4.
+namespace date_layout { inline constexpr std::uint32_t day = 0, year = 2, extra = 4; }
+
 inline std::int32_t sext8(std::uint32_t v) { return std::int32_t(std::int8_t(v & 0xff)); }
 inline std::int32_t sext16(std::uint32_t v) { return std::int32_t(std::int16_t(v & 0xffff)); }
+
+// `a` before `b`: the years (unsigned), then the days (signed). The compiler's xor/shift/and form of the day test is a signed `<`.
+inline bool date_before(Cpu& c, std::uint32_t a, std::uint32_t b) {
+    const auto year_a = c.u16(a + date_layout::year), year_b = c.u16(b + date_layout::year);
+    if (year_a != year_b) return year_a < year_b;
+    return sext16(c.u16(a + date_layout::day)) < sext16(c.u16(b + date_layout::day));
+}
+// `a` and `b` hold the same day and year.
+inline bool date_equal(Cpu& c, std::uint32_t a, std::uint32_t b) {
+    return c.u16(a + date_layout::year) == c.u16(b + date_layout::year) && sext16(c.u16(a + date_layout::day)) == sext16(c.u16(b + date_layout::day));
+}
 }

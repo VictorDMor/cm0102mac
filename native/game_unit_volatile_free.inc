@@ -13,3 +13,6 @@
 0x10118fe0,  // its two callers (0x1076f74c, 0x1076f814) read nothing after the call; direct calls only
 0x10119070,  // its one caller 0x10346b80 reads nothing after the call; direct calls only
 0x10131070,  // its two callers (0x1011928c, 0x10119864) read nothing after the call; direct calls only
+0x10119530,  // its one caller 0x10118ed4 reads nothing after the call (it never returns but on a failed first query); direct calls only
+0x1011aa60,  // its one caller 0x101197f8 reads nothing after the call, and the next callee 0x10433080 reads r3 only (call_arguments.py); direct calls only
+0x1013cd10,  // its one caller 0x10119984 reads nothing after the call, and the callees after it read r3-r5 (explicit) only (call_arguments.py); direct calls only

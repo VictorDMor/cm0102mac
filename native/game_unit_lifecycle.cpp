@@ -15,20 +15,6 @@
 
 namespace cm::aot::game_unit {
 namespace {
-// The date struct the game keeps: halfword day +0 (signed), halfword year +2 (unsigned), byte +4.
-namespace date_layout { inline constexpr std::uint32_t day = 0, year = 2, extra = 4; }
-
-// `a` before `b`: the years (unsigned), then the days (signed). The compiler's xor/shift/and form of the day test is a signed `<`.
-bool date_before(Cpu& c, std::uint32_t a, std::uint32_t b) {
-    const auto year_a = c.u16(a + date_layout::year), year_b = c.u16(b + date_layout::year);
-    if (year_a != year_b) return year_a < year_b;
-    return sext16(c.u16(a + date_layout::day)) < sext16(c.u16(b + date_layout::day));
-}
-// `date` and `other` hold the same day and year.
-bool date_equal(Cpu& c, std::uint32_t a, std::uint32_t b) {
-    return c.u16(a + date_layout::year) == c.u16(b + date_layout::year) && sext16(c.u16(a + date_layout::day)) == sext16(c.u16(b + date_layout::day));
-}
-
 // divw by a nonzero constant or divisor, truncating, without the host's trap for INT_MIN / -1 (undefined on the PowerPC; the
 // dividend here is a halfword plus the salt, or the limit times ten).
 std::int32_t divide(std::int32_t dividend, std::int32_t divisor) { return std::int32_t(std::int64_t(dividend) / divisor); }

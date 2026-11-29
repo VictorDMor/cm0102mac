@@ -507,6 +507,8 @@ void show_splash(Cpu& c) {
         const auto x = half(std::int32_t(cell(c, toc::window_width)) - width), y = half(std::int32_t(cell(c, toc::window_height)) - height);
         const auto last_x = std::int32_t(std::uint32_t(x) + std::uint32_t(width) - 1);
         const auto last_y = std::int32_t(std::uint32_t(y) + std::uint32_t(height) - 1);
+        // `subf r8,r6,r4`: the window's width less the picture's is left in r8 (the later passes of the game read it as it is; the last placement stays).
+        c.set(8, std::uint32_t(cell(c, toc::window_width)) - std::uint32_t(width));
         k[24] = std::uint32_t(x);
         k[23] = std::uint32_t(y);
         k[22] = std::uint32_t(last_x);

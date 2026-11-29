@@ -244,7 +244,8 @@ std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 // How many times each answered entry has been dispatched in the run of the child that counts (the parent never does).
-std::map<std::uint32_t, unsigned> answer_uses;
+std::map<std::uint32_t, unsigned> answer_uses, exit_uses;
+const std::vector<std::pair<std::uint32_t, unsigned>>* case_exits = nullptr;
 const std::function<bool(State&)>* case_verify = nullptr;
 bool mutating = false;
 // Failed expectations (Case::verify), counted in memory the forked children share with the parent.
@@ -674,6 +675,8 @@ void run_cases(State& s, std::mt19937& random) {
     const auto saved_observer = s.memory.observer;
     for (const auto& item : cases) {
         if (!options.only.empty() && !options.only.count(item.entry)) continue;
+        // CM_GAME_UNIT_CASE=text: only the cases whose label holds the text (for reading one case's trace).
+        if (const char* filter = std::getenv("CM_GAME_UNIT_CASE"); filter && item.label.find(filter) == std::string::npos) continue;
         s.registers = saved;
         // The callers' non-volatile registers, distinct and nonzero, as in a real call: a
         // rewrite that clobbers one before the original would shows at its first call or return.
@@ -695,6 +698,8 @@ void run_cases(State& s, std::mt19937& random) {
         current_label = item.label;
         case_answers = &item.answers;
         answer_uses.clear();
+        exit_uses.clear();
+        case_exits = &item.exits;
         case_pokes = &item.pokes;
         case_verify = &item.verify;
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
@@ -712,6 +717,7 @@ void run_cases(State& s, std::mt19937& random) {
         }
         s.memory.observer = saved_observer;
         case_answers = nullptr;
+        case_exits = nullptr;
         case_pokes = nullptr;
         case_verify = nullptr;
     }
@@ -790,6 +796,18 @@ int main(int argc, char** argv) {
             // wrote up to this call is compared.
             constexpr std::uint32_t exit_entry = 0x1076f7d0, dialog_entry = 0x10769b60;
             if (target.pc == exit_entry) throw ApplicationExit{};
+            // A case that ends the run at the nth dispatch of an entry (the exit of a loop the original never leaves): its expectation runs first.
+            if (case_exits) for (const auto& [entry, nth] : *case_exits)
+                if (target.pc == entry && ++exit_uses[entry] == nth) { verify_run(target, "run"); throw ApplicationExit{}; }
+            // The import behind pow (0x10780fc0): the double power of f1 and f2, in f1; the glue saves the caller's TOC at 0x14(sp) and leaves r2 clobbered.
+            if (target.pc == 0x10780fc0) {
+                guest::Cpu cpu(target);
+                cpu.set_f(1, std::pow(cpu.f(1), cpu.f(2)));
+                target.memory.write<4>(std::uint32_t(target.r<4>(4)) + 20, std::uint32_t(target.r<4>(8)));
+                cpu.set(2, 0);
+                target.pc = target.r<4>(4128);
+                return true;
+            }
             // A case's answers for another module's routine, given on both sides. A routine
             // under check is never answered: its C++ doesn't come through here, so only the
             // original would get the answer.
@@ -806,7 +824,12 @@ int main(int argc, char** argv) {
                     unsigned seen = 0;
                     for (const auto& [entry, answer] : *case_answers)
                         if (entry == target.pc && seen++ == wanted) {
+                            // The indirect-call glue saves the caller's TOC at 0x14(sp) before it calls the target, where the caller reloads it: answered, it still does.
+                            if (target.pc == 0x10781320) target.memory.write<4>(std::uint32_t(target.r<4>(4)) + 0x14, std::uint32_t(target.r<4>(8)));
                             guest::Cpu(target).set(3, answer);
+                            // The contract tools take a call to define r3-r10 at its return; an answered routine can be made to (same fixed values on both sides).
+                            // Opt-in only (CM_GAME_UNIT_ANSWER_JUNK=1; the equivalence test does not set it): by default an answered call passes r4-r10 through.
+                            if (std::getenv("CM_GAME_UNIT_ANSWER_JUNK")) for (unsigned n = 4; n <= 10; ++n) guest::Cpu(target).set(n, 0xa5a50000u + n);
                             target.pc = target.r<4>(4128);
                             return true;
                         }
