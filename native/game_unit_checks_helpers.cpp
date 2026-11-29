@@ -106,12 +106,12 @@ GAME_UNIT_CASES("helpers_chain") {
         const auto id = scenario.global(slot);
         if (id < scenario.global(-0x7b60) && scenario.r32(objects + 4 * id) != 0) specials.push_back(id);
     }
-    // Every competition object of the table, with the chain step answered (an object that is not a league may not take it for
-    // real): the activity test and the walk along the +0x20 ids alone are compared.
+    // Every competition object of the table, with the chain step's statistics rows answered as none (an object that is not a league may not take
+    // the step for real, and the step is called typed, never answered): the activity test and the walk along the +0x20 ids alone are compared.
     for (unsigned id = 0; id < scenario.global(-0x7b60); ++id) {
         const auto object = scenario.r32(objects + 4 * id);
         if (object == 0) continue;
-        cases.push_back({.entry = 0x1013afc0, .registers = {{2, program_toc}, {3, object}}, .label = "chain object " + hex(id) + " (step answered)", .answers = {{0x1013b040, 0}}});
+        cases.push_back({.entry = 0x1013afc0, .registers = {{2, program_toc}, {3, object}}, .label = "chain object " + hex(id) + " (rows answered: none)", .answers = {{0x10459db0, 0}}});
     }
     for (const auto id : specials) push("special competition " + hex(id), scenario.r32(objects + 4 * id));
     for (const auto& item : usable) push("usable competition " + hex(item.id), item.object);

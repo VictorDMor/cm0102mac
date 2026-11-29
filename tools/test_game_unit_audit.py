@@ -1,4 +1,4 @@
-"""Certify GAME.CPP's 30 entries, the unit's bounds and which of them are routed to C++ (the 26 of the blocks `leaves`, `helpers`, `lifecycle`, `middle` and `squad`).
+"""Certify GAME.CPP's 30 entries, the unit's bounds and which of them are routed to C++ (the 27 of the blocks `leaves`, `helpers`, `lifecycle`, `middle`, `squad` and `chain`).
 
 The private export is required evidence, rather than a reason to skip tests. Production ownership is asserted, not skipped:
 exactly the routed entries are listed, owned and hooked, and the hook checker rejects a page that carries a hook for an entry
@@ -53,11 +53,11 @@ ASSERT_ROUTINES = (0x10131520, 0x101317c0, 0x10131e10)
 ENTRIES = tuple(a for a, _, _, _ in CONTRACTS)
 # The routed entries: the block `leaves` (the qsort comparators 0x1013acf0 and 0x1013ad10, 0x1013aca0, 0x1013ae10, 0x1013ad50,
 # the descriptor target 0x10131dd0 and 0x1013ef40) the block `helpers` (the eight callers and passes) and the block `lifecycle` (the run, start-up and shut-down, the day loop, the daily
-# schedule and the pooled generator's draw), the block `middle` (the game driver and the three passes over clubs and people) and the block `squad` (0x1013d7a0).
+# schedule and the pooled generator's draw), the block `middle` (the game driver and the three passes over clubs and people), the block `squad` (0x1013d7a0) and the block `chain` (0x1013b040).
 ROUTED = {0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40,
           0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520, 0x101317c0,
           0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070, 0x10131070, 0x10119e90,
-          0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0}
+          0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0, 0x1013b040}
 # The pool (TOC -0x54ec): a zero byte, "nomemcheck", the texts, then the name and the version format.
 POOL = 0x107a7524
 NAME = 0x107a7558

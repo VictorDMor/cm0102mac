@@ -6,8 +6,7 @@
 //
 // Dependencies still generated, called through the dispatcher (c.call; block `middle` adds the driver's callees, the large 0x1011c330 among them, listed in game_unit_middle.cpp at each call): the match engine's watched-day advance 0x101ccdb0
 // (its own adapter runs it; the call site's return address is how it knows who called). Block `squad` calls the contract manager's 0x10082f20 and 0x10082f90, 0x100d9580,
-// 0x100d9b80, 0x100d9960, 0x100d9e10, 0x100d9e90, 0x100eb5e0, 0x100ea600 and 0x1037fa80 through the dispatcher, listed in game_unit_squad.cpp at each call. Block `helpers` adds the unit's own
-// 0x1013b040 (the chain step), COMP_STATS.CPP's 0x10459b50, 0x100ea600, 0x1001dae0, 0x10489280, the list object's append and
+// 0x100d9b80, 0x100d9960, 0x100d9e10, 0x100d9e90, 0x100eb5e0, 0x100ea600 and 0x1037fa80 through the dispatcher, listed in game_unit_squad.cpp at each call. Block `helpers` adds COMP_STATS.CPP's 0x10459b50, 0x100ea600, 0x1001dae0, 0x10489280, the list object's append and
 // next (0x10738d10, 0x10738e00), the host queries 0x1073afc0 and 0x1073b0b0 and the screens 0x103556e0, 0x101c7370,
 // 0x10338a90 (still generated or run by another unit's builder owner; listed in game_unit_helpers.cpp at each call).
 #include "guest_abi.hpp"
@@ -49,7 +48,7 @@ std::uint32_t first_disliked_in_slots(Cpu&, std::uint32_t table, std::uint32_t p
 // no marked entry row and is not yet in the list the pass keeps, announces the competition's pairings (0x104a0ab0) and
 // adds its id to the list.
 void announce_human_competitions(Cpu&);
-// 0x1013afc0: when the competition `competition`'s record id is active (0x104646d0), runs the chain step 0x1013b040 on it
+// 0x1013afc0: when the competition `competition`'s record id is active (0x104646d0), runs the chain step 0x1013b040 (below) on it
 // and on each competition its +0x20 id names in turn, until the id is -1. Callers read r4-r10 afterwards.
 void run_competition_chain(Cpu&, std::uint32_t competition);
 // 0x1013edd0: for each person in the club's 50 squad slots who has a club contract and dislikes a squad-mate (0x1013ef40),
@@ -130,4 +129,11 @@ void review_player_window(Cpu&);
 // contract gets a score from their bytes and, below a drawn limit, a squad-mate they dislike (0x1013ef40) is recorded (0x100ea600) with the contract's review
 // condition (0x1037fa80). The first pass leaves r22 at 10, which the third reads as a squad slot (an original quirk kept). No result.
 void review_squad_dislikes(Cpu&);
+
+// Block `chain` (game_unit_chain.cpp): the chain step of a competition.
+// 0x1013b040: for each club's standing row in the competition's statistics (0x10459db0), moves the club's funds (+8 of its row) by what the row's two figures say,
+// scaled by a factor that depends on the competition's kind (a double); the money comes in the club's own way (a flag), with up to nine pooled draws, from the competition's tier,
+// the tier of the competitions its +0x1c and +0x20 ids name (through the virtual +0xa0 and +0xa4), and the club's reputation; then the funds are limited by the tier, held at
+// least 500 and between the club's floor (+0xc) and ceiling (+0x10). The rows are freed. No result; its caller (0x1013afc0) hands r4-r10 on, so they are the last callee's.
+void run_chain_step(Cpu&, std::uint32_t competition);
 }

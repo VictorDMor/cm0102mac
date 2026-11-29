@@ -161,7 +161,7 @@ GAME_UNIT_CASES("lifecycle_days") {
         {0x10013650, 0}, {0x100edaf0, 0}, {0x1076fe80, 0}, {0x103573c0, 0}, {0x101843d0, 0}, {0x10717890, 0}, {0x10717b20, 0},
         // The schedule's callees (the original's generated body runs it).
         {0x10715880, 0}, {0x107156f0, 0}, {0x10781320, 0}, {0x100df260, 0}, {0x10370db0, 0}, {0x1036ff60, 0}, {0x10011bd0, 0}, {0x10302b20, 0},
-        {0x100fcfd0, 0}, {0x103861e0, 0}, {0x1013b040, 0},
+        {0x100fcfd0, 0}, {0x103861e0, 0}, {0x10459db0, 0},
     };
     struct Day {
         std::int32_t target_day_delta = 1;       // the target relative to today (0: reached at once)
@@ -258,7 +258,7 @@ GAME_UNIT_CASES("lifecycle_schedule") {
     const auto answers = [](std::vector<std::uint32_t> glue) {
         std::vector<std::pair<std::uint32_t, std::uint32_t>> script{{0x10715880, 0}, {0x10727890, 0}, {0x10743120, 0}, {0x107156f0, 0}, {0x100df260, 0}, {0x10370db0, 0},
                                                                     {0x10773520, scratch_base + 0x2000}, {0x1036ff60, 0}, {0x10011bd0, 0}, {0x10302b20, 0}, {0x100fcfd0, 0},
-                                                                    {0x103861e0, 0}, {0x1013b040, 0}, {0x10717890, 0}};
+                                                                    {0x103861e0, 0}, {0x10459db0, 0}, {0x10717890, 0}};
         for (const auto value : glue) script.emplace_back(0x10781320, value);
         script.emplace_back(0x10781320, 0);
         return script;

@@ -242,6 +242,7 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 
 std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
+std::uint32_t case_glue_log = 0;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 // How many times each answered entry has been dispatched in the run of the child that counts (the parent never does).
 std::map<std::uint32_t, unsigned> answer_uses, exit_uses;
@@ -697,6 +698,7 @@ void run_cases(State& s, std::mt19937& random) {
         s.memory.observer = saved_observer;
         current_label = item.label;
         case_answers = &item.answers;
+        case_glue_log = item.glue_log;
         answer_uses.clear();
         exit_uses.clear();
         case_exits = &item.exits;
@@ -820,12 +822,16 @@ int main(int argc, char** argv) {
                 unsigned total = 0;
                 for (const auto& answer : *case_answers) total += answer.first == target.pc;
                 if (total != 0) {
+                    const auto call_number = answer_uses[target.pc];
                     const auto wanted = std::min(answer_uses[target.pc]++, total - 1);
                     unsigned seen = 0;
                     for (const auto& [entry, answer] : *case_answers)
                         if (entry == target.pc && seen++ == wanted) {
                             // The indirect-call glue saves the caller's TOC at 0x14(sp) before it calls the target, where the caller reloads it: answered, it still does.
-                            if (target.pc == 0x10781320) target.memory.write<4>(std::uint32_t(target.r<4>(4)) + 0x14, std::uint32_t(target.r<4>(8)));
+                            if (target.pc == 0x10781320) {
+                                target.memory.write<4>(std::uint32_t(target.r<4>(4)) + 0x14, std::uint32_t(target.r<4>(8)));
+                                if (case_glue_log) target.memory.write<4>(case_glue_log + 4 * call_number, std::uint32_t(target.r<4>(guest::reg::gpr(12))));
+                            }
                             guest::Cpu(target).set(3, answer);
                             // The contract tools take a call to define r3-r10 at its return; an answered routine can be made to (same fixed values on both sides).
                             // Opt-in only (CM_GAME_UNIT_ANSWER_JUNK=1; the equivalence test does not set it): by default an answered call passes r4-r10 through.

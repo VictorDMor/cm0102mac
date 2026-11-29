@@ -47,6 +47,9 @@ struct Case {
     std::function<bool(State&)> verify = nullptr;
     // Start with FPSCR cleared (the snapshot's has the sticky inexact bit set, which hides a missing inexact result).
     bool clear_fpscr = false;
+    // When nonzero, each answered call of the pointer-call glue 0x10781320 writes r12 (the descriptor the caller loaded from the object's vtable) at glue_log + 4 * the
+    // call's ordinal, on both sides: the answer carries no r12 otherwise, so a call through the wrong vtable slot would be invisible.
+    std::uint32_t glue_log = 0;
 };
 struct Scenario {
     State& s;

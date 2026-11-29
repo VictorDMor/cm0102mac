@@ -26,7 +26,7 @@ inline constexpr std::uint32_t head = 0x04, cursor = 0x0c;  // the cursor restar
 }
 // Generated routines of the unit and of others that the helpers call (the dispatcher runs them).
 namespace dependency {
-inline constexpr std::uint32_t chain_step = 0x1013b040,         // this unit's (still generated)
+inline constexpr std::uint32_t
     stats_row_of = 0x10459b50,                                  // COMP_STATS.CPP: a club's row in a statistics object
     note_dislike = 0x100ea600,                                  // (person, disliked person, kind 0..2)
     review_conditions = 0x1037fa80,                             // staff_contracts' apply_review_conditions (a builder owner)
@@ -102,7 +102,8 @@ void run_competition_chain(Cpu& c, std::uint32_t competition) {
     do {
         k[30] = competition;
         k.sync();
-        invoke(c, dependency::chain_step, 0x1013aff8, {competition});
+        enter(c, 0x1013aff8, {competition});
+        run_chain_step(c, competition);
         const auto next = c.i32(competition + competition_object::next);
         competition = next == -1 ? 0 : c.u32(cell(c, toc::competitions) + std::uint32_t(next) * 4);
     } while (competition != 0);

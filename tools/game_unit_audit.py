@@ -55,7 +55,7 @@ The 2026-11-22 inventory gave the unit 27 routines, 38,933 instructions, 0x10118
 AMBIGUOUS_NEIGHBOURS is empty: every routine between FORMATION.CPP's last (0x10118ebc) and GAME_CONFIG.CPP's first (0x1013f030)
 is an entry above, and the words between them are zero padding.
 
-Production: 0x1013d7a0 (the block squad; 1,418 instructions), the 4 of the block middle (0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10; 2,478 instructions), the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
+Production: 0x1013b040 (the block chain; 1,842 instructions), 0x1013d7a0 (the block squad; 1,418 instructions), the 4 of the block middle (0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10; 2,478 instructions), the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
 162 instructions) and the 8 of the block helpers (0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520,
 0x101317c0; 1,144 instructions) and the 6 of the block lifecycle (0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070,
 0x10131070, 0x10119e90; 1,456 instructions) are C++ (native/game_unit*.cpp). native/game_unit_routines.inc (with its block files) lists each C++ routine

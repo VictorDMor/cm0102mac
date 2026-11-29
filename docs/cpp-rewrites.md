@@ -3171,6 +3171,26 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
 - Checker: `scratch_size` is 192 MB of address space (backed only where written) so that a club table in its middle can be indexed by the large arm's draws in both directions; the
   cases pin the large arm's quotient through the salt (the sample plus the salt is 0xffff + the wanted quotient).
 
+- Block `chain` (1,842 instructions, `game_unit_chain.cpp`): 0x1013b040, the chain step of a competition (called by 0x1013afc0, now directly): for each club's standing row in the
+  competition's statistics (0x10459db0, generated; the count lands at sp+0x38 and is read back from there) the club's funds (+8 of its club row) are moved by the row's two figures
+  (+0x75, +0x76), the competition's tier and the club's reputation, scaled by a factor from the competition's kind (one of four doubles of the unit's table), then limited and held
+  between the club's floor and ceiling. Nine inlined pooled draws (every limit is a word from a double's truncation, so every site can take the large arm and calls
+  0x10119e90 directly) and one sample modulo 0x2ee, ten refill sites (0x1077b770); the virtual +0xa0 (three tests) and +0xa4 (one) of the competition go through the pointer
+  glue 0x10781320, which the checker answers. The glue's callers' argument mask is ff (an indirect call's arity is unknown), so r4 and r5 are set where the original sets them (the
+  row's club index, the club table's base) and a large-arm draw leaves r4-r8 as the original's inline first level does (`draw_word(..., leave_registers)`: the second level's
+  small arm leaves them as they come in; the mutant that drops it is caught). r17, r18 and r21 take the original's roles per site (limit and result registers differ: r21/r18,
+  r17/r18, r18/r17, r21/r17); the stack contract lists no reader of the bytes this routine leaves.
+- Quirks of 0x1013b040 kept: the block that spreads a row's money over its flag exists twice and the copies differ (0x1013bfe0 also multiplies by the factor, 0x1013c9e4 does not);
+  the draw after the competition the +0x20 id names adds a raw sample modulo 0x2ee (the compiler's multiply-high division) when that competition's own +0x20 id is -1; the tail holds the
+  funds at least 500 and then the floor wins over the ceiling. The clamp of a negative gap on the first path (0x1013b2a4) cannot run (the first figure is a byte, the second is 1).
+- Checker (cases: `game_unit_checks_chain.cpp`): the object, its record, the two linked competitions and the club table are built in scratch (the clubs cell and two entries of the
+  competitions table are poked for the case); the rows call is answered with a block the heap really owns (the career's club table, whose first bytes hold the rows), because the heap's
+  free 0x10775170 is an owner the original's page calls in place (an answer would reach the rewrite only) and so runs for real on both sides; the virtual calls are answered with a script
+  (`Case::glue_log` records r12 at each answered glue, so a wrong vtable slot shows in memory); a deterministic grid reaches every draw site with the cursor in the pool and at its end
+  (the refill at that site), small and large limits of both signs; the rest are drawn from a fixed seed. The pooled second level's return address (`call_back`) is not observable to
+  the checker (a direct call, below the entry stack pointer): it is checked against the listing instead. No capture reaches 0x1013b040 or 0x1013afc0 (ref-week and multi-week: 0 calls under
+  `--check-routines`, and the same instruction count as the previous commit's run), so the real glue targets, heap and stats rows run only in the five cases of 0x1013afc0 on the career's competitions.
+
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 
 263 routines at 0x10751350..0x10768080 (22,909 instructions, fourteen compilation units) are the font scaler the game links:

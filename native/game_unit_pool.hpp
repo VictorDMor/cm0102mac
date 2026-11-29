@@ -40,7 +40,7 @@ inline std::int32_t draw_small(Cpu& c, Kept& k, const Pool& pool, std::int32_t l
 // 0x10119e90 called at `call_back` (r3 = limit * 10 / 0xffff, wrapped in a word). The register `result` of the routine holds the first level's quotient
 // at that call. `constants` is the register that holds the unit's table of doubles.
 inline std::int32_t draw_word(Cpu& c, Kept& k, const Pool& pool, std::int32_t limit, unsigned result, std::uint32_t constants, std::uint32_t refill_back,
-                       std::uint32_t call_back) {
+                       std::uint32_t call_back, bool leave_registers = false) {
     const auto first = next_sample(c, k, pool, refill_back);
     if (limit >= -0xffff && limit <= 0xffff) return oriented_remainder(first, limit);
     Fpu fp(c);
@@ -53,6 +53,10 @@ inline std::int32_t draw_word(Cpu& c, Kept& k, const Pool& pool, std::int32_t li
     const auto second_limit = divide(std::int32_t(std::uint32_t(limit) * 10), 0xffff);
     k[result] = scaled;
     k.sync();
+    // The second level (a draw below at most 0x8000) leaves r4-r8 as they come in, so a routine whose later callees compare them (the chain step's pointer-call glue)
+    // asks for the first level's: r4 the remainder with its sign bit flipped, r5 0xffff, r6 the sign of the sum, r7 the sum, r8 the sample.
+    if (leave_registers)
+        c.set({{4, std::uint32_t(taken) ^ 0x80000000u}, {5, 0xffff}, {6, first < 0 ? 1u : 0u}, {7, std::uint32_t(first)}, {8, c.u16(c.u32(pool.cursor))}});
     enter(c, call_back, {std::uint32_t(second_limit)});
     const auto second = pooled_draw(c, second_limit);
     auto value = std::int32_t(scaled + std::uint32_t(divide(second + 5, 10)));

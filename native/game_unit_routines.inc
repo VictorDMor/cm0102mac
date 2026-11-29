@@ -8,3 +8,4 @@
 #include "game_unit_routines_lifecycle.inc"
 #include "game_unit_routines_middle.inc"
 #include "game_unit_routines_squad.inc"
+#include "game_unit_routines_chain.inc"
