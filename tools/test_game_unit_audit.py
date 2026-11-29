@@ -505,5 +505,35 @@ class GameUnitAuditTests(unittest.TestCase):
             self.assertEqual(audit.rewritten(candidate, drafts=True), [(start, end, pinned)])
 
 
+
+def unhooked_review_calls(text):
+    """The direct C++ calls of 0x1011b330 (review_human_news) not preceded, within their statement's neighbourhood, by the
+    holiday-return hook that the generated page's entry runs (HOLIDAY_RETURN_HOOKS)."""
+    sites = []
+    for match in re.finditer(r'\breview_human_news\(c\b', text):
+        if 'holiday_return::slot(c.s);' not in text[max(0, match.start() - 300):match.start()]:
+            sites.append(text.count('\n', 0, match.start()) + 1)
+    return sites
+
+
+class EntryHookTests(unittest.TestCase):
+    def test_direct_calls_of_the_news_review_run_the_holiday_hook_of_its_page_entry(self):
+        # bbc5d6f3 called 0x1011b330 from the rewritten driver in C++, which skips the generated entry and its hook: a
+        # holiday no longer ended on the date chosen in the calendar.
+        from holiday_return_audit import HOLIDAY_RETURN_HOOKS
+        self.assertEqual(HOLIDAY_RETURN_HOOKS[0x1011b330][1], 'holiday_return::slot(s);')
+        calls = 0
+        for path in sorted((ROOT / 'native').glob('game_unit*.cpp')):
+            if 'checks' in path.name:
+                continue
+            text = path.read_text()
+            calls += len(re.findall(r'\breview_human_news\(c\b', text))
+            self.assertEqual(unhooked_review_calls(text), [], path.name)
+            if 'holiday_return::slot(c.s);' in text:
+                mutant = text.replace('holiday_return::slot(c.s);', '')
+                self.assertNotEqual(unhooked_review_calls(mutant), [], f'{path.name}: the mutant without the hook passed')
+        self.assertGreaterEqual(calls, 1, 'the driver\'s call')
+
+
 if __name__ == '__main__':
     unittest.main()

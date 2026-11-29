@@ -13,6 +13,7 @@
 // they take the large arm through the draw 0x10119e90 itself (pooled_draw, called directly) for the second level.
 #include "aot_runtime.hpp"
 #include "game_unit_detail.hpp"
+#include "holiday_return.hpp"
 #include <bit>
 
 namespace cm::aot::game_unit {
@@ -233,8 +234,11 @@ void run_game_loop(Cpu& c) {
             c.put8(c.toc(-0x7438), c.u8(phase));
         }
         // The human managers' news, reviewed until nothing more is asked of the screen.
+        // Each call enters 0x1011b330, whose generated page entry runs the holiday-return hook first (HOLIDAY_RETURN_HOOKS:
+        // a holiday ends on its chosen date). The C++ call skips that entry, so the hook runs here, once per call.
         do {
             direct(0x10119b34, {frame.at(0x60)});
+            holiday_return::slot(c.s);
         } while (sext8(review_human_news(c, frame.at(0x60))) != 0);
         c.put8(phase, c.u8(phase) + 1);
         if (c.u8(phase) > 2) {
