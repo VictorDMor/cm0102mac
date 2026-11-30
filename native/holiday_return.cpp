@@ -2,6 +2,7 @@
 #include "aot_runtime.hpp"
 #include "career_rules.hpp"
 #include "gui_guest_scope.hpp"
+#include "guest_screen.hpp"
 #include "human_manager_detail.hpp"
 #include "platform.hpp"
 #include <algorithm>
@@ -422,6 +423,10 @@ bool build_calendar(State& s) {
     c.set({{3, page}, {4, 100}, {5, 555}, {6, 790}, {7, 590}, {8, calendar_footer_columns}, {9, frame + 0x48}, {10, 1}});
     c.call(0x107198c0, return_sentinel);
     const auto footer = c.r(3);
+    // Equal cells in the classic geometry too: AutoGrid sizes unflagged columns by their text and gives the rest to
+    // one of them, which left "None" wide, "Cancel" a sliver and "OK" off the line (the layout pass sets the same flags).
+    const auto footer_grid = GuestScreen{c, page}.grid(footer);
+    for (unsigned column = 0; column < calendar_footer_columns; ++column) c.put8(footer_grid + 0xbb2 + column, 1);
     const auto pool = c.toc(toc::buttons);
     const auto button = [&](unsigned column, unsigned value, std::uint32_t pool_text) {
         if (pool_text) {

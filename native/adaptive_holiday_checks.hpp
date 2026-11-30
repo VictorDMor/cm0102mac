@@ -21,6 +21,24 @@ inline HolidayShape holiday_shape(TransferScene& t) {
 
 #include "holiday_return_checks.hpp"
 
+// The footer's buttons (the controls the footer grid owns), in the order the builder made them.
+inline std::vector<ScreenRect> holiday_footer_buttons(TransferScene& t, const HolidayShape& shape) {
+    std::vector<ScreenRect> buttons;
+    for (unsigned i = 0; i < t.controls(); ++i)
+        if (t.c.i16(t.control(i) + 0x72) == shape.footer) buttons.push_back(t.rect(t.control(i) + 0x10));
+    return buttons;
+}
+// Every button is there, visible, inside the canvas and as wide as the others, whatever the canvas (a stretched
+// "None" with the "OK" gone off the line is what a footer measured from its texts looks like).
+inline void require_equal_buttons(const std::vector<ScreenRect>& buttons, std::size_t count, GuiCanvas size, const std::string& name, int widest = 200) {
+    require(buttons.size() == count, (name + ": footer lost a button").c_str());
+    for (const auto& b : buttons)
+        require(b.width() >= 100 && b.height() >= 20 && b.left >= 0 && b.top >= 0 && b.right <= size.width && b.bottom <= size.height,
+                (name + ": a footer button is invisible or outside the canvas").c_str());
+    for (const auto& b : buttons)
+        require(std::abs(b.width() - buttons[0].width()) <= 2 && b.width() <= widest, (name + ": footer buttons unequal or stretched").c_str());
+}
+
 inline void verify_holiday(TransferScene& t, GuiCanvas size, const HolidayShape& shape, const std::vector<std::uint8_t>& old, const char* what) {
     auto& c = t.c;
     const std::string name = what;
@@ -40,12 +58,8 @@ inline void verify_holiday(TransferScene& t, GuiCanvas size, const HolidayShape&
     // Buttons: two equal cells under the panel, right-aligned to it, inside the canvas.
     require(footer.right == panel.right && footer.top == panel.bottom + 10 && footer.bottom == footer.top + 35 && footer.bottom <= size.height - 10 &&
             footer.width() == std::min(panel.width(), (shape.calendar ? 3 : 2) * 190), (name + ": footer not compact under the panel").c_str());
-    std::vector<ScreenRect> buttons;
-    for (unsigned i = 0; i < t.controls(); ++i) {
-        const auto at = t.control(i);
-        if (c.i16(at + 0x72) == shape.footer) buttons.push_back(t.rect(at + 0x10));
-    }
-    require(buttons.size() == (shape.calendar ? 3u : 2u), (name + ": footer lost a button").c_str());
+    const auto buttons = holiday_footer_buttons(t, shape);
+    require_equal_buttons(buttons, shape.calendar ? 3u : 2u, size, name);
     for (const auto& b : buttons)
         require(b.left >= footer.left && b.right <= footer.right && b.top == footer.top && b.bottom == footer.bottom && b.width() >= 100,
                 (name + ": footer button outside its footer").c_str());
@@ -136,7 +150,12 @@ void holiday_builder(const char* path) {
                     shape = holiday_shape(t);
                     require(shape.panel >= 0 && shape.list >= 0 && shape.footer >= 0, "Original holiday panels absent");
                     old = t.layout(records, "Holiday");
-                    if (!on || size.original()) { require(t.s.memory.copy_out(t.display, 0x129da8) == old, "Legacy holiday changed"); pick(); return; }
+                    if (!on || size.original()) {
+                        require(t.s.memory.copy_out(t.display, 0x129da8) == old, "Legacy holiday changed");
+                        // The classic geometry of the calendar's footer is three equal cells too.
+                        if (shape.calendar) require_equal_buttons(holiday_footer_buttons(t, shape), 3, size, "Holiday (classic)", 240);
+                        pick(); return;
+                    }
                     verify_holiday(t, size, shape, old, "Holiday");
                     pick();
                 };
@@ -176,6 +195,7 @@ void holiday_builder(const char* path) {
                     require(!adaptive_screen_available(t.s, 0x101c9eb0), "Holiday gate accepted a missing instance");
                     c.put32(t.manager + 4, t.instance);
                     for (const auto size : transfer_canvases()) build(size);
+                    build({1000, 770});
                     build(canvas);
                     // The original in-place refresh keeps the layout's bounds.
                     std::vector<std::uint8_t> boxes, again;
@@ -201,6 +221,16 @@ void holiday_builder(const char* path) {
                         for (unsigned k = 0; k < t.controls(); ++k)
                             if (c.i16(t.control(k) + 0x72) == shape.footer && c.u32(t.control(k) + 0x20) == 1) { c.put32(t.control(k) + 0x10, c.i32(t.control(k) + 0x10) + 5); c.put32(t.control(k) + 0x18, c.i32(t.control(k) + 0x18) + 5); }
                         require_rejected(verify, "footer button drifted"); restore();
+                    }
+                    {   // the OK button (the last one) is gone: zero-width at the footer's right end
+                        for (unsigned k = t.controls(); k-- > 0;)
+                            if (c.i16(t.control(k) + 0x72) == shape.footer) { c.put32(t.control(k) + 0x10, c.i32(t.control(k) + 0x18)); break; }
+                        require_rejected(verify, "footer lost its last button"); restore();
+                    }
+                    {   // the first button is stretched across the footer
+                        for (unsigned k = 0; k < t.controls(); ++k)
+                            if (c.i16(t.control(k) + 0x72) == shape.footer) { c.put32(t.control(k) + 0x18, c.i32(t.control(k) + 0x18) + 300); break; }
+                        require_rejected(verify, "footer button stretched"); restore();
                     }
                     {   // the footer sits at the canvas's bottom row instead of under the panel
                         c.put32(t.grid(shape.footer) + 4, canvas.height - 45); c.put32(t.grid(shape.footer) + 12, canvas.height - 10);
