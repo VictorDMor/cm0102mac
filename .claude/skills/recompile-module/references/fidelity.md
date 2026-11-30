@@ -26,6 +26,12 @@ it stays correct while generated code writes its inputs, and the game's writes,
 RNG draws, iteration order and allocations stay identical; a paired replay with
 identical end state and RNG is the check.
 
+The generated reference is the original plus the generator's special cases.
+`tools/compile_recomp.py` rewrites some instructions by address (`if a == 0x...`,
+address sets): null-object guards, skipped splashes, hooks. Before routing a
+rewrite, list every such address inside its body and reproduce each one. A
+guard the checker's worlds never reach crashed a career (0x10122b68, 2026-11-30).
+
 ## Guest memory
 
 - Use the checked big-endian accessors and named views. Never reinterpret guest

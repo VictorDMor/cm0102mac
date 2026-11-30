@@ -313,6 +313,8 @@ std::uint32_t Section4::statistics_block() {
     const double f24 = from_signed_single(sext16(answer));
     c.set_f(24, f24);
     c.set_f(1, single_at(0x10));
+    // r7 holds the singles table (lwz r7,-0x54f8(r2) at 0x10127184) from here on: 0x100d5de0 in section 5 reads it as a leftover.
+    c.set(7, c.toc(s4_toc::singles));
     d.owner(0x10303560, 0x1012719c, {statistics(), record(), 6, 1});
     const double f25 = c.f(1);
     c.set_f(25, f25);

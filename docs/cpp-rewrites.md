@@ -3229,6 +3229,13 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   (before, a skipped callee whose answer wrote nothing was invisible), except listed routines, the floating-point save/restore helpers that `guest::Frame` replaces
   and twelve sites where routed routines call another unit's C++ typed (`typed_sites`); a dispatch into the body of a listed routine (not its entry: a page crossing of
   a generated body, the pooled draw's 0x10119ee4/0x1011aa14) is not a call.
+- Generator special cases are part of the reference. `tools/compile_recomp.py` changes some original instructions (`if a == 0x...`):
+  at 0x10122b68 a competition whose statistics object (+8) is null skips 0x10459b50 and counts as no row (the original read page
+  zero there). The first C++ called it and crashed in a career (2026-11-30); no ref-week club has such a competition. Before
+  routing a rewrite, list the generator's special addresses inside its body and write each one; the season-reference hook at
+  0x101195e8 (`season_day_boundary`) is still missing from the C++ day loop. A second career-only gap: r7 must hold the singles
+  table from 0x10127184 (s4), because 0x100d5de0 in s5 reads it. Checking the day-84 world of that career
+  (`.local/captures/god84`) found both.
 
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 

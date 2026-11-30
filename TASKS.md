@@ -12,6 +12,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## GAME.CPP: pilot (Victor, 2026-11-28: "piloto primeiro")
 
+- [ ] The C++ day loop (0x10119530, block `middle`) does not call `season_day_boundary` at 0x101195e8, a generator hook: season-reference captures (`CM_AOT_SEASON_REFERENCE`) no longer stop at the day boundary there. Add the call and a check.
+- [ ] Run cm-game-unit-checks on `.local/captures/god84/initial.snapshot` (Victor's career, day 84 of 2003) with each future GAME.CPP change: it reaches paths ref-week does not.
 The whole module is 27 routines, 38,933 instructions by the inventory heuristic, estimated at 4-6 M tokens; Victor chose a pilot first: the module's audit (closed inventory), its checker and the small routines (the nine at layer 0, 1,507 instructions, then those under ~300), with the cost per instruction measured before deciding the four large ones (0x1011c330 21,328; 0x10131e10 9,124; 0x1013b040 1,842; 0x1013d7a0 1,418). Prefix `game_unit` (`game_config_*` is GAME_CONFIG, another module).
 
 - [x] Inventory closed: `tools/game_unit_audit.py` and its test. 30 entries, 38,963 instructions (the heuristic's 27 plus the qsort comparators 0x1013acf0, 0x1013ad10 and the closing initializer 0x1013f000, already C++ under engine_initialization). Not searched: function addresses built with lis/addi.
