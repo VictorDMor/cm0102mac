@@ -241,7 +241,7 @@ from league_audit import LEAGUE_BASE_ENTRIES, require_league_base_index, league_
 from cup_audit import CUP_BASE_ENTRIES, require_cup_base_index, cup_base_hook, require_cup_base_hooks
 from comp_util_audit import COMP_UTIL_HOOKED, require_comp_util_index, comp_util_hook, require_comp_util_hooks
 from player_regen_audit import PLAYER_REGEN_HOOKED, require_player_regen_index, player_regen_hook, require_player_regen_hooks
-from game_unit_audit import GAME_UNIT_HOOKED, GAME_UNIT_SPLICES, require_game_unit_index, game_unit_hook, game_unit_splice_hook, require_game_unit_hooks
+from game_unit_audit import GAME_UNIT_HOOKED, require_game_unit_index, game_unit_hook, require_game_unit_hooks
 from font_engine_audit import FONT_ENGINE_HOOKED, require_font_engine_index, font_engine_hook, require_font_engine_hooks
 from font_cpp_audit import FONT_CPP_HOOKED, require_font_cpp_index, font_cpp_hook, require_font_cpp_hooks
 from graph_carbon_audit import GRAPH_CARBON_HOOKED, require_graph_carbon_index, graph_carbon_hook, require_graph_carbon_hooks
@@ -1839,7 +1839,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "comp_util_adapter.hpp"')
     if player_regen_hooks and page_addresses & set(PLAYER_REGEN_HOOKED):
         code.insert(1, '#include "player_regen_adapter.hpp"')
-    if game_unit_hooks and page_addresses & (set(GAME_UNIT_HOOKED) | GAME_UNIT_SPLICES):
+    if game_unit_hooks and page_addresses & set(GAME_UNIT_HOOKED):
         code.insert(1, '#include "game_unit_adapter.hpp"')
     if font_engine_hooks and page_addresses & set(FONT_ENGINE_HOOKED):
         code.insert(1, '#include "font_engine_adapter.hpp"')
@@ -2574,10 +2574,6 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(player_regen_hook(a))
         if game_unit_hooks and a in GAME_UNIT_HOOKED:
             code.append(game_unit_hook(a))
-        if game_unit_hooks and a in GAME_UNIT_SPLICES:
-            if match_hot_page:
-                raise ValueError(f"GAME.CPP splice point on a match page at {a:x}")
-            code.append(game_unit_splice_hook(a))
         if font_engine_hooks and a in FONT_ENGINE_HOOKED:
             code.append(font_engine_hook(a))
         if font_cpp_hooks and a in FONT_CPP_HOOKED:

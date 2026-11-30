@@ -53,14 +53,14 @@ ASSERT_ROUTINES = (0x10131520, 0x101317c0, 0x10131e10)
 ENTRIES = tuple(a for a, _, _, _ in CONTRACTS)
 # The routed entries: the block `leaves` (the qsort comparators 0x1013acf0 and 0x1013ad10, 0x1013aca0, 0x1013ae10, 0x1013ad50,
 # the descriptor target 0x10131dd0 and 0x1013ef40) the block `helpers` (the eight callers and passes) and the block `lifecycle` (the run, start-up and shut-down, the day loop, the daily
-# schedule and the pooled generator's draw), the block `middle` (the game driver and the three passes over clubs and people), the block `squad` (0x1013d7a0) and the block `chain` (0x1013b040) and the block `develop` (0x10131e10).
+# schedule and the pooled generator's draw), the block `middle` (the game driver and the three passes over clubs and people), the block `squad` (0x1013d7a0) and the block `chain` (0x1013b040), the block `develop` (0x10131e10) and the block `daily` (0x1011c330).
 ROUTED = {0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40,
           0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520, 0x101317c0,
           0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070, 0x10131070, 0x10119e90,
-          0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0, 0x1013b040, 0x10131e10}
-# Written but not routed: GAME_UNIT_DRAFT entries run in the check tools only (their page carries the hook, which declines outside a checker). None now: the block
-# `develop` (0x10131e10, the person's daily development) was one until its last part was written.
-DRAFTS = {0x1011c330}  # the daily pass, written in sections (native/game_unit_daily.hpp)
+          0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10, 0x1013d7a0, 0x1013b040, 0x10131e10, 0x1011c330}
+# Written but not routed: GAME_UNIT_DRAFT entries run in the check tools only (their page carries the hook, which declines outside a checker). None now: the
+# daily pass 0x1011c330, written in sections, was the last.
+DRAFTS = set()
 # The pool (TOC -0x54ec): a zero byte, "nomemcheck", the texts, then the name and the version format.
 POOL = 0x107a7524
 NAME = 0x107a7558
@@ -172,7 +172,7 @@ class GameUnitAuditTests(unittest.TestCase):
     def test_exactly_the_routed_blocks_are_routed_and_hooked_and_the_hook_checks_fail_when_they_should(self):
         from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
         pinned = {a: (b, d) for a, b, _, d in CONTRACTS}
-        self.assertFalse(audit.COMPLETE)
+        self.assertTrue(audit.COMPLETE)
         listed = audit.rewritten(drafts=True)
         for entry, end, expected in listed:
             self.assertEqual(pinned[entry], (end, expected))
@@ -189,10 +189,8 @@ class GameUnitAuditTests(unittest.TestCase):
             self.assertEqual(owners, ([audit.OWNER] if entry in ROUTED | DRAFTS else []) + other, hex(entry))
             self.assertEqual(semantic, other, hex(entry))
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
+            # Every entry but the engine initializer is routed, so the completeness check passes.
             audit.require_game_unit_index(db)
-            # The completeness check fails while an entry is not routed.
-            with self.assertRaisesRegex(ValueError, 'requires all 30'):
-                audit.require_game_unit_index(db, complete=True)
         selected = set(self.by_address)
         # Every page of the unit: its hooked entries carry the hook once, before the first step; the others none.
         for page in sorted({entry >> 12 for entry in ENTRIES}):
@@ -499,7 +497,7 @@ class GameUnitAuditTests(unittest.TestCase):
             candidate.write_text(line.replace('DRAFT', 'ROUTINE'))
             self.assertEqual(audit.rewritten(candidate), [(start, end, pinned)])
             with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
-                with self.assertRaisesRegex(ValueError, 'requires all 30'):
+                with self.assertRaisesRegex(ValueError, 'requires all 29'):
                     audit.require_game_unit_index(db, candidate, complete=True)
             # A block's own .inc, included from the main list, is read too.
             block = Path(directory) / 'game_unit_routines_block.inc'

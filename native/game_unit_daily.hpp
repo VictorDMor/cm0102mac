@@ -1,17 +1,14 @@
 #pragma once
 // GAME.CPP block `daily`: 0x1011c330 (21,328 instructions), the daily pass over the people, written in sections by separate agents
-// (.local/rewrites/game_unit/c330_notes.md has the section map, the contracts at each boundary and how to check one section).
+// (docs/cpp-rewrites.md, GAME.CPP, block `daily`).
 //
-// The draft is a C++ driver (game_unit_daily.cpp: the frame, the loop over the people, the record filter and the loop's end) that
-// runs each section of the per-person body either as handwritten C++ (run_<section>) or as the generated body: a stretch of the
-// generated body runs until it reaches the entry of another section (a splice point, game_unit_daily_sections.inc), where its page
-// hands control back. Which sections run as C++ is chosen at run time (CM_GAME_UNIT_DAILY_SECTIONS, below), so a section is
-// checked alone (generated code before and after it, for every person) and then together with the others. The routine stays a
-// draft (GAME_UNIT_DRAFT: the game runs the original) until every section is written; then the driver calls the sections directly
-// and the splice points go.
+// A C++ driver (game_unit_daily.cpp: the frame, the loop over the people, the record filter and the loop's end) calls the sections
+// of the per-person body (run_<section>), each from one of its entries to the entry of the next. The sections were written and
+// checked one at a time, the rest of the body running generated (splice points, removed once all were written); the checks
+// (game_unit_checks_daily*.cpp) keep their case blocks.
 //
 // Between sections the guest state is the truth: r13-r31, f14-f31, r7-r10 (leftovers later callees read) and the frame's locals
-// are where the original holds them. A C++ section starts from the registers (`Daily::k` is reloaded before it) and must leave every
+// are where the original holds them. A section starts from the registers (`Daily::k` is reloaded before it) and leaves every
 // register the original would leave at its exit (k is synced after it; FPRs are written with c.set_f where the original writes them).
 #include "aot_runtime.hpp"
 #include "game_unit_detail.hpp"
@@ -110,22 +107,14 @@ struct Daily {
     void reload_toc() { c.set(2, c.u32(c.sp() + 0x14)); }
 };
 
-// A section: runs from `entry` (one of its GAME_UNIT_DAILY_ENTRY points) to its exit and returns the exit's address: the entry of
+// A section: runs from `entry` (one of its entries, game_unit_daily.cpp) to its exit and returns the exit's address: the entry of
 // another section, or 0x10130f5c (the next person). The driver reloads `d` before and syncs it after.
-using SectionRun = std::uint32_t (*)(Daily&, std::uint32_t entry);
 std::uint32_t run_s2(Daily&, std::uint32_t entry);
 std::uint32_t run_s3(Daily&, std::uint32_t entry);
 std::uint32_t run_s4(Daily&, std::uint32_t entry);
 std::uint32_t run_s5(Daily&, std::uint32_t entry);
 std::uint32_t run_s6(Daily&, std::uint32_t entry);
 std::uint32_t run_s7(Daily&, std::uint32_t entry);
-// Set to true in a section's file once its C++ is complete (the default selection runs every written section).
-extern const bool written_s2, written_s3, written_s4, written_s5, written_s6, written_s7;
-
-// Runs the generated body from `pc` (a section entry, or any instruction inside a section) until it reaches a splice point, and returns
-// that point; the driver uses it for the sections not selected. A section written in parts may end with `return resume_generated(d, pc)`
-// to hand its unwritten rest to the generated body (r13-r31 synced first; the registers reloaded after). Drafts only: it goes with the splices.
-std::uint32_t resume_generated(Daily&, std::uint32_t pc);
 
 // The loop section (game_unit_daily_loop.cpp): the prologue's loads and the scope object, then the first visited person; `next` at
 // 0x10130f5c moves to the next one; both return the body entry the person continues at (0x1011c598, 0x10122498 or 0x1012f430) or

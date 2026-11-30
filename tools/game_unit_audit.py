@@ -55,14 +55,14 @@ The 2026-11-22 inventory gave the unit 27 routines, 38,933 instructions, 0x10118
 AMBIGUOUS_NEIGHBOURS is empty: every routine between FORMATION.CPP's last (0x10118ebc) and GAME_CONFIG.CPP's first (0x1013f030)
 is an entry above, and the words between them are zero padding.
 
-Production: 0x1013b040 (the block chain; 1,842 instructions), 0x1013d7a0 (the block squad; 1,418 instructions), the 4 of the block middle (0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10; 2,478 instructions), the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
+Production: 0x1011c330 (the block daily, the daily pass over the people, written in sections; 21,328 instructions), 0x1013b040 (the block chain; 1,842 instructions), 0x1013d7a0 (the block squad; 1,418 instructions), the 4 of the block middle (0x10119530, 0x1011aa60, 0x1011b920, 0x1013cd10; 2,478 instructions), the 7 entries of the block leaves (0x1013aca0, 0x1013acf0, 0x1013ad10, 0x1013ad50, 0x1013ae10, 0x10131dd0, 0x1013ef40;
 162 instructions) and the 8 of the block helpers (0x1013ae50, 0x1013afc0, 0x1013edd0, 0x1011b680, 0x1011b710, 0x1011b330, 0x10131520,
 0x101317c0; 1,144 instructions) and the 6 of the block lifecycle (0x10118ec0, 0x10118ef0, 0x10118fe0, 0x10119070,
 0x10131070, 0x10119e90; 1,456 instructions) are C++ (native/game_unit*.cpp). native/game_unit_routines.inc (with its block files) lists each C++ routine
 with the digest of the original body it replaces (GAME_UNIT_ROUTINE routes it, GAME_UNIT_DRAFT only runs it in the check tools);
-the generator hooks exactly the listed entries (GAME_UNIT_HOOKED), so every other entry runs its generated body. COMPLETE stays
-False until all 30 are routed, and the closing initializer 0x1013f000 is never listed: engine_initialization_adapter owns it
-(ENGINE_INITIALIZER). ROUTED in tools/test_game_unit_audit.py pins the set.
+the generator hooks exactly the listed entries (GAME_UNIT_HOOKED), so every other entry runs its generated body. COMPLETE (since
+0x1011c330, the daily pass over the people, was routed) makes the generator require all 29 routed; the closing initializer
+0x1013f000 is never listed: engine_initialization_adapter owns it (ENGINE_INITIALIZER). ROUTED in tools/test_game_unit_audit.py pins the set.
 """
 import re
 from pathlib import Path
@@ -129,16 +129,17 @@ GAME_UNIT_ENTRIES = tuple(entry for entry, _ in ROUTINES)
 GAME_UNIT_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 
 
-# Whether the generator requires every entry routed (GAME_UNIT_ROUTINE); False while the unit is not written.
-COMPLETE = False
+# Whether the generator requires every entry routed (GAME_UNIT_ROUTINE) but the engine initializer, which another owner has.
+COMPLETE = True
 
 
 def require_game_unit_index(db, path=INCLUDES, complete=None):
     """Every listed routine's original instructions are still the ones its C++ follows."""
     complete = COMPLETE if complete is None else complete
     registered = rewritten(path, drafts=True)
-    if complete and tuple((entry, end) for entry, end, _ in rewritten(path)) != ROUTINES:
-        raise ValueError(f"GAME.CPP requires all {len(ROUTINES)} complete production entries")
+    owned = tuple((entry, end) for entry, end in ROUTINES if entry != ENGINE_INITIALIZER)
+    if complete and tuple((entry, end) for entry, end, _ in rewritten(path)) != owned:
+        raise ValueError(f"GAME.CPP requires all {len(owned)} complete production entries")
     for entry, end, expected in registered:
         body = routine_records(db, entry, end)
         if [r['address'] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:
@@ -151,36 +152,6 @@ def require_game_unit_index(db, path=INCLUDES, complete=None):
 
 def game_unit_hook(address):
     return f"if (try_modern_game_unit(s, 0x{address:x})) return true;"
-
-
-# Splice points of the daily pass over the people 0x1011c330 (native/game_unit_daily_sections.inc, read here and by the C++): the
-# section entries where a check tool's C++ driver (native/game_unit_daily.cpp) takes control back from the generated body. The page
-# tests one global flag first, false in the app and in every original run, so production never leaves the generated code there.
-# Section agents fill C++ bodies only; the table is fixed with the section map.
-SPLICES_PATH = ROOT / "native" / "game_unit_daily_sections.inc"
-SPLICE_LINE = re.compile(r'^GAME_UNIT_DAILY_ENTRY\((0x[0-9a-f]+), *(\w+)\)', re.M)
-DAILY_PASS = (0x1011c330, 0x10131070)
-
-
-def daily_splices(path=SPLICES_PATH):
-    if not path.exists():
-        return frozenset()
-    text = path.read_text()
-    found = [int(address, 16) for address, _ in SPLICE_LINE.findall(text)]
-    # Every uncommented use must parse: a reformatted line would otherwise drop its hook silently.
-    uses = [line for line in text.splitlines() if "GAME_UNIT_DAILY_ENTRY" in line and not line.lstrip().startswith("//")]
-    if len(uses) != len(found) or not found:
-        raise ValueError("game_unit_daily_sections.inc: a GAME_UNIT_DAILY_ENTRY line does not parse, or the table is empty")
-    if len(set(found)) != len(found) or not all(DAILY_PASS[0] < a < DAILY_PASS[1] and a % 4 == 0 for a in found):
-        raise ValueError("game_unit_daily_sections.inc: a splice point is repeated or outside 0x1011c330's body")
-    return frozenset(found)
-
-
-GAME_UNIT_SPLICES = daily_splices()
-
-
-def game_unit_splice_hook(address):
-    return f"if (game_unit_splicing) [[unlikely]] if (game_unit_splice(s, 0x{address:x})) return true;"
 
 
 def require_game_unit_hooks(page, instructions, code):
@@ -197,15 +168,6 @@ def require_game_unit_hooks(page, instructions, code):
             continue
         if code.count(hook) != 1 or hook not in fragment or step not in fragment or fragment.index(hook) > fragment.index(step):
             raise ValueError(f'Missing or misplaced GAME.CPP hook at {entry:x}')
-    for point in GAME_UNIT_SPLICES:
-        if point >> 12 != page:
-            continue
-        if point not in addresses:
-            raise ValueError(f'GAME.CPP splice point {point:x} is not an instruction of its page')
-        hook, step = game_unit_splice_hook(point), f's.step(0x{point:x});'
-        fragment = code.split(f'i_{point:x}:', 1)[-1].split(f'i_{point + 4:x}:', 1)[0]
-        if code.count(hook) != 1 or hook not in fragment or step not in fragment or fragment.index(hook) > fragment.index(step):
-            raise ValueError(f'Missing or misplaced GAME.CPP splice hook at {point:x}')
 
 
 def main():

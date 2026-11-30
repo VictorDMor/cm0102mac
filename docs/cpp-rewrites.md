@@ -3212,6 +3212,23 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   seldom do). 0x10131e10 is in the volatile-free list (its caller reads r3 only). The routine's returned byte is `extsh r14 != 0`; r14 may hold a raw word between the passes, but
   every raw writer that survives to C is a difference of two halfwords or 0.2 times one, so the word is zero exactly when its low halfword is (checked on 35,000 cases; the mutant
   that tests the whole word is therefore equivalent).
+- Block `daily` (21,328 instructions, `game_unit_daily*.cpp`): 0x1011c330, the daily pass over the people (the walk over the 0x70-byte people records and each
+  person's day), the unit's last routine. Written in seven sections by separate agents (`loop`: prologue, walk, filter, the progress sort; `s2`..`s7`: the body from
+  the level branch 0x1011c598 to the next person 0x10130f5c), each checked alone while the rest ran generated: the generator put a checker-only hook at each
+  section entry (splice points) so the C++ driver could take control back from the generated body; they were removed at integration, and the driver now calls the
+  sections by entry (`run_section`). Between sections the guest state is the truth (r13-r31, f14-f31, r7-r10 leftovers and the frame's shared locals stay where the
+  original holds them; `Daily::reload`/`sync` around each). Each section's checks (`game_unit_checks_daily_<section>.cpp`) are a case block of its own
+  (`CM_GAME_UNIT_BLOCK="daily s4"`), most with the pool's end moved so a refill falls at each draw of the section and a marker poke on every answered callee.
+- Quirks of 0x1011c330 kept: after DATE.CPP 0x10717890 at 0x1012a3bc/0x1012a444 (and 0x10129b90) the original copies the 8-byte date with its 3 unwritten padding
+  bytes to another slot and compares from the copy; the rewrite compares where 0x10717890 wrote it, so those stale reads of the routine's own disappear from the
+  stack audit, and the copy's only reader, the import glue 0x10bf7bbc, reads the same values (ref-week). The DATE.CPP readers of s4 (0x101275f8, 0x10127694) and s2's
+  sp+0x294 (0x1011d1d4) keep the routine's stack pointer. A section's `club == 0` arms below a contract test cannot run: s4 begins `cmplwi r27,0; bne; b 0x1012cb38`
+  and r28 is nonzero whenever r27 is. In s7, `(flags & 1) == 0x10000` at 0x1012e518 never holds, so the draw at 0x1012e540 is dead. Every second-level draw of the
+  routine but 0x10121ddc (s3) and 0x10128cf0 (s5, twice the club's reputation) has a byte or halfword limit and cannot take the large arm.
+- The call trace (game_unit_checks.cpp), strengthened with this block: a call the routine's own body makes in the original and the rewrite never makes is a finding
+  (before, a skipped callee whose answer wrote nothing was invisible), except listed routines, the floating-point save/restore helpers that `guest::Frame` replaces
+  and twelve sites where routed routines call another unit's C++ typed (`typed_sites`); a dispatch into the body of a listed routine (not its entry: a page crossing of
+  a generated body, the pooled draw's 0x10119ee4/0x1011aa14) is not a call.
 
 ## The font engine: T2K under the game's text (tools/font_engine_audit.py)
 

@@ -14,6 +14,7 @@
 #include "application_exit.hpp"
 #include "code_fragment_adapter.hpp"
 #include "guest_abi.hpp"
+#include "register_context_adapter.hpp"
 #include "game_unit_adapter.hpp"
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
@@ -39,6 +40,7 @@ extern "C" int __llvm_profile_write_file(void);
 extern "C" void __llvm_profile_set_filename(const char*);
 #endif
 
+namespace cm::aot { std::uint32_t game_unit_end(std::uint32_t entry); }  // game_unit_adapter.cpp
 using namespace cm::aot;
 using namespace cm::aot::game_unit_checks;
 
@@ -328,7 +330,11 @@ unsigned dispatches_seen = 0;
 bool trace_probe(State& s) {
     recent_dispatches[dispatches_seen++ % recent_dispatches.size()] = {s.pc, std::uint32_t(s.r<4>(4128))};
     const auto back = std::uint32_t(s.r<4>(4128));
-    if (back > module_start && back <= module_end && traced_calls->size() < trace_limit) {
+    // A dispatch into a listed routine's body (not its entry: the traced routine's own, or a callee's such as the pooled
+    // draw 0x10119e90's) is a branch across a page of the generated body, which a C++ body takes without the dispatcher:
+    // no call.
+    const bool inside = game_unit_code(s.pc) && !game_unit_lists(s.pc);
+    if (!inside && back > module_start && back <= module_end && traced_calls->size() < trace_limit) {
         const auto word = std::uint32_t(s.memory.read<4>(back - 4));
         const auto offset = std::int32_t(word << 6) >> 6 & ~3;
         TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}, {}};
@@ -465,6 +471,25 @@ void compare_traces(State& s, std::uint32_t entry) {
             record(site, wrong_count, seen->second, calls.size());
         }
     }
+    // A call the routine's own body makes in the original and the rewrite never makes. Only a listed routine may be
+    // missing (the rewrite calls those directly, untraced, with their own calls), the floating-point register save and
+    // restore helpers, whose stores the rewrite's guest::Frame makes itself, and the typed sites below; every other
+    // callee goes through the dispatcher on both sides, so a site with no pair is a skipped call (one whose answer
+    // writes nothing is otherwise invisible).
+    const auto end = game_unit_end(entry);
+    // The other unit's routines the rewrites call typed (another unit's C++, in place: enter/direct and the typed call), by
+    // the address after the original's `bl` and the callee. Each is checked by the memory comparison, not the trace.
+    static constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
+        {0x1011b774, 0x100c7d00}, {0x101315c8, 0x10718360}, {0x101317a4, 0x10768300}, {0x1013af7c, 0x104a0ab0},
+        {0x1013afe8, 0x104646d0}, {0x1013dbc4, 0x100d9580}, {0x1013dbd8, 0x100d9e90}, {0x1013dd50, 0x100d9b80},
+        {0x1013ddbc, 0x100d9960}, {0x1013ddcc, 0x100d9e10}, {0x1013ee20, 0x10082f90}, {0x1013efb8, 0x100d9580},
+    };
+    const auto frame_helper = [](std::uint32_t target) { return std::ranges::find(register_context_entries, target) != register_context_entries.end(); };
+    if (!truncated) for (const auto& [site, count] : original_calls)
+        if (!sites.count(site) && site.first - 4 >= entry && site.first - 4 < end && !game_unit_lists(site.second) && !frame_helper(site.second) &&
+            std::ranges::find(typed_sites, site) == std::end(typed_sites) &&
+            std::ranges::any_of(original, [&](const TracedCall& call) { return call.back == site.first && call.target == site.second && call.after_bl; }))
+            record(site, wrong_count, count, 0);
     const auto next_shown = [&](const std::vector<TracedCall>& calls, std::size_t& at, const auto& shown) {
         while (at < calls.size() && !shown(Site{calls[at].back, calls[at].target})) ++at;
         return at < calls.size();

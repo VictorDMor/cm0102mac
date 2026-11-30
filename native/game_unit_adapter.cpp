@@ -66,6 +66,11 @@ bool game_unit_lists(std::uint32_t entry) { return listed(entry) != nullptr; }
 bool game_unit_code(std::uint32_t address) {
     return std::ranges::any_of(routines, [&](const Routine& r) { return address >= r.entry && address < r.end; });
 }
+// For check tools: the end of a listed routine's body, 0 for an address that is no listed entry.
+std::uint32_t game_unit_end(std::uint32_t entry) {
+    const auto* routine = listed(entry);
+    return routine ? routine->end : 0;
+}
 unsigned game_unit_results(std::uint32_t entry) {
     const auto* routine = listed(entry);
     return routine ? routine->results : 0;
