@@ -17,10 +17,18 @@ using detail::needs_refresh;
 
 void proceed_to_negotiation(Cpu& c, bool existing, std::uint32_t link, std::uint32_t person,
                             std::uint32_t selected_terms, std::uint32_t kind) {
+    // A forced free-agent signing opened its role choice with a marker on the page; the negotiation inherits it.
+    const auto screens = c.toc(screens_slot);
+    const auto previous = staff_signing_history(c, screens);
+    const auto forced = staff_signing_clubs(c, previous);
     if (existing)
         detail::call_owned(c, 0x100965c0, 0x1009606c, open_existing_negotiation, link, person, selected_terms, kind, 1u);
     else
         detail::call_owned(c, 0x100960d0, 0x10096084, open_new_negotiation, person, selected_terms, kind, 1u);
+    if (forced.free_agent()) {
+        const auto opened = staff_signing_history(c, screens);
+        if (opened && opened != previous) set_staff_signing_clubs(c, opened, forced);
+    }
 }
 }
 

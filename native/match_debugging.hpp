@@ -13,7 +13,8 @@ void initialize_native_debugging(bool enabled = false);
 void select_native_debugging(bool enabled);
 enum class DebugFeature : unsigned { recover_players, play_for_free, extend_contract, cancel_sale,
     remove_sale_clause, underdogs, underdogs_max, add_goal, repeat_goal, red_cards, injuries, extend_all_contracts,
-    match_result, force_purchase, all_draws, maximize_attributes, force_staff_signing, recover_player, remove_unhappiness, count };
+    match_result, force_purchase, all_draws, maximize_attributes, force_staff_signing, recover_player, remove_unhappiness,
+    force_free_signing, move_player, count };
 constexpr unsigned debug_feature_count = unsigned(DebugFeature::count);
 constexpr std::uint32_t all_debug_features = (1u << debug_feature_count) - 1;
 std::uint32_t native_debugging_features();
@@ -22,6 +23,11 @@ void select_native_debugging_features(std::uint32_t);
 void append_debugging_sidebar(State&);
 bool dispatch_debugging_sidebar(State&);
 bool build_debugging_options_screen(State&);
+
+// The club picker both Add team and Move to... use: one God Mode page (history mode 6) with a continent and nation
+// stepper, a club-name search, a paged table of clubs and Cancel/Select. Opening pushes the page; the caller returns -4.
+enum class ClubPickerPurpose { add_team, move_player };
+bool open_club_picker(State&, ClubPickerPurpose, std::uint32_t person);
 
 void append_debugging_option(State&);
 void begin_debugging_options();

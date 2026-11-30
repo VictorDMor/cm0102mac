@@ -11,6 +11,9 @@
 #include "debug_match_results.hpp"
 #include "debug_force_purchase.hpp"
 #include "debug_force_staff_signing.hpp"
+#include "debug_club_picker.hpp"
+#include "debug_club_picker_layout.hpp"
+#include "debug_move_player.hpp"
 #include "best_xi_selection.hpp"
 #include "national_callup.hpp"
 #include "transfer_screens.hpp"
@@ -31,6 +34,7 @@ constexpr unsigned best_u23_action = 30023, b_team_action = 30024;
 constexpr unsigned call_up_action = 30031;
 constexpr unsigned force_purchase_action = 30025;
 constexpr unsigned force_staff_signing_action = 30033;
+constexpr unsigned force_free_signing_action = 30036, move_player_action = 30037;
 constexpr unsigned maximize_attributes_action = 30009, recover_player_action = 30034;
 constexpr unsigned extend_contract_action = 30006, cancel_sale_action = 30007, remove_sale_clause_action = 30008;
 constexpr unsigned free_squad_action = 30017, extend_all_contracts_action = 30021, remove_unhappiness_action = 30035;
@@ -309,19 +313,26 @@ constexpr unsigned club_results_action = 30026, add_club_action = 30027, remove_
 constexpr unsigned force_club_action = 30029, club_result_action = 30300;
 constexpr unsigned club_yes_action = 30304, club_no_action = 30305, club_prev_action = 30306;
 constexpr unsigned club_next_action = 30307, club_back_action = 30308, club_results_mode = 5;
+constexpr unsigned picker_mode = 6;
+constexpr unsigned picker_continent_previous = 30310, picker_continent_next = 30311, picker_nation_previous = 30312,
+    picker_nation_next = 30313, picker_search_action = 30314, picker_search_clear = 30315, picker_page_previous = 30316,
+    picker_page_next = 30317, picker_select_action = 30318, picker_row_action = 30320, picker_dropped_action = 30399;
+void build_club_picker(State&);
+void dispatch_club_picker(State&, std::uint32_t control, unsigned action);
 constexpr unsigned options_previous_action = 30060, options_next_action = 30061, options_all_on_action = 30062;
 constexpr unsigned all_off_action = 39;  // the original options reset control: the modal's "All Off"
 constexpr unsigned clubs_per_page = 12;
 std::optional<std::uint32_t> pending_features;
 unsigned options_page = 0;
 // The Debugging Options screen groups its switches by what they act on, in this order.
-struct OptionGroup { DebugText title; std::array<DebugFeature, 5> features; unsigned count; };
+struct OptionGroup { DebugText title; std::array<DebugFeature, 7> features; unsigned count; };
 constexpr std::array option_groups{
     OptionGroup{DebugText::group_squad, {DebugFeature::recover_players, DebugFeature::play_for_free,
         DebugFeature::extend_all_contracts, DebugFeature::remove_unhappiness}, 4},
     OptionGroup{DebugText::group_player, {DebugFeature::maximize_attributes, DebugFeature::recover_player}, 2},
     OptionGroup{DebugText::group_contracts, {DebugFeature::extend_contract, DebugFeature::cancel_sale,
-        DebugFeature::remove_sale_clause, DebugFeature::force_purchase, DebugFeature::force_staff_signing}, 5},
+        DebugFeature::remove_sale_clause, DebugFeature::force_purchase, DebugFeature::force_staff_signing,
+        DebugFeature::force_free_signing, DebugFeature::move_player}, 7},
     OptionGroup{DebugText::group_match, {DebugFeature::add_goal, DebugFeature::repeat_goal, DebugFeature::red_cards,
         DebugFeature::injuries}, 4},
     OptionGroup{DebugText::group_results, {DebugFeature::underdogs, DebugFeature::underdogs_max,
@@ -339,7 +350,8 @@ constexpr std::array feature_labels{
     DebugText::underdogs_max, DebugText::add_goal, DebugText::repeat_goal,
     DebugText::red_cards, DebugText::injuries, DebugText::extend_all_contracts, DebugText::match_results,
     DebugText::force_purchase, DebugText::all_draws, DebugText::maximize_attributes,
-    DebugText::force_staff_signing, DebugText::recover_player, DebugText::remove_unhappiness};
+    DebugText::force_staff_signing, DebugText::recover_player, DebugText::remove_unhappiness,
+    DebugText::force_free_signing, DebugText::move_player};
 static_assert(feature_labels.size() == debug_feature_count);
 std::uint32_t debugging_modal_mode(State& s) {
     GuestCall call(s);
@@ -355,6 +367,8 @@ bool action_enabled(unsigned action) {
         case cancel_sale_action: return native_debugging_feature(DebugFeature::cancel_sale);
         case remove_sale_clause_action: return native_debugging_feature(DebugFeature::remove_sale_clause);
         case force_purchase_action: return native_debugging_feature(DebugFeature::force_purchase);
+        case force_free_signing_action: return native_debugging_feature(DebugFeature::force_free_signing);
+        case move_player_action: return native_debugging_feature(DebugFeature::move_player);
         case maximize_attributes_action: return native_debugging_feature(DebugFeature::maximize_attributes);
         case recover_player_action: return native_debugging_feature(DebugFeature::recover_player);
         case underdogs_action: return native_debugging_feature(DebugFeature::underdogs);
@@ -552,13 +566,8 @@ bool dispatch_club_results(State& s, std::uint32_t control, unsigned action) {
             choices.confirm_removal.reset();
         } else if (action == club_no_action) choices.confirm_removal.reset();
     } else if (action == add_club_action) {
-        choices.choosing_club = true;
-        GuestCall call(s);
-        // Same Nations browser as the career sidebar's Nations & Clubs menu.
-        const auto continent = call.call(0x10192250, {});
-        const auto nation = call.call(0x101922e0, {});
-        call.call(0x10103600, {1, continent, nation, 0});
-        result = -4;
+        // The shared club picker (continent and nation, search, paged table) replaces the Nations & Clubs detour.
+        result = open_club_picker(s, ClubPickerPurpose::add_team, 0) ? -4 : 0;
     } else if (action == remove_club_action) {
         const auto club = std::uint32_t(s.memory.read<4>(control + 0x48));
         if (std::ranges::find(choices.clubs, club, &ClubResultRule::club) != choices.clubs.end())
@@ -640,6 +649,11 @@ bool build_debugging_options_screen(State& s) {
     const auto mode = debugging_modal_mode(s);
     if (mode == club_results_mode) {
         build_club_results(s);
+        s.pc = s.r<4>(4128);
+        return true;
+    }
+    if (mode == picker_mode) {
+        build_club_picker(s);
         s.pc = s.r<4>(4128);
         return true;
     }
@@ -779,6 +793,10 @@ bool dispatch_debugging_option(State& s) {
     if (!action) action = s.memory.read<2>(root(s) + 0x25819e);
     const auto mode = debugging_modal_mode(s);
     if (mode == club_results_mode) return dispatch_club_results(s, control, action);
+    if (mode == picker_mode) {
+        dispatch_club_picker(s, control, action);
+        return true;
+    }
     if (mode == debug_options_mode) {
         if (!pending_features) pending_features = native_debugging_features();
         if (control && action >= feature_action && action < feature_action + debug_feature_count &&
@@ -1901,7 +1919,373 @@ const ForcedPurchase* find_forced_purchase(const guest::Cpu& c, std::uint32_t of
 constexpr auto staff_signing_option = DebugFeature::force_staff_signing;
 std::uint32_t staff_signing_role(const guest::Cpu&, std::uint32_t person);
 StaffSigningClubs eligible_staff_signing_clubs(guest::Cpu&, GuestCall&, std::uint32_t person);
+StaffSigningClubs eligible_free_signing_clubs(guest::Cpu&, GuestCall&, std::uint32_t person);
+bool dispatch_debug_free_signing(State&, std::uint32_t control);
 bool dispatch_debug_staff_signing(State&, std::uint32_t control);
+}
+
+namespace {
+// ---- The club picker: Add team and Move to... ----
+struct ClubPickerState {
+    ClubPickerPurpose purpose = ClubPickerPurpose::add_team;
+    std::uint32_t person = 0, current = 0, continent = 0, nation = 0, selected = 0;
+    std::string search, notice;
+    unsigned page = 0;
+    // Nations that own a club of their own (one pass over the club table, kept while the picker is open).
+    std::vector<std::uint32_t> playing_nations;
+    bool playing_known = false;
+};
+ClubPickerState picker;
+
+std::uint32_t picker_current_club(State& s, GuestCall& call, std::uint32_t person) {
+    const auto contract = debug_primary_contract(s, call, person);
+    if (!contract) return 0;
+    const guest::Cpu c(s);
+    const auto id = c.u32(contract + 4), clubs = c.u32(c.toc(-0x7be8));
+    return clubs && id < c.u32(c.toc(-0x7b50)) ? clubs + id * 0x248 : 0;
+}
+
+// Why a club cannot be chosen (0: it can). For Add team every club can be; for Move to... CPU clubs other than the
+// player's own. Human control is read from the transfer scheduler's own test, as Force Purchase does.
+enum class PickerReason { none, human, current, national };
+PickerReason picker_reason(State& s, GuestCall& call, std::uint32_t club) {
+    if (picker.purpose == ClubPickerPurpose::add_team) return PickerReason::none;
+    if (club == picker.current) return PickerReason::current;
+    if (picker_national_team(s, club)) return PickerReason::national;
+    if (human_controls_club(call, club, false)) return PickerReason::human;
+    return PickerReason::none;
+}
+
+// The nations the stepper offers: those with a club of their own (Move to...) or any record (Add team).
+std::vector<std::uint32_t> picker_listed_nations(const State& s, std::uint32_t continent) {
+    auto nations = picker_nations(s, continent);
+    if (picker.purpose != ClubPickerPurpose::move_player) return nations;
+    if (!picker.playing_known) {
+        picker.playing_nations = picker_nations_with_clubs(s);
+        picker.playing_known = true;
+    }
+    std::erase_if(nations, [&](std::uint32_t nation) { return !std::ranges::binary_search(picker.playing_nations, nation); });
+    return nations;
+}
+
+void picker_normalize(State& s) {
+    const auto continents = picker_continents(s);
+    if (std::ranges::find(continents, picker.continent) == continents.end())
+        picker.continent = continents.empty() ? 0 : continents.front();
+    auto nations = picker_listed_nations(s, picker.continent);
+    if (nations.empty()) {
+        for (const auto continent : continents) {
+            nations = picker_listed_nations(s, continent);
+            if (!nations.empty()) { picker.continent = continent; break; }
+        }
+    }
+    if (std::ranges::find(nations, picker.nation) == nations.end()) picker.nation = nations.empty() ? 0 : nations.front();
+}
+
+// The text a typed search left in its field (the control's own copy of the text), if the page has one.
+bool picker_harvest_search(State& s) {
+    const auto page = screen(s, root(s));
+    const auto count = signed_value<2>(s.memory.read<2>(page + 0x129da6));
+    if (count < 0 || count > 1200) return false;
+    for (auto i = 0; i < count; ++i) {
+        const auto item = page + control_table + unsigned(i) * control_stride;
+        if (s.memory.read<4>(item + 8) != picker_search_action) continue;
+        std::string typed;
+        for (unsigned n = 0; n < 60; ++n) {
+            const auto byte = s.memory.read<1>(item + 0x78 + n);
+            if (!byte) break;
+            typed += char(byte);
+        }
+        if (typed == picker.search) return false;
+        picker.search = typed; picker.page = 0; picker.selected = 0; picker.notice.clear();
+        return true;
+    }
+    return false;
+}
+
+void build_club_picker(State& s) {
+    GuestCall call(s);
+    const auto ui = root(s), page = screen(s, ui), toc = std::uint32_t(s.r<4>(8));
+    const auto color = [&](unsigned offset) { return std::uint32_t(s.memory.read<2>(s.memory.read<4>(toc - offset))); };
+    const auto text = [&](DebugText label) { return debug_text(s, label); };
+    picker_normalize(s);
+    const auto layout = club_picker_layout(gui_canvas(s));
+    const bool searching = !picker.search.empty();
+    const auto clubs = picker_clubs(s, picker.nation, picker.search);
+    const unsigned pages = picker_pages(unsigned(clubs.size()), layout.rows);
+    picker.page = std::min(picker.page, pages - 1);
+    const unsigned begin = picker.page * layout.rows, end = std::min<unsigned>(unsigned(clubs.size()), begin + layout.rows);
+    const auto box = [](ScreenRect r) { return std::array<std::uint32_t, 4>{std::uint32_t(r.left), std::uint32_t(r.top),
+        std::uint32_t(r.right), std::uint32_t(r.bottom)}; };
+    const auto rect_call = [&](std::uint32_t entry, ScreenRect r, std::uint32_t first, std::uint32_t second, std::uint32_t third) {
+        const auto b = box(r);
+        return call.call(entry, {entry == 0x107198c0 ? page : ui, b[0], b[1], b[2], b[3], first, second, third});
+    };
+    const auto muted = call.call(0x1076bb20, {0x80, 0x80, 0x80, 0});
+    const auto available = call.call(0x1076bb20, {0, 0xc0, 0, 0});
+    const auto label = [&](ScreenRect r, std::string_view value, unsigned font = 2, std::uint32_t ink = 0) {
+        call.args({font, ink ? ink : color(0x7bc8), call.text(value)});
+        rect_call(0x10744390, r, 1, 0, 12);
+    };
+    // One-cell grids: a button (action and data), or an inert label with its own ink.
+    const auto button = [&](ScreenRect r, std::string_view value, unsigned action, std::uint32_t data, bool enabled) {
+        call.args({0, 1, 0, 0xffffffffu});
+        const auto grid = rect_call(0x107198c0, r, 1, 0, 1);
+        call.args({enabled ? color(0x7bc8) : muted, call.text(value), enabled ? action : 0, enabled ? data : 0});
+        call.call(enabled ? 0x107444e0 : 0x107445a0,
+            {ui, grid, 0, 0, enabled ? 0x30u : 1u, enabled ? color(0x7bc4) : 0u, 12, 2});
+        return grid;
+    };
+
+    // The dimming grid, the panel and its title.
+    call.call(0x10712e60, {0});
+    call.args({0, 2, 0, 0xffffffffu});
+    rect_call(0x107198c0, layout.background, 1, 0, 1);
+    const auto panel_color = call.call(0x1076bb20, {0, 0x38, 0, 0});
+    call.args({0, 0x30, panel_color, 0xffffffffu});
+    rect_call(0x107198c0, layout.panel, 1, 0, 1);
+    std::string title(text(picker.purpose == ClubPickerPurpose::add_team ? DebugText::picker_add_title : DebugText::move_to));
+    if (picker.purpose == ClubPickerPurpose::move_player && picker.person) title += "  " + player_name(s, picker.person, false);
+    call.args({4, color(0x7bc8), call.text(title)});
+    rect_call(0x10744390, layout.title, 0x30, color(0x7bd4), 12);
+
+    // Footer: the pager, the message, Cancel (the original's own text and action) and Select.
+    const bool can_select = picker.selected && [&] {
+        for (const auto club : clubs) if (club == picker.selected) return picker_reason(s, call, club) == PickerReason::none;
+        return false;
+    }();
+    const auto pool = std::uint32_t(s.memory.read<4>(toc - 0x4e18));
+    const auto buffer = std::uint32_t(s.memory.read<4>(toc - 0x7bb8));
+    call.call(0x10727890, {buffer, pool + 0x544});
+    call.args({0, 1, 0, 0xffffffffu});
+    const auto cancel_grid = rect_call(0x107198c0, layout.cancel, 1, 0, 1);
+    call.args({color(0x7bc8), buffer, 40, 0});
+    call.call(0x107444e0, {ui, cancel_grid, 0, 0, 0x30, color(0x7bc4), 12, 3});
+    button(layout.select, text(DebugText::picker_select), picker_select_action, 0, can_select);
+    button(layout.previous, text(DebugText::previous), picker_page_previous, 0, picker.page != 0);
+    label(layout.page, std::string(text(DebugText::page)) + " " + std::to_string(picker.page + 1) + " / " + std::to_string(pages));
+    button(layout.next, text(DebugText::next), picker_page_next, 0, picker.page + 1 < pages);
+    std::string message;
+    if (!picker.notice.empty()) message = picker.notice;
+    else if (picker.selected) message = result_club_name(s, call, picker.selected);
+    else message = std::string(text(clubs.empty() ? (searching ? DebugText::picker_no_match : DebugText::picker_no_clubs) : DebugText::picker_choose));
+    label(layout.message, message, 2, picker.notice.empty() ? 0 : color(0x7bd0));
+
+    // The striped pitch under the table, as in the switches' modal.
+    s.wr<8>(0x4010, float_bits<8>(float_value<4>(s.memory.read<4>(s.memory.read<4>(toc - 0x4ec4)))));
+    call.args({1, cancel_grid});
+    const ScreenRect pitch{layout.body.left - 5, layout.body.top - 5, layout.body.right + 5, layout.body.bottom + 5};
+    call.call(0x103cbb30, {std::uint32_t(pitch.left), std::uint32_t(pitch.top), std::uint32_t(pitch.right),
+        std::uint32_t(pitch.bottom), call.stack + 0xd0, call.stack + 0xd4, call.stack + 0xd8, call.stack + 0xdc});
+
+    // The filters: continent and nation steppers (inert while a search spans every nation) and the search field.
+    const auto continents = picker_continents(s);
+    const auto nations = picker_listed_nations(s, picker.continent);
+    const auto stepper = [&](ScreenRect name_label, ScreenRect previous, ScreenRect name, ScreenRect next, DebugText caption,
+                             std::string_view value, unsigned previous_action, unsigned next_action, bool enabled) {
+        label(name_label, text(caption));
+        button(previous, "<", previous_action, 0, enabled);
+        button(next, ">", next_action, 0, enabled);
+        label(name, value, 2, enabled ? color(0x7b10) : muted);
+    };
+    stepper(layout.continent_label, layout.continent_previous, layout.continent_name, layout.continent_next,
+            DebugText::picker_continent, picker_continent_name(s, picker.continent), picker_continent_previous,
+            picker_continent_next, !searching && continents.size() > 1);
+    stepper(layout.nation_label, layout.nation_previous, layout.nation_name, layout.nation_next, DebugText::picker_nation,
+            picker_nation_name(s, picker.nation), picker_nation_previous, picker_nation_next, !searching && nations.size() > 1);
+    label(layout.search_label, text(DebugText::picker_search));
+    {
+        // The game's own edit control (kind 0x18, as the nickname dialog uses); its text is read back from the control.
+        call.args({0x22, color(0x7bdc), 0, 12, 4, color(0x7bc8), 0, 0x18, picker_search_action, 0, 0xffffffffu});
+        const auto b = box(layout.search_field);
+        const auto index = call.call(0x10719740, {page, 0x18, b[0], b[1], b[2], b[3], 0, 0});
+        const auto item = page + control_table + index * control_stride;
+        if (index < 1200 && !picker.search.empty()) {
+            std::vector<std::uint8_t> bytes(picker.search.begin(), picker.search.end());
+            bytes.push_back(0);
+            s.memory.copy_in(item + 0x78, bytes);
+        }
+    }
+    button(layout.search_clear, text(DebugText::remove), picker_search_clear, 0, searching);
+
+    // The table: a count line, the headings, and one grid of rows.
+    std::string count_line = std::string(text(DebugText::picker_club)) + ": " +
+        (clubs.empty() ? "0" : std::to_string(begin + 1) + "-" + std::to_string(end) + " / " + std::to_string(clubs.size()));
+    label(layout.count, count_line, 2, muted);
+    unsigned total_width = 0;
+    for (const auto& cell : layout.heading) total_width += unsigned(cell.width());
+    std::vector<std::uint8_t> widths(club_picker_columns);
+    unsigned used = 0;
+    for (unsigned i = 0; i < club_picker_columns; ++i) {
+        widths[i] = std::uint8_t(i + 1 == club_picker_columns ? 100 - used : unsigned(layout.heading[i].width()) * 100 / total_width);
+        used += widths[i];
+    }
+    s.memory.copy_in(call.stack + 0xc0, widths);
+    call.args({0, 1, 0, 0xffffffffu});
+    const auto heading = rect_call(0x107198c0, {layout.heading.front().left, layout.heading.front().top,
+        layout.heading.back().right, layout.heading.back().bottom}, club_picker_columns, call.stack + 0xc0, 1);
+    const std::array headings{DebugText::picker_club, DebugText::picker_nation, DebugText::picker_reputation, DebugText::picker_control};
+    for (unsigned column = 0; column < club_picker_columns; ++column) {
+        call.args({color(0x7bc8), call.text(text(headings[column]))});
+        call.call(0x107445a0, {ui, heading, column, 0, 1, 0, 12, 2});
+    }
+    if (clubs.empty()) {
+        label({layout.body.left, layout.body.top + 10, layout.body.right, layout.body.top + 10 + 2 * layout.row_height},
+              text(searching ? DebugText::picker_no_match : DebugText::picker_no_clubs), 4);
+        return;
+    }
+    s.memory.copy_in(call.stack + 0xc0, widths);
+    call.args({0, 1, 0, 0xffffffffu});
+    const auto grid = rect_call(0x107198c0, layout.body, club_picker_columns, call.stack + 0xc0, layout.rows);
+    for (unsigned i = begin; i < end; ++i) {
+        const auto club = clubs[i];
+        const auto row = i - begin;
+        const auto reason = picker_reason(s, call, club);
+        const bool usable = reason == PickerReason::none, chosen = club == picker.selected;
+        const auto name = result_club_name(s, call, club);
+        const auto ink = usable ? color(0x7b10) : muted;
+        if (!usable) {
+            call.args({muted, call.text(name)});
+            call.call(0x107445a0, {ui, grid, 0, row, 1, 0, 1, 3});
+        } else if (chosen) {
+            call.args({color(0x7bd0), call.text(name)});
+            call.call(0x107445a0, {ui, grid, 0, row, 0x221, color(0x7bd0), 1, 3});
+        } else {
+            call.args({available, call.text(name), picker_row_action, club});
+            call.call(0x107444e0, {ui, grid, 0, row, 1, 0, 1, 3});
+        }
+        call.args({ink, call.text(picker_nation_name(s, picker_club_nation(s, club)))});
+        call.call(0x107445a0, {ui, grid, 1, row, 1, 0, 1, 3});
+        call.args({ink, call.text(std::to_string(picker_club_reputation(s, club)))});
+        call.call(0x107445a0, {ui, grid, 2, row, 1, 0, 1, 3});
+        const auto control_text = reason == PickerReason::human ? DebugText::picker_human :
+            reason == PickerReason::current ? DebugText::picker_current :
+            reason == PickerReason::national ? DebugText::picker_national :
+            (picker_national_team(s, club) ? DebugText::picker_national :
+             picker.purpose == ClubPickerPurpose::add_team && human_controls_club(call, club, false) ? DebugText::picker_human :
+             DebugText::picker_cpu);
+        call.args({ink, call.text(text(control_text))});
+        call.call(0x107445a0, {ui, grid, 3, row, 1, 0, 1, 3});
+    }
+}
+
+void picker_step(State& s, bool continent, int direction) {
+    const auto continents = picker_continents(s);
+    if (continent) {
+        const auto at = std::ranges::find(continents, picker.continent);
+        if (continents.empty()) return;
+        auto index = at == continents.end() ? 0 : int(at - continents.begin());
+        // Skip continents with no listed nation.
+        for (std::size_t tries = 0; tries < continents.size(); ++tries) {
+            index = (index + direction + int(continents.size())) % int(continents.size());
+            if (!picker_listed_nations(s, continents[index]).empty()) break;
+        }
+        picker.continent = continents[index];
+        const auto nations = picker_listed_nations(s, picker.continent);
+        picker.nation = nations.empty() ? 0 : nations.front();
+    } else {
+        const auto nations = picker_listed_nations(s, picker.continent);
+        if (nations.empty()) return;
+        const auto at = std::ranges::find(nations, picker.nation);
+        const auto index = at == nations.end() ? 0 : int(at - nations.begin());
+        picker.nation = nations[(index + direction + int(nations.size())) % int(nations.size())];
+    }
+    picker.page = 0;
+    picker.selected = 0;
+    picker.notice.clear();
+}
+
+void dispatch_club_picker(State& s, std::uint32_t control, unsigned action) {
+    int result = -11;
+    const bool clicked = control && (s.memory.read<4>(control + 12) & 2);
+    if (action == 40) {
+        picker = {};
+        result = -2;  // Cancel and Escape: back to the page that opened the picker
+    } else if (!clicked) {
+        picker_harvest_search(s);
+        result = (action == picker_search_action) ? -11 : 0;
+    } else {
+        // A search typed since the last redraw changed the list under this click: row, page and Select clicks aimed
+        // at the old list are dropped (the list is redrawn).
+        const bool searched = picker_harvest_search(s);
+        const auto data = std::uint32_t(s.memory.read<4>(control + 0x48));
+        if (searched && (action == picker_row_action || action == picker_page_previous || action == picker_page_next ||
+                         action == picker_select_action)) action = picker_dropped_action;
+        switch (action) {
+            case picker_continent_previous: picker_step(s, true, -1); break;
+            case picker_continent_next: picker_step(s, true, 1); break;
+            case picker_nation_previous: picker_step(s, false, -1); break;
+            case picker_nation_next: picker_step(s, false, 1); break;
+            case picker_search_clear: picker.search.clear(); picker.page = 0; picker.selected = 0; picker.notice.clear(); break;
+            case picker_dropped_action: break;
+            case picker_page_previous: if (picker.page) --picker.page; break;
+            case picker_page_next: ++picker.page; break;  // the builder clamps it
+            case picker_row_action: picker.selected = data; picker.notice.clear(); break;
+            case picker_select_action: {
+                GuestCall call(s);
+                const auto clubs = picker_clubs(s, picker.nation, picker.search);
+                const bool listed = picker.selected && std::ranges::find(clubs, picker.selected) != clubs.end();
+                if (!listed || picker_reason(s, call, picker.selected) != PickerReason::none) break;
+                if (picker.purpose == ClubPickerPurpose::add_team) {
+                    auto& choices = match_result_debugging(s);
+                    if (add_debug_result_club(s, picker.selected)) {
+                        choices.club_page = unsigned(std::ranges::find(choices.clubs, picker.selected, &ClubResultRule::club) -
+                            choices.clubs.begin()) / clubs_per_page;
+                        picker = {};
+                        result = -2;
+                    }
+                } else {
+                    MoveRefusal why = MoveRefusal::other_refused;
+                    try { why = debug_move_player_result(s, picker.person, picker.selected); }
+                    catch (const std::exception&) {}  // nothing is half-written: the move rolls itself back
+                    if (why == MoveRefusal::none) {
+                        call.call(0x103ab9e0, {});  // the player's profile shows his new club
+                        picker = {};
+                        result = -2;
+                    } else {
+                        const auto reason = debug_move_refusal_text(s.memory.read<1>(s.r<4>(8) - 0x35ac), why);
+                        picker.notice = reason.empty() ? std::string(debug_text(s, DebugText::picker_refused)) : std::string(reason);
+                    }
+                }
+                break;
+            }
+            default: {
+                GuestCall call(s);
+                result = std::int32_t(call.call(0x102a54b0, {std::uint32_t(s.r<4>(12))}));
+            }
+        }
+    }
+    s.wr<4>(12, std::uint32_t(result)); s.pc = s.r<4>(4128);
+}
+}
+
+bool open_club_picker(State& s, ClubPickerPurpose purpose, std::uint32_t person) {
+    if (!native_debugging_available()) return false;
+    GuestCall call(s);
+    const auto ui = root(s), toc = std::uint32_t(s.r<4>(8));
+    ClubPickerState next;
+    next.purpose = purpose;
+    next.person = person;
+    if (purpose == ClubPickerPurpose::move_player) {
+        next.current = picker_current_club(s, call, person);
+        if (!next.current) return false;
+        const auto nation = picker_club_nation(s, next.current);
+        next.nation = nation;
+        next.continent = picker_nation_continent(s, nation);
+    } else {
+        // The game's own default nation and continent for the Nations browser.
+        next.continent = call.call(0x10192250, {});
+        next.nation = call.call(0x101922e0, {});
+    }
+    // An ordinary navigable page that reuses the options callbacks: no preferences object, no modal lock.
+    if (!call.call(0x1073e4b0, {ui, std::uint32_t(s.memory.read<4>(toc - 0x4eb4)),
+            std::uint32_t(s.memory.read<4>(toc - 0x4eb8)), 0, 0, 0})) return false;
+    call.call(0x1073f1e0, {ui, 0, 0, 0});
+    call.call(0x1073f1e0, {ui, 1, picker_mode, 0});
+    call.call(0x1073ede0, {ui, call.text(debug_text(s, purpose == ClubPickerPurpose::add_team ? DebugText::picker_add_title
+                                                                                           : DebugText::move_to))});
+    picker = next;
+    return true;
 }
 
 std::uint32_t forced_purchase_seller(State& s, std::uint32_t player) {
@@ -1991,7 +2375,8 @@ void append_debug_contract_action(State& s) {
     const auto staff_enabled = native_debugging_feature(staff_signing_option);
     if (!action_enabled(extend_contract_action) && !action_enabled(remove_sale_clause_action) &&
         !action_enabled(cancel_sale_action) && !action_enabled(force_purchase_action) &&
-        !action_enabled(maximize_attributes_action) && !action_enabled(recover_player_action) && !staff_enabled) return;
+        !action_enabled(maximize_attributes_action) && !action_enabled(recover_player_action) && !staff_enabled &&
+        !action_enabled(force_free_signing_action) && !action_enabled(move_player_action)) return;
     const auto staff = std::uint32_t(s.r<4>(23 * 4));
     const auto original_stack = std::uint32_t(s.r<4>(4));
     GuestCall call(s);
@@ -2011,7 +2396,9 @@ void append_debug_contract_action(State& s) {
     const bool purchase = contract && action_enabled(force_purchase_action) && eligible_ai_employer(s, call, contract);
     guest::Cpu c(s);
     const bool sign_staff = staff_enabled && staff_signing_role(c, staff) && eligible_staff_signing_clubs(c, call, staff);
-    if (!maximize && !recover && !extend && !clause && !sale && !purchase && !sign_staff) return;
+    const bool sign_free = action_enabled(force_free_signing_action) && eligible_free_signing_clubs(c, call, staff);
+    const bool move = action_enabled(move_player_action) && debug_move_player_refusal(s, staff, 0) == MoveRefusal::none;
+    if (!maximize && !recover && !extend && !clause && !sale && !purchase && !sign_staff && !sign_free && !move) return;
     // Build the same parent control and child menu used by the original
     // player comparison menu, then add the debugging actions to that child.
     const auto ui = root(s), page = screen(s, ui);
@@ -2036,6 +2423,8 @@ void append_debug_contract_action(State& s) {
     if (sale) append(DebugText::cancel_sale, cancel_sale_action);
     if (purchase) append(DebugText::force_purchase, force_purchase_action);
     if (sign_staff) append(DebugText::force_staff_signing, force_staff_signing_action);
+    if (sign_free) append(DebugText::force_free_signing, force_free_signing_action);
+    if (move) append(DebugText::move_to, move_player_action);
 }
 
 bool dispatch_debug_contract_action(State& s) {
@@ -2044,6 +2433,20 @@ bool dispatch_debug_contract_action(State& s) {
     if (!control) return false;
     const auto action = s.memory.read<4>(control + 8);
     if (action == force_staff_signing_action) return dispatch_debug_staff_signing(s, control);
+    if (action == force_free_signing_action) return dispatch_debug_free_signing(s, control);
+    if (action == move_player_action) {
+        // Move to...: the club picker chooses the destination; the move itself happens on its Select.
+        std::uint32_t result = 0;
+        if (action_enabled(action) && (s.memory.read<4>(control + 12) & 2)) {
+            GuestCall call(s);
+            const auto person = call.call(0x1073ef70, {root(s), 0});
+            if (debug_move_player_refusal(s, person, 0) == MoveRefusal::none && open_club_picker(s, ClubPickerPurpose::move_player, person))
+                result = std::uint32_t(-4);
+        }
+        s.wr<4>(12, result);
+        s.pc = s.r<4>(4128);
+        return true;
+    }
     if (action != extend_contract_action && action != cancel_sale_action &&
         action != remove_sale_clause_action && action != force_purchase_action && action != maximize_attributes_action &&
         action != recover_player_action) return false;
@@ -2103,10 +2506,25 @@ StaffSigningClubs eligible_staff_signing_clubs(guest::Cpu& c, GuestCall& call, s
 
 bool matches_staff_offer(const guest::Cpu& c, std::uint32_t offer, std::uint32_t index,
                          std::uint32_t revision, std::uint32_t person, std::uint32_t buyer, std::uint32_t role) {
-    // A staff offer enters review directly at stage 7, using the engine's direct-offer flag.
+    // A staff offer enters review directly at stage 7, using the engine's direct-offer flag; so does a free agent's
+    // (checked: the offer's role byte is the role the negotiation submitted).
     return offer && c.u32(offer + 0x28) == index && c.u32(offer + 0x2c) == revision &&
         c.u32(offer + 12) == person && c.u32(offer + 8) == buyer && c.u8(offer + 0x11) == role &&
         c.u8(offer + 0x37) == 1 && c.u8(offer + 0x34) == 7;
+}
+
+// A player nobody employs: no primary contract, or one that names no club (kind 5). The offer goes to the active
+// human's club; both ids are stored plus one, the employer as the free-agent marker.
+bool unattached_player(guest::Cpu& c, GuestCall& call, std::uint32_t person) {
+    if (!person || !c.u32(person + 0x14)) return false;
+    const auto contract = debug_primary_contract(c.s, call, person);
+    return !contract || (c.i8(contract + 0x38) >> 2) == 5;
+}
+
+StaffSigningClubs eligible_free_signing_clubs(guest::Cpu& c, GuestCall& call, std::uint32_t person) {
+    if (!unattached_player(c, call, person)) return {};
+    const auto buyer = active_debug_employer(c.s, c);
+    return buyer ? StaffSigningClubs{free_agent_employer, c.u32(buyer) + 1} : StaffSigningClubs{};
 }
 }
 
@@ -2116,8 +2534,11 @@ std::uint32_t staff_signing_history(const guest::Cpu& c, std::uint32_t screens) 
 }
 
 StaffSigningClubs staff_signing_clubs(const guest::Cpu& c, std::uint32_t history) {
-    if (!history || !native_debugging_feature(staff_signing_option)) return {};
-    return {c.u32(history + staff_employer_field), c.u32(history + staff_buyer_field)};
+    if (!history) return {};
+    const StaffSigningClubs clubs{c.u32(history + staff_employer_field), c.u32(history + staff_buyer_field)};
+    // Each kind of forced signing answers to its own switch.
+    return native_debugging_feature(clubs.free_agent() ? DebugFeature::force_free_signing : staff_signing_option)
+        ? clubs : StaffSigningClubs{};
 }
 
 void set_staff_signing_clubs(guest::Cpu& c, std::uint32_t history, StaffSigningClubs clubs) {
@@ -2128,14 +2549,16 @@ void set_staff_signing_clubs(guest::Cpu& c, std::uint32_t history, StaffSigningC
 
 void record_forced_staff_signing(State& s, StaffSigningClubs intended, std::uint32_t person, std::uint32_t buyer,
                                  std::uint32_t role, std::uint32_t index, std::uint32_t revision) {
-    if (!intended || !native_debugging_feature(staff_signing_option) || !role) return;
+    if (!intended || !role) return;
+    const bool free_agent = intended.free_agent();
+    if (!native_debugging_feature(free_agent ? DebugFeature::force_free_signing : staff_signing_option)) return;
     guest::Cpu c(s);
-    if (role != staff_signing_role(c, person) || !buyer || c.u32(buyer) + 1 != intended.buyer) return;
+    if ((!free_agent && role != staff_signing_role(c, person)) || !buyer || c.u32(buyer) + 1 != intended.buyer) return;
     const auto offer = debug_offer_at(c, c.u32(c.toc(-0x7b40)), index);
     const auto id = c.u32(person);
     if (!matches_staff_offer(c, offer, index, revision, id, intended.buyer - 1, role)) return;
     GuestCall call(s);
-    const auto actual = eligible_staff_signing_clubs(c, call, person);
+    const auto actual = free_agent ? eligible_free_signing_clubs(c, call, person) : eligible_staff_signing_clubs(c, call, person);
     if (actual.employer != intended.employer || actual.buyer != intended.buyer) return;
     forced_staff_signings(s).insert_or_assign(index, ForcedStaffSigning{offer, revision, id, role, intended});
 }
@@ -2148,11 +2571,19 @@ bool forced_staff_contract(State& s, std::uint32_t contract, std::uint32_t perso
     const auto found = marked.find(index);
     if (found == marked.end()) return false;
     const auto& signing = found->second;
+    const bool free_agent = signing.clubs.free_agent();
     const auto offer = debug_offer_at(c, c.u32(c.toc(-0x7b40)), index);
     if (offer != signing.offer || signing.revision != c.u32(contract + 0x74) || signing.person != c.u32(person) ||
         signing.person != c.u32(contract) || signing.clubs.buyer - 1 != c.u32(contract + 4) ||
-        signing.role != c.u8(contract + 0x78) || signing.role != staff_signing_role(c, person) ||
-        !matches_staff_offer(c, offer, index, signing.revision, signing.person, signing.clubs.buyer - 1, signing.role)) return false;
+        signing.role != c.u8(contract + 0x78) || (!free_agent && signing.role != staff_signing_role(c, person)) ||
+        !matches_staff_offer(c, offer, index, signing.revision, signing.person, signing.clubs.buyer - 1, signing.role))
+        return false;
+    if (free_agent) {
+        // Still nobody's player when the offer is reviewed.
+        guest::Cpu mutable_c(s);
+        GuestCall call(s);
+        return native_debugging_feature(DebugFeature::force_free_signing) && unattached_player(mutable_c, call, person);
+    }
     const auto employer = c.u32(person + 0x24);
     if (!employer || c.u32(employer) + 1 != signing.clubs.employer) return false;
     GuestCall call(s);
@@ -2176,6 +2607,29 @@ bool dispatch_debug_staff_signing(State& s, std::uint32_t control) {
                     set_staff_signing_clubs(c, opened, clubs);
                     result = std::uint32_t(-4);
                 }
+            }
+        }
+    }
+    s.wr<4>(12, result);
+    s.pc = s.r<4>(4128);
+    return true;
+}
+
+// Force Free Agent Signing: the player's ordinary contract-offer opener (the one the profile's own action uses),
+// whose page then carries the marker through the negotiation, as a forced staff signing does.
+bool dispatch_debug_free_signing(State& s, std::uint32_t control) {
+    std::uint32_t result = 0;
+    if (native_debugging_feature(DebugFeature::force_free_signing) && (s.memory.read<4>(control + 12) & 2)) {
+        guest::Cpu c(s);
+        GuestCall call(s);
+        const auto ui = root(s), person = call.call(0x1073ef70, {ui, 0});
+        if (const auto clubs = eligible_free_signing_clubs(c, call, person)) {
+            const auto previous = staff_signing_history(c, ui);
+            call.call(0x10094ae0, {person, 0, 0, 0});
+            const auto opened = staff_signing_history(c, ui);
+            if (opened && opened != previous) {
+                set_staff_signing_clubs(c, opened, clubs);
+                result = std::uint32_t(-4);
             }
         }
     }

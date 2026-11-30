@@ -552,7 +552,9 @@ std::uint32_t negotiation_basic_command(Cpu& c, std::uint32_t pressed) {
     case 0x19: command.set_wage(controls.value()); return redraw;
     case 0x1a: command.write(0x1009b278, 7, controls.value()); return redraw;
     case 0x1c:
-        if (!staff_signing_clubs(c, staff_signing_history(c, command.screens))) command.cycle_role();
+        // Staff keep the role of a forced signing; a free agent's offer follows the ordinary role control.
+        if (const auto forced = staff_signing_clubs(c, staff_signing_history(c, command.screens)); !forced || forced.free_agent())
+            command.cycle_role();
         return redraw;
     case 0x1d: command.toggle_duration(); return 0;
     case 0x1e: {

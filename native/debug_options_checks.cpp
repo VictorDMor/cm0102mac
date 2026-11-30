@@ -1,8 +1,10 @@
 #include "match_debugging.hpp"
 #include "debug_localization.hpp"
 #include "debug_match_results.hpp"
+#include "debug_club_picker.hpp"
 #include "debug_force_purchase.hpp"
 #include "debug_force_staff_signing.hpp"
+#include "debug_move_player.hpp"
 #include "transfer_manager_native_adapter.hpp"
 #include "routine_check.hpp"
 #include "guest_abi.hpp"
@@ -11,6 +13,7 @@
 #include "platform.hpp"
 #include "adaptive_gui.hpp"
 #include "debug_options_layout.hpp"
+#include "debug_club_picker_layout.hpp"
 #include <algorithm>
 #include <array>
 #include <fstream>
@@ -356,6 +359,40 @@ std::string layout_problem(const DebugOptionsLayout& layout, GuiCanvas canvas, s
     return {};
 }
 
+// What a well-formed club picker layout must satisfy: every part inside the panel, none overlapping another, a
+// useful number of rows and heading cells that line up with the table's columns.
+std::string picker_layout_problem(const ClubPickerLayout& l, GuiCanvas canvas) {
+    const auto inside = [](ScreenRect a, ScreenRect outer) {
+        return a.left >= outer.left && a.top >= outer.top && a.right <= outer.right && a.bottom <= outer.bottom;
+    };
+    const auto overlap = [](ScreenRect a, ScreenRect b) {
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    };
+    if (!inside(l.panel, {0, 0, canvas.width, canvas.height})) return "panel outside the canvas";
+    std::vector<ScreenRect> parts{l.title, l.continent_label, l.continent_previous, l.continent_name, l.continent_next,
+        l.nation_label, l.nation_previous, l.nation_name, l.nation_next, l.search_label, l.search_field, l.search_clear,
+        l.count, l.body, l.previous, l.page, l.next, l.message, l.cancel, l.select};
+    for (const auto& h : l.heading) parts.push_back(h);
+    for (const auto part : parts) {
+        if (part.width() <= 0 || part.height() <= 0) return "empty part";
+        if (!inside(part, l.panel)) return "part outside the panel";
+    }
+    for (unsigned i = 0; i < parts.size(); ++i)
+        for (unsigned j = i + 1; j < parts.size(); ++j)
+            if (overlap(parts[i], parts[j])) return "parts overlap";
+    if (l.rows < 4) return "too few rows";
+    if (l.body.height() != int(l.rows) * l.row_height) return "body is not a whole number of rows";
+    for (unsigned column = 0; column < club_picker_columns; ++column) {
+        const auto first = l.cell(0, column), last = l.cell(l.rows - 1, column);
+        if (first.left != l.heading[column].left || first.right != l.heading[column].right || last.bottom != l.body.bottom)
+            return "a column does not line up with its heading";
+    }
+    if (l.heading.front().left != l.body.left || l.heading.back().right != l.body.right) return "the headings do not span the body";
+    for (unsigned column = 0; column + 1 < club_picker_columns; ++column)
+        if (l.heading[column].right != l.heading[column + 1].left) return "the columns are not contiguous";
+    return {};
+}
+
 int main(int argc, char** argv) {
     try {
         require(argc == 2 || argc == 3, "Expected a private UI snapshot and optionally a match-day snapshot");
@@ -463,7 +500,9 @@ int main(int argc, char** argv) {
         label_control(debug_text(s, DebugText::options_sidebar), 0x82);
         require(label_control("     " + std::string(debug_text(s, DebugText::toggle_options)), 2) == sidebar,
                 "Debugging submenu lacks its options child");
-        require(debug_text(9, DebugText::options_sidebar) == "Op\347\365es\nde Debugging", "Portuguese sidebar wrapping");
+        for (unsigned language = 0; language < 11; ++language)
+            require(debug_text(language, DebugText::options_sidebar) == "God Mode" && debug_text(language, DebugText::options) == "God Mode",
+                    "God Mode is not the title in every language");
         const auto club = c.u32(c.toc(-0x7be8)) + 677 * 0x248;
         require(valid_debug_result_club(s, club), "Expected fixture club");
         invoke(0x102a54b0, {control(30026, 0)});
@@ -486,40 +525,113 @@ int main(int argc, char** argv) {
         const auto browser_nation = c.r(3);
         require(browser_continent && browser_nation && c.u32(browser_nation + 0x74) == browser_continent,
                 "Career fixture lacks the original default nation/continent");
+        // Add team opens the shared club picker (history mode 6), which replaces the Nations & Clubs detour.
+        const auto pop_history = [&] {
+            const auto group = ui + c.i16(ui + 0x2c58) * 0x2c0;
+            const auto node = c.u32(group + 0x10), previous = c.u32(node + 0x1f4);
+            require(previous, "No history page to return to");
+            c.put32(group + 0x10, previous); c.put32(group + 0xc, previous);
+            c.put32(previous + 0x1f8, 0);
+            c.put16(group + 0x14, c.i16(group + 0x14) - 1);
+            c.put16(group + 0x16, c.i16(group + 0x16) - 1);
+            invoke(0x107735a0, {node});
+        };
+        const auto has_text = [&](const std::string& wanted) {
+            for (unsigned i = 0; i < c.u16(page() + 0x129da6); ++i) {
+                const auto item = item_address(i);
+                std::string text;
+                for (unsigned j = 0; j < 200 && c.u8(item + 0x78 + j); ++j) text += char(c.u8(item + 0x78 + j));
+                if (text == wanted) return true;
+            }
+            return false;
+        };
+        const auto text_row = [&](std::uint32_t at, unsigned n) {
+            std::string out;
+            for (unsigned i = 0; i < n && c.u8(at + i); ++i) out += char(c.u8(at + i));
+            return out;
+        };
+        const auto club_nation = c.u32(club + 0x2c);
+        require(picker_club_nation(s, club) == club_nation && picker_national_team(s, c.u32(c.toc(-0x7be8)) + (c.u32(c.toc(-0x7b50)) - 1) * 0x248) &&
+                !picker_national_team(s, club), "Picker table helpers misread the club table");
         invoke(0x1033f840, {control(30027, 0)});
-        require(match_result_debugging(s).choosing_club, "Add did not arm the club browser");
-        invoke(0x1073ef70, {ui, 0});
-        require(c.r(3) == 1, "Add did not open the original Nations browser");
+        require(c.r(3) == std::uint32_t(-4), "Add team did not push the club picker");
         invoke(0x1073ef70, {ui, 1});
-        require(c.r(3) == browser_continent, "Add passed a nation as the continent filter");
-        invoke(0x1073ef70, {ui, 10});
-        require(c.r(3) == browser_nation, "Add lost the default nation for the clubs tab");
-        invoke(0x10719560, {page()});
-        invoke(0x10103850, {});
-        unsigned nation_rows = 0;
-        for (unsigned i = 0; i < c.u16(page() + 0x129da6); ++i) {
-            const auto item = item_address(i);
-            if (c.u32(item + 8) == 2005 && (c.u32(item + 12) & 2) && c.u32(item + 0x48)) ++nation_rows;
+        require(c.r(3) == 6, "Add team did not open the club picker page");
+        invoke(0x1033d030, {});
+        require(has_control(40, 0) && has_control(30310, 0) && has_control(30312, 0) && !has_control(30318, 0),
+                "Picker lacks Cancel, the steppers or hides Select without a choice");
+        {
+            // The search field is the game's own edit control; text typed into it is read back from the control.
+            const auto field = control(30314, 0);
+            require(c.u32(item_address(field) + 12) & 8, "The search field is not an edit control");
         }
-        require(nation_rows > 0, "Add opened an empty Nations & Clubs browser");
-        require(match_result_debugging(s).choosing_club, "Rendering the browser canceled club selection");
-        // Browse to a club; selection is host-owned and survives unrelated history.
-        invoke(0x1073f1e0, {ui, 0, club, 0});
-        invoke(0x10719560, {page()});
-        c.set(31, club); c.set(26, ui);
-        constexpr unsigned club_ink = 0x7c00, club_paper = 0x03e0;
-        const auto header_colors = s.memory.copy_out(c.sp() + 0x6a, 4);
-        c.put16(c.sp() + 0x6a, club_ink); c.put16(c.sp() + 0x6c, club_paper);
-        require(append_forced_club_control(s), "Club selection header was not built");
-        s.memory.copy_in(c.sp() + 0x6a, header_colors);
-        const auto force_style = style(control(30029, club));
-        require(force_style[3] == club_paper && force_style[6] == club_ink,
-                "Force Results did not use the Apply for Job club colors");
-        c.set(3, control(30029, club)); s.wr<4>(4128, return_sentinel);
-        require(dispatch_best_xi_control(s), "Club toolbar did not accept Force Results");
-        require(match_result_debugging(s).clubs.size() == 1 &&
-            match_result_debugging(s).clubs.front().result == ForcedClubResult::win &&
-            !match_result_debugging(s).choosing_club, "Added club did not default to victory or finish selection");
+        // Escape (and Cancel) leave the picker without adding anything; the picker then opens afresh.
+        c.put16(ui + 0x25819e, 40);
+        invoke(0x1033f840, {0xffffffffu});
+        require(c.r(3) == std::uint32_t(-2) && match_result_debugging(s).clubs.empty(), "Escape did not cancel the picker");
+        c.put16(ui + 0x25819e, 0);
+        pop_history();
+        invoke(0x1033d030, {});
+        invoke(0x1033f840, {control(30027, 0)});
+        require(c.r(3) == std::uint32_t(-4), "Add team did not reopen the picker");
+        invoke(0x1033d030, {});
+        // Browse to the fixture club's nation by stepping the continent and then the nation.
+        const auto wanted_continent = picker_continent_name(s, picker_nation_continent(s, club_nation));
+        const auto wanted_nation = picker_nation_name(s, club_nation);
+        for (unsigned step = 0; step < 12 && !has_text(wanted_continent); ++step) {
+            invoke(0x1033f840, {control(30311, 0)});
+            invoke(0x1033d030, {});
+        }
+        require(has_text(wanted_continent), "The continent stepper never reached the fixture club's continent");
+        for (unsigned step = 0; step < 100 && !has_text(wanted_nation); ++step) {
+            invoke(0x1033f840, {control(30313, 0)});
+            invoke(0x1033d030, {});
+        }
+        require(has_text(wanted_nation), "The nation stepper never reached the fixture club's nation");
+        require(has_control(30320, club), "The nation's club list lacks the fixture club");
+        // Reputation and control columns of the row.
+        require(has_text(std::to_string(picker_club_reputation(s, club))) && has_text(std::string(debug_text(s, DebugText::picker_cpu))),
+                "Club row lacks its reputation or control");
+        // A search spans every nation: put text in the field, as typing does, and let any command harvest it.
+        {
+            const auto field = control(30314, 0);
+            const auto typed = picker_fold(text_row(club + 0x1ee, 51)).substr(0, 5);
+            std::vector<std::uint8_t> bytes(typed.begin(), typed.end());
+            bytes.push_back(0);
+            s.memory.copy_in(item_address(field) + 0x78, bytes);
+            invoke(0x1033f840, {field});
+            invoke(0x1033d030, {});
+            require(has_control(30320, club) && has_control(30315, 0), "A search did not list the club or offer Clear");
+            const auto matches = picker_clubs(s, 0, typed);
+            require(!matches.empty() && std::ranges::find(matches, club) != matches.end(), "Search model lost the club");
+            invoke(0x1033f840, {control(30315, 0)});
+            invoke(0x1033d030, {});
+            require(has_control(30320, club) && !has_control(30315, 0), "Clear did not restore the nation's list");
+        }
+        // A search typed just before a click changes the list under it: that click's row choice is dropped.
+        {
+            const auto field = control(30314, 0);
+            const std::string typed = "zzzzqq";
+            std::vector<std::uint8_t> bytes(typed.begin(), typed.end());
+            bytes.push_back(0);
+            s.memory.copy_in(item_address(field) + 0x78, bytes);
+            invoke(0x1033f840, {control(30320, club)});
+            invoke(0x1033d030, {});
+            require(!has_control(30318, 0) && !has_control(30320, club), "A click aimed at the old list chose a club from the new one");
+            invoke(0x1033f840, {control(30315, 0)});
+            invoke(0x1033d030, {});
+            require(has_control(30320, club), "Clear did not restore the list after the dropped click");
+        }
+        // Choose the club: Select appears only once a row is picked, and hands exactly that club to Add team.
+        invoke(0x1033f840, {control(30320, club)});
+        invoke(0x1033d030, {});
+        require(has_control(30318, 0), "Select stayed disabled after choosing a club");
+        invoke(0x1033f840, {control(30318, 0)});
+        require(c.r(3) == std::uint32_t(-2), "Select did not leave the picker");
+        require(match_result_debugging(s).clubs.size() == 1 && match_result_debugging(s).clubs.front().club == club &&
+                match_result_debugging(s).clubs.front().result == ForcedClubResult::win,
+                "The picked club did not reach Add team, defaulting to victory");
+        pop_history();
         invoke(0x1033d030, {});
         const auto selected_result_style = style(label_control(debug_text(s, DebugText::win), 1));
         const auto available_result_style = style(control(30302, club));
@@ -646,7 +758,7 @@ int main(int argc, char** argv) {
         require(native_debugging_features() == 0, "Reset did not disable features");
         {
             // The options screen's geometry, then the screen itself at the classic canvas and at wide ones.
-            constexpr std::array<unsigned, 5> group_rows{4, 2, 5, 4, 4};
+            constexpr std::array<unsigned, 5> group_rows{4, 2, 7, 4, 4};
             for (const auto canvas : {GuiCanvas{800, 600}, GuiCanvas{1024, 768}, GuiCanvas{1280, 720}, GuiCanvas{1920, 1080},
                                       GuiCanvas{3200, 1800}}) {
                 const auto layout = debug_options_layout(canvas, group_rows);
@@ -655,7 +767,11 @@ int main(int argc, char** argv) {
                                          std::to_string(canvas.height) + ": " + problem).c_str());
                 const bool wide = canvas.width >= 1200;
                 require(layout.columns == (wide ? 2u : 1u), "Options layout column count");
-                require(layout.pages == (layout.columns == 1 ? 2u : 1u), "Options layout page count");
+                // 21 switches in 5 groups: one page when two columns fit, otherwise the classic 800x600 body needs three pages
+                // (12 rows of three groups per page; the 7-row Contracts & Transfers group moves to its own).
+                const auto expected = layout.columns == 2 ? 1u : canvas.height <= 600 ? 3u : 2u;
+                require(layout.pages == expected, ("Options layout page count " + std::to_string(canvas.width) + "x" + std::to_string(canvas.height) +
+                        ": " + std::to_string(layout.pages) + " pages, body " + std::to_string(layout.body.height())).c_str());
             }
             // The check must fail when the layout is wrong: a mutant with two groups on top of each other,
             // one with a missing group and one whose rows are squeezed.
@@ -706,7 +822,7 @@ int main(int argc, char** argv) {
                     turn(30061);
                 }
                 require(reachable == all_debug_features, "Some debugging switch is not reachable");
-                require(pages == (classic ? 2u : 1u), "Options page count at this canvas");
+                require(pages == (classic ? 3u : 1u), "Options page count at this canvas");
                 require(has_control(30062, 0) && has_control(39, 0) && has_control(40, 0) && has_control(41, 0),
                         "All On, All Off, Cancel or OK missing");
                 require(has_control(30061, 0) == false && (classic ? has_control(30060, 0) : !has_control(30060, 0)),
@@ -1440,6 +1556,269 @@ int main(int argc, char** argv) {
                 "A normal staff proposal was recorded as forced");
         clear_forced_staff_signings(s);
         require(forced_staff_signings(s).empty(), "Reset retained a forced staff signing");
+
+        {
+            // The club picker's geometry, on the classic canvas and on wide ones: every part fits and none overlaps.
+            std::array<unsigned, 5> rows_seen{};
+            unsigned at = 0;
+            for (const auto canvas : {GuiCanvas{800, 600}, GuiCanvas{1024, 768}, GuiCanvas{1280, 720}, GuiCanvas{1920, 1080}, GuiCanvas{3200, 1800}}) {
+                const auto layout = club_picker_layout(canvas);
+                const auto problem = picker_layout_problem(layout, canvas);
+                require(problem.empty(), ("Club picker layout " + std::to_string(canvas.width) + "x" + std::to_string(canvas.height) + ": " + problem).c_str());
+                require(layout.columns == (canvas.width >= 1200 ? 1u : 2u), "Club picker filter lines");
+                rows_seen[at++] = layout.rows;
+            }
+            require(rows_seen[0] >= 8 && rows_seen[3] >= rows_seen[0], "The picker shows too few rows on the classic canvas or gains none on a wide one");
+            // The check must fail when the layout is wrong.
+            auto layout = club_picker_layout(GuiCanvas{800, 600});
+            require(picker_layout_problem(layout, GuiCanvas{800, 600}).empty(), "Unmutated picker layout");
+            auto overlapping = layout; overlapping.select = overlapping.cancel;
+            require(!picker_layout_problem(overlapping, GuiCanvas{800, 600}).empty(), "Overlapping buttons accepted");
+            auto outside = layout; outside.search_field.right = layout.panel.right + 40;
+            require(!picker_layout_problem(outside, GuiCanvas{800, 600}).empty(), "A field outside the panel accepted");
+            auto skewed = layout; skewed.heading[1].left += 7;
+            require(!picker_layout_problem(skewed, GuiCanvas{800, 600}).empty(), "A misaligned heading accepted");
+            auto short_table = layout; short_table.rows = 2;
+            require(!picker_layout_problem(short_table, GuiCanvas{800, 600}).empty(), "A two-row table accepted");
+            // Folding for the search: case and accents are ignored, a plain name is not matched by another.
+            require(picker_fold("Col\364nia S\343o") == "colonia sao" && picker_fold("ZAGREB") == "zagreb" &&
+                    picker_fold("K\366ln").find("koln") == 0 && picker_fold("Arsenal").find("ars") == 0 &&
+                    picker_fold("Arsenal").find("chelsea") == std::string::npos, "Picker search folding");
+        }
+        // ---- Force Free Agent Signing: the ordinary contract-offer path, with the player accepting the submitted terms. ----
+        {
+            const auto free_feature = 1u << unsigned(DebugFeature::force_free_signing);
+            require(debug_text(9, DebugText::force_free_signing) == "For\347ar Assinar Livre" &&
+                    debug_text(0, DebugText::force_free_signing) == "Force Free Agent Signing" &&
+                    debug_text(9, DebugText::move_player) == "Mover Jogador" && debug_text(0, DebugText::move_player) == "Move Player" &&
+                    debug_text(9, DebugText::move_to) == "Mover para..." && debug_text(0, DebugText::move_to) == "Move to...",
+                    "Free signing and Move Player labels");
+            for (unsigned language = 0; language < 11; ++language)
+                for (auto text : {DebugText::force_free_signing, DebugText::move_player, DebugText::move_to, DebugText::picker_add_title,
+                                  DebugText::picker_nation, DebugText::picker_continent, DebugText::picker_search, DebugText::picker_club,
+                                  DebugText::picker_reputation, DebugText::picker_control, DebugText::picker_human, DebugText::picker_cpu,
+                                  DebugText::picker_current, DebugText::picker_national, DebugText::picker_select, DebugText::picker_no_clubs,
+                                  DebugText::picker_no_match, DebugText::picker_search_hint, DebugText::picker_choose, DebugText::picker_refused})
+                    require(!debug_text(language, text).empty(), "Missing picker translation");
+            for (unsigned language = 0; language < 11; ++language)
+                for (auto why : {MoveRefusal::not_a_player, MoveRefusal::no_club_contract, MoveRefusal::human_current_club,
+                                 MoveRefusal::human_destination, MoveRefusal::same_club, MoveRefusal::destination_not_a_club,
+                                 MoveRefusal::on_loan, MoveRefusal::pending_transfer, MoveRefusal::other_refused})
+                    require(!debug_move_refusal_text(language, why).empty() &&
+                            (language == 0 || language == 1 || debug_move_refusal_text(language, why) != debug_move_refusal_text(0, why)),
+                            "A refusal text is missing or untranslated");
+            require(debug_move_refusal_text(9, MoveRefusal::on_loan) == "Ele est\341 emprestado" && debug_move_refusal_text(0, MoveRefusal::none).empty(),
+                    "Refusal text spot check");
+            const auto free_agent_of = [&](std::uint32_t person) {
+                if (!c.u32(person + 0x14)) return false;
+                invoke(0x10082f20, {ledger, person});
+                const auto contract = c.r(3);
+                return !contract || (c.i8(contract + 0x38) >> 2) == 5;
+            };
+            std::uint32_t free_player = 0;
+            for (unsigned i = 0; i < people_count && !free_player; ++i) {
+                const auto person = people + i * 0x70;
+                if (free_agent_of(person) && c.u8(person + 0x62) == 0xb) free_player = person;
+            }
+            require(free_player, "The snapshot has no free-agent player for the forced signing check");
+            const auto has_action = [&](unsigned action) {
+                for (unsigned i = 0; i < c.u16(page() + 0x129da6); ++i)
+                    if (c.u32(item_address(i) + 8) == action) return true;
+                return false;
+            };
+            invoke(0x1073ee30, {ui});
+            invoke(0x1073e4b0, {ui, 0x108b92a4, 0x108b929c, 0, 0, 0});
+            invoke(0x1073f1e0, {ui, 0, free_player, 0});
+            select_native_debugging_features(1u << unsigned(DebugFeature::maximize_attributes));
+            build_profile_debug_menu(free_player);
+            require(!has_action(30036) && command(0x103a72c0, 30036) == 0, "Free signing was offered with the switch off");
+            select_native_debugging_features(free_feature);
+            build_profile_debug_menu(target);
+            require(!has_action(30036), "A contracted player showed the free-agent signing action");
+            build_profile_debug_menu(free_player);
+            require(has_action(30036) && text_of(control(30036, 0)) == "     " + std::string(debug_text(s, DebugText::force_free_signing)),
+                    "A free agent did not show Forçar Assinar Livre");
+            require(command(0x103a72c0, 30036) == -4, "Free signing did not open the ordinary offer path");
+            require(staff_signing_clubs(c, staff_signing_history(c, ui)).free_agent(), "The negotiation lost the free-agent marker");
+            // The role choice (if the game shows it) hands the marker to the negotiation it opens.
+            invoke(0x1073f1e0, {ui, 1, 1, 0});
+            const auto choice = command(0x10095db0, 2);
+            require(choice == -4, "The role choice did not open the negotiation");
+            require(staff_signing_clubs(c, staff_signing_history(c, ui)).free_agent(), "The negotiation lost the free-agent marker");
+            invoke(0x10719560, {page()});
+            invoke(0x10096c60, {});
+            invoke(0x101487d0, {c.u32(c.toc(-0x7a54)), 0});
+            const auto terms = c.r(3);
+            require(c.u32(terms) == c.u32(free_player) && c.u32(terms + 4) == c.u32(managed_club),
+                    "The negotiation did not create terms for the free agent and the active club");
+            // The role control still works for a free agent; the offer must carry whatever role the negotiation submits.
+            require(command(0x1009a440, 0x1c) == -11, "The free agent's role control did not redraw");
+            c.put32(terms + 8, 0);
+            c.put32(terms + 12, 0);
+            require(command(0x10097b70, 1) == -4, "Free-agent terms did not open the confirmation");
+            require(staff_signing_clubs(c, staff_signing_history(c, ui)).free_agent(), "Confirmation lost the free-agent marker");
+            require(command(0x1009e290, 0x14) == -10, "Free-agent confirmation did not submit the contract");
+            invoke(0x1007f720, {ledger, c.u32(free_player), c.u32(managed_club)});
+            const auto pending = c.r(3);
+            require(pending, "No pending contract for the free agent");
+            const auto index = c.u32(pending + 0x70);
+            const auto offer = c.u32(c.u32(transfers) + index * 4);
+            require(forced_staff_signings(s).size() == 1 && forced_staff_contract(s, pending, free_player),
+                    "The free agent's offer did not retain its override");
+            // The override belongs to this revision, this player and the switch.
+            const auto revision = c.u32(pending + 0x74);
+            c.put32(pending + 0x74, revision + 1);
+            require(!forced_staff_contract(s, pending, free_player), "Another revision matched the free-agent override");
+            c.put32(pending + 0x74, revision);
+            select_native_debugging_features(1u << unsigned(DebugFeature::maximize_attributes));
+            require(!forced_staff_contract(s, pending, free_player), "The override survived its switch being turned off");
+            select_native_debugging_features(free_feature);
+            require(c.u8(offer + 0x11) == c.u8(pending + 0x78) && c.u8(offer + 0x11) != 0 && c.u8(offer + 0x34) == 7 && c.u8(offer + 0x37) == 1,
+                    "The free agent's offer is not the direct stage-7 record the override expects");
+            invoke(0x10081bd0, {ledger, free_player});
+            require(c.u8(pending + 0x64) == 2 && c.u8(offer + 0x34) == 12,
+                    "The free agent did not accept the submitted terms through the original review");
+            // The club's confirmation and the original completion still follow.
+            invoke(0x103e80e0, {transfers, offer, managed_club});
+            require(c.u8(offer + 0x34) == 14, "The buyer's confirmation of the free agent's deal did not follow");
+            clear_forced_staff_signings(s);
+            require(forced_staff_signings(s).empty() && !forced_staff_contract(s, pending, free_player),
+                    "A new game or load did not clear the free-agent override");
+
+            // An ordinary offer to another free agent, with the switch on but no marker, decides as it always did.
+            std::uint32_t other_free = 0;
+            for (unsigned i = 0; i < people_count && !other_free; ++i) {
+                const auto person = people + i * 0x70;
+                if (person != free_player && free_agent_of(person) && c.u8(person + 0x62) == 0xb) other_free = person;
+            }
+            require(other_free, "The snapshot has no second free agent");
+            invoke(0x1073ee30, {ui});
+            invoke(0x1073e4b0, {ui, 0x108b92a4, 0x108b929c, 0, 0, 0});
+            invoke(0x1073f1e0, {ui, 0, other_free, 0});
+            invoke(0x10094ae0, {other_free, 0, 0, 0});
+            require(!staff_signing_clubs(c, staff_signing_history(c, ui)), "An ordinary offer inherited a free-agent marker");
+            invoke(0x1073f1e0, {ui, 1, 1, 0});
+            require(command(0x10095db0, 2) == -4 && !staff_signing_clubs(c, staff_signing_history(c, ui)),
+                    "The ordinary role choice invented a marker");
+            invoke(0x10719560, {page()});
+            invoke(0x10096c60, {});
+            require(command(0x10097b70, 1) == -4 && command(0x1009e290, 0x14) == -10, "The ordinary offer was not submitted");
+            invoke(0x1007f720, {ledger, c.u32(other_free), c.u32(managed_club)});
+            require(c.r(3) && !forced_staff_contract(s, c.r(3), other_free) && forced_staff_signings(s).empty(),
+                    "An ordinary free-agent offer was recorded as forced");
+        }
+
+        // ---- Move to...: the club picker chooses a CPU destination; the move itself is debug_move_player's. ----
+        {
+            const auto move_feature = 1u << unsigned(DebugFeature::move_player);
+            const auto all_clubs_now = c.u32(c.toc(-0x7be8)), club_total = c.u32(c.toc(-0x7b50)), nation_total = c.u32(c.toc(-0x7b04));
+            const auto human_club = [&](std::uint32_t club) {
+                invoke(0x1014c2e0, {club, 0, 1, 0, 0});
+                return c.r(3) != 0;
+            };
+            const auto has_action = [&](unsigned action) {
+                for (unsigned i = 0; i < c.u16(page() + 0x129da6); ++i)
+                    if (c.u32(item_address(i) + 8) == action) return true;
+                return false;
+            };
+            // A player of a CPU club in the human club's nation (the force-purchase check above bought `target`).
+            std::uint32_t mover = 0, source_club = 0;
+            for (unsigned i = 0; i < club_total && !mover; ++i) {
+                const auto club = all_clubs_now + i * 0x248;
+                if (club == managed_club || c.u32(club + 0x2c) != c.u32(managed_club + 0x2c) || picker_national_team(s, club) || human_club(club)) continue;
+                for (unsigned row = 0; row < 50 && !mover; ++row) {
+                    const auto player = c.u32(club + 0x98 + row * 4);
+                    if (player && c.u32(player + 0x14) && debug_move_player_refusal(s, player, 0) == MoveRefusal::none) { mover = player; source_club = club; }
+                }
+            }
+            require(mover, "The fixture has no movable CPU-club player in the human club's nation");
+            invoke(0x10082f20, {c.u32(c.toc(-0x7b7c)), mover});
+            const auto target_contract = c.r(3);
+            require(target_contract && all_clubs_now + c.u32(target_contract + 4) * 0x248 == source_club, "The mover's contract is not at his squad's club");
+            const auto nation = c.u32(source_club + 0x2c);
+            std::uint32_t other_club = 0, national_team = 0;
+            for (unsigned i = 0; i < club_total; ++i) {
+                const auto club = all_clubs_now + i * 0x248;
+                if (c.u32(club + 0x2c) != nation) continue;
+                if (picker_national_team(s, club)) national_team = club;
+                else if (!other_club && club != source_club && !human_club(club)) other_club = club;
+            }
+            require(other_club && national_team && human_club(managed_club) && c.u32(managed_club + 0x2c) == nation,
+                    "The fixture lacks a CPU destination, a national team or a human club in the player's nation");
+            invoke(0x1073ee30, {ui});
+            invoke(0x1073e4b0, {ui, 0x108b92a4, 0x108b929c, 0, 0, 0});
+            invoke(0x1073f1e0, {ui, 0, mover, 0});
+            select_native_debugging_features(1u << unsigned(DebugFeature::maximize_attributes));
+            build_profile_debug_menu(mover);
+            require(!has_action(30037) && command(0x103a72c0, 30037) == 0, "Move to... was offered with the switch off");
+            select_native_debugging_features(move_feature);
+            build_profile_debug_menu(c.u32(managed_club + 0x98));
+            require(!has_action(30037), "Move to... was offered for a human club's player");
+            build_profile_debug_menu(c.u32(managed_club + 0x90));
+            require(!has_action(30037), "Move to... was offered for a manager");
+            build_profile_debug_menu(mover);
+            require(has_action(30037) && text_of(control(30037, 0)) == "     " + std::string(debug_text(s, DebugText::move_to)),
+                    "Move to... missing from a CPU club player's Debugging menu");
+            // Refused before any write: his own club, a human club, a national team (the picker never offers them).
+            require(debug_move_player_refusal(s, mover, source_club) == MoveRefusal::same_club &&
+                    debug_move_player_refusal(s, mover, managed_club) == MoveRefusal::human_destination &&
+                    debug_move_player_refusal(s, mover, national_team) == MoveRefusal::destination_not_a_club &&
+                    debug_move_player_refusal(s, mover, other_club) == MoveRefusal::none,
+                    "Move refusals do not follow the picker's rules");
+            {
+                const auto world_before = s.memory.copy_out(target_contract, 0x80);
+                require(!debug_move_player(s, mover, managed_club) && !debug_move_player(s, mover, source_club) &&
+                        !debug_move_player(s, mover, national_team) && s.memory.copy_out(target_contract, 0x80) == world_before,
+                        "A refused move wrote to the contract");
+            }
+            // Moving needs a destination: nothing is written before the picker's Select.
+            const auto before = s.memory.copy_out(target_contract, 0x80);
+            require(command(0x103a72c0, 30037) == -4, "Move to... did not open the club picker");
+            invoke(0x1073ef70, {ui, 1});
+            require(c.r(3) == 6, "Move to... did not open the picker page");
+            invoke(0x1033d030, {});
+            require(s.memory.copy_out(target_contract, 0x80) == before, "Opening the picker changed the contract");
+            // The picker starts on the player's nation. His own club, human clubs and national teams are shown but
+            // cannot be chosen; each page of the list says why a row is out.
+            bool saw_current = false, saw_human = false, saw_national = false, other_listed = false;
+            unsigned pages_seen = 0;
+            for (;; ++pages_seen) {
+                require(pages_seen < 60, "The picker's pager never ended");
+                const auto& cpu_text = debug_text(s, DebugText::picker_cpu);
+                other_listed |= has_control(30320, other_club);
+                saw_current |= has_text(std::string(debug_text(s, DebugText::picker_current)));
+                saw_human |= has_text(std::string(debug_text(s, DebugText::picker_human)));
+                saw_national |= has_text(std::string(debug_text(s, DebugText::picker_national)));
+                require(!has_control(30320, source_club) && !has_control(30320, managed_club) && !has_control(30320, national_team),
+                        "The current club, a human club or a national team is selectable");
+                (void)cpu_text;
+                if (!has_control(30317, 0)) break;
+                invoke(0x1033f840, {control(30317, 0)});
+                invoke(0x1033d030, {});
+            }
+            require(other_listed, "A CPU club of the player's nation is not selectable");
+            require(saw_current && saw_human && saw_national, "Unavailable rows do not say why");
+            while (has_control(30316, 0)) { invoke(0x1033f840, {control(30316, 0)}); invoke(0x1033d030, {}); }
+            require(!has_control(30318, 0), "Select is enabled before a club is chosen");
+            // A club picked for Select reaches the move: the player's primary contract is then at that club.
+            invoke(0x1033f840, {control(30320, other_club)});
+            invoke(0x1033d030, {});
+            require(has_control(30318, 0), "Select is disabled after choosing a CPU club");
+            // The original completion files news and archives through the platform, as in the staff check above.
+            s.platform = std::make_shared<NativePlatform>(files.path / "game", files.path / "working",
+                                                         AudioMode::offline, EventMode::isolated);
+            invoke(0x1033f840, {control(30318, 0)});
+            s.platform.reset();
+            require(c.r(3) == std::uint32_t(-2), "Select did not finish the move");
+            invoke(0x10082f20, {c.u32(c.toc(-0x7b7c)), mover});
+            const auto moved = c.r(3);
+            require(moved && all_clubs_now + c.u32(moved + 4) * 0x248 == other_club, "The chosen club did not reach the move");
+            // The game still holds the settled move as pending until its next daily pass, so he cannot be moved again yet.
+            require(debug_move_player_refusal(s, mover, source_club) == MoveRefusal::pending_transfer &&
+                    !debug_move_player(s, mover, source_club), "A second move was not refused while the first is pending");
+            pop_history();
+            (void)nation_total;
+        }
 
         if (argc == 3) check_fixture_results(argv[2]);
         std::cout << "ok sidebar integration; independent options; deferred apply, cancel, reset; RNG; localization; forced purchase and staff signing"

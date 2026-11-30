@@ -4,6 +4,46 @@
 
 namespace cm::aot {
 std::string_view debug_text(unsigned language, DebugText text) {
+    if (text >= DebugText::force_free_signing) {
+        // English, US English, French, German, Italian, Spanish, Danish, Dutch, Norwegian, Portuguese and Swedish.
+        // "God Mode" (the menu and its modal) is the same in every language; it lives in the table further down.
+        static constexpr std::array<std::array<std::string_view, 11>, unsigned(DebugText::picker_refused) - unsigned(DebugText::force_free_signing) + 1> words{{
+            {"Force Free Agent Signing", "Force Free Agent Signing", "Forcer la signature d'un libre", "Vertragslosen Spieler erzwingen",
+             "Forza ingaggio svincolato", "Forzar fichaje de libre", "Tving kontraktl\370s spiller", "Transfervrije speler afdwingen",
+             "Tving kontraktl\370s spiller", "For\347ar Assinar Livre", "Tvinga kontraktsl\366s spelare"},
+            {"Move Player", "Move Player", "D\351placer le joueur", "Spieler verschieben", "Sposta giocatore", "Mover jugador",
+             "Flyt spiller", "Speler verplaatsen", "Flytt spiller", "Mover Jogador", "Flytta spelare"},
+            {"Move to...", "Move to...", "D\351placer vers...", "Verschieben nach...", "Sposta a...", "Mover a...",
+             "Flyt til...", "Verplaats naar...", "Flytt til...", "Mover para...", "Flytta till..."},
+            {"Add team", "Add team", "Ajouter un club", "Team hinzuf\374gen", "Aggiungi squadra", "A\361adir equipo",
+             "Tilf\370j hold", "Team toevoegen", "Legg til lag", "Adicionar time", "L\344gg till lag"},
+            {"Nation", "Nation", "Nation", "Nation", "Nazione", "Naci\363n", "Nation", "Land", "Nasjon", "Na\347\343o", "Nation"},
+            {"Continent", "Continent", "Continent", "Kontinent", "Continente", "Continente", "Kontinent", "Continent", "Kontinent", "Continente", "Kontinent"},
+            {"Search", "Search", "Rechercher", "Suchen", "Cerca", "Buscar", "S\370g", "Zoeken", "S\370k", "Buscar", "S\366k"},
+            {"Club", "Club", "Club", "Verein", "Club", "Club", "Klub", "Club", "Klubb", "Clube", "Klubb"},
+            {"Reputation", "Reputation", "R\351putation", "Ansehen", "Reputazione", "Reputaci\363n", "Omd\370mme", "Reputatie", "Omd\370mme", "Reputa\347\343o", "Rykte"},
+            {"Control", "Control", "Contr\364le", "Kontrolle", "Controllo", "Control", "Kontrol", "Besturing", "Kontroll", "Controle", "Kontroll"},
+            {"Human", "Human", "Humain", "Mensch", "Umano", "Humano", "Menneske", "Mens", "Menneske", "Humano", "M\344nniska"},
+            {"CPU", "CPU", "Ordinateur", "Computer", "CPU", "CPU", "Computer", "Computer", "Datamaskin", "CPU", "Dator"},
+            {"Current club", "Current club", "Club actuel", "Aktueller Verein", "Club attuale", "Club actual", "Nuv\346rende klub", "Huidige club", "N\345v\346rende klubb", "Clube atual", "Nuvarande klubb"},
+            {"National team", "National team", "S\351lection", "Nationalmannschaft", "Nazionale", "Selecci\363n", "Landshold", "Nationaal team", "Landslag", "Sele\347\343o", "Landslag"},
+            {"Select", "Select", "Choisir", "Ausw\344hlen", "Seleziona", "Elegir", "V\346lg", "Kiezen", "Velg", "Selecionar", "V\344lj"},
+            {"No clubs in this nation", "No clubs in this nation", "Aucun club dans cette nation", "Keine Vereine in dieser Nation",
+             "Nessun club in questa nazione", "No hay clubes en esta naci\363n", "Ingen klubber i denne nation", "Geen clubs in dit land",
+             "Ingen klubber i denne nasjonen", "Nenhum clube nesta na\347\343o", "Inga klubbar i denna nation"},
+            {"No club matches the search", "No club matches the search", "Aucun club ne correspond", "Kein Verein passt zur Suche",
+             "Nessun club corrisponde", "Ning\372n club coincide", "Ingen klub matcher s\370gningen", "Geen club komt overeen",
+             "Ingen klubb passer s\370ket", "Nenhum clube corresponde \340 busca", "Ingen klubb matchar s\366kningen"},
+            {"Type to search by club name", "Type to search by club name", "Tapez un nom de club", "Vereinsnamen eingeben", "Digita il nome del club",
+             "Escribe el nombre del club", "Skriv klubnavn", "Typ een clubnaam", "Skriv klubbnavn", "Digite o nome do clube", "Skriv klubbnamn"},
+            {"Choose a club", "Choose a club", "Choisissez un club", "Verein ausw\344hlen", "Scegli un club", "Elige un club",
+             "V\346lg en klub", "Kies een club", "Velg en klubb", "Escolha um clube", "V\344lj en klubb"},
+            {"This move is not allowed", "This move is not allowed", "Ce transfert n'est pas permis", "Dieser Wechsel ist nicht erlaubt",
+             "Questo trasferimento non \350 consentito", "Este traslado no est\341 permitido", "Dette skifte er ikke tilladt",
+             "Deze overstap is niet toegestaan", "Dette skiftet er ikke tillatt", "Esta mudan\347a n\343o \351 permitida",
+             "Det h\344r flytten \344r inte till\345ten"}}};
+        return words[unsigned(text) - unsigned(DebugText::force_free_signing)][language < 11 ? language : 0];
+    }
     if (text == DebugText::force_staff_signing) {
         static constexpr std::array<std::string_view, 11> labels{
             "Force Staff Signing", "Force Staff Signing", "Forcer la signature", "Verpflichtung erzwingen",
@@ -134,25 +174,19 @@ std::string_view debug_text(unsigned language, DebugText text) {
             "F\366rl\344ng alla kontrakt med 1 \345r"};
         return labels[language < labels.size() ? language : 0];
     }
-    if (text == DebugText::options_sidebar) {
-        static constexpr std::array<std::string_view, 11> sidebar{
-            "Debugging\nOptions", "Debugging\nOptions", "Options de\nd\351bogage", "Debugging-\nOptionen",
-            "Opzioni\ndi debug", "Opciones de\ndepuraci\363n", "Fejlfindings-\nindstillinger",
-            "Foutopsporings-\nopties", "Feils\370kings-\nvalg", "Op\347\365es\nde Debugging", "Fels\366knings-\nalternativ"};
-        return sidebar[language < sidebar.size() ? language : 0];
-    }
+    if (text == DebugText::options_sidebar) return "God Mode";  // the same in every language
     static constexpr std::array<std::array<std::string_view, 6>, 11> extra{{
-        {"Underdogs Win", "Underdogs Win MAX", "Debugging Options", "Repeat Goal", "Red Cards (3/4)", "Injuries (5/6)"},
-        {"Underdogs Win", "Underdogs Win MAX", "Debugging Options", "Repeat Goal", "Red Cards (3/4)", "Injuries (5/6)"},
-        {"Les outsiders gagnent", "Outsiders gagnent MAX", "Options de d\351bogage", "R\351p\351ter le but", "Cartons rouges (3/4)", "Blessures (5/6)"},
-        {"Au\337enseiter gewinnen", "Au\337enseiter gewinnen MAX", "Debugging-Optionen", "Tor wiederholen", "Rote Karten (3/4)", "Verletzungen (5/6)"},
-        {"Vincono gli sfavoriti", "Sfavoriti vincono MAX", "Opzioni di debug", "Ripeti gol", "Espulsioni (3/4)", "Infortuni (5/6)"},
-        {"Ganan los modestos", "Ganan los modestos MAX", "Opciones de depuraci\363n", "Repetir gol", "Tarjetas rojas (3/4)", "Lesiones (5/6)"},
-        {"Underdogs vinder", "Underdogs vinder MAX", "Fejlfindingsindstillinger", "Gentag m\345l", "R\370de kort (3/4)", "Skader (5/6)"},
-        {"Underdogs winnen", "Underdogs winnen MAX", "Foutopsporingsopties", "Doelpunt herhalen", "Rode kaarten (3/4)", "Blessures (5/6)"},
-        {"Underdoger vinner", "Underdoger vinner MAX", "Feils\370kingsvalg", "Gjenta m\345l", "R\370de kort (3/4)", "Skader (5/6)"},
-        {"Zebras Vencem", "Zebras Vencem MAX", "Op\347\365es de Debugging", "Repetir Gol", "Expuls\365es (3/4)", "Les\365es (5/6)"},
-        {"Underdogs vinner", "Underdogs vinner MAX", "Fels\366kningsalternativ", "Upprepa m\345l", "R\366da kort (3/4)", "Skador (5/6)"},
+        {"Underdogs Win", "Underdogs Win MAX", "God Mode", "Repeat Goal", "Red Cards (3/4)", "Injuries (5/6)"},
+        {"Underdogs Win", "Underdogs Win MAX", "God Mode", "Repeat Goal", "Red Cards (3/4)", "Injuries (5/6)"},
+        {"Les outsiders gagnent", "Outsiders gagnent MAX", "God Mode", "R\351p\351ter le but", "Cartons rouges (3/4)", "Blessures (5/6)"},
+        {"Au\337enseiter gewinnen", "Au\337enseiter gewinnen MAX", "God Mode", "Tor wiederholen", "Rote Karten (3/4)", "Verletzungen (5/6)"},
+        {"Vincono gli sfavoriti", "Sfavoriti vincono MAX", "God Mode", "Ripeti gol", "Espulsioni (3/4)", "Infortuni (5/6)"},
+        {"Ganan los modestos", "Ganan los modestos MAX", "God Mode", "Repetir gol", "Tarjetas rojas (3/4)", "Lesiones (5/6)"},
+        {"Underdogs vinder", "Underdogs vinder MAX", "God Mode", "Gentag m\345l", "R\370de kort (3/4)", "Skader (5/6)"},
+        {"Underdogs winnen", "Underdogs winnen MAX", "God Mode", "Doelpunt herhalen", "Rode kaarten (3/4)", "Blessures (5/6)"},
+        {"Underdoger vinner", "Underdoger vinner MAX", "God Mode", "Gjenta m\345l", "R\370de kort (3/4)", "Skader (5/6)"},
+        {"Zebras Vencem", "Zebras Vencem MAX", "God Mode", "Repetir Gol", "Expuls\365es (3/4)", "Les\365es (5/6)"},
+        {"Underdogs vinner", "Underdogs vinner MAX", "God Mode", "Upprepa m\345l", "R\366da kort (3/4)", "Skador (5/6)"},
     }};
     if (text >= DebugText::underdogs)
         return extra[language < extra.size() ? language : 0][unsigned(text) - unsigned(DebugText::underdogs)];

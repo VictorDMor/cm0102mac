@@ -6,10 +6,15 @@ namespace cm::aot {
 struct State;
 namespace guest { class Cpu; }
 
+// The employer of a forced signing of a free agent (Force Free Agent Signing): he has no club to name.
+inline constexpr std::uint32_t free_agent_employer = 0xffffffffu;
+
 struct StaffSigningClubs {
     // Club IDs plus one, so an untouched history page represents an ordinary offer.
     std::uint32_t employer{}, buyer{};
     explicit operator bool() const { return employer && buyer; }
+    // A free agent's offer is the same record with the marker above; staff negotiations keep their fixed role.
+    bool free_agent() const { return employer == free_agent_employer && buyer; }
 };
 
 struct ForcedStaffSigning {
