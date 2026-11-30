@@ -2,6 +2,7 @@
 #include "adaptive_gui.hpp"
 #include "form_layout.hpp"
 #include "holiday_article.hpp"
+#include "news_screens_inline.hpp"
 #include <algorithm>
 #include <array>
 
@@ -409,6 +410,13 @@ void draw_news(Cpu& c) {
     if (compare_logical(c, shown) != 0) {
         const auto kind = bl(c, action_label, 0x102cfa4c, {shown, manager, text, 0x7d0, f.at(action_text)});
         if (compare(c, std::int8_t(kind)) != 0) {
+            // Offers that can be answered here: the item's own button keeps opening its screen
+            // (as "Negotiate" for a bid), and the dedicated screens' captions answer beside it.
+            const auto answers = news_inline::enabled(c.s) ? news_inline::offered(c.i32(shown)) : news_inline::Offer{};
+            const auto caption_pool = answers.answers ? c.toc(answers.pool_slot) : 0;
+            const auto negotiate_pool = answers.negotiate ? c.toc(news_inline::transfer_pool) : 0;
+            if (answers.answers && answers.negotiate)
+                news_inline::call(c, localized_text, 0x102cfa80, {text, negotiate_pool + answers.negotiate});
             if (compare(c, std::int8_t(kind), 2) == 0) {
                 const auto row = current_row(c, screens);
                 if (compare(c, c.i16(screens + row + 0x14)) == 0) {
@@ -429,6 +437,23 @@ void draw_news(Cpu& c) {
             } else {
                 outgoing({1, ink(), text, 3, stack(action_text)});
                 bl(c, add_labelled_box, 0x102cfc20, {screens, action_left, button_y, action_right, button_y + 0x14, 0x30, halfword(c, slot::button_font), 0xc});
+            }
+            // The two answers share what lies between the item's button and Read All, never wider
+            // than the other buttons; with no room (a narrow canvas) they are left out.
+            const unsigned answers_left = action_right + gap, answers_end = read_all_left - gap;
+            const unsigned answer_width = answers_end > answers_left + gap
+                ? std::min(button_width, (answers_end - answers_left - gap) / 2) : 0;
+            if (answers.answers && answer_width >= 40) {
+                // The same callback as the item's button travels in each answer's value word.
+                const auto callback = stack(action_text);
+                unsigned left = action_right + gap;
+                for (const auto [action, caption] : {std::pair{news_inline::accept_action, answers.accept_text},
+                                                     std::pair{news_inline::reject_action, answers.reject_text}}) {
+                    news_inline::call(c, localized_text, 0x102cfc30, {text, caption_pool + caption});
+                    outgoing({1, ink(), text, std::uint32_t(action), callback});
+                    news_inline::call(c, add_labelled_box, 0x102cfc40, {screens, left, button_y, left + answer_width, button_y + 0x14, 0x30, halfword(c, slot::button_font), 0xc});
+                    left += answer_width + gap;
+                }
             }
         }
     }

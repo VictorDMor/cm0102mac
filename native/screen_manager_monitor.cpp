@@ -6,6 +6,7 @@
 #include "screen_layout.hpp"
 #include "profiling.hpp"
 #include "database_seasons.hpp"
+#include "news_screens_inline.hpp"
 
 namespace cm::aot::screen_manager {
 using namespace detail;
@@ -269,6 +270,14 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                 c.set({{3,extended(manager.current())},{27,missing}});
                 if(compare(c,std::int16_t(c.r(3)))==0) {
                     c.set(3,manager.group());if(!byte_nonzero(c,c.u8(c.r(3)+25)))c.set(27,p.call(0x10719350,0x1073cb20,{c.u32(c.r(3)+0x24)}));
+                    // An answer given on the news screen: press the next control of the dedicated
+                    // screen as a click would. Nothing is armed outside the application's news screen.
+                    if(news_inline::armed() && manager.current()==0 && !c.u8(manager.group()+24) && compare(c,std::int16_t(c.r(27)),-1)==0) {
+                        const auto history=manager.history().get();
+                        const auto vector=history?c.u32(history):0;
+                        const auto control=news_inline::next_control(c,monitor.screen(),vector?c.u32(vector):0);
+                        if(control>=0)c.set(27,std::uint32_t(control));
+                    }
                 }
                 process=true;
             }

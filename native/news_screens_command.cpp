@@ -1,7 +1,9 @@
 #include "news_screens_detail.hpp"
 #include "news_detail.hpp"
 #include "holiday_article.hpp"
+#include "news_screens_inline.hpp"
 
+#include <optional>
 namespace cm::aot::news_screens {
 using namespace detail;
 
@@ -111,6 +113,29 @@ std::uint32_t news_command(Cpu& c, std::uint32_t control) {
         history.set(7, 1, 0x102d0144);
         history.set(4, 1, 0x102d0158);
         return result(c, std::uint32_t(redraw));
+    }
+
+    // An answer given here. The control's value is the item's callback, opened as the item's own
+    // button does; the screen manager then presses the dedicated screens' controls (news_inline).
+    // Only these two action numbers reach this test, and only in the application.
+    const auto inline_answer = [&]() -> std::optional<news_inline::Answer> {
+        if (control_id == -1 || !news_inline::enabled(c.s)) return std::nullopt;
+        const auto row = c.u32(screens + 0x24 + current_row(c, screens)) + 0xc0000 +
+                         std::uint32_t(std::int32_t(control_id)) * 0x17c;
+        const auto chosen = std::int16_t(c.u32(row + std::uint32_t(control_action_word)));
+        if (chosen == news_inline::accept_action) return news_inline::Answer::accept;
+        if (chosen == news_inline::reject_action) return news_inline::Answer::reject;
+        return std::nullopt;
+    }();
+    if (inline_answer) {
+        const auto steps = news_inline::plan(c.i32(selected), *inline_answer);
+        table = screen_table(c, screens);
+        c.set(12, control_word(c, table, control_id, control_value_word, 3));
+        c.set({{4, NewsItem{c, selected}.id()}, {3, manager}});
+        news_inline::arm(steps);
+        c.call(pointer_glue, 0x102d01e0);
+        c.set(2, c.u32(f.at(0x14)));
+        return result(c, std::uint32_t(popup));
     }
 
     table = screen_table(c, screens);

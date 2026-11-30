@@ -3,6 +3,13 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## God Mode and news answers (Victor, 2026-11-30)
+
+- Move Player's wage (Victor, 2026-11-30): the destination squad's pay scale. The moved player's rank by current ability among the club's own players sets the wage, as the mean of the two neighbours' wages; it replaces the game's drafting (0x10374f50), whose flat ceilings gave 6,000 -> 250,000 on ref-week.
+- [ ] Victor to check in play: the news-screen answers (type 40's Yes/No order is read from its draw routine, the least certain), the club picker's look and typing in its search, "Free" on the history screen after a move, a save/reload after a move.
+- [ ] Remove the dormant Nations & Clubs path of Add team (`choosing_club`, `append_forced_club_control`, the Force Results header button): the generator still calls them; needs `tools/dev.sh generate`.
+- Known red, same at HEAD 509e6691: `debugging_best_xi` ("Recover Player clobbered caller"). `debugging_options` is not registered (its ui/game-save snapshot is gone); run `cm-debug-options-checks .local/benchmarks/world/ref-week/initial.snapshot` directly.
+
 ## GAME.CPP: pilot (Victor, 2026-11-28: "piloto primeiro")
 
 The whole module is 27 routines, 38,933 instructions by the inventory heuristic, estimated at 4-6 M tokens; Victor chose a pilot first: the module's audit (closed inventory), its checker and the small routines (the nine at layer 0, 1,507 instructions, then those under ~300), with the cost per instruction measured before deciding the four large ones (0x1011c330 21,328; 0x10131e10 9,124; 0x1013b040 1,842; 0x1013d7a0 1,418). Prefix `game_unit` (`game_config_*` is GAME_CONFIG, another module).
@@ -20,7 +27,7 @@ The whole module is 27 routines, 38,933 instructions by the inventory heuristic,
 - [ ] Trim the `daily` case blocks: with them game_unit_equivalence takes about 45 minutes (s4 and s5 about 7-8 each); drop windows no mutant needs, rerun the mutants of the trimmed block.
 - [ ] 0x1011c330 open mutants (s5): the large arm's r5-r8 leftovers at 0x10128dc8 (no reader found among the next callees' masks, no all-paths proof) and the equality edge f26 == single 0x28 at 0x10127e70 (the code's sense matches the listing's `bge`; no case reaches equality).
 - [x] Day share measured (2026-11-30, host `sample` of three ref-week replays, 7,453 samples; `--profile` can't write here because the replay stops at its SetRect screen): 0x1011c330 9.5% inclusive, 0x10131e10 0.1%. Inside the daily pass: generated callees through `owner` 6.3%, of which 0x10363ca0 (distribute_staff_interest, page 10363) 3.7%; transfer_manager_native::process_offer 2.1%; the pass's own C++ about 1%. For scale: match engine 58%, shortlist 31% (overlapping). Options went to Victor.
-- [ ] Decision for Victor: what to do with the daily pass's weight (options in the 2026-11-30 report: rewrite 0x10363ca0; precompute its draw-free part on workers; per-person RNG streams, which change results).
+- [ ] Victor chose option 1 (2026-11-30), but its premise was wrong: 0x10363ca0 has been C++ since af9e481a (SHORTLIST_MANAGER, all 57). Find where the 3.7% under page_10363 really goes (host sample below `shortlist_manager::distribute_staff_interest`) and bring the corrected options.
 - [ ] game_unit.hpp still calls block `daily` "a draft written in sections": fix the comment with the next change to that header (it recompiles many pages).
 - [x] Victor decided the large four (33,712 instructions): squad, chain, develop and daily are in production.
 - Not verified in `middle`: the driver's own loop is compared on the memory written up to the nth pass (the registers at its end are not: it never returns); every callee of the driver is answered (the generated 0x1011c330 never ran under it in the checker, only its call arguments and the registers the driver holds were compared; 0x1013d7a0 now runs for real under the driver's cases, with its own callees answered by the script); the clubs-wide case of 0x1011aa60 faults alike on both sides at a club of the real career (counted apart); the human announcement pass runs with every human out of play.
