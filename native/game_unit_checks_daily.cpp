@@ -126,6 +126,10 @@ GAME_UNIT_CASES("daily loop") {
         if (const auto competition = scenario.r32(club + 0x30); competition != 0)
             cases.push_back(window(scenario, index, "daily competition slot cleared" + tag,
                                    {w32(scenario.global(-0x7b5c) + scenario.r32(competition) * 4, 0)}));
+        // A competition without its statistics object (+8): the reference skips 0x10459b50 at 0x10122b68 (found in a career, 2026-11-30).
+        if (const auto competition = scenario.r32(club + 0x30); competition != 0)
+            if (const auto object = scenario.r32(scenario.global(-0x7b5c) + scenario.r32(competition) * 4); object != 0)
+                cases.push_back(window(scenario, index, "daily competition stats null" + tag, {w32(object + 8, 0)}));
         // The branch on the contract row's level byte.
         for (const std::uint32_t level : {0u, 0x31u, 0x32u, 0xffu})
             cases.push_back(window(scenario, index, "daily level " + hex(level) + tag, {w8(row(index) + 0xa, level)}));

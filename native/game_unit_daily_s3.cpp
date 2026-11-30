@@ -280,7 +280,13 @@ void Day::club_row_draw() {
     if (club != 0 && c.u32(club + club_at::competition) != 0) {
         const auto competition = c.u32(c.u32(c.toc(toc::competitions)) + 4 * c.u32(c.u32(club + club_at::competition)));
         if (competition != 0) {
-            const auto stats_row = call(0x10459b50, 0x10122b6c, {c.u32(competition + 8), club});
+            // A competition whose statistics object (+8) is null: the generated reference skips the call and takes it as no row
+            // (tools/compile_recomp.py at 0x10122b68; the original read page zero there). r3 = 0 and r4 = the club as the bl leaves
+            // them, r5 and r0 as the loads before it leave them.
+            const auto stats = c.u32(competition + 8);
+            std::uint32_t stats_row = 0;
+            if (stats != 0) stats_row = call(0x10459b50, 0x10122b6c, {stats, club});
+            else c.set({{3, 0}, {4, club}, {5, c.u32(club + club_at::competition)}, {0, c.u32(c.u32(club + club_at::competition)) * 4}});
             if (stats_row != 0 && c.u8(stats_row + 4) < 10) {
                 k[15] = 10 - c.u8(stats_row + 4);
                 k[13] = k[15] == 0 ? 0 : std::uint32_t(d.below(std::int32_t(k[15]), 0x10122bb8));
