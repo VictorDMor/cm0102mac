@@ -1,6 +1,7 @@
 #include "match_sharing.hpp"
 #include "allocator_adapter.hpp"
 #include "aot_runtime.hpp"
+#include "match_day_driver.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -23,6 +24,14 @@ constexpr std::uint32_t day_driver = 0x101cb9d0, scheduled = 0x101cd5c0, watched
                         construct = 0x101d16a0, set_up = 0x101d1760, destroy = 0x101d3e50, advance = 0x101d3f60;
 constexpr std::uint32_t match_object_size = 0xdfc;
 constexpr std::uint32_t small_data_low = 0x108bba90 - 0x8000, small_data_high = 0x108bba90 + 0x8000;
+// What a play on a worker reaches through its own copies (match_play.cpp): the small data around the TOC, DATE's
+// static buffers and MATCH_ENG's word at 0x1091e154.
+bool copied_for_play(std::uint32_t address) {
+    return (address >= small_data_low && address < small_data_high) || (address >= 0x1098db80 && address < 0x1098dbd8) || (address & ~3u) == 0x1091e154;
+}
+// The calls a play holds back for the post-match phase (match_play.hpp), by entry and by the return address of
+// their call in the engine: TACTICS record_result, INJURY note_entry, OFFICIALS_MANAGER's grade.
+constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 3> held_back{{{0x101d4948, 0x103af130}, {0x101f69e8, 0x10186cd0}, {0x101fdb04, 0x102d4590}}};
 // The match RNG's words are reached through four TOC slots (seed, table begin, table end, cursor); the C runtime's state is fixed.
 constexpr std::uint32_t rng_slots = 0x108b3f00, crt_rng = 0x108b85cc;
 // Return addresses of the calls of those routines (the instruction after each `bl`), sorted.
@@ -65,18 +74,26 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
         // The play phase alone (inside advance): the match that last wrote and last read the word there, with
         // the code that did, and the match whose call allocated the block the word is in.
         std::uint32_t *play_writer, *play_writer_pc, *play_reader, *play_reader_pc, *block_owner, *play_live;
+        // Set-up vs play: the stretch (serial from 1) in which a play last wrote and last read the word, with the code.
+        // Stamps: stretch << 8 | the play's index in the stretch. The value the play last read there.
+        std::uint32_t *stretch_writer, *stretch_writer_pc, *stretch_reader, *stretch_reader_pc, *stretch_read_value;
         Shadow(std::uint32_t l, std::uint32_t h) : low(l), words((h - l + 3) / 4),
             writer(static_cast<std::uint32_t*>(std::calloc(words, 4))), writer_pc(static_cast<std::uint32_t*>(std::calloc(words, 4))),
             reader(static_cast<std::uint32_t*>(std::calloc(words, 4))), birth(static_cast<std::uint32_t*>(std::calloc(words, 4))),
             play_writer(static_cast<std::uint32_t*>(std::calloc(words, 4))), play_writer_pc(static_cast<std::uint32_t*>(std::calloc(words, 4))),
             play_reader(static_cast<std::uint32_t*>(std::calloc(words, 4))), play_reader_pc(static_cast<std::uint32_t*>(std::calloc(words, 4))),
-            block_owner(static_cast<std::uint32_t*>(std::calloc(words, 4))), play_live(static_cast<std::uint32_t*>(std::calloc(words, 4))) {}
+            block_owner(static_cast<std::uint32_t*>(std::calloc(words, 4))), play_live(static_cast<std::uint32_t*>(std::calloc(words, 4))),
+            stretch_writer(static_cast<std::uint32_t*>(std::calloc(words, 4))), stretch_writer_pc(static_cast<std::uint32_t*>(std::calloc(words, 4))),
+            stretch_reader(static_cast<std::uint32_t*>(std::calloc(words, 4))), stretch_reader_pc(static_cast<std::uint32_t*>(std::calloc(words, 4))),
+            stretch_read_value(static_cast<std::uint32_t*>(std::calloc(words, 4))) {}
         ~Shadow() {
-            for (auto* table : {writer, writer_pc, reader, birth, play_writer, play_writer_pc, play_reader, play_reader_pc, block_owner, play_live}) std::free(table);
+            for (auto* table : {writer, writer_pc, reader, birth, play_writer, play_writer_pc, play_reader, play_reader_pc, block_owner, play_live,
+                                stretch_writer, stretch_writer_pc, stretch_reader, stretch_reader_pc, stretch_read_value}) std::free(table);
         }
     };
     Shadow data{data_low, data_high}, heap{heap_low, heap_high};
-    struct Span { std::uint32_t entry, owner, sp; bool below; std::uint64_t executed; };
+    // `held`: a call a play holds back (held_back); it keeps its caller's owner.
+    struct Span { std::uint32_t entry, owner, sp; bool below; std::uint64_t executed; bool held = false; };
     std::vector<Span> spans;
     struct Match {
         std::uint32_t object = 0, caller = other, advances = 0, day = 0;
@@ -113,7 +130,15 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     std::uint32_t pending_link = 0;
     std::string block_of(std::uint32_t address) {
         auto after = live.upper_bound(address);
-        if (after == live.begin() || address - std::prev(after)->first >= std::prev(after)->second.size) return address >= heap_low ? "heap, no dated block" : "static data";
+        if (after == live.begin() || address - std::prev(after)->first >= std::prev(after)->second.size) {
+            if (address < heap_low) return "static data";
+            // The host's records hold every live block, also those allocated before the observation.
+            const auto record = s.allocated.upper_bound(address);
+            if (record != s.allocated.begin() && address - std::prev(record)->first < std::prev(record)->second)
+                return "heap, block " + hex_text(std::prev(record)->first) + "+" + hex_text(address - std::prev(record)->first) + " of " +
+                       std::to_string(std::prev(record)->second) + " bytes, not dated";
+            return "heap, no dated block";
+        }
         const auto& [start, block] = *std::prev(after);
         return "block+" + hex_text(address - start) + " of " + std::to_string(block.size) + " bytes allocated by " +
                (block.owner >= first_match ? "match " + std::to_string(block.owner - first_match) : owner_name(block.owner)) + " at " + hex_text(block.link);
@@ -145,7 +170,67 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     std::uint64_t born_total = 0, freed_same_advance = 0, freed_same_match = 0, freed_other_match = 0, freed_outside = 0,
                   foreign_frees = 0, born_bytes = 0, surviving_bytes = 0;
     std::map<std::uint32_t, std::uint64_t> survivor_sizes, survivor_freers;
-    bool in_advance() const { return !spans.empty() && spans.back().entry == advance; }
+    bool in_advance() const {
+        for (auto span = spans.rbegin(); span != spans.rend(); ++span) if (!span->held) return span->entry == advance;
+        return false;
+    }
+    // Set-up vs play. The in_order driver marks (match_day_mark_hook) where a parallel stretch would set up a
+    // match while the plays of the stretch's earlier matches run beside it, where a play runs and where the
+    // post-match work (after the stretch's plays) runs. Within a stretch every play the replay saw before a
+    // set-up belongs to an earlier match, so a set-up access to a word such a play wrote, or a set-up write of
+    // a word it read, is a race once set-up and play overlap. Left out as in the play conflicts: stacks, the
+    // play's match object and blocks, RNG words, the allocator, and the calls a play holds back.
+    enum class Phase { outside, set_up, play, finish } phase = Phase::outside;
+    std::uint32_t stretch = 0, plays_in_stretch = 0;
+    bool stretch_open = false;
+    // Per conflicting (stretch, play index, set-up index): words, and of the set-up writes after a play's read,
+    // how many left the word as the play had read it.
+    struct Pair { std::uint64_t words = 0, unchanged = 0; std::string block; };
+    std::map<std::tuple<int, std::uint32_t, std::uint32_t, std::uint32_t>, Pair> set_up_pairs;
+    std::uint32_t word_now(std::uint32_t address) { const auto bytes = s.memory.copy_out(address & ~3u, 4); return std::uint32_t(read_be<4>(bytes.data())); }
+    unsigned held_depth = 0;
+    std::uint64_t stretches = 0, marked_set_ups = 0, marked_plays = 0, set_up_accesses = 0, play_recorded = 0, held_accesses = 0;
+    std::map<std::uint32_t, std::uint64_t> held_calls;
+    // 5: set-up reads what a play wrote; 6: set-up writes what a play read; 7: both write; 8-10 the same in
+    // memory a play reaches through its own copies (copied_for_play). Key: (kind, play PC, set-up PC).
+    std::map<std::tuple<int, std::uint32_t, std::uint32_t>, Conflict> set_up_conflicts;
+    void mark(MatchDayMark kind) {
+        track();
+        switch (kind) {
+            case MatchDayMark::set_up:
+                if (!stretch_open) { stretch_open = true; ++stretch; ++stretches; plays_in_stretch = 0; }
+                phase = Phase::set_up; ++marked_set_ups; break;
+            case MatchDayMark::play: phase = Phase::play; ++marked_plays; ++plays_in_stretch; break;
+            case MatchDayMark::finish: phase = Phase::finish; break;
+            case MatchDayMark::stretch_end: phase = Phase::outside; stretch_open = false; break;
+        }
+    }
+    void set_up_conflict(int kind_of, std::uint32_t play_pc, std::uint32_t address, std::uint32_t stamp, int unchanged = -1) {
+        kind_of += copied_for_play(address) ? 3 : 0;
+        auto& entry = set_up_conflicts[{kind_of, play_pc, s.pc}];
+        ++entry.accesses;
+        if (!entry.sample) { entry.sample = address; entry.block = block_of(address); }
+        if (entry.words.size() < 200000 && entry.words.insert(address).second) {
+            auto& pair = set_up_pairs[{kind_of, stamp >> 8, stamp & 0xff, plays_in_stretch}];
+            if (!pair.words++) pair.block = block_of(address);
+            if (unchanged == 1) ++pair.unchanged;
+        }
+    }
+    void set_up_vs_play(Shadow& map, std::uint32_t word, std::uint32_t address, bool write, const Match* match, std::uint32_t o) {
+        if (phase == Phase::play) {
+            if (!match || !in_advance() || (address >= match->object && address < match->object + 0xe0bc) || map.block_owner[word] == o) return;
+            if (held_depth) { ++held_accesses; return; }
+            ++play_recorded;
+            const auto stamp = stretch << 8 | (plays_in_stretch - 1);
+            if (write) { map.stretch_writer[word] = stamp; map.stretch_writer_pc[word] = s.pc; }
+            else { map.stretch_reader[word] = stamp; map.stretch_reader_pc[word] = s.pc; map.stretch_read_value[word] = word_now(address); }
+        } else if (phase == Phase::set_up) {
+            ++set_up_accesses;
+            if (map.stretch_writer[word] >> 8 == stretch) set_up_conflict(write ? 7 : 5, map.stretch_writer_pc[word], address, map.stretch_writer[word]);
+            else if (write && map.stretch_reader[word] >> 8 == stretch)
+                set_up_conflict(6, map.stretch_reader_pc[word], address, map.stretch_reader[word], word_now(address) == map.stretch_read_value[word]);
+        }
+    }
     std::uint32_t pending_serial = 0;
     void freed(std::uint32_t block) {
         const auto found = born.find(block);
@@ -186,7 +271,7 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
             auto& top = spans.back();
             if (now < top.sp) { top.below = true; return; }
             if (!top.below) return;
-            close(top);
+            if (top.held) --held_depth; else close(top);
             spans.pop_back();
         }
     }
@@ -221,6 +306,7 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
             case scheduled: o = scheduled_caller; break;
             case watched: o = watched_caller; break;
             case statistics: o = statistics_caller; break;
+            case 0x103af130: case 0x10186cd0: case 0x102d4590: open_held(pc, at); return;
             case construct: case set_up: o = match_for(std::uint32_t(s.r<4>(12)), true); break;
             case destroy: o = match_for(std::uint32_t(s.r<4>(12)), false); break;
             case advance: {
@@ -242,6 +328,14 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
         spans.push_back({pc, o, at, false, s.executed});
     }
 
+    // A held-back call is keyed by its entry alone (none of the three recurses): the probe and the prologue's
+    // save of the return address both open it, at the same entry.
+    void open_held(std::uint32_t pc, std::uint32_t at) {
+        if (!spans.empty() && spans.back().held && spans.back().entry == pc) return;
+        if (phase == Phase::play && in_advance()) ++held_calls[pc];
+        spans.push_back({pc, owner(), at, false, s.executed, true});
+        ++held_depth;
+    }
     Shadow* shadow(std::uint32_t address) {
         if (address >= heap_low && address < heap_high) return &heap;
         if (address >= data_low && address < data_high) return &data;
@@ -299,6 +393,7 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
         for (auto word = (start - map->low) / 4, last = std::uint32_t((start + std::max<std::uint64_t>(size, 1) - 1 - map->low) / 4);
              word <= last && word < map->words; ++word) {
             const auto address = map->low + word * 4, previous = map->writer[word];
+            if (stretch_open && kind(address) == 2) set_up_vs_play(*map, word, address, write, match, o);
             // The TOC and the small data around it (r2 - 0x8000 up): what a play phase writes there, and what
             // code outside the play phases then reads of it. A worker with a private copy of that area keeps
             // the first to itself and would hide the second. 3: read outside; 4: every word written.
@@ -338,6 +433,8 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
         // A new game date ends the day: matches of different days stay in order anyway.
         if (size == 4 && start >= stack_low && start < stack_high) {
             const auto value = std::uint32_t(read_be<4>(bytes));
+            for (const auto& [link, entry] : held_back)
+                if (value == link && start - 8 == sp()) { track(); open_held(entry, start - 8); }
             if (value >= 0x10119170 && value <= 0x10371d10)
                 if (const auto found = std::lower_bound(call_sites.begin(), call_sites.end(), std::pair<std::uint32_t, std::uint32_t>{value, 0});
                     found != call_sites.end() && found->first == value && start - 8 == sp()) { track(); open(found->second, start - 8); }
@@ -369,15 +466,25 @@ struct MatchSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
             ++sized_allocations;
             live[block] = {std::uint32_t(pending_size), owner(), pending_link};
             if (in_advance()) { ++born_total; born_bytes += pending_size; born[block] = {owner(), std::uint32_t(std::min<std::uint64_t>(pending_size, 0xffffff)) | advance_serial << 24}; }
-            for (auto word = (block - heap_low) / 4, last = std::uint32_t((block + pending_size - 1 - heap_low) / 4); word <= last && word < heap.words; ++word)
-                { heap.birth[word] = last_finished_ever; heap.block_owner[word] = match_of(owner()) ? owner() : 0; }
+            for (auto word = (block - heap_low) / 4, last = std::uint32_t((block + pending_size - 1 - heap_low) / 4); word <= last && word < heap.words; ++word) {
+                heap.birth[word] = last_finished_ever; heap.block_owner[word] = match_of(owner()) ? owner() : 0;
+                heap.stretch_writer[word] = heap.stretch_reader[word] = 0;   // a new block: what plays did there before is gone
+            }
         }
         pending_size = 0;
     }
 };
 
-MatchSharing::MatchSharing(State& state) : impl(std::make_unique<Impl>(state)) { state.allocator_observer = impl.get(); }
-MatchSharing::~MatchSharing() { if (impl->s.allocator_observer == impl.get()) impl->s.allocator_observer = nullptr; }
+namespace { void* marked = nullptr; }   // the Impl the driver's marks go to
+MatchSharing::MatchSharing(State& state) : impl(std::make_unique<Impl>(state)) {
+    state.allocator_observer = impl.get();
+    marked = impl.get();
+    match_day_mark_hook = [](State&, MatchDayMark kind, std::uint32_t) { if (marked) static_cast<Impl*>(marked)->mark(kind); };
+}
+MatchSharing::~MatchSharing() {
+    if (impl->s.allocator_observer == impl.get()) impl->s.allocator_observer = nullptr;
+    if (marked == impl.get()) { marked = nullptr; match_day_mark_hook = nullptr; }
+}
 MemoryObserver* MatchSharing::observer() { return impl.get(); }
 void MatchSharing::probe(State&) { impl->probe(); }
 
@@ -471,6 +578,31 @@ void MatchSharing::report(std::ostream& out) const {
             out << "  writer " << Hex{std::get<1>(rows[n].first)} << " -> " << (kind_of == 0 || kind_of == 3 ? "reader " : "writer ") << Hex{std::get<2>(rows[n].first)}
                 << ": words=" << rows[n].second->words.size() << " accesses=" << rows[n].second->accesses << " sample=" << Hex{rows[n].second->sample}
                 << " in " << rows[n].second->block << '\n';
+    }
+    {
+        static const char* const names[] = {"set-up reads what an earlier play of the stretch wrote", "set-up writes what an earlier play of the stretch read",
+            "set-up and an earlier play of the stretch both write"};
+        out << "\n== set-up vs play (in_order marks) ==\nstretches " << i.stretches << ", set-up marks " << i.marked_set_ups << ", plays " << i.marked_plays
+            << "; set-up side accesses " << i.set_up_accesses << "; play accesses recorded " << i.play_recorded << "; accesses inside held-back calls " << i.held_accesses
+            << "; held-back calls in plays:";
+        for (const auto& [pc, count] : i.held_calls) out << ' ' << Hex{pc} << '=' << count;
+        out << '\n';
+        for (int kind_of = 5; kind_of <= 10; ++kind_of) {
+            std::vector<std::pair<std::tuple<int, std::uint32_t, std::uint32_t>, const Impl::Conflict*>> rows;
+            std::uint64_t words = 0, accesses = 0;
+            for (const auto& [key, value] : i.set_up_conflicts)
+                if (std::get<0>(key) == kind_of) { rows.push_back({key, &value}); words += value.words.size(); accesses += value.accesses; }
+            std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second->words.size() > b.second->words.size(); });
+            out << "-- " << names[(kind_of - 5) % 3] << (kind_of >= 8 ? " (in memory the play reaches through its own copies)" : "") << ": " << words
+                << " distinct words, " << accesses << " accesses, " << rows.size() << " PC pairs --\n";
+            for (std::size_t n = 0; n < std::min<std::size_t>(rows.size(), 200); ++n)
+                out << "  play " << Hex{std::get<1>(rows[n].first)} << " / set-up " << Hex{std::get<2>(rows[n].first)} << ": words=" << rows[n].second->words.size()
+                    << " accesses=" << rows[n].second->accesses << " sample=" << Hex{rows[n].second->sample} << " in " << rows[n].second->block << '\n';
+        }
+        out << "-- by (kind, stretch, play index, set-up index): distinct words (of set-up writes after a play's read: left as read) --\n";
+        for (const auto& [key, pair] : i.set_up_pairs)
+            out << "  kind " << std::get<0>(key) << " stretch " << std::get<1>(key) << " play " << std::get<2>(key) << " set-up " << std::get<3>(key)
+                << ": " << pair.words << " (" << pair.unchanged << "), first in " << pair.block << "\n";
     }
     static const char* const kinds[] = {"RNG words", "allocator", "game data"};
     for (const int flow : {2, 102, 12, 112, 1, 101, 11, 111, 0, 10})

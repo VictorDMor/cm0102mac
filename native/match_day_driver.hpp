@@ -19,4 +19,9 @@ enum class MatchDayOrder { original, in_order, phases, parallel };
 MatchDayOrder match_day_order();
 void set_match_day_order(MatchDayOrder);
 bool try_modern_match_day_driver(State&, std::uint32_t entry);
+// Diagnostic (cm-world-replay --match-sharing, "set-up vs play"): the in_order driver marks the parts of each
+// background match as a parallel stretch would run them: the screen pump and set-up of a fixture, its play,
+// its post-match work, and where a stretch would end. Unset, nothing is marked.
+enum class MatchDayMark { set_up, play, finish, stretch_end };
+extern void (*match_day_mark_hook)(State&, MatchDayMark, std::uint32_t fixture);
 }

@@ -8,6 +8,7 @@
 #include <array>
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
@@ -15,7 +16,10 @@
 #include <memory>
 #include <sys/sysctl.h>
 #include <initializer_list>
+#include <stdexcept>
+#include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 // The background match day's driver, 0x101cb9d0 (3,640 bytes), written from the listing. The routine works on the
@@ -47,6 +51,37 @@ std::atomic<MatchDayOrder>& order() {
 constexpr std::size_t stretch_limit = 32;
 
 bool finished(std::int8_t state) { return state == 2 || state == 8; }
+
+// The generated squads of a background fixture (TASKS.md, "Parallel Matches: slot -2 shared by every set-up").
+// Set-up (VIRTUAL_STAFF 0x10430090 with slot -2) fills clubs short of loaded players with generated persons, always
+// in the same 50 records past the loaded ones: persons count+800 up (0x70 bytes, home from +800, away from +825),
+// each with its attribute record at the same index of the 0x48-byte table (person+0x14 points to it); the clubs'
+// squad lists (+0x98, 50 words) and the match object point to them. When set-ups run ahead of the plays, each
+// match plays on its own copy of the records: its match object and its clubs' squad lists point there for the play,
+// and the owners that turn a person's id into its record (TACTICS, FORMATION, the engine's contact events) go
+// through person_in_play (match_play.hpp). Nothing else of a play reaches the real slot (CM_MATCH_SLOT_CHECK below;
+// measured live: no other read of the staff table's base in 744 plays). The records a match generated go back to
+// the real slot, as its play left them, before its post-match work, which runs in fixture order. The generator
+// writes every byte of the records it uses but the padding, and leaves the others alone, so the records another
+// match did not generate stay as the original's order leaves them.
+constexpr std::uint32_t slot_first = 800, attributes_size = 0x48;
+constexpr std::uint32_t people_bytes = slot_records * person_size, attributes_bytes = slot_records * attributes_size;
+constexpr std::uint32_t match_object_size = 0xe0bc, squad_list = 0x98;
+// The copies: a fixed range of guest memory outside the game's heap, one place per match of a stretch.
+constexpr std::uint32_t copies_start = GuestScratch::slot_copies, copy_size = 0x2400;
+static_assert(people_bytes + attributes_bytes <= copy_size && copy_size * stretch_limit <= GuestScratch::slot_copies_size);
+static_assert(GuestScratch::slot_copies >= 0x71000000 + 0x100000 * GuestScratch::limit &&
+              GuestScratch::slot_copies + GuestScratch::slot_copies_size <= GuestScratch::start(0));
+bool slot_check_requested() {
+    static const bool requested = [] { const char* v = std::getenv("CM_MATCH_SLOT_CHECK"); return v && *v == '1'; }();
+    return requested;
+}
+struct SlotCopy {
+    std::uint32_t copy = 0;              // 0: the match points to no generated person
+    std::uint32_t people = 0, attributes = 0;
+    std::uint64_t generated = 0;         // bit n: record n is one of this match's own
+    SlotView view() const { return {people, copy}; }
+};
 
 
 struct Driver {
@@ -229,6 +264,7 @@ struct Driver {
         c.put8(redraw, 0);
     }
 
+
     enum class Prepared { skipped, human, ready };
     // A background fixture (r18): its match object, created and set up. `human`: a manager's club plays it
     // and the day has to start over through the scheduled-match routine.
@@ -246,6 +282,144 @@ struct Driver {
         const auto details = call(0x101ce4d0, 0x101cc24c, {fixture + 4});
         call(0x101d1760, 0x101cc264, {c.u32(fixture + 0x58), fixture + 4, details, 0, 0});
         return Prepared::ready;
+    }
+
+    struct Pending { std::uint32_t fixture, first_byte; std::unique_ptr<PlayContext> play; SlotCopy slot; };
+    // The generated persons' slot as the tables stand (their sizes do not change during a match day).
+    std::pair<std::uint32_t, std::uint32_t> slot() const {
+        return {c.u32(c.toc(-0x7be0)) + (c.u32(c.toc(-0x7be4)) + slot_first) * person_size,
+                c.u32(c.toc(-0x7b38)) + (c.u32(c.toc(-0x74d4)) + slot_first) * attributes_size};
+    }
+    // Rewrites each word of the fixture's match object and of its clubs' squad lists that holds the start of a
+    // record of either table to the same record of the other place.
+    void repoint(std::uint32_t fixture, std::uint32_t people_from, std::uint32_t people_to, std::uint32_t attributes_from, std::uint32_t attributes_to) {
+        repoint(c.u32(fixture + 0x58), match_object_size, people_from, people_to, attributes_from, attributes_to);
+        for (const auto club_at : {0x20u, 0x24u})
+            repoint(c.u32(fixture + club_at) + squad_list, slot_records * 4, people_from, people_to, attributes_from, attributes_to);
+    }
+    void repoint(std::uint32_t start, std::uint32_t size, std::uint32_t people_from, std::uint32_t people_to, std::uint32_t attributes_from, std::uint32_t attributes_to) {
+        auto bytes = c.s.memory.copy_out(start, size);
+        for (std::uint32_t at = 0; at + 4 <= size; at += 4) {
+            const auto value = read_word(bytes, at);
+            if (value - people_from < people_bytes && (value - people_from) % person_size == 0) write_word(bytes, at, value - people_from + people_to);
+            else if (value - attributes_from < attributes_bytes && (value - attributes_from) % attributes_size == 0)
+                write_word(bytes, at, value - attributes_from + attributes_to);
+        }
+        c.s.memory.copy_in(start, bytes);
+    }
+    static std::uint32_t read_word(const std::vector<std::uint8_t>& bytes, std::uint32_t at) {
+        return std::uint32_t(bytes[at]) << 24 | std::uint32_t(bytes[at + 1]) << 16 | std::uint32_t(bytes[at + 2]) << 8 | bytes[at + 3];
+    }
+    static void write_word(std::vector<std::uint8_t>& bytes, std::uint32_t at, std::uint32_t value) {
+        for (unsigned n = 0; n < 4; ++n) bytes[at + n] = std::uint8_t(value >> (24 - 8 * n));
+    }
+    // The slot's records the fixture's clubs list in their squads: its own generated persons.
+    std::uint64_t generated_persons(std::uint32_t fixture, std::uint32_t people) const {
+        std::uint64_t generated = 0;
+        for (const auto club_at : {0x20u, 0x24u})
+            for (std::uint32_t n = 0; n < slot_records; ++n) {
+                const auto person = c.u32(c.u32(fixture + club_at) + squad_list + 4 * n) - people;
+                if (person < people_bytes && person % person_size == 0) generated |= std::uint64_t{1} << (person / person_size);
+            }
+        return generated;
+    }
+    // The copies' range, mapped on first use; nothing else may have mapped any of it.
+    void map_copies() {
+        bool mapped = false;
+        for (const auto& [address, bytes] : c.s.memory.mapped_ranges()) {
+            if (address + bytes <= copies_start || address >= copies_start + GuestScratch::slot_copies_size) continue;
+            if (address != copies_start || bytes != GuestScratch::slot_copies_size) throw std::logic_error("The generated squads' copies overlap other guest memory");
+            mapped = true;
+        }
+        if (!mapped) c.s.memory.map(copies_start, GuestScratch::slot_copies_size);
+    }
+    // After a fixture's set-up: the slot copied to place `index`, and the fixture's pointers moved there.
+    SlotCopy keep_slot(std::uint32_t fixture, std::size_t index) {
+        SlotCopy kept;
+        std::tie(kept.people, kept.attributes) = slot();
+        kept.generated = generated_persons(fixture, kept.people);
+        if (!kept.generated) return kept;
+        if (index >= stretch_limit) throw std::logic_error("More set-ups ahead of their plays than places for their generated squads");
+        map_copies();
+        kept.copy = copies_start + std::uint32_t(index) * copy_size;
+        auto people = c.s.memory.copy_out(kept.people, people_bytes);
+        for (std::uint32_t at = 0x14; at < people_bytes; at += person_size) {
+            const auto row = read_word(people, at) - kept.attributes;
+            if (row < attributes_bytes) write_word(people, at, kept.copy + people_bytes + row);
+        }
+        c.s.memory.copy_in(kept.copy, people);
+        c.s.memory.copy_in(kept.copy + people_bytes, c.s.memory.copy_out(kept.attributes, attributes_bytes));
+        repoint(fixture, kept.people, kept.copy, kept.attributes, kept.copy + people_bytes);
+        return kept;
+    }
+    // CM_MATCH_SLOT_CHECK=1, in_order (a replay's order): each match with generated persons plays on its copy while
+    // the real slot holds 0xa5 bytes, then gets its records back as before post-match work. A play that reached the
+    // real slot would change the run (or fault on an attribute pointer): the end state must equal the plain in_order
+    // run's outside the stacks (the copies are mapped above them).
+    const bool check_slot = order == MatchDayOrder::in_order && slot_check_requested();
+    // And no word of static data or of a block the host's records hold live still holds a record start of the real
+    // slot once the copy is in place (released blocks keep stale ones: no allocator query tells them apart).
+    void check_no_real_pointer(const SlotCopy& kept) {
+        unsigned found = 0;
+        for (const auto& [start, size] : c.s.memory.mapped_ranges()) {
+            if (start >= 0x70000000) continue;
+            const auto bytes = c.s.memory.copy_out(start, size);
+            for (std::uint32_t at = 0; at + 4 <= bytes.size(); at += 4) {
+                const auto value = read_word(bytes, at), address = std::uint32_t(start) + at;
+                if (address - kept.people < people_bytes || address - kept.attributes < attributes_bytes) continue;
+                if (address >= 0x20000000) {
+                    const auto block = c.s.allocated.upper_bound(address);
+                    if (block == c.s.allocated.begin() || address - std::prev(block)->first >= std::prev(block)->second) continue;
+                }
+                if ((value - kept.people < people_bytes && (value - kept.people) % person_size == 0) ||
+                    (value - kept.attributes < attributes_bytes && (value - kept.attributes) % attributes_size == 0)) {
+                    if (found++ < 6) std::fprintf(stderr, "slot check: %08x holds %08x\n", address, value);
+                }
+            }
+        }
+        if (found) throw std::runtime_error("slot check: " + std::to_string(found) + " words still point into the real slot");
+    }
+    std::vector<std::uint8_t> saved_people{}, saved_attributes{};
+    void poison_slot(const SlotCopy& kept) {
+        saved_people = c.s.memory.copy_out(kept.people, people_bytes);
+        saved_attributes = c.s.memory.copy_out(kept.attributes, attributes_bytes);
+        c.s.memory.copy_in(kept.people, std::vector<std::uint8_t>(people_bytes, 0xa5));
+        c.s.memory.copy_in(kept.attributes, std::vector<std::uint8_t>(attributes_bytes, 0xa5));
+    }
+    void restore_poisoned(const SlotCopy& kept) {
+        c.s.memory.copy_in(kept.people, saved_people);
+        c.s.memory.copy_in(kept.attributes, saved_attributes);
+    }
+    // Before the fixture's post-match work: the persons it generated, as its play left them, back in the real
+    // slot, and its pointers moved back there.
+    void return_slot(std::uint32_t fixture, SlotCopy& kept) {
+        if (!kept.copy) return;
+        const auto copy_attributes = kept.copy + people_bytes;
+        for (std::uint32_t n = 0; n < slot_records; ++n) {
+            if (!(kept.generated >> n & 1)) continue;
+            auto person = c.s.memory.copy_out(kept.copy + n * person_size, person_size);
+            const auto row = read_word(person, 0x14) - copy_attributes;
+            if (row < attributes_bytes) {
+                write_word(person, 0x14, kept.attributes + row);
+                c.s.memory.copy_in(kept.attributes + row, c.s.memory.copy_out(copy_attributes + row, attributes_size));
+            }
+            c.s.memory.copy_in(kept.people + n * person_size, person);
+        }
+        repoint(fixture, kept.copy, kept.people, copy_attributes, kept.attributes);
+        kept.copy = 0;
+    }
+    // On a failure anywhere in a stretch: every match still on its copy gets the real slot back, in fixture order.
+    bool clashes(const std::vector<Pending>& pending, std::uint32_t fixture) const {
+        if (c.i8(fixture + 0x47) != -1 || c.u32(fixture + 0x58)) return false;   // not one prepare sets up
+        const auto home = c.u32(fixture + 0x20), away = c.u32(fixture + 0x24);
+        for (const auto& match : pending)
+            for (const auto club_at : {0x20u, 0x24u})
+                if (const auto club = c.u32(match.fixture + club_at); club == home || club == away) return true;
+        return false;
+    }
+    void return_slots(std::vector<Pending>& pending) noexcept {
+        for (auto& match : pending)
+            try { return_slot(match.fixture, match.slot); } catch (...) {}
     }
 
     std::int32_t percent_played() const {
@@ -286,7 +460,7 @@ struct Driver {
     // (TASKS.md, step 6): game day, competition, the two clubs, goals, penalties (-1: none); then the four
     // counters of the match the referee's grade is made from (0x101fd900: two per side, taken to be sendings-off
     // and cautions), the contact notes the play added (-1: not counted), and each side's formation in the
-    // tactics object as the match ends.
+    // tactics object as the match ends; and the number of its generated persons (slot -2).
     void log_result(std::uint32_t fixture, std::int32_t notes) {
         static std::FILE* const file = [] { const char* path = std::getenv("CM_MATCH_LOG"); return path && *path ? std::fopen(path, "a") : nullptr; }();
         if (!file) return;
@@ -296,10 +470,10 @@ struct Driver {
         const auto formation = [&](std::uint32_t club) {
             return club && c.i32(club) >= 0 && c.i32(club) < table.team_count() ? int(table.team(c.i32(club)).formation()) : -1;
         };
-        std::fprintf(file, "%u %d %08x %08x %d %d %d %d %d %d %d %d %d %d %d\n", unsigned(c.u16(c.u32(GuestScratch::game_toc - 0x7b80))), c.i32(fixture + 4),
+        std::fprintf(file, "%u %d %08x %08x %d %d %d %d %d %d %d %d %d %d %d %d\n", unsigned(c.u16(c.u32(GuestScratch::game_toc - 0x7b80))), c.i32(fixture + 4),
                      c.u32(fixture + 0x20), c.u32(fixture + 0x24), c.i8(fixture + 0x47), c.i8(fixture + 0x48), c.i8(fixture + 0x4b), c.i8(fixture + 0x4c),
                      c.u8(match + 0xe04b), c.u8(match + 0xe04c), c.u8(match + 0xe081), c.u8(match + 0xe082), notes,
-                     formation(c.u32(fixture + 0x20)), formation(c.u32(fixture + 0x24)));
+                     formation(c.u32(fixture + 0x20)), formation(c.u32(fixture + 0x24)), std::popcount(generated_persons(fixture, slot().first)));
         std::fflush(file);
     }
     // After the last minute: the result record, the post-match routine, the match object released.
@@ -339,7 +513,6 @@ struct Driver {
         }
     }
 
-    struct Pending { std::uint32_t fixture, first_byte; std::unique_ptr<PlayContext> play; };
     // The plays of a stretch on the workers, each taking the next match until none is left. A match's RNG
     // stream comes from the game's cursor and salt as set-up left them and from its fixture, so the result
     // does not depend on which worker plays it or on how many there are. The game thread only waits.
@@ -355,6 +528,8 @@ struct Driver {
                 const auto n = next.fetch_add(1);
                 if (n >= pending.size()) return;
                 auto& match = pending[n];
+                const auto view = match.slot.view();
+                const SlotViewScope slot_scope(&view);
                 begin_play(worker, *match.play, base ^ (std::uint64_t((match.fixture - first) / fixture_size + 1) * UINT64_C(0x9e3779b97f4a7c15)));
                 // Ends the play on every path; its own failure (a play that ended on another TOC) is not thrown over another.
                 struct End {
@@ -388,9 +563,13 @@ struct Driver {
             // As between two matches of the original: the host's events, so the window stays alive.
             if (!first) keep_screen_alive();
             first = false;
+            const auto view = match.slot.view();
+            const SlotViewScope slot_scope(&view);
             c.set(18, match.fixture); play(match.fixture, 0x101cc280, false);
         }
-        for (const auto& match : pending) {
+        // Held-back calls carry person ids, never record addresses (PlayContext): they come after the real slot is back.
+        for (auto& match : pending) {
+            return_slot(match.fixture, match.slot);
             c.set(18, match.fixture); c.set(19, match.first_byte);
             c.put32(self + 0x28, c.u32(self + 0x28) + 1);
             // What the play held back, on the frame's unused report buffer (0x88, 32 bytes).
@@ -430,14 +609,27 @@ struct Driver {
             const auto cursor = call(0x1076e910, 0x101cc058);
             c.set(22, cursor);
             std::vector<Pending> pending;
+            // Whatever throws during the stretch (set-up, play, post-match), no match object or squad list is left
+            // pointing into the copies.
+            struct Guard { Driver& driver; std::vector<Pending>& pending; ~Guard() { driver.return_slots(pending); } } guard{*this, pending};
+            // in_order under the diagnostic: the matches a parallel stretch would hold so far.
+            std::size_t stretch = 0;
+            const auto mark = [&](MatchDayMark kind, std::uint32_t fixture = 0) {
+                if (match_day_mark_hook && order == MatchDayOrder::in_order) match_day_mark_hook(c.s, kind, fixture);
+            };
             c.set(17, 0); c.set(15, 0);
             for (n = 0; n < fixture_count(); c.set(17, std::uint32_t(++n)), c.set(15, std::uint32_t(n) * fixture_size)) {
+                mark(MatchDayMark::set_up);
                 keep_screen_alive();
                 const auto fixture = fixtures() + std::uint32_t(n) * fixture_size;
+                // A club already in a match set up ahead of its play: that match is played and finished first, as in
+                // the original, before the club's squad list is built again.
+                if (clashes(pending, fixture)) flush(pending);
                 c.set(18, fixture);
                 const auto prepared = prepare(fixture);
                 if (prepared == Prepared::skipped) continue;
                 if (prepared == Prepared::human) {
+                    mark(MatchDayMark::stretch_end);
                     flush(pending);
                     c.set(18, fixture);
                     call(0x101cd5c0, 0x101cc1a4, {self, 1});
@@ -448,15 +640,27 @@ struct Driver {
                 const auto first_byte = std::uint32_t(c.u8(c.u32(fixture + 0x58)));
                 c.set(19, first_byte);
                 if (order == MatchDayOrder::phases || order == MatchDayOrder::parallel) {
-                    pending.push_back({fixture, first_byte, order == MatchDayOrder::parallel ? std::make_unique<PlayContext>() : nullptr});
+                    pending.push_back({fixture, first_byte, order == MatchDayOrder::parallel ? std::make_unique<PlayContext>() : nullptr,
+                                       keep_slot(fixture, pending.size())});
                     if (pending.size() >= stretch_limit) flush(pending);
                     continue;
                 }
                 const auto notes_before = contact_notes();
-                play(fixture, 0x101cc280, true);
+                mark(MatchDayMark::play, fixture);
+                auto kept = check_slot ? keep_slot(fixture, 0) : SlotCopy{};
+                if (kept.copy) { check_no_real_pointer(kept); poison_slot(kept); }
+                {
+                    const auto view = kept.view();
+                    const SlotViewScope slot_scope(&view);
+                    play(fixture, 0x101cc280, true);
+                }
+                if (kept.copy) { restore_poisoned(kept); return_slot(fixture, kept); }
+                mark(MatchDayMark::finish, fixture);
                 finish(fixture, first_byte, contact_notes() - notes_before);
+                if (++stretch >= stretch_limit) { mark(MatchDayMark::stretch_end); stretch = 0; }
             }
             if (again) continue;
+            mark(MatchDayMark::stretch_end);
             flush(pending);
             call(0x1076e920, 0x101cc610, {cursor});
             call(0x101cd5c0, 0x101cc61c, {self, 1});
@@ -472,6 +676,7 @@ struct Driver {
 };
 }
 
+void (*match_day_mark_hook)(State&, MatchDayMark, std::uint32_t) = nullptr;
 MatchDayOrder match_day_order() { return order().load(std::memory_order_relaxed); }
 void set_match_day_order(MatchDayOrder value) { order().store(value, std::memory_order_relaxed); }
 

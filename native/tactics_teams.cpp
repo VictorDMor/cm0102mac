@@ -49,7 +49,7 @@ std::uint32_t word(std::int32_t value) { return std::uint32_t(value); }
 std::uint32_t sign8(std::uint32_t value) { return std::uint32_t(std::int32_t(std::int8_t(value))); }
 // The byte offset of a char index the original sign-extends.
 std::uint32_t scaled(std::uint32_t value, std::uint32_t size) { return sign8(value) * size; }
-std::uint32_t staff_record(Cpu& c, std::int32_t id) { return c.u32(c.toc(staff_slot)) + std::uint32_t(id) * staff_size; }
+std::uint32_t staff_record(Cpu& c, std::int32_t id) { return person_in_play(c.u32(c.toc(staff_slot)) + std::uint32_t(id) * staff_size); }
 constexpr std::uint32_t none = 0xffffffffu;
 
 // `bl team_slot` at the call returning to `back`, its `cmpwi r3,-1`, and the

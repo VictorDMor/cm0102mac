@@ -40,6 +40,27 @@ void seed_stream(State& worker, std::uint64_t seed);
 void report_private_writes(const PlayContext&);
 // On the game thread: the held-back calls of one match. `cells` is the address of 16 free bytes of guest memory.
 void replay_deferred(guest::Cpu&, const PlayContext&, std::uint32_t cells);
+// The generated persons of a play (match_day_driver.cpp, "slot -2"): while a view is set on this thread, a person
+// record the play finds by its id (the staff table's base plus id times 0x70) is the play's own copy when it lies
+// in the generated persons' slot. The owners that turn ids into records during a play go through person_in_play.
+// The slot: 50 person records of 0x70 bytes.
+inline constexpr std::uint32_t slot_records = 50, person_size = 0x70;
+struct SlotView { std::uint32_t people = 0, copy = 0; };
+inline thread_local const SlotView* slot_view = nullptr;
+inline std::uint32_t person_in_play(std::uint32_t record) {
+    const auto* view = slot_view;
+    if (!view || record - view->people >= slot_records * person_size) [[likely]] return record;
+    return record - view->people + view->copy;
+}
+class SlotViewScope {
+public:
+    explicit SlotViewScope(const SlotView* view) : saved(slot_view) { slot_view = view && view->copy ? view : nullptr; }
+    ~SlotViewScope() { slot_view = saved; }
+    SlotViewScope(const SlotViewScope&) = delete;
+    SlotViewScope& operator=(const SlotViewScope&) = delete;
+private:
+    const SlotView* saved;
+};
 // For the league's routines a play enters (the order of the standings and the title check work in buffers
 // the league owns): one play at a time. Does nothing on the game thread.
 class LeagueTurn {

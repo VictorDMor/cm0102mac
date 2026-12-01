@@ -1,4 +1,5 @@
 #include "formation.hpp"
+#include "match_play.hpp"
 #include <array>
 #include <utility>
 
@@ -72,7 +73,7 @@ std::uint32_t staff_record(Cpu& c, std::uint32_t formation, std::int8_t slot) {
     const auto index = Record(c, formation).staff(slot);
     c.compare(0, index, -1);
     if (index <= -1) return 0;
-    return c.u32(c.toc(staff_slot)) + std::uint32_t(index) * staff_size;
+    return person_in_play(c.u32(c.toc(staff_slot)) + std::uint32_t(index) * staff_size);
 }
 
 std::uint32_t set_staff(Cpu& c, std::uint32_t formation, std::int8_t slot, std::uint32_t staff) {

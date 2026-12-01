@@ -2,6 +2,7 @@
 // kept or dropped, and for each side the players' appearances are weighed into a rating and reported.
 #include "match_eng_contact.hpp"
 #include "match_eng_shots.hpp"
+#include "match_play.hpp"
 
 namespace cm::aot::match_eng {
 using namespace guest;
@@ -132,10 +133,10 @@ void update_contacts(Cpu& c, std::uint32_t match) {
                         const auto second_roll = draw(c, 1000, 0x101f8754);
                         c.set(5, c.r(13) - second_roll);
                         keep(c, {{13, c.u32(people)}});
-                        c.set(4, c.u32(c.r(13) + c.u32(at) * 0x70 + 0x14));
+                        c.set(4, c.u32(person_in_play(c.r(13) + c.u32(at) * 0x70) + 0x14));
                         if (!(compare(c, c.i16(c.r(4) + 0xa), std::int32_t(c.r(5))) > 0)) {
                             c.set(5, c.u32(people));
-                            c.set(4, c.u32(c.r(5) + c.u32(at) * 0x70 + 0x14));
+                            c.set(4, c.u32(person_in_play(c.r(5) + c.u32(at) * 0x70) + 0x14));
                             if (compare(c, c.i16(c.r(4) + 0xa), 0x1b58) <= 0) continue;
                         }
                         c.put8(at + 0xe, 0);
@@ -158,7 +159,7 @@ void update_contacts(Cpu& c, std::uint32_t match) {
                         c.put32(at + 0x10, c.u32(record));
                     } else {
                         c.set(5, c.u32(people));
-                        const auto standing = std::int32_t(c.i16(c.u32(c.r(5) + c.u32(at) * 0x70 + 0x14) + 0xa));
+                        const auto standing = std::int32_t(c.i16(c.u32(person_in_play(c.r(5) + c.u32(at) * 0x70) + 0x14) + 0xa));
                         c.set(5, c.u32(clubs));
                         c.set(4, c.u32(at + 4) * 0x248);
                         if (compare(c, standing, std::int32_t(c.i16(c.r(5) + c.r(4) + 0x1ec))) > 0 &&
@@ -171,7 +172,7 @@ void update_contacts(Cpu& c, std::uint32_t match) {
                 continue;
             }
             // Any other kind: the event's record names the player it concerns.
-            c.put32(frame.at(0x40), c.u32(people) + c.u32(at) * 0x70);
+            c.put32(frame.at(0x40), person_in_play(c.u32(people) + c.u32(at) * 0x70));
             c.set({{3, match}, {4, c.u32(frame.at(0x40))}, {5, 0}});
             call(c, 0x101da760, 0x101f89ac);
             c.put8(frame.at(0x39), c.r(3));
