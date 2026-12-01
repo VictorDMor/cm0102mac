@@ -10,10 +10,12 @@
 #include <atomic>
 #include <bit>
 #include <charconv>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <memory>
+#include <mutex>
 #include <sys/sysctl.h>
 #include <initializer_list>
 #include <stdexcept>
@@ -244,12 +246,14 @@ struct Driver {
     }
 
     // Between two background matches while the progress screen shows: the host's events, and the managers'
-    // screens redrawn when something asked for it.
+    // screens redrawn when something asked for it. parallel: the redraw reads the records and tables the plays
+    // in flight write, so while a stretch's plays run it waits (the flag stays set) for the next stretch's first
+    // set-up, when no play runs. The event pump itself ran beside plays in the set-up vs play measurement.
     void keep_screen_alive() {
         if (c.i8(c.toc(-0x745c)) == 0) return;
         call(0x1076e920, 0x101cc080, {2});
         call(0x1076fe80, 0x101cc084);
-        if (c.i8(redraw) == 0) return;
+        if (c.i8(redraw) == 0 || flight.active) return;
         bool any = false;
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(18, n);
@@ -513,52 +517,150 @@ struct Driver {
         }
     }
 
-    // The plays of a stretch on the workers, each taking the next match until none is left. A match's RNG
-    // stream comes from the game's cursor and salt as set-up left them and from its fixture, so the result
-    // does not depend on which worker plays it or on how many there are. The game thread only waits.
-    void play_on_workers(std::vector<Pending>& pending) {
-        if (pending.empty()) return;
-        auto& list = guest_workers(c.s);
-        const std::uint64_t base = std::uint64_t(c.u32(c.toc(-0x7b84))) << 32 | c.u32(c.toc(-0x7b90));   // the cursor and the salt
-        const auto first = fixtures();
-        std::atomic<std::size_t> next{0};
-        const auto job = [&](State& worker) {
-            Cpu w{worker};
-            for (;;) {
-                const auto n = next.fetch_add(1);
-                if (n >= pending.size()) return;
-                auto& match = pending[n];
-                const auto view = match.slot.view();
-                const SlotViewScope slot_scope(&view);
-                begin_play(worker, *match.play, base ^ (std::uint64_t((match.fixture - first) / fixture_size + 1) * UINT64_C(0x9e3779b97f4a7c15)));
-                // Ends the play on every path; its own failure (a play that ended on another TOC) is not thrown over another.
-                struct End {
-                    State& s; PlayContext& play; int unwinding = std::uncaught_exceptions();
-                    ~End() noexcept(false) { try { end_play(s, play); } catch (...) { if (std::uncaught_exceptions() == unwinding) throw; } }
-                } end{worker, *match.play};
-                while (!finished(w.i8(match.fixture + 0x68))) {
-                    w.set({{3, w.u32(match.fixture + 0x58)}, {4, 0xffffffff}, {18, match.fixture}});
-                    w.call(0x101d3f60, 0x101cc284);
-                    w.put8(match.fixture + 0x68, w.r(3));
-                }
-            }
-        };
-        if (list.empty()) throw std::logic_error("No guest worker to play the matches on");
-        const auto used = std::min(list.size(), pending.size());
-        std::size_t started = 0;
+    // parallel: a match is handed to the workers as soon as its set-up returns, so the plays of a stretch run
+    // beside the game thread's next set-ups; the post-match work waits for the stretch's last play and runs in
+    // fixture order (flush). A play starts from its own hand-off (take_hand_off: the TOC and small data, DATE's
+    // buffers and MATCH_ENG's word as its set-up left them) and its own copy of the generated squads (slot -2),
+    // and the game thread takes the league's turn while plays are in flight (LeagueTurn). Measured beside them
+    // (`cm-world-replay --match-sharing`, set-up vs play): nothing else a set-up touches does a play write, or
+    // read while a set-up writes it. A match's RNG stream comes from the game's cursor and salt when the stretch's
+    // first set-up returns and from its fixture, so the result does not depend on which worker plays it, on how
+    // many there are, or on how far the set-ups have gone when it starts.
+    struct InFlight {
+        std::mutex lock;
+        std::condition_variable wake;
+        Pending* matches = nullptr;          // the stretch's pending list (its storage never moves: reserved)
+        std::size_t ready = 0, taken = 0;    // matches handed off; matches a worker has taken
+        bool closed = false, cancelled = false;
+        bool active = false;                 // plays_in_flight raised for this stretch
+        std::size_t started = 0;             // workers running the stretch's job
+        std::uint64_t base = 0;
+        std::uint32_t first = 0;
+        std::uint64_t mapped_end = 0;        // the game's heap is mapped up to here for the running workers
+    } flight{};
+    // A worker checks its block copies and fills (Memory::copy_out, copy_in, clear) against the ranges mapped
+    // when it started, and the set-ups beside it grow the game's heap (the later matches' objects land there).
+    // So the heap is mapped ahead before workers start (mapped, untouched pages: nothing a guest reads changes),
+    // and a set-up that grows it past that restarts them on the new mappings (results do not depend on it).
+    // The growth itself (Memory::map in that set-up) still runs beside the workers: their range lists are their
+    // own copies, and the shared page table entries they read only move to a later end (aligned 64-bit stores).
+    static constexpr std::uint64_t heap_ahead = 0x1000000, heap_limit = 0x30000000;
+    void map_heap_ahead() {
+        const auto end = std::min<std::uint64_t>(std::uint64_t(c.s.heap_end) + heap_ahead, heap_limit);
+        if (end > c.s.heap_end) c.s.memory.map(c.s.heap_end, end - c.s.heap_end);
+        flight.mapped_end = std::max<std::uint64_t>(end, c.s.heap_end);
+    }
+    void start_workers() {
+        map_heap_ahead();
+        flight.closed = false;
+        for (auto& worker : guest_workers(c.s)) {
+            worker->start([this](State& state) { worker_job(state); });
+            ++flight.started;
+        }
+    }
+    // Closes (or cancels) the stretch for the running workers and waits for them: closed, they first play every
+    // match handed off. The first error is returned.
+    std::exception_ptr wait_workers(bool cancel) noexcept {
+        {
+            const std::lock_guard held(flight.lock);
+            (cancel ? flight.cancelled : flight.closed) = true;
+        }
+        flight.wake.notify_all();
         std::exception_ptr failure;
-        try { for (; started < used; ++started) list[started]->start(job); } catch (...) { failure = std::current_exception(); }
-        // The game thread only waits: the original's event pump between matches runs guest code, which must not
-        // meet the plays. It runs between stretches (keep_screen_alive, in the set-up loop).
-        for (std::size_t n = 0; n < started; ++n)
+        auto& list = guest_workers(c.s);
+        for (std::size_t n = 0; n < flight.started && n < list.size(); ++n)
             try { list[n]->wait(); } catch (...) { if (!failure) failure = std::current_exception(); }
+        flight.started = 0;
+        return failure;
+    }
+    void play_one(State& worker, Pending& match) {
+        Cpu w{worker};
+        const auto view = match.slot.view();
+        const SlotViewScope slot_scope(&view);
+        begin_play(worker, *match.play, flight.base ^ (std::uint64_t((match.fixture - flight.first) / fixture_size + 1) * UINT64_C(0x9e3779b97f4a7c15)));
+        // Ends the play on every path; its own failure (a play that ended on another TOC) is not thrown over another.
+        struct End {
+            State& s; PlayContext& play; int unwinding = std::uncaught_exceptions();
+            ~End() noexcept(false) { try { end_play(s, play); } catch (...) { if (std::uncaught_exceptions() == unwinding) throw; } }
+        } end{worker, *match.play};
+        while (!finished(w.i8(match.fixture + 0x68))) {
+            w.set({{3, w.u32(match.fixture + 0x58)}, {4, 0xffffffff}, {18, match.fixture}});
+            w.call(0x101d3f60, 0x101cc284);
+            w.put8(match.fixture + 0x68, w.r(3));
+        }
+    }
+    // Each worker takes the next match handed off until the stretch is closed and none is left, or cancelled.
+    // A play that throws cancels the rest; the game thread finds the error at its next hand-off or at the flush.
+    void worker_job(State& worker) {
+        for (;;) {
+            Pending* match;
+            {
+                std::unique_lock held(flight.lock);
+                flight.wake.wait(held, [&] { return flight.cancelled || flight.closed || flight.taken < flight.ready; });
+                if (flight.cancelled || flight.taken >= flight.ready) return;
+                match = flight.matches + flight.taken++;
+            }
+            try { play_one(worker, *match); }
+            catch (...) {
+                { const std::lock_guard held(flight.lock); flight.cancelled = true; }
+                flight.wake.notify_all();
+                throw;
+            }
+        }
+    }
+    // After the set-up of pending.back(): its play's starting state taken, and the match handed to the workers,
+    // which start with the stretch's first match.
+    void hand_off(std::vector<Pending>& pending) {
+        take_hand_off(c.s, *pending.back().play);
+        if (!flight.active) {
+            auto& list = guest_workers(c.s);
+            if (list.empty()) throw std::logic_error("No guest worker to play the matches on");
+            flight.matches = pending.data();
+            flight.ready = flight.taken = 0;
+            flight.closed = flight.cancelled = false;
+            flight.base = std::uint64_t(c.u32(c.toc(-0x7b84))) << 32 | c.u32(c.toc(-0x7b90));   // the cursor and the salt
+            flight.first = fixtures();
+            plays_in_flight.fetch_add(1, std::memory_order_acq_rel);
+            flight.active = true;
+            start_workers();
+        } else if (c.s.heap_end > flight.mapped_end) {
+            // This set-up outgrew the mapping the workers know: they finish what they hold, then start again.
+            if (const auto failure = wait_workers(false)) std::rethrow_exception(failure);
+            start_workers();
+        }
+        bool failed;
+        {
+            const std::lock_guard held(flight.lock);
+            if (flight.matches != pending.data()) throw std::logic_error("The pending matches moved under the workers");
+            flight.ready = pending.size();
+            failed = flight.cancelled;
+        }
+        flight.wake.notify_one();
+        // A play failed: no more set-ups; the flush throws its error.
+        if (failed) flush(pending);
+    }
+    // Closes (or cancels) the stretch and waits for every worker started; the first error is returned.
+    std::exception_ptr stop_workers(bool cancel) noexcept {
+        if (!flight.active) return nullptr;
+        const auto failure = wait_workers(cancel);
+        flight.active = false;
+        flight.matches = nullptr;
+        plays_in_flight.fetch_sub(1, std::memory_order_acq_rel);
+        return failure;
+    }
+    // The stretch's plays to their end (the game thread waits for the last ones).
+    void finish_plays(std::vector<Pending>& pending) {
+        if (pending.empty() && !flight.active) return;
+        if (!flight.active) throw std::logic_error("Matches set up but never handed to the workers");
+        const auto failure = stop_workers(false);
         if (failure) std::rethrow_exception(failure);
+        if (flight.taken != pending.size()) throw std::logic_error("A stretch ended with matches nobody played");
         for (const auto& match : pending) report_private_writes(*match.play);
     }
     // phases: the matches set up so far are played, then finished in fixture order.
     void flush(std::vector<Pending>& pending) {
         bool first = true;
-        if (order == MatchDayOrder::parallel) play_on_workers(pending);
+        if (order == MatchDayOrder::parallel) finish_plays(pending);
         else for (const auto& match : pending) {
             // As between two matches of the original: the host's events, so the window stays alive.
             if (!first) keep_screen_alive();
@@ -585,6 +687,8 @@ struct Driver {
         text = c.toc(-0x7bb8); post_match = c.toc(-0x7b4c); managers = c.toc(-0x7a54); manager_count = c.toc(-0x7be4);
         manager_base = c.toc(-0x7be0); screen = c.toc(-0x7bb0); calendar = c.toc(-0x7b20); redraw = c.toc(-0x7bac);
         message = c.toc(-0x7ba8); strings = c.toc(-0x52f0);
+        // Mapped before any worker runs beside the set-ups.
+        if (order == MatchDayOrder::parallel) map_copies();
         c.set({{24, text}, {16, self}, {13, post_match}, {25, managers}, {26, manager_count}, {27, manager_base}, {28, screen},
                {14, calendar}, {29, redraw}, {30, message}, {31, strings}});
         for (bool again = true; again;) {
@@ -609,9 +713,13 @@ struct Driver {
             const auto cursor = call(0x1076e910, 0x101cc058);
             c.set(22, cursor);
             std::vector<Pending> pending;
-            // Whatever throws during the stretch (set-up, play, post-match), no match object or squad list is left
-            // pointing into the copies.
-            struct Guard { Driver& driver; std::vector<Pending>& pending; ~Guard() { driver.return_slots(pending); } } guard{*this, pending};
+            pending.reserve(stretch_limit);
+            // Whatever throws during the stretch (set-up, play, post-match): no worker is left running (plays in
+            // flight are cancelled and waited for) and no match object or squad list is left pointing into the copies.
+            struct Guard {
+                Driver& driver; std::vector<Pending>& pending;
+                ~Guard() { driver.stop_workers(true); driver.return_slots(pending); }
+            } guard{*this, pending};
             // in_order under the diagnostic: the matches a parallel stretch would hold so far.
             std::size_t stretch = 0;
             const auto mark = [&](MatchDayMark kind, std::uint32_t fixture = 0) {
@@ -640,8 +748,10 @@ struct Driver {
                 const auto first_byte = std::uint32_t(c.u8(c.u32(fixture + 0x58)));
                 c.set(19, first_byte);
                 if (order == MatchDayOrder::phases || order == MatchDayOrder::parallel) {
+                    if (pending.size() >= pending.capacity()) throw std::logic_error("A stretch outgrew its pending list");
                     pending.push_back({fixture, first_byte, order == MatchDayOrder::parallel ? std::make_unique<PlayContext>() : nullptr,
                                        keep_slot(fixture, pending.size())});
+                    if (order == MatchDayOrder::parallel) hand_off(pending);
                     if (pending.size() >= stretch_limit) flush(pending);
                     continue;
                 }

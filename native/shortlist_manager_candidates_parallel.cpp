@@ -72,8 +72,9 @@ void Scan::check_staff_score(std::uint32_t ahead) {
 
 bool Scan::judge_on_workers() {
     verdicts.clear(); judged_entries.clear(); next_verdict = 0;
-    // Not under a diagnostic that watches the judging or the memory (they follow one thread).
-    if (!enabled() || play_context(c.s) || shortlist_candidate_hook ||
+    // Not under a diagnostic that watches the judging or the memory (they follow one thread), nor while the
+    // workers play a stretch of matches beside the game thread (match_day_driver.cpp).
+    if (!enabled() || play_context(c.s) || plays_in_flight.load(std::memory_order_acquire) > 0 || shortlist_candidate_hook ||
         c.s.memory.date_observer || c.s.memory.read_trace) return false;
     // The entries in the walk's order (Scan::walk, read only).
     for (std::int32_t category = std::int8_t(c.u8(at(local::category))), offset = c.i32(at(local::category_offset));

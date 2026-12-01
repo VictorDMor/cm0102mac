@@ -8,6 +8,7 @@
 #include <mutex>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 namespace cm::aot {
 namespace {
@@ -33,13 +34,27 @@ std::uint64_t mix(std::uint64_t& state) {   // splitmix64
 std::recursive_mutex league_mutex;
 }
 
+void take_hand_off(const State& s, PlayContext& play) {
+    play.toc = s.memory.copy_out(toc - 0x8000, GuestScratch::toc_span);
+    const auto date = s.memory.copy_out(date_low, date_high - date_low);
+    static_assert(date_high - date_low == std::tuple_size_v<decltype(PlayContext::date)>);
+    std::copy(date.begin(), date.end(), play.date.begin());
+    play.engine = std::uint32_t(s.memory.read<4>(engine_word));
+}
 void begin_play(State& s, PlayContext& play, std::uint64_t seed) {
     const auto range = GuestScratch::range_of(s);
     if (!range) throw std::logic_error("A play phase needs a worker with a scratch range");
+    // Without a hand-off (the shortlist's judging, while the game thread waits): the game's state as it stands.
+    if (play.toc.empty()) take_hand_off(s, play);
+    if (play.toc.size() != GuestScratch::toc_span) throw std::logic_error("A play phase begins with a short hand-off");
     auto& memory = s.memory;
     const auto copy = range + GuestScratch::toc_copy, r2 = copy + 0x8000, statics = range + GuestScratch::statics;
-    memory.copy_in(copy, memory.copy_out(toc - 0x8000, GuestScratch::toc_span));
-    const auto cell = [&](std::int32_t offset) { return std::uint32_t(memory.read<4>(toc + std::uint32_t(offset))); };
+    memory.copy_in(copy, play.toc);
+    // The game's cells as the hand-off found them.
+    const auto cell = [&](std::int32_t offset) {
+        const auto at = std::size_t(0x8000 + offset);
+        return std::uint32_t(play.toc[at]) << 24 | std::uint32_t(play.toc[at + 1]) << 16 | std::uint32_t(play.toc[at + 2]) << 8 | play.toc[at + 3];
+    };
     // The RNG stream of this match.
     const auto pool = cell(pool_slot);
     memory.write<4>(statics + cursor_at, pool + 2 * std::uint32_t(mix(seed) % rng::pool_samples));
@@ -48,14 +63,14 @@ void begin_play(State& s, PlayContext& play, std::uint64_t seed) {
     memory.write<4>(r2 + std::uint32_t(salt_cell), statics + salt_at);
     memory.write<4>(r2 + std::uint32_t(cursor_cell), statics + cursor_at);
     // The scratch statics, as they stand.
-    memory.copy_in(statics + date_at, memory.copy_out(date_low, date_high - date_low));
+    memory.copy_in(statics + date_at, std::vector<std::uint8_t>(play.date.begin(), play.date.end()));
     for (auto offset = date_first_cell; offset <= date_last_cell; offset += 4) {
         const auto target = cell(offset);
         if (target < date_low || target >= date_high) throw std::logic_error("DATE's static cells are not where expected");
         memory.write<4>(r2 + std::uint32_t(offset), statics + date_at + (target - date_low));
     }
     if (cell(engine_cell) != engine_word) throw std::logic_error("The match engine's static cell is not where expected");
-    memory.write<4>(statics + engine_at, memory.read<4>(engine_word));
+    memory.write<4>(statics + engine_at, play.engine);
     memory.write<4>(r2 + std::uint32_t(engine_cell), statics + engine_at);
     s.wr<4>(guest::reg::gpr(2), r2);
     GuestScratch::set_play(s, &play);
@@ -76,9 +91,10 @@ void end_play(State& s, PlayContext& play) {
     const bool own_toc = s.r<4>(guest::reg::gpr(2)) == r2;
     s.wr<4>(guest::reg::gpr(2), toc);
     if (!own_toc) throw std::logic_error("A play phase ended on another TOC than its own");
-    // What the play wrote in its copy of the small data (the game's own is unchanged while plays run).
+    // What the play wrote in its copy of the small data, against the hand-off it started from (the game's own
+    // may have moved on with the set-ups beside the play).
     const auto mine = s.memory.copy_out(range + GuestScratch::toc_copy, GuestScratch::toc_span);
-    const auto game = s.memory.copy_out(toc - 0x8000, GuestScratch::toc_span);
+    const auto& game = play.toc;
     for (std::uint32_t at = 0; at < GuestScratch::toc_span; at += 4) {
         if (std::equal(mine.begin() + at, mine.begin() + at + 4, game.begin() + at)) continue;
         const auto offset = std::int32_t(at) - 0x8000;
@@ -130,6 +146,8 @@ void replay_deferred(guest::Cpu& c, const PlayContext& play, std::uint32_t cells
     }
 }
 
-LeagueTurn::LeagueTurn(const State& s) : held(play_context(s) != nullptr) { if (held) league_mutex.lock(); }
+LeagueTurn::LeagueTurn(const State& s) : held(play_context(s) != nullptr || plays_in_flight.load(std::memory_order_acquire) > 0) {
+    if (held) league_mutex.lock();
+}
 LeagueTurn::~LeagueTurn() { if (held) league_mutex.unlock(); }
 }

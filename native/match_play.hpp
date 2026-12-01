@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -24,13 +25,22 @@ struct PlayContext {
     std::vector<Result> results;
     std::vector<Note> notes;
     std::vector<Grade> grades;
+    // What the play starts from, taken on the game thread when the match's set-up returns (take_hand_off): the
+    // game's TOC and small data (r2 - 0x8000 up), DATE's static buffers and MATCH_ENG's word at 0x1091e154. The
+    // game thread may go on with other set-ups while the play runs, so the play never reads those from the game.
+    std::vector<std::uint8_t> toc;
+    std::array<std::uint8_t, 0x58> date{};
+    std::uint32_t engine = 0;
     // Offsets from r2 of the words of the TOC copy the play left changed, other than its RNG state: small
     // data the play wrote, which stays with the copy. The game thread reports each offset once.
     std::vector<std::int32_t> private_writes;
     // INJURY 0x10186cd0 on a worker.
     void note(guest::Cpu&, std::uint32_t key_at, std::uint32_t kind_at, std::uint32_t strength_at);
 };
-// On the worker's thread, around one match: the State must own a scratch range (guest_scratch.hpp).
+// On the game thread, when the match's set-up returns: the state its play starts from (PlayContext::toc above).
+void take_hand_off(const State& game, PlayContext&);
+// On the worker's thread, around one match: the State must own a scratch range (guest_scratch.hpp). Without a
+// hand-off in the context, begin_play takes it from the game's memory (sound only while the game thread waits).
 void begin_play(State& worker, PlayContext&, std::uint64_t seed);
 void end_play(State& worker, PlayContext&);
 // Between begin_play and end_play: restarts the worker's RNG stream from another seed (one stream per unit of
@@ -61,8 +71,11 @@ public:
 private:
     const SlotView* saved;
 };
+// Raised on the game thread while plays run on the workers beside it (the parallel match driver's stretches).
+inline std::atomic<int> plays_in_flight{0};
 // For the league's routines a play enters (the order of the standings and the title check work in buffers
-// the league owns): one play at a time. Does nothing on the game thread.
+// the league owns): one play at a time, and the game thread waits its turn too while plays are in flight.
+// Does nothing otherwise.
 class LeagueTurn {
 public:
     explicit LeagueTurn(const State&);
