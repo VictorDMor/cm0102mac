@@ -249,12 +249,10 @@ std::uint8_t original_character(NSEvent* event) {
     std::function<void()> refreshPresentation;
     std::function<void(NSWindow*)> movePresentation;
     std::function<void(NSWindow*)> resizePresentation;
-    std::function<void(NSInteger)> selectScale;
     std::function<void(cm::aot::DirectCommand)> selectCommand;
     std::function<void()> selectQuickSave;
 }
 - (void)originalMenuAction:(NSMenuItem*)sender;
-- (void)interfaceScaleAction:(NSMenuItem*)sender;
 - (void)directCommandAction:(NSMenuItem*)sender;
 - (void)quickSaveAction:(NSMenuItem*)sender;
 - (void)originalQuitAction:(NSMenuItem*)sender;
@@ -262,7 +260,6 @@ std::uint8_t original_character(NSEvent* event) {
 - (void)validationMove:(NSMenuItem*)sender;
 @end
 @implementation CMNativeAppDelegate
-- (void)interfaceScaleAction:(NSMenuItem*)sender { selectScale(sender.tag); }
 - (void)directCommandAction:(NSMenuItem*)sender {
     if (sender.enabled && !repeated_key_event(NSApp.currentEvent)) selectCommand(cm::aot::DirectCommand(sender.tag));
 }
@@ -678,13 +675,11 @@ struct NativeUI::Impl {
     }
     bool publishing_geometry = false;
     std::uint32_t primary_window = 0;
-    InterfaceScale requested_scale = InterfaceScale::original;
     bool adaptive = false;
     std::optional<GuiCanvas> preferred_canvas;
     std::optional<PresentationLayout> layout;
     std::optional<PresentationPoint> moved_center;
     std::filesystem::path preference;
-    NSMenu* scale_menu = nil;
     NSMenu* direct_menu = nil;
     CommandContext command_context;
     bool quick_save_available = false;
@@ -828,8 +823,7 @@ struct NativeUI::Impl {
         if (!primary_window || !screen()) { publish_geometry(); return; }
         applying_layout = true;
         const auto area = available();
-        const auto scale = adaptive && requested_scale == InterfaceScale::fit ? InterfaceScale::original : requested_scale;
-        layout = presentation_layout(scale, scene(), area, screen().backingScaleFactor);
+        layout = presentation_layout(scene(), area, screen().backingScaleFactor);
         if (moved_center) {
             const auto main = layout->to_host(rectangle(logical_bounds.at(primary_window)));
             layout->host.x = std::clamp(layout->host.x + moved_center->x - main.x - main.width / 2,
@@ -839,25 +833,12 @@ struct NativeUI::Impl {
         }
         invalidate_pointer();
         apply_window_frames();
-        for (NSMenuItem* item in scale_menu.itemArray) {
-            const auto choice = interface_scales[item.tag];
-            item.enabled = scale_fits(choice, scene(), available());
-            item.state = choice == layout->effective ? NSControlStateValueOn : NSControlStateValueOff;
-        }
         applying_layout = false;
         publish_geometry();
     }
-    double adaptive_scale() const {
-        switch (requested_scale) {
-        case InterfaceScale::percent125: return 1.25;
-        case InterfaceScale::percent150: return 1.5;
-        case InterfaceScale::percent200: return 2;
-        default: return 1;
-        }
-    }
     GuiCanvas maximum_canvas() const {
         const auto area = available();
-        return bounded_gui_canvas(int(area.width / adaptive_scale()), int(area.height / adaptive_scale()));
+        return bounded_gui_canvas(int(area.width), int(area.height));
     }
     GuiCanvas publish_geometry() {
         // Cocoa can deliver a resize notification while adjusting constraints.
@@ -870,9 +851,9 @@ struct NativeUI::Impl {
             auto window = windows.at(primary_window);
             const auto maximum = maximum_canvas();
             const auto preferred = preferred_canvas.value_or(maximum);
-            const auto scale = adaptive_scale();
-            const auto minimum_size = NSMakeSize(800 * scale, 600 * scale);
-            const auto maximum_size = NSMakeSize(maximum.width * scale, maximum.height * scale);
+            // The canvas is the window's content size in points: one canvas pixel per point.
+            const auto minimum_size = NSMakeSize(800, 600);
+            const auto maximum_size = NSMakeSize(maximum.width, maximum.height);
             if (!NSEqualSizes(window.contentMinSize, minimum_size)) window.contentMinSize = minimum_size;
             if (!NSEqualSizes(window.contentMaxSize, maximum_size)) window.contentMaxSize = maximum_size;
             canvas = {std::min(preferred.width, maximum.width), std::min(preferred.height, maximum.height)};
@@ -889,29 +870,9 @@ struct NativeUI::Impl {
     void resized_window(NSWindow* window) {
         if (applying_layout || !adaptive || !primary_window || window != windows.at(primary_window) || window.inLiveResize) return;
         const auto size = [window contentRectForFrameRect:window.frame].size;
-        preferred_canvas = bounded_gui_canvas(int(std::lround(size.width / adaptive_scale())),
-                                              int(std::lround(size.height / adaptive_scale())));
+        preferred_canvas = bounded_gui_canvas(int(std::lround(size.width)), int(std::lround(size.height)));
         invalidate_pointer();
         publish_geometry();
-    }
-    bool choose_scale(InterfaceScale choice) {
-        if (primary_window && !scale_fits(choice, scene(), available())) return false;
-        requested_scale = choice;
-        if (adaptive && choice == InterfaceScale::fit) preferred_canvas = maximum_canvas();
-        if (choice == InterfaceScale::fit) moved_center.reset();
-        refresh_presentation();
-        if (!preference.empty()) {
-            // Tiny host-only preference, never a game resource or save payload.
-            NSDictionary* value = @{ @"Version": @1,
-                @"InterfaceScale": [NSString stringWithUTF8String:std::string(scale_name(choice)).c_str()] };
-            NSError* error = nil;
-            NSData* data = [NSPropertyListSerialization dataWithPropertyList:value format:NSPropertyListXMLFormat_v1_0 options:0 error:&error];
-            std::error_code code;
-            std::filesystem::create_directories(preference.parent_path(), code);
-            if (code || !data || ![data writeToFile:[NSString stringWithUTF8String:preference.c_str()] options:NSDataWritingAtomic error:&error])
-                std::fprintf(stderr, "Presentation preference could not be saved; current scale remains usable.\n");
-        }
-        return true;
     }
     explicit Impl(std::filesystem::path path) : preference(std::move(path)) {
       @autoreleasepool {
@@ -974,9 +935,6 @@ struct NativeUI::Impl {
         delegate->refreshPresentation = [this] { refresh_presentation(); };
         delegate->movePresentation = [this](NSWindow* window) { moved_window(window); };
         delegate->resizePresentation = [this](NSWindow* window) { resized_window(window); };
-        delegate->selectScale = [this](NSInteger index) {
-            if (index < 0 || index >= 5 || !choose_scale(interface_scales[index])) NSBeep();
-        };
         delegate->selectCommand = [this](DirectCommand command) {
             const auto index = std::size_t(command);
             if (index >= direct_command_count || !command_context.ready || !command_context.actions[index]) { NSBeep(); return; }
@@ -997,18 +955,8 @@ struct NativeUI::Impl {
             command_status = "Quick save requested";
             refresh_commands();
         };
-        if (!preference.empty()) {
-            std::error_code error;
-            const auto size = std::filesystem::file_size(preference, error);
-            if (!error && size <= 4096) {
-                NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:preference.c_str()]];
-                id value = data ? [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:nullptr error:nil] : nil;
-                if ([value isKindOfClass:NSDictionary.class] && [value[@"Version"] isEqual:@1] &&
-                    [value[@"InterfaceScale"] isKindOfClass:NSString.class]) {
-                    if (auto choice = parse_scale([value[@"InterfaceScale"] UTF8String])) requested_scale = *choice;
-                }
-            }
-        }
+        // Presentation.plist once held a chosen interface scale. There is none any more: the canvas follows the window in
+        // points, so an old file is left alone and ignored.
         [NSApp setDelegate:delegate];
         startup_events.reset();
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -1017,7 +965,7 @@ struct NativeUI::Impl {
     ~Impl() {
         delegate->refreshPresentation = {}; delegate->movePresentation = {};
         delegate->resizePresentation = {};
-        delegate->selectScale = {}; delegate->selectCommand = {}; delegate->selectQuickSave = {};
+        delegate->selectCommand = {}; delegate->selectQuickSave = {};
         for (auto it = modal_order.rbegin(); it != modal_order.rend(); ++it) {
             auto& dialog = dialogs.at(*it);
             if (dialog.session) end_session(dialog.session);
@@ -1819,22 +1767,6 @@ void NativeUI::set_menu_bar(const std::vector<std::uint32_t>& menus) {
         load_help.tag = 101; [impl_->direct_menu addItem:load_help];
         game_top.submenu = impl_->direct_menu; [bar addItem:game_top];
         impl_->refresh_commands();
-        NSMenuItem* view_top = [[NSMenuItem alloc] initWithTitle:@"View" action:nil keyEquivalent:@""];
-        NSMenu* view_menu = [[NSMenu alloc] initWithTitle:@"View"];
-        view_menu.autoenablesItems = NO;
-        NSMenuItem* scale_top = [[NSMenuItem alloc] initWithTitle:@"Interface Scale" action:nil keyEquivalent:@""];
-        impl_->scale_menu = [[NSMenu alloc] initWithTitle:@"Interface Scale"];
-        impl_->scale_menu.autoenablesItems = NO;
-        NSArray<NSString*>* titles = @[@"100% (Original)", @"125%", @"150%", @"200%", @"Fit to Screen"];
-        for (NSInteger index = 0; index < 5; ++index) {
-            NSMenuItem* choice = [[NSMenuItem alloc] initWithTitle:titles[index] action:@selector(interfaceScaleAction:) keyEquivalent:@""];
-            choice.tag = index; choice.target = impl_->delegate;
-            choice.identifier = [@"set_interface_scale." stringByAppendingString:[NSString stringWithUTF8String:std::string(scale_name(interface_scales[index])).c_str()]];
-            choice.state = interface_scales[index] == impl_->requested_scale ? NSControlStateValueOn : NSControlStateValueOff;
-            [impl_->scale_menu addItem:choice];
-        }
-        scale_top.submenu = impl_->scale_menu;
-        [view_menu addItem:scale_top]; view_top.submenu = view_menu; [bar addItem:view_top];
         impl_->refresh_presentation();
         if (impl_->event_pointer) {
             NSMenuItem* top = [[NSMenuItem alloc] initWithTitle:@"Validation" action:nil keyEquivalent:@""];
@@ -1972,14 +1904,6 @@ std::string NativeUI::menu_item_text(std::uint32_t menu, std::uint16_t item) con
         if (!data) throw std::runtime_error("Native menu text cannot be represented in the original encoding");
         return {static_cast<const char*>(data.bytes), data.length};
     }
-}
-bool NativeUI::set_interface_scale(InterfaceScale scale) {
-    if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::set_interface_scale", [&] { return set_interface_scale(scale); });
-    return impl_->choose_scale(scale);
-}
-InterfaceScale NativeUI::interface_scale() const {
-    if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::interface_scale", [&] { return interface_scale(); });
-    return impl_->layout ? impl_->layout->effective : impl_->requested_scale;
 }
 double NativeUI::presentation_scale() const {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::presentation_scale", [&] { return presentation_scale(); });

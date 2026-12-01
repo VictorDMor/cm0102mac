@@ -105,8 +105,7 @@ public:
     void set_menu_item_text(std::uint32_t menu, std::uint16_t item, const std::string& text);
     void redraw_menu_bar();
     void update_commands(const CommandContext& context, std::string_view status, bool quick_save_available = false);
-    bool set_interface_scale(InterfaceScale scale);
-    InterfaceScale interface_scale() const;
+    // 1 at the Mac's own resolution in points; below 1 only when the classic canvas is reduced to fit a small display.
     double presentation_scale() const;
     GuiCanvas adaptive_canvas(bool enabled);
     void commit_canvas(GuiCanvas);

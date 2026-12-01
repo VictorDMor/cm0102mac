@@ -1,6 +1,4 @@
 #pragma once
-#include <optional>
-#include <string_view>
 
 namespace cm::aot {
 struct GuiCanvas {
@@ -14,11 +12,6 @@ inline constexpr GuiCanvas bounded_gui_canvas(int width, int height) {
     return {width < 800 ? 800 : width > 3200 ? 3200 : width,
             height < 600 ? 600 : height > 1800 ? 1800 : height};
 }
-enum class InterfaceScale { original, percent125, percent150, percent200, fit };
-inline constexpr InterfaceScale interface_scales[]{InterfaceScale::original, InterfaceScale::percent125,
-    InterfaceScale::percent150, InterfaceScale::percent200, InterfaceScale::fit};
-std::string_view scale_name(InterfaceScale scale);
-std::optional<InterfaceScale> parse_scale(std::string_view name);
 struct PresentationPoint { double x = 0, y = 0; };
 // All rectangles use a downward Y axis and half-open right/bottom edges.
 struct PresentationRect {
@@ -27,13 +20,14 @@ struct PresentationRect {
 };
 struct PresentationLayout {
     PresentationRect logical, host;
+    // 1 unless the usable area is smaller than the logical one, which is then shown reduced to fit it.
     double scale = 1;
-    InterfaceScale effective = InterfaceScale::original;
     PresentationPoint to_host(PresentationPoint point) const;
     PresentationPoint to_logical(PresentationPoint point) const;
     PresentationRect to_host(PresentationRect rectangle) const;
 };
-bool scale_fits(InterfaceScale choice, PresentationRect logical, PresentationRect available);
-PresentationLayout presentation_layout(InterfaceScale choice, PresentationRect logical,
-                                       PresentationRect available, double backing);
+// The game's logical rectangle in AppKit points. There is no user-chosen scale: the canvas follows the window in points
+// (adaptive mode) or is the classic 800x600, and the display's backing scale only snaps the placement to device pixels.
+// The logical rectangle keeps its place unless the usable area is too small for it; then it is reduced, centered, to fit.
+PresentationLayout presentation_layout(PresentationRect logical, PresentationRect available, double backing);
 }

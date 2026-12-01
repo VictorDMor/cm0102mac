@@ -18,19 +18,15 @@ the installed executable and personal-file preservation were verified.
 
 ## Controls
 
-`View > Interface Scale` offers `100% (Original)`, `125%`, `150%`, `200%` and
-`Fit to Screen`. The checkmark represents the effective scale. A fixed choice
-which exceeds the current usable screen is disabled. A previously saved choice
-which stops fitting falls back to Fit; 100% is the default when it fits.
-Changing scale preserves the current original screen, career and source bitmap.
-
-Legacy screens match the scaled 800×600 content: 800×600 at
-100%, 1000×750 at 125%, 1200×900 at 150% and 1600×1200 at 200%, when that scale
-fits the display. The original nonactivating desktop backdrop remains a logical
+There is no interface scale (removed 2026-11-30; the View menu went with it). The canvas is the Mac's own resolution in
+AppKit points: with New Screens on, the window's content size (800x600 up to the usable screen, resizable, one canvas pixel
+per point, drawn without interpolation and with the native vector text at the display's backing scale, so Retina is crisp);
+with New Screens off, the classic 800x600 canvas in a fixed window, shown 1:1 and reduced, centered, only when the usable
+screen is smaller than it. An `InterfaceScale` value in an old `Presentation.plist` is ignored.
+Legacy screens keep the 800x600 content at 1:1. The original nonactivating desktop backdrop remains a logical
 engine window, but its host window is hidden; it no longer covers the desktop
 around the game. Repeated original ShowWindow requests retain that policy.
-Overlays keep their relative position and scale. Fit uses the largest content
-rectangle that fits the usable screen, retaining the original aspect ratio.
+Overlays keep their relative position and scale.
 The October 11 installed build verified 100%, 125% and 150% window extents,
 chooser/cancel and normal exit; the existing 100% preference was restored. Its
 AppKit regression also checks repeated desktop ShowWindow suppression and exact
@@ -45,7 +41,6 @@ game frame/content dimensions. Save/Load was not retested for this change.
 | `open_game_options` | Game > Game Options…; Command-comma | Start screen and supported career screens |
 | `back_or_cancel` | Game > Back or Cancel; Command-[ | Original Back control, file/options dialog Cancel, or confirmation No |
 | `best_xi` | Game > localized Best XI; Command-A | Managed Squad with the enabled Lineup → Best XI item; unavailable in other sections, locked lists and dialogs |
-| `set_interface_scale` | View > Interface Scale | Native presentation; child IDs `.100`, `.125`, `.150`, `.200`, `.fit` |
 
 Load deliberately remains unavailable inside a career. The Mac original Restart
 control (action 1071) opens a confirmation, but its confirmed restart only calls
@@ -322,13 +317,9 @@ and the first typed letter reproduces the regression and verifies the correction
 
 ## Preference and isolation
 
-Production stores only Version 1 and InterfaceScale in
-`~/Library/Application Support/CM 01-02 Native/Presentation.plist`, next to Runtime.
-Candidates use `<private runtime parent>/Presentation.plist`; standalone component
-tests use temporary directories or no persistent path. Values are validated before
-use, with a 4 KiB file-size bound. Missing/corrupt/unsupported values use 100% or Fit.
-Atomic writes cannot alter a save; a failed write leaves the current scale usable
-and reports failure in the application log.
+`Presentation.plist` (in `~/Library/Application Support/CM 01-02 Native/`, next to Runtime) is no longer read or written:
+it only anchors the folder of the other host preferences. A file left by an older build, with or without an `InterfaceScale`
+value, is ignored.
 
 No calendar, RNG, match, scheduler, serialization, background selector or semantic
 replacement was added or changed. The manifest remains 37 entries: 34 Date and

@@ -88,11 +88,11 @@ int main(int argc, char** argv) {
                 ui.show_window(10,false);
                 ui.create_window(11,13,0x02200000,{200,100,800,900});
                 ui.show_window(11,true);
-                require(ui.set_interface_scale(InterfaceScale::percent125), "125 percent should fit this fixture display");
                 for (int i = 0; i < 2; ++i) {
                     ui.set_menu_bar({7});
-                    require(named(NSApp.mainMenu,@"set_interface_scale.125").state == NSControlStateValueOn,
-                        "Repeated SetMenuBar lost checked scale");
+                    // There is no interface scale to choose: no View menu, no scale items.
+                    require(!named(NSApp.mainMenu,@"set_interface_scale.125") && !named(NSApp.mainMenu,@"set_interface_scale.fit") &&
+                        ![NSApp.mainMenu itemWithTitle:@"View"], "An interface scale menu is still offered");
                     require(named(NSApp.mainMenu,@"continue_game") && !named(NSApp.mainMenu,@"continue_game").enabled,
                         "Uninitialized game command must be disabled");
                 }
@@ -108,27 +108,24 @@ int main(int argc, char** argv) {
                 require(desktop && !desktop.visible, "Original desktop still covers the macOS desktop");
                 ui.show_window(10,false);
                 require(!desktop.visible, "Repeated ShowWindow exposed the desktop backdrop");
-                for (const auto choice : {InterfaceScale::original, InterfaceScale::percent125, InterfaceScale::percent150}) {
-                    if (!ui.set_interface_scale(choice)) continue; // A fixed scale may exceed this display.
-                    const auto scale = ui.presentation_scale();
-                    require(window.contentView.bounds.size.width == 800 * scale &&
-                        window.contentView.bounds.size.height == 600 * scale &&
-                        window.frame.size.height > window.contentView.bounds.size.height && !desktop.visible,
-                        "Native title bar changed the scaled game content size");
-                }
-                require(ui.set_interface_scale(InterfaceScale::fit), "Could not fit framed window");
-                require(NSContainsRect(window.screen.visibleFrame, window.frame), "Fit left native chrome outside the usable screen");
+                // The classic canvas is shown 1:1 in points (or reduced to fit a display too small for it).
+                const auto scale = ui.presentation_scale();
+                require(scale <= 1 && window.contentView.bounds.size.width == 800 * scale &&
+                    window.contentView.bounds.size.height == 600 * scale &&
+                    window.frame.size.height > window.contentView.bounds.size.height && !desktop.visible,
+                    "Native title bar changed the game content size");
+                if (scale < 1) require(NSContainsRect(window.screen.visibleFrame, window.frame), "Fit left native chrome outside the usable screen");
                 const auto visible = window.screen.visibleFrame;
                 const auto fitted = window.frame;
-                const auto dx = (visible.size.width - fitted.size.width) / 4;
-                const auto dy = (visible.size.height - fitted.size.height) / 4;
+                // Half way from where it is to the middle of the usable screen: still inside it, so nothing clamps the drag.
+                const auto dx = std::round((NSMidX(visible) - fitted.size.width / 2 - fitted.origin.x) / 2);   // whole points: placement snaps to device pixels
+                const auto dy = std::round((NSMidY(visible) - fitted.size.height / 2 - fitted.origin.y) / 2);
                 [window setFrameOrigin:NSMakePoint(fitted.origin.x + dx, fitted.origin.y + dy)];
                 ui.create_window(12,13,0x02220000,{300,300,360,420});
                 ui.dispose_window(12);
                 require(std::abs(window.frame.origin.x - fitted.origin.x - dx) < 1e-6 &&
                     std::abs(window.frame.origin.y - fitted.origin.y - dy) < 1e-6,
-                    "Opening a panel recentered a dragged Fit window");
-                require(ui.set_interface_scale(InterfaceScale::percent125), "Restore input fixture scale");
+                    "Opening a panel recentered a dragged window");
                 require(ui.find_window(-10,-10).window == 0, "Hidden desktop backdrop still receives input");
                 // Dragging the host window moves related panels and the input
                 // inverse, without changing the original window rectangles.
@@ -153,11 +150,13 @@ int main(int argc, char** argv) {
                     [NSApp sendAction:selector to:window.contentView from:native];
                     UIEvent event{UIEvent::Kind::update};
                     require(ui.poll(event,0) && event.kind == kind && event.x == 300 && event.y == 300,
-                        "Scaled event did not share the logical inverse");
+                        "Event did not share the logical inverse");
                 };
-                input(NSEventTypeRightMouseDown,@selector(rightMouseDown:),UIEvent::Kind::mouse_down,250,125);
-                input(NSEventTypeRightMouseUp,@selector(rightMouseUp:),UIEvent::Kind::mouse_up,250,125);
-                input(NSEventTypeLeftMouseDragged,@selector(mouseDragged:),UIEvent::Kind::mouse_moved,250,125);
+                // The window's logical origin is (100,200): a point 200 right of it and 100 below is (300,300) at 1:1.
+                const double s = ui.presentation_scale();
+                input(NSEventTypeRightMouseDown,@selector(rightMouseDown:),UIEvent::Kind::mouse_down,200*s,100*s);
+                input(NSEventTypeRightMouseUp,@selector(rightMouseUp:),UIEvent::Kind::mouse_up,200*s,100*s);
+                input(NSEventTypeLeftMouseDragged,@selector(mouseDragged:),UIEvent::Kind::mouse_moved,200*s,100*s);
                 CommandContext context; context.ready = true; context.identity = 123; context.actions[0] = 1000;
                 ui.update_commands(context,"Ready");
                 auto item = named(NSApp.mainMenu,@"continue_game");
@@ -234,11 +233,9 @@ int main(int argc, char** argv) {
                 const std::vector<std::uint8_t> bitmap(800 * 600 * 4, 0x7f);
                 ui.present_window(11,800,600,800*4,bitmap);
                 const auto first = ui.save_window_images(temporary / "source1");
-                require(ui.set_interface_scale(InterfaceScale::original), "Return to 100 percent");
                 const auto second = ui.save_window_images(temporary / "source2");
                 auto bytes = [](const auto& path) { std::ifstream f(path, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f),{}); };
-                require(first.size()==1 && second.size()==1 && bytes(first[0]) == bytes(second[0]), "Scale changed source bitmap bytes");
-                require(ui.set_interface_scale(InterfaceScale::percent125), "Restore persisted choice");
+                require(first.size()==1 && second.size()==1 && bytes(first[0]) == bytes(second[0]), "Saving the window changed the source bitmap bytes");
                 drain(ui);
                 [window performClose:nil];
                 [window performClose:nil];
@@ -253,14 +250,24 @@ int main(int argc, char** argv) {
                 ui.dispose_window(12);
                 ui.dispose_window(10);
             }
-            { NativeUI reopened(preference); require(reopened.interface_scale() == InterfaceScale::percent125, "Preference did not survive reopening"); }
-            { NativeUI other(temporary / "other/Presentation.plist"); require(other.interface_scale() == InterfaceScale::original, "Candidate preferences leaked across runtimes"); }
-            for (const auto* invalid : {"broken", "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Version</key><integer>1</integer><key>InterfaceScale</key><string>300</string></dict></plist>"}) {
-                { std::ofstream file(preference); file << invalid; }
-                NativeUI reopened(preference); require(reopened.interface_scale() == InterfaceScale::original, "Corrupt preference did not fall back safely");
+            // An old Presentation.plist (it once stored an interface scale) and a corrupt one are both ignored: the window is
+            // the classic canvas 1:1 in points either way.
+            for (const auto* stored : {"<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Version</key><integer>1</integer><key>InterfaceScale</key><string>200</string></dict></plist>",
+                                       "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>Version</key><integer>1</integer><key>InterfaceScale</key><string>fit</string></dict></plist>",
+                                       "broken"}) {
+                { std::ofstream file(preference); file << stored; }
+                NativeUI reopened(preference);
+                reopened.create_window(11,13,0x02200000,{200,100,800,900});
+                reopened.show_window(11,true);
+                drain(reopened);
+                NSWindow* again = [NSApp windowWithWindowNumber:reopened.window_number(11)];
+                const auto scale = reopened.presentation_scale();
+                require(again && scale <= 1 && again.contentView.bounds.size.width == 800 * scale && again.contentView.bounds.size.height == 600 * scale,
+                        "A stored interface scale still changed the presentation");
+                reopened.dispose_window(11);
             }
             std::filesystem::remove_all(temporary);
-            std::cout << "Native scale menus, bitmap invariance, isolated preferences and named command queue passed\n";
+            std::cout << "No interface scale menu, 1:1 presentation, stored scales ignored, bitmap invariance and named command queue passed\n";
             return 0;
         } catch (const std::exception& e) {
             std::cerr << e.what() << '\n'; std::filesystem::remove_all(temporary); return 1;

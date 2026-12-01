@@ -14,52 +14,40 @@ int main() {
     try {
         const PresentationRect panel{500, 284, 800, 600}, desktop{0, 39, 1800, 1063};
         for (double backing : {1., 2.}) {
-            auto original = presentation_layout(InterfaceScale::original, panel, desktop, backing);
+            // There is no user scale: a canvas that fits is shown at 1:1 in points, Retina or not.
+            const auto original = presentation_layout(panel, desktop, backing);
             require(original.scale == 1 && original.host.width == 800 && original.host.height == 600,
-                    "Retina doubled the chosen scale or changed the source extent");
+                    "Retina doubled the scale or changed the source extent");
             point(original.to_host(PresentationPoint{500, 284}), 500, 284);
-            auto enlarged = presentation_layout(InterfaceScale::percent125, panel, desktop, backing);
-            require(enlarged.scale == 1.25 && enlarged.host.width == 1000 && enlarged.host.height == 750,
-                    "Fractional scale changed aspect ratio");
-            point(enlarged.to_host(PresentationPoint{500, 284}), 400, 209);
-            point(enlarged.to_logical({900, 584}), 900, 584);
-            point(enlarged.to_logical({1399, 958}), 1299.2, 883.2);
-            require(enlarged.host.contains({400, 209}) && !enlarged.host.contains({1400, 959}),
-                    "Half-open presentation edges changed");
-            require(!panel.contains(enlarged.to_logical({399, 500})) &&
-                    !panel.contains(enlarged.to_logical({900, 959})), "Margin input was clamped into the game");
-            const auto overlay = enlarged.to_host(PresentationRect{600, 384, 120, 80});
-            require(overlay.x == 525 && overlay.y == 334 && overlay.width == 150 && overlay.height == 100,
-                    "Overlay lost its relative position or uniform scale");
-            auto fit = presentation_layout(InterfaceScale::fit, panel, desktop, backing);
-            require(close(fit.scale, 1063. / 600) && close(fit.host.height, 1063) && fit.host.y == 39,
-                    "Fit used full-screen height instead of the usable desktop");
-            require(!scale_fits(InterfaceScale::percent200, panel, desktop), "Oversized fixed scale remained available");
-            require(presentation_layout(InterfaceScale::percent200, panel, desktop, backing).effective == InterfaceScale::fit,
-                    "A stale fixed preference was displayed as its requested scale");
-            const auto small = presentation_layout(InterfaceScale::original, panel, {-900, -700, 640, 480}, backing);
-            require(small.effective == InterfaceScale::fit && small.scale == .8 && small.host.x == -900 && small.host.y == -700,
+            point(original.to_logical({900, 584}), 900, 584);
+            require(original.host.contains({500, 284}) && !original.host.contains({1300, 884}), "Half-open presentation edges changed");
+            const auto overlay = original.to_host(PresentationRect{600, 384, 120, 80});
+            require(overlay.x == 600 && overlay.y == 384 && overlay.width == 120 && overlay.height == 80,
+                    "Overlay lost its relative position or size");
+            // An adaptive canvas as large as the window in points (a 1512x982 MacBook window: 1512 x 890 usable under the
+            // menu bar and title bar) is 1:1 too, and fills the usable area.
+            const PresentationRect window{0, 0, 1512, 890}, usable{0, 39, 1512, 890};
+            const auto adaptive = presentation_layout(window, usable, backing);
+            require(adaptive.scale == 1 && adaptive.host.width == 1512 && adaptive.host.height == 890 && adaptive.host.y == 39,
+                    "A canvas as large as the window is not shown 1:1");
+            // A display smaller than the canvas reduces it to fit, centered, so it never becomes unreachable.
+            const auto small = presentation_layout(panel, {-900, -700, 640, 480}, backing);
+            require(small.scale == .8 && small.host.x == -900 && small.host.y == -700,
                     "Small negative-origin display left content unreachable");
             point(small.to_logical({-900, -700}), 500, 284);
-            const auto large = presentation_layout(InterfaceScale::percent200, panel, {-2000, 50, 1920, 1400}, backing);
-            require(large.scale == 2 && large.host.width == 1600 && large.host.height == 1200 &&
-                    large.host.x >= -2000 && large.host.x + large.host.width <= -80,
-                    "A relocated 200 percent panel exceeds its monitor");
-            for (auto choice : interface_scales) {
-                auto layout = presentation_layout(choice, panel, desktop, backing);
+            const auto wide = presentation_layout(panel, {-2000, 50, 1920, 1400}, backing);
+            require(wide.scale == 1 && wide.host.x >= -2000 && wide.host.x + wide.host.width <= -80,
+                    "A relocated panel exceeds its monitor");
+            for (const auto& layout : {original, adaptive, small, wide})
                 for (PresentationPoint p : {PresentationPoint{500, 284}, {1299, 883}, {900.25, 401.75}, {-10, -20}}) {
                     const auto roundtrip = layout.to_logical(layout.to_host(p));
                     point(roundtrip, p.x, p.y);
                 }
-            }
         }
-        for (auto scale : interface_scales) require(parse_scale(scale_name(scale)) == scale, "Preference roundtrip");
-        for (auto invalid : {"", "1.25", "300", "125%", "NaN", "fit\n"})
-            require(!parse_scale(invalid), "Malformed scale accepted");
         bool rejected = false;
-        try { (void)presentation_layout(InterfaceScale::fit, panel, {0, 0, 0, 0}, 2); }
+        try { (void)presentation_layout({0, 0, 800, 600}, {0, 0, 0, 0}, 2); }
         catch (const std::invalid_argument&) { rejected = true; }
         require(rejected, "Empty usable area accepted");
-        std::cout << "Presentation scale, Retina independence, monitor recovery, overlays, margins and roundtrips passed\n";
+        std::cout << "Presentation at 1:1 in points, Retina independence, monitor recovery, overlays and roundtrips passed\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

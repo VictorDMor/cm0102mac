@@ -223,35 +223,17 @@ void check_geometry() {
         if (native_window_available)
             require(ui.adaptive_canvas(true) == GuiCanvas{std::min(900, cap.width), std::min(640, cap.height)},
                     "Completed resize did not publish its preferred canvas");
-        for (auto scale : {InterfaceScale::percent125, InterfaceScale::percent150, InterfaceScale::percent200}) {
-            const auto before = ui.adaptive_canvas(true);
-            if (ui.set_interface_scale(scale)) {
-                const double factor = scale == InterfaceScale::percent125 ? 1.25 : scale == InterfaceScale::percent150 ? 1.5 : 2.;
-                cap = maximum(factor);
-                require(ui.adaptive_canvas(true) == GuiCanvas{std::min(900, cap.width), std::min(640, cap.height)},
-                        "Scale change left stale adaptive geometry");
-            } else require(ui.adaptive_canvas(true) == before, "Rejected scale changed published geometry");
-        }
-        const auto has_display = on_main([&] {
-            auto* window = [NSApp windowWithWindowNumber:number];
-            auto* screen = window.screen ? window.screen : NSScreen.mainScreen;
-            const auto area = [window contentRectForFrameRect:screen.visibleFrame];
-            return screen && area.size.width > 0 && area.size.height > 0;
-        });
-        const auto before_fit = ui.adaptive_canvas(true);
-        require(ui.set_interface_scale(InterfaceScale::fit) == has_display,
-                "Fit acceptance differs from desktop availability");
-        const auto after_fit = has_display ? maximum(1) : before_fit;
-        require(ui.adaptive_canvas(true) == after_fit, "Fit left incorrect published geometry");
-        if (!has_display)
-            std::cout << "No AppKit display: checked rejected scale requests; accepted scale/display-size changes are unexercised\n";
+        // There is no interface scale: the canvas is the window's content size in points, so the resized canvas stays.
+        const auto steady = ui.adaptive_canvas(true);
+        if (native_window_available)
+            require(steady == GuiCanvas{std::min(900, cap.width), std::min(640, cap.height)}, "Adaptive geometry changed without a window change");
         on_main([&] {
             auto* window = [NSApp windowWithWindowNumber:number];
             [window.delegate windowDidChangeScreen:[NSNotification notificationWithName:NSWindowDidChangeScreenNotification object:window]];
             [window.delegate windowDidChangeBackingProperties:[NSNotification notificationWithName:NSWindowDidChangeBackingPropertiesNotification object:window]];
             [NSApp.delegate applicationDidChangeScreenParameters:[NSNotification notificationWithName:NSApplicationDidChangeScreenParametersNotification object:NSApp]];
         });
-        require(ui.adaptive_canvas(true) == after_fit, "Display notification lost geometry");
+        require(ui.adaptive_canvas(true) == steady, "Display notification lost geometry");
         require(ui.adaptive_canvas(false) == GuiCanvas{}, "Classic mode did not publish its canvas");
         if (native_window_available)
             require(on_main([&] { return !([NSApp windowWithWindowNumber:number].styleMask & NSWindowStyleMaskResizable); }),
