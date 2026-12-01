@@ -105,8 +105,12 @@ public:
     void set_menu_item_text(std::uint32_t menu, std::uint16_t item, const std::string& text);
     void redraw_menu_bar();
     void update_commands(const CommandContext& context, std::string_view status, bool quick_save_available = false);
-    // 1 at the Mac's own resolution in points; below 1 only when the classic canvas is reduced to fit a small display.
+    // The fit's scale: 1 for an adaptive canvas drawn at the Mac's own resolution in points; for the classic 800x600
+    // canvas, as much as fits the window (above 1 when it is scaled up); below 1 when a canvas is larger than the window.
     double presentation_scale() const;
+    // Test-only window control for the automation channel: "zoom", "size" (content width and height in points),
+    // "fullscreen-on", "fullscreen-off" and "report"; returns the primary window's content frame, canvas, fit and state.
+    std::string window_request(std::string_view action, int width = 0, int height = 0);
     GuiCanvas adaptive_canvas(bool enabled);
     void commit_canvas(GuiCanvas);
     std::vector<NativeDisplay> displays() const;

@@ -236,8 +236,9 @@ void check_geometry() {
         require(ui.adaptive_canvas(true) == steady, "Display notification lost geometry");
         require(ui.adaptive_canvas(false) == GuiCanvas{}, "Classic mode did not publish its canvas");
         if (native_window_available)
-            require(on_main([&] { return !([NSApp windowWithWindowNumber:number].styleMask & NSWindowStyleMaskResizable); }),
-                    "Mode transition returned before updating native style");
+            require(on_main([&] { auto* window = [NSApp windowWithWindowNumber:number];
+                                  return (window.styleMask & NSWindowStyleMaskResizable) && NSEqualSizes(window.contentView.bounds.size, NSMakeSize(900, 640)); }),
+                    "Classic mode made the window fixed or resized it");
         const LegacyRect overlay{125, 140, 325, 440};
         ui.create_window(2, 13, 0x02200000, overlay);
         require(ui.window_bounds(2, false) == overlay, "Overlay bounds were not published");

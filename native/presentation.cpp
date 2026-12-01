@@ -23,26 +23,20 @@ PresentationRect PresentationLayout::to_host(PresentationRect r) const {
     const auto p = to_host(PresentationPoint{r.x, r.y});
     return {p.x, p.y, r.width * scale, r.height * scale};
 }
-PresentationLayout presentation_layout(PresentationRect logical, PresentationRect available, double backing) {
-    if (!valid(logical) || !valid(available) || !std::isfinite(backing) || backing <= 0)
+PresentationLayout presentation_fit(PresentationRect logical, PresentationRect view, double backing, bool enlarge) {
+    if (!valid(logical) || !valid(view) || !std::isfinite(backing) || backing <= 0)
         throw std::invalid_argument("Invalid presentation geometry");
-    // Snap the usable area inward to backing pixels: placement is aligned to device pixels, the size never changes by it.
-    const auto right = std::floor((available.x + available.width) * backing) / backing;
-    const auto bottom = std::floor((available.y + available.height) * backing) / backing;
-    available.x = std::ceil(available.x * backing) / backing;
-    available.y = std::ceil(available.y * backing) / backing;
-    available.width = right - available.x; available.height = bottom - available.y;
-    if (!valid(available)) throw std::invalid_argument("No usable presentation pixels");
-    const bool fits = logical.width <= available.width && logical.height <= available.height;
-    const auto scale = fits ? 1. : std::min(available.width / logical.width, available.height / logical.height);
+    const auto fit = std::min(view.width / logical.width, view.height / logical.height);
+    const auto scale = fit >= 1 && !enlarge ? 1. : fit;
     const auto width = logical.width * scale, height = logical.height * scale;
-    auto x = logical.x, y = logical.y;
-    if (!fits) {
-        x = available.x + (available.width - width) / 2;
-        y = available.y + (available.height - height) / 2;
-    }
-    x = std::clamp(std::round(x * backing) / backing, available.x, right - width);
-    y = std::clamp(std::round(y * backing) / backing, available.y, bottom - height);
+    // Centred, with the offset inside the view snapped to device pixels (the view itself sits on whole points).
+    const auto x = view.x + std::round((view.width - width) / 2 * backing) / backing;
+    const auto y = view.y + std::round((view.height - height) / 2 * backing) / backing;
     return {logical, {x, y, width, height}, scale};
+}
+GuiCanvas view_canvas(double width, double height) {
+    // A content size a hair under a whole point (Retina rounding) still counts as that point.
+    const auto whole = [](double v) { return std::isfinite(v) && v > 0 ? int(std::min(std::floor(v + 1e-6), 1e5)) : 0; };
+    return bounded_gui_canvas(whole(width), whole(height));
 }
 }

@@ -141,23 +141,34 @@ std::uint8_t original_character(NSEvent* event) {
     CGImageRef sourceImage;
     CGImageRef nativeBackground;
     std::shared_ptr<const cm::aot::NativeDrawing> nativeDrawing;
-    std::function<cm::aot::PresentationPoint(cm::aot::PresentationPoint)> inversePoint;
+    // Where the canvas is drawn in this view (view points, downward Y) and at what scale: the presentation fit, which
+    // drawing and input share. The primary view letterboxes the rest; a related panel's view is its canvas exactly.
+    double fitX, fitY, fitScale;
+    bool letterbox;
 }
+- (cm::aot::PresentationPoint)logicalPoint:(NSPoint)local;
+- (NSPoint)viewPoint:(cm::aot::PresentationPoint)logical;
 @property(nonatomic, strong) NSImage* renderedImage;
 @end
 @implementation CMNativeView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent*)event { (void)event; return YES; }
+- (cm::aot::PresentationPoint)logicalPoint:(NSPoint)local {
+    return {logicalBounds[1] + (local.x - fitX) / fitScale, logicalBounds[0] + (local.y - fitY) / fitScale};
+}
+- (NSPoint)viewPoint:(cm::aot::PresentationPoint)logical {
+    return NSMakePoint(fitX + (logical.x - logicalBounds[1]) * fitScale, fitY + (logical.y - logicalBounds[0]) * fitScale);
+}
 - (void)queueInput:(NSEvent*)native kind:(cm::aot::UIEvent::Kind)kind {
     if (!pending) return;
     if (kind == cm::aot::UIEvent::Kind::mouse_down || kind == cm::aot::UIEvent::Kind::key_down)
         dismiss_holiday_badge();
     cm::aot::UIEvent event{kind, token};
-    const auto host = [self.window convertPointToScreen:native.locationInWindow];
-    const auto point = inversePoint({host.x, CGRectGetHeight(CGDisplayBounds(CGMainDisplayID())) - host.y});
-    // One inverse for window events and continuous polling. Positions outside
-    // the scaled game area stay outside the original panel.
+    // The view's own fit, the inverse of its drawing (continuous polling inverts the same fit in screen
+    // coordinates). Positions on the letterbox fall outside the original panel. The menu bar lies above every
+    // window, so an event that reached this view is never in it.
+    const auto point = [self logicalPoint:[self convertPoint:native.locationInWindow fromView:nil]];
     event.x = std::int16_t(std::clamp(std::floor(point.x), double(INT16_MIN), double(INT16_MAX)));
     event.y = std::int16_t(std::clamp(std::floor(point.y), double(INT16_MIN), double(INT16_MAX)));
     event.modifiers = original_modifiers(native.modifierFlags);
@@ -214,21 +225,37 @@ std::uint8_t original_character(NSEvent* event) {
 - (void)scrollWheel:(NSEvent*)event { [self queueInput:event kind:cm::aot::UIEvent::Kind::wheel]; }
 - (void)drawRect:(NSRect)dirty {
     (void)dirty;
+    CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+    if (letterbox) {
+        CGContextSetRGBFillColor(context, .11, .11, .12, 1);
+        CGContextFillRect(context, NSRectToCGRect(self.bounds));
+    }
     if (self.renderedImage) {
-        // Draw original pixels directly into AppKit's backing context. Do not
-        // rasterize a resized NSImage or multiply the user scale by Retina.
-        CGContextRef context = NSGraphicsContext.currentContext.CGContext;
+        // Draw original pixels directly into AppKit's backing context, at the
+        // fit: the image's own size times the fit scale, from the fit origin.
+        CGImageRef image = nativeBackground ? nativeBackground : sourceImage;
+        const auto target = CGRectMake(fitX, fitY, CGImageGetWidth(image) * fitScale, CGImageGetHeight(image) * fitScale);
+        // Whole device pixels per canvas pixel (1:1 on Retina is 2): nearest
+        // neighbour keeps it sharp. A fractional ratio (a legacy screen scaled
+        // up) would give pixel columns of uneven width, so 1-pixel lines and
+        // glyph stems alternate in weight; filter it instead. Vector text and
+        // shapes are drawn afterwards and stay crisp either way.
+        const auto device = fitScale * self.window.backingScaleFactor;
         CGContextSaveGState(context);
-        CGContextSetInterpolationQuality(context, kCGInterpolationNone);
+        CGContextSetInterpolationQuality(context, std::abs(device - std::round(device)) < 1e-6
+            ? kCGInterpolationNone : kCGInterpolationMedium);
         CGContextSetBlendMode(context, kCGBlendModeCopy);
         CGContextTranslateCTM(context, 0, self.bounds.size.height);
         CGContextScaleCTM(context, 1, -1);
-        CGContextDrawImage(context, NSRectToCGRect(self.bounds), nativeBackground ? nativeBackground : sourceImage);
+        CGContextDrawImage(context, CGRectMake(target.origin.x, self.bounds.size.height - CGRectGetMaxY(target),
+                                               target.size.width, target.size.height), image);
         CGContextRestoreGState(context);
         if (nativeDrawing) {
             CGContextSaveGState(context);
-            CGContextScaleCTM(context, self.bounds.size.width / nativeDrawing->width,
-                             self.bounds.size.height / nativeDrawing->height);
+            CGContextClipToRect(context, target);
+            CGContextTranslateCTM(context, target.origin.x, target.origin.y);
+            CGContextScaleCTM(context, target.size.width / nativeDrawing->width,
+                             target.size.height / nativeDrawing->height);
             cm::aot::draw_native_shapes(context, *nativeDrawing);
             CGContextRestoreGState(context);
         }
@@ -249,6 +276,8 @@ std::uint8_t original_character(NSEvent* event) {
     std::function<void()> refreshPresentation;
     std::function<void(NSWindow*)> movePresentation;
     std::function<void(NSWindow*)> resizePresentation;
+    // A full-screen transition of a window: starting (false) or settled, entered, exited or failed (true).
+    std::function<void(NSWindow*, bool)> fullScreenPresentation;
     std::function<void(cm::aot::DirectCommand)> selectCommand;
     std::function<void()> selectQuickSave;
 }
@@ -284,6 +313,24 @@ std::uint8_t original_character(NSEvent* event) {
 }
 - (void)windowDidEndLiveResize:(NSNotification*)notification {
     if (resizePresentation) resizePresentation(notification.object);
+}
+- (void)windowWillEnterFullScreen:(NSNotification*)notification {
+    if (fullScreenPresentation) fullScreenPresentation(notification.object, false);
+}
+- (void)windowDidEnterFullScreen:(NSNotification*)notification {
+    if (fullScreenPresentation) fullScreenPresentation(notification.object, true);
+}
+- (void)windowWillExitFullScreen:(NSNotification*)notification {
+    if (fullScreenPresentation) fullScreenPresentation(notification.object, false);
+}
+- (void)windowDidExitFullScreen:(NSNotification*)notification {
+    if (fullScreenPresentation) fullScreenPresentation(notification.object, true);
+}
+- (void)windowDidFailToEnterFullScreen:(NSWindow*)window {
+    if (fullScreenPresentation) fullScreenPresentation(window, true);
+}
+- (void)windowDidFailToExitFullScreen:(NSWindow*)window {
+    if (fullScreenPresentation) fullScreenPresentation(window, true);
 }
 - (BOOL)windowShouldClose:(NSWindow*)window {
     if (!(window.styleMask & NSWindowStyleMaskTitled)) return YES;
@@ -336,9 +383,8 @@ std::uint8_t original_character(NSEvent* event) {
         horizontal < 0 || vertical < 0 || horizontal >= view->logicalBounds[3] - view->logicalBounds[1] || vertical >= view->logicalBounds[2] - view->logicalBounds[0]) {
         NSBeep(); return;
     }
-    const auto point = [view convertPoint:NSMakePoint(
-        horizontal * view.bounds.size.width / (view->logicalBounds[3] - view->logicalBounds[1]),
-        vertical * view.bounds.size.height / (view->logicalBounds[2] - view->logicalBounds[0])) toView:nil];
+    const auto point = [view convertPoint:[view viewPoint:{view->logicalBounds[1] + horizontal + .5,
+                                                           view->logicalBounds[0] + vertical + .5}] toView:nil];
     const auto timestamp = NSProcessInfo.processInfo.systemUptime;
     if (!click) {
         NSEvent* event = [NSEvent mouseEventWithType:NSEventTypeMouseMoved
@@ -676,9 +722,8 @@ struct NativeUI::Impl {
     bool publishing_geometry = false;
     std::uint32_t primary_window = 0;
     bool adaptive = false;
-    std::optional<GuiCanvas> preferred_canvas;
     std::optional<PresentationLayout> layout;
-    std::optional<PresentationPoint> moved_center;
+    NSMenuItem* full_screen_item = nil;
     std::filesystem::path preference;
     NSMenu* direct_menu = nil;
     CommandContext command_context;
@@ -753,92 +798,66 @@ struct NativeUI::Impl {
             a.y + a.height >= b.y + b.height && (a.width > b.width || a.height > b.height);
     }
     PresentationPoint logical_point(PresentationPoint host) const {
-        if (layout && !(host.y >= 0 && host.y < NSApp.mainMenu.menuBarHeight))
+        // The pointer over the visible menu bar stays in the original menu bar's coordinates (FindWindow's inMenuBar).
+        if (layout && !(NSMenu.menuBarVisible && host.y >= 0 && host.y < NSApp.mainMenu.menuBarHeight))
             return layout->to_logical(host);
         return host;
     }
-    PresentationRect scene() const {
-        auto r = rectangle(logical_bounds.at(primary_window));
-        for (const auto& [token, bounds] : logical_bounds) {
-            if (background(token)) continue;
-            const auto b = rectangle(bounds);
-            const auto right = std::max(r.x + r.width, b.x + b.width);
-            const auto bottom = std::max(r.y + r.height, b.y + b.height);
-            r.x = std::min(r.x, b.x); r.y = std::min(r.y, b.y);
-            r.width = right - r.x; r.height = bottom - r.y;
-        }
-        return r;
+    // Cocoa's global Y axis grows upward from the main display's bottom; the original's grows downward from its top.
+    static double main_height() { return CGRectGetHeight(CGDisplayBounds(CGMainDisplayID())); }
+    PresentationRect primary_view() const {
+        const auto window = windows.at(primary_window);
+        const auto content = [window contentRectForFrameRect:window.frame];
+        return {content.origin.x, main_height() - NSMaxY(content), content.size.width, content.size.height};
     }
-    NSScreen* screen() const {
-        NSScreen* selected = primary_window ? windows.at(primary_window).screen : nil;
-        if (selected) return selected;
-        return NSScreen.mainScreen ? NSScreen.mainScreen : NSScreen.screens.firstObject;
-    }
-    PresentationRect available() const {
-        // Fit the content inside the desktop after reserving native chrome.
-        const auto area = [windows.at(primary_window) contentRectForFrameRect:screen().visibleFrame];
-        const auto height = CGRectGetHeight(CGDisplayBounds(CGMainDisplayID()));
-        return {area.origin.x, height - NSMaxY(area), area.size.width, area.size.height};
+    bool full_screen() const {
+        return primary_window && (windows.at(primary_window).styleMask & NSWindowStyleMaskFullScreen) != 0;
     }
     void apply_window_frames() {
-        const auto height = CGRectGetHeight(CGDisplayBounds(CGMainDisplayID()));
+        const auto height = main_height();
         for (const auto& [token, window] : windows) {
+            // The user owns the primary window's frame; the game never sets it.
+            if (token == primary_window) continue;
             if (background(token)) {
                 // Retain the original desktop's logical window and pixels for
                 // the engine, without covering the macOS desktop around the game.
                 [window orderOut:nil];
                 continue;
             }
+            // Related panels sit where the fit puts their logical rectangle, relative to the primary view.
             const auto host = layout->to_host(rectangle(logical_bounds.at(token)));
             const auto content = NSMakeRect(host.x, height - host.y - host.height, host.width, host.height);
             [window setFrame:[window frameRectForContentRect:content] display:NO];
-            window.contentView.needsDisplay = YES;
+            auto view = (CMNativeView*)window.contentView;
+            view->fitX = 0; view->fitY = 0; view->fitScale = layout->scale; view->letterbox = false;
+            view.needsDisplay = YES;
         }
     }
     void invalidate_pointer() {
         pointer_reading.reset();
         pointer_invalidated.store(true);
     }
-    void moved_window(NSWindow* window) {
-        if (applying_layout || !layout || !primary_window || window != windows.at(primary_window)) return;
-        if (window.inLiveResize) return;
-        const auto content = [window contentRectForFrameRect:window.frame];
-        const auto expected = layout->to_host(rectangle(logical_bounds.at(primary_window)));
-        // A zoom or completed edge drag can move the origin before the
-        // settled viewport is rebuilt. Do not snap it back to the old size.
-        if (adaptive && (std::abs(content.size.width - expected.width) > .5 ||
-                         std::abs(content.size.height - expected.height) > .5)) return;
-        const auto top = CGRectGetHeight(CGDisplayBounds(CGMainDisplayID())) - NSMaxY(content);
-        layout->host.x += content.origin.x - expected.x;
-        layout->host.y += top - expected.y;
-        moved_center = PresentationPoint{NSMidX(content), top + content.size.height / 2};
-        // Related panels and continuous mouse polling share the moved inverse.
-        invalidate_pointer();
-        applying_layout = true;
-        apply_window_frames();
-        applying_layout = false;
-    }
+    // One fit from the primary view's bounds and the committed canvas, for drawing, events, pointer polling and
+    // related panels alike. Called whenever either changes, so it holds between a resize and the game's rebuild.
     void refresh_presentation() {
         if (applying_layout) return;
-        if (!primary_window || !screen()) { publish_geometry(); return; }
+        if (!primary_window) { layout.reset(); publish_geometry(); return; }
+        const auto window = windows.at(primary_window);
+        const auto view = primary_view();
+        if (!(view.width > 0 && view.height > 0)) { publish_geometry(); return; }
         applying_layout = true;
-        const auto area = available();
-        layout = presentation_layout(scene(), area, screen().backingScaleFactor);
-        if (moved_center) {
-            const auto main = layout->to_host(rectangle(logical_bounds.at(primary_window)));
-            layout->host.x = std::clamp(layout->host.x + moved_center->x - main.x - main.width / 2,
-                area.x, area.x + area.width - layout->host.width);
-            layout->host.y = std::clamp(layout->host.y + moved_center->y - main.y - main.height / 2,
-                area.y, area.y + area.height - layout->host.height);
-        }
+        const auto backing = window.backingScaleFactor > 0 ? window.backingScaleFactor : 1.;
+        // Adaptive screens draw their canvas 1:1 (it is the view's size once rebuilt); legacy screens and classic mode
+        // scale the 800x600 canvas up to fit the window.
+        layout = presentation_fit(rectangle(logical_bounds.at(primary_window)), view, backing, !adaptive);
+        auto content = (CMNativeView*)window.contentView;
+        content->fitX = layout->host.x - view.x; content->fitY = layout->host.y - view.y;
+        content->fitScale = layout->scale; content->letterbox = true;
+        content.needsDisplay = YES;
         invalidate_pointer();
         apply_window_frames();
         applying_layout = false;
         publish_geometry();
-    }
-    GuiCanvas maximum_canvas() const {
-        const auto area = available();
-        return bounded_gui_canvas(int(area.width), int(area.height));
     }
     GuiCanvas publish_geometry() {
         // Cocoa can deliver a resize notification while adjusting constraints.
@@ -847,18 +866,18 @@ struct NativeUI::Impl {
         publishing_geometry = true;
         struct Reset { bool& flag; ~Reset() { flag = false; } } reset{publishing_geometry};
         GuiCanvas canvas;
+        const auto previous = geometry_snapshot();
         if (primary_window && adaptive) {
             auto window = windows.at(primary_window);
-            const auto maximum = maximum_canvas();
-            const auto preferred = preferred_canvas.value_or(maximum);
-            // The canvas is the window's content size in points: one canvas pixel per point.
-            const auto minimum_size = NSMakeSize(800, 600);
-            const auto maximum_size = NSMakeSize(maximum.width, maximum.height);
-            if (!NSEqualSizes(window.contentMinSize, minimum_size)) window.contentMinSize = minimum_size;
-            if (!NSEqualSizes(window.contentMaxSize, maximum_size)) window.contentMaxSize = maximum_size;
-            canvas = {std::min(preferred.width, maximum.width), std::min(preferred.height, maximum.height)};
+            // The canvas is the view's size in points, one canvas pixel per point (the whole screen in full screen). A
+            // live resize or full-screen animation keeps the published canvas until it settles: the game rebuilds once.
+            if ((window.inLiveResize || full_screen_transition) && previous->primary == primary_window && previous->adaptive)
+                canvas = previous->canvas;
+            else {
+                const auto size = [window contentRectForFrameRect:window.frame].size;
+                canvas = view_canvas(size.width, size.height);
+            }
         }
-        const auto previous = geometry_snapshot();
         if (previous->bounds != logical_bounds || previous->canvas != canvas ||
             previous->primary != primary_window || previous->adaptive != adaptive) {
             auto next = std::make_shared<const Geometry>(Geometry{logical_bounds, canvas, primary_window, adaptive});
@@ -867,12 +886,87 @@ struct NativeUI::Impl {
         }
         return canvas;
     }
+    void moved_window(NSWindow* window) {
+        if (applying_layout || !primary_window || window != windows.at(primary_window)) return;
+        refresh_presentation();
+        remember_frame();
+    }
     void resized_window(NSWindow* window) {
-        if (applying_layout || !adaptive || !primary_window || window != windows.at(primary_window) || window.inLiveResize) return;
-        const auto size = [window contentRectForFrameRect:window.frame].size;
-        preferred_canvas = bounded_gui_canvas(int(std::lround(size.width)), int(std::lround(size.height)));
-        invalidate_pointer();
-        publish_geometry();
+        if (applying_layout || !primary_window || window != windows.at(primary_window)) return;
+        refresh_presentation();
+        if (!window.inLiveResize) remember_frame();
+    }
+    void full_screen_changed(NSWindow* window, bool settled) {
+        if (!primary_window || window != windows.at(primary_window)) return;
+        full_screen_transition = !settled;
+        refresh_presentation();
+        if (settled) remember_frame();
+        refresh_full_screen_item();
+    }
+    void refresh_full_screen_item() {
+        if (!full_screen_item) return;
+        full_screen_item.target = primary_window ? windows.at(primary_window) : nil;
+        full_screen_item.enabled = primary_window != 0;
+        full_screen_item.title = full_screen() ? @"Exit Full Screen" : @"Enter Full Screen";
+    }
+    // The window frame and full-screen state, kept in Presentation.plist between launches (only with a preference
+    // path: the checks' windows are not remembered). The frame is the one outside full screen.
+    std::optional<NSRect> normal_frame;
+    bool stored_full_screen = false, full_screen_transition = false, full_screen_restored = false;
+    struct PendingSave { std::uint64_t generation = 0, written = 0; };
+    std::shared_ptr<PendingSave> pending_save = std::make_shared<PendingSave>();
+    NSDictionary* latest_preference = nil;
+    void remember_frame() {
+        if (preference.empty() || !primary_window) return;
+        const auto window = windows.at(primary_window);
+        const bool full = full_screen();
+        if (!full && !full_screen_transition) normal_frame = window.frame;
+        if (!normal_frame) return;
+        latest_preference = @{@"Version": @2, @"Frame": NSStringFromRect(*normal_frame), @"FullScreen": @(full)};
+        // A drag sends many moves: write once things are quiet for a moment.
+        const auto generation = ++pending_save->generation;
+        const auto state = pending_save;
+        NSDictionary* contents = latest_preference;
+        NSString* path = [NSString stringWithUTF8String:preference.c_str()];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+            if (state->generation != generation) return;
+            write_preference(path, contents);
+            state->written = generation;
+        });
+    }
+    static void write_preference(NSString* path, NSDictionary* contents) {
+        std::error_code error;
+        std::filesystem::create_directories(std::filesystem::path(path.fileSystemRepresentation).parent_path(), error);
+        NSData* data = [NSPropertyListSerialization dataWithPropertyList:contents format:NSPropertyListXMLFormat_v1_0
+            options:0 error:nil];
+        if (data) [data writeToFile:path atomically:YES];
+    }
+    void read_preference() {
+        if (preference.empty()) return;
+        std::error_code error;
+        const auto size = std::filesystem::file_size(preference, error);
+        if (error || size > 4096) return;
+        NSData* data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:preference.c_str()]];
+        id value = data ? [NSPropertyListSerialization propertyListWithData:data
+            options:NSPropertyListImmutable format:nullptr error:nil] : nil;
+        // Version 1 held only an interface scale, which no longer exists: such a file is ignored.
+        if (![value isKindOfClass:NSDictionary.class] || ![value[@"Version"] isEqual:@2]) return;
+        if ([value[@"Frame"] isKindOfClass:NSString.class]) normal_frame = NSRectFromString(value[@"Frame"]);
+        stored_full_screen = [value[@"FullScreen"] isKindOfClass:NSNumber.class] && [value[@"FullScreen"] boolValue];
+    }
+    // A remembered frame is used only when it is whole, at least the minimum size, fits a screen's usable area and has
+    // its title bar on it; otherwise (a corrupt file, a display since removed) the default applies.
+    static bool restorable(NSWindow* window, NSRect frame) {
+        const auto content = [window contentRectForFrameRect:frame];
+        if (!std::isfinite(frame.origin.x) || !std::isfinite(frame.origin.y) || !std::isfinite(frame.size.width) ||
+            !std::isfinite(frame.size.height) || content.size.width < 800 - .5 || content.size.height < 600 - .5)
+            return false;
+        for (NSScreen* screen in NSScreen.screens) {
+            const auto area = screen.visibleFrame;
+            if (frame.size.width <= area.size.width + .5 && frame.size.height <= area.size.height + .5 &&
+                NSContainsRect(NSInsetRect(area, -.5, -.5), frame)) return true;
+        }
+        return false;
     }
     explicit Impl(std::filesystem::path path) : preference(std::move(path)) {
       @autoreleasepool {
@@ -935,6 +1029,7 @@ struct NativeUI::Impl {
         delegate->refreshPresentation = [this] { refresh_presentation(); };
         delegate->movePresentation = [this](NSWindow* window) { moved_window(window); };
         delegate->resizePresentation = [this](NSWindow* window) { resized_window(window); };
+        delegate->fullScreenPresentation = [this](NSWindow* window, bool settled) { full_screen_changed(window, settled); };
         delegate->selectCommand = [this](DirectCommand command) {
             const auto index = std::size_t(command);
             if (index >= direct_command_count || !command_context.ready || !command_context.actions[index]) { NSBeep(); return; }
@@ -955,8 +1050,11 @@ struct NativeUI::Impl {
             command_status = "Quick save requested";
             refresh_commands();
         };
-        // Presentation.plist once held a chosen interface scale. There is none any more: the canvas follows the window in
-        // points, so an old file is left alone and ignored.
+        // Presentation.plist keeps the window frame and full-screen state. It once held an interface scale; there is none
+        // any more (the canvas follows the window in points), so an old file is ignored.
+        read_preference();
+        // One game window: no window tabs (nor their View menu items).
+        NSWindow.allowsAutomaticWindowTabbing = NO;
         [NSApp setDelegate:delegate];
         startup_events.reset();
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -964,7 +1062,11 @@ struct NativeUI::Impl {
     }
     ~Impl() {
         delegate->refreshPresentation = {}; delegate->movePresentation = {};
-        delegate->resizePresentation = {};
+        delegate->resizePresentation = {}; delegate->fullScreenPresentation = {};
+        if (latest_preference && pending_save->written != pending_save->generation) {
+            write_preference([NSString stringWithUTF8String:preference.c_str()], latest_preference);
+        }
+        ++pending_save->generation; // a write still scheduled must not follow a later owner's
         delegate->selectCommand = {}; delegate->selectQuickSave = {};
         for (auto it = modal_order.rbegin(); it != modal_order.rend(); ++it) {
             auto& dialog = dialogs.at(*it);
@@ -980,7 +1082,7 @@ struct NativeUI::Impl {
         for (const auto& [token, window] : windows) {
             (void)token;
             auto view = (CMNativeView*)window.contentView;
-            view->pending = nullptr; view->inversePoint = {};
+            view->pending = nullptr;
             window.delegate = nil;
             [window orderOut:nil]; [window close];
         }
@@ -1032,13 +1134,10 @@ GuiCanvas NativeUI::adaptive_canvas(bool enabled) {
         return CM_PROFILE_ON_MAIN("NativeUI::adaptive_canvas", [&] { return adaptive_canvas(enabled); });
     }
     if (!impl_->primary_window) return {};
-    auto window = impl_->windows.at(impl_->primary_window);
+    // The window stays resizable in every mode; the mode only decides the canvas and how the fit scales it.
     if (enabled != impl_->adaptive) {
-        impl_->applying_layout = true;
         impl_->adaptive = enabled;
-        if (enabled) window.styleMask |= NSWindowStyleMaskResizable;
-        else window.styleMask &= ~NSWindowStyleMaskResizable;
-        impl_->applying_layout = false;
+        impl_->refresh_presentation();
     }
     return impl_->publish_geometry();
 }
@@ -1063,6 +1162,7 @@ void NativeUI::create_dialog(std::uint32_t token, const DialogDefinition& dialog
         const NSRect rect = NSMakeRect(bounds[1], height - bounds[2], bounds[3] - bounds[1], bounds[2] - bounds[0]);
         CMDialogPanel* panel = [[CMDialogPanel alloc] initWithContentRect:rect styleMask:NSWindowStyleMaskTitled
             backing:NSBackingStoreBuffered defer:NO];
+        panel.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
         panel->pending = &impl_->pending;
         panel.title = menu_text(dialog.title);
         panel.releasedWhenClosed = NO;
@@ -1103,8 +1203,7 @@ void NativeUI::create_dialog(std::uint32_t token, const DialogDefinition& dialog
         // On the game window's screen: centred over the game window (the
         // DLOG's own place is on the original's 800 x 600 screen).
         for (const auto& [window_token, window] : impl_->windows) {
-            (void)window_token;
-            if (!window.visible || window.frame.size.width < 800) continue;
+            if (window_token != impl_->primary_window || !window.visible) continue;
             const auto area = window.frame;
             [panel setFrameOrigin:NSMakePoint(NSMidX(area) - panel.frame.size.width / 2,
                                               NSMidY(area) - panel.frame.size.height / 2)];
@@ -1196,7 +1295,7 @@ void NativeUI::create_window(std::uint32_t token, std::uint32_t kind, std::uint3
         const bool no_activate = (attributes & 0x00020000u) != 0;
         const bool primary = !impl_->primary_window && !no_activate && rect.size.width == 800 && rect.size.height == 600;
         const auto style = primary
-            ? NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
+            ? NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
             : NSWindowStyleMaskBorderless | (no_activate ? NSWindowStyleMaskNonactivatingPanel : 0);
         CMNativeWindow* window = [[CMNativeWindow alloc] initWithContentRect:rect styleMask:style
             backing:NSBackingStoreBuffered defer:NO];
@@ -1213,19 +1312,34 @@ void NativeUI::create_window(std::uint32_t token, std::uint32_t kind, std::uint3
         CMNativeView* view = [[CMNativeView alloc] initWithFrame:NSMakeRect(0, 0, rect.size.width, rect.size.height)];
         view->pending = &impl_->pending; view->token = token; view->paintQueued = false;
         view->logicalBounds = bounds;
-        view->inversePoint = [owner = impl_.get()](PresentationPoint point) { return owner->logical_point(point); };
+        view->fitX = 0; view->fitY = 0; view->fitScale = 1; view->letterbox = false;
         window.contentView = view;
         [window makeFirstResponder:view];
         window.delegate = impl_->delegate;
-        // Carbon accepts the supplied global bounds, including the original
-        // background window's intentional extension beyond desktop edges.
-        [window setFrame:[window frameRectForContentRect:rect] display:NO];
+        if (primary) {
+            // The user owns this window: the game sets its frame once, here, and never again. It fills the usable
+            // screen unless a remembered frame still fits a screen. Native full screen and zoom are AppKit's.
+            window.collectionBehavior = (window.collectionBehavior & ~NSWindowCollectionBehaviorFullScreenAuxiliary) |
+                NSWindowCollectionBehaviorFullScreenPrimary;
+            window.contentMinSize = NSMakeSize(800, 600);
+            NSScreen* screen = NSScreen.mainScreen ? NSScreen.mainScreen : NSScreen.screens.firstObject;
+            NSRect frame = screen ? screen.visibleFrame : [window frameRectForContentRect:rect];
+            if (impl_->normal_frame && Impl::restorable(window, *impl_->normal_frame)) frame = *impl_->normal_frame;
+            [window setFrame:frame display:NO];
+        } else {
+            // Related panels follow the primary window into full screen.
+            window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenAuxiliary;
+            // Carbon accepts the supplied global bounds, including the original
+            // background window's intentional extension beyond desktop edges.
+            [window setFrame:[window frameRectForContentRect:rect] display:NO];
+        }
         impl_->windows.emplace(token, window);
         impl_->logical_bounds.emplace(token, bounds);
         // The original engine creates one activating 800x600 interface, plus a
         // nonactivating desktop and possible overlays. Keep that logical model.
         if (primary) impl_->primary_window = token;
         impl_->refresh_presentation();
+        if (primary) impl_->refresh_full_screen_item();
     }
 }
 void NativeUI::dispose_window(std::uint32_t token) {
@@ -1234,13 +1348,14 @@ void NativeUI::dispose_window(std::uint32_t token) {
     if (window.parentWindow) [window.parentWindow removeChildWindow:window];
     for (NSWindow* child in window.childWindows) [window removeChildWindow:child];
     auto view = (CMNativeView*)window.contentView;
-    view->pending = nullptr; view->inversePoint = {};
+    view->pending = nullptr;
     window.delegate = nil;
     [window orderOut:nil]; [window close];
     impl_->windows.erase(token);
     impl_->logical_bounds.erase(token);
     if (impl_->primary_window == token) {
-        impl_->primary_window = 0; impl_->layout.reset(); impl_->moved_center.reset();
+        impl_->primary_window = 0; impl_->layout.reset();
+        impl_->refresh_full_screen_item();
     }
     impl_->invalidate_pointer();
     impl_->refresh_presentation();
@@ -1255,6 +1370,14 @@ void NativeUI::show_window(std::uint32_t token, bool activate) {
             [impl_->windows.at(impl_->primary_window) addChildWindow:window ordered:NSWindowAbove];
         if (activate && window.acceptsActivation) [window makeKeyAndOrderFront:nil];
         else [window orderFront:nil];
+        if (token == impl_->primary_window && impl_->stored_full_screen && !impl_->full_screen_restored) {
+            // Last session ended in full screen: return to it once the window is on screen.
+            impl_->full_screen_restored = true;
+            __weak NSWindow* shown = window;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (shown && !(shown.styleMask & NSWindowStyleMaskFullScreen)) [shown toggleFullScreen:nil];
+            });
+        }
     }
     CMNativeView* view = (CMNativeView*)window.contentView;
     view.needsDisplay = YES;
@@ -1745,6 +1868,17 @@ void NativeUI::set_menu_bar(const std::vector<std::uint32_t>& menus) {
             top.submenu = menu.native;
             [bar addItem:top];
         }
+        // Native full screen (the green button does the same; option-click or a title-bar double-click zooms).
+        NSMenuItem* view_top = [[NSMenuItem alloc] initWithTitle:@"View" action:nil keyEquivalent:@""];
+        NSMenu* view_menu = [[NSMenu alloc] initWithTitle:@"View"];
+        view_menu.autoenablesItems = NO;
+        impl_->full_screen_item = [[NSMenuItem alloc] initWithTitle:@"Enter Full Screen"
+            action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+        impl_->full_screen_item.keyEquivalentModifierMask = NSEventModifierFlagControl | NSEventModifierFlagCommand;
+        impl_->full_screen_item.identifier = @"toggle_full_screen";
+        [view_menu addItem:impl_->full_screen_item];
+        impl_->refresh_full_screen_item();
+        view_top.submenu = view_menu; [bar addItem:view_top];
         NSMenuItem* game_top = [[NSMenuItem alloc] initWithTitle:@"Game" action:nil keyEquivalent:@""];
         impl_->direct_menu = [[NSMenu alloc] initWithTitle:@"Game"];
         impl_->direct_menu.autoenablesItems = NO;
@@ -1908,6 +2042,35 @@ std::string NativeUI::menu_item_text(std::uint32_t menu, std::uint16_t item) con
 double NativeUI::presentation_scale() const {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::presentation_scale", [&] { return presentation_scale(); });
     return impl_->layout ? impl_->layout->scale : 1;
+}
+std::string NativeUI::window_request(std::string_view action, int width, int height) {
+    if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::window_request", [&] { return window_request(action, width, height); });
+    if (!impl_->primary_window) throw std::runtime_error("no game window");
+    const auto window = impl_->windows.at(impl_->primary_window);
+    const bool full = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    if (action == "zoom") [window zoom:nil];
+    else if (action == "size") {
+        if (width < 1 || height < 1 || width > 20000 || height > 20000) throw std::runtime_error("size needs a width and a height");
+        // Keep the top-left corner, as a drag of the bottom-right corner would.
+        const auto frame = window.frame;
+        auto next = [window frameRectForContentRect:NSMakeRect(0, 0, width, height)];
+        next.origin = NSMakePoint(frame.origin.x, NSMaxY(frame) - next.size.height);
+        [window setFrame:next display:YES];
+    } else if (action == "fullscreen-on" || action == "fullscreen-off") {
+        if (full != (action == "fullscreen-on")) [window toggleFullScreen:nil];
+    } else if (action != "report") throw std::runtime_error("unknown window request");
+    const auto content = [window contentRectForFrameRect:window.frame];
+    const auto bounds = impl_->logical_bounds.at(impl_->primary_window);
+    const auto canvas = impl_->geometry_snapshot()->canvas;
+    char text[512];
+    std::snprintf(text, sizeof text, "content %.1f %.1f %.1f %.1f; canvas %d %d; published %d %d; fit %.2f %.2f %.2f %.2f scale %.4f; "
+                  "%s; %s; backing %.0f", content.origin.x, content.origin.y, content.size.width, content.size.height,
+                  bounds[3] - bounds[1], bounds[2] - bounds[0], canvas.width, canvas.height,
+                  impl_->layout ? impl_->layout->host.x : 0., impl_->layout ? impl_->layout->host.y : 0.,
+                  impl_->layout ? impl_->layout->host.width : 0., impl_->layout ? impl_->layout->host.height : 0.,
+                  impl_->layout ? impl_->layout->scale : 0., full ? "full screen" : "windowed",
+                  impl_->adaptive ? "adaptive" : "legacy", window.backingScaleFactor);
+    return text;
 }
 void NativeUI::redraw_menu_bar() {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::redraw_menu_bar", [&] { return redraw_menu_bar(); });

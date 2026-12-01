@@ -19,15 +19,18 @@ struct PresentationRect {
     bool contains(PresentationPoint point) const;
 };
 struct PresentationLayout {
+    // The game's logical rectangle, and where it is drawn on the host (AppKit points, downward Y).
     PresentationRect logical, host;
-    // 1 unless the usable area is smaller than the logical one, which is then shown reduced to fit it.
     double scale = 1;
     PresentationPoint to_host(PresentationPoint point) const;
     PresentationPoint to_logical(PresentationPoint point) const;
     PresentationRect to_host(PresentationRect rectangle) const;
 };
-// The game's logical rectangle in AppKit points. There is no user-chosen scale: the canvas follows the window in points
-// (adaptive mode) or is the classic 800x600, and the display's backing scale only snaps the placement to device pixels.
-// The logical rectangle keeps its place unless the usable area is too small for it; then it is reduced, centered, to fit.
-PresentationLayout presentation_layout(PresentationRect logical, PresentationRect available, double backing);
+// The one transform between the primary window's view and the game canvas, used for drawing and for input alike.
+// The canvas is centred in the view. It is shown 1:1 when it fits; with `enlarge` (the classic 800x600 canvas of a legacy
+// screen) it is scaled up, aspect kept, to the largest size that fits; a canvas larger than the view is reduced to fit.
+// The rest of the view is letterbox: its points map outside the canvas. Placement snaps to device pixels.
+PresentationLayout presentation_fit(PresentationRect logical, PresentationRect view, double backing, bool enlarge);
+// An adaptive canvas is the view's size in whole points (never larger than the view), within the canvas bounds.
+GuiCanvas view_canvas(double width, double height);
 }

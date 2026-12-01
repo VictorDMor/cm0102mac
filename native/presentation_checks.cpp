@@ -9,45 +9,61 @@ bool close(double a, double b) { return std::abs(a - b) < 1e-8; }
 void point(PresentationPoint p, double x, double y) {
     require(close(p.x, x) && close(p.y, y), "Presentation point differs from expected geometry");
 }
+bool inside(const PresentationLayout& layout, PresentationPoint host) { return layout.logical.contains(layout.to_logical(host)); }
 }
 int main() {
     try {
-        const PresentationRect panel{500, 284, 800, 600}, desktop{0, 39, 1800, 1063};
+        // The canvas keeps the original window's logical place (here 500,284); the view is the primary window's content.
+        const PresentationRect classic{500, 284, 800, 600};
         for (double backing : {1., 2.}) {
-            // There is no user scale: a canvas that fits is shown at 1:1 in points, Retina or not.
-            const auto original = presentation_layout(panel, desktop, backing);
-            require(original.scale == 1 && original.host.width == 800 && original.host.height == 600,
-                    "Retina doubled the scale or changed the source extent");
-            point(original.to_host(PresentationPoint{500, 284}), 500, 284);
-            point(original.to_logical({900, 584}), 900, 584);
-            require(original.host.contains({500, 284}) && !original.host.contains({1300, 884}), "Half-open presentation edges changed");
-            const auto overlay = original.to_host(PresentationRect{600, 384, 120, 80});
-            require(overlay.x == 600 && overlay.y == 384 && overlay.width == 120 && overlay.height == 80,
-                    "Overlay lost its relative position or size");
-            // An adaptive canvas as large as the window in points (a 1512x982 MacBook window: 1512 x 890 usable under the
-            // menu bar and title bar) is 1:1 too, and fills the usable area.
-            const PresentationRect window{0, 0, 1512, 890}, usable{0, 39, 1512, 890};
-            const auto adaptive = presentation_layout(window, usable, backing);
-            require(adaptive.scale == 1 && adaptive.host.width == 1512 && adaptive.host.height == 890 && adaptive.host.y == 39,
-                    "A canvas as large as the window is not shown 1:1");
-            // A display smaller than the canvas reduces it to fit, centered, so it never becomes unreachable.
-            const auto small = presentation_layout(panel, {-900, -700, 640, 480}, backing);
-            require(small.scale == .8 && small.host.x == -900 && small.host.y == -700,
-                    "Small negative-origin display left content unreachable");
-            point(small.to_logical({-900, -700}), 500, 284);
-            const auto wide = presentation_layout(panel, {-2000, 50, 1920, 1400}, backing);
-            require(wide.scale == 1 && wide.host.x >= -2000 && wide.host.x + wide.host.width <= -80,
-                    "A relocated panel exceeds its monitor");
-            for (const auto& layout : {original, adaptive, small, wide})
+            // An adaptive canvas as large as the view (a 1512x890 MacBook window) is drawn 1:1 and fills it.
+            const PresentationRect view{0, 92, 1512, 890};
+            const auto adaptive = presentation_fit({500, 284, 1512, 890}, view, backing, false);
+            require(adaptive.scale == 1 && adaptive.host.x == 0 && adaptive.host.y == 92 && adaptive.host.width == 1512 &&
+                    adaptive.host.height == 890, "A canvas as large as the view is not drawn 1:1 over it");
+            point(adaptive.to_logical({0, 92}), 500, 284);
+            // Between a window growing and the game's rebuild, the old smaller canvas stays 1:1, centred, letterboxed.
+            const auto pending = presentation_fit(classic, view, backing, false);
+            require(pending.scale == 1 && pending.host.x == 356 && pending.host.y == 92 + 145, "A smaller adaptive canvas was scaled");
+            // A legacy screen's 800x600 canvas is scaled up to fit, aspect kept: 890/600 is the limit, non-integer.
+            const auto legacy = presentation_fit(classic, view, backing, true);
+            require(close(legacy.scale, 890. / 600) && close(legacy.host.height, 890) && legacy.host.y == 92 &&
+                    close(legacy.host.width, 800 * 890. / 600), "Legacy canvas not scaled up to fit the view");
+            require(close(legacy.host.x * backing, std::round(legacy.host.x * backing)), "Letterboxed placement not on a device pixel");
+            // Letterbox points (left and right bars here) map outside the canvas; the drawn rectangle's edges inside.
+            require(!inside(legacy, {1, 500}) && !inside(legacy, {1511, 500}) && !inside(legacy, {legacy.host.x - .5, 500}),
+                    "A letterbox point maps into the canvas");
+            require(inside(legacy, {legacy.host.x, legacy.host.y}) &&
+                    inside(legacy, {legacy.host.x + legacy.host.width - 1e-3, legacy.host.y + legacy.host.height - 1e-3}),
+                    "The drawn canvas edge maps outside the canvas");
+            point(legacy.to_logical({legacy.host.x + legacy.host.width / 2, legacy.host.y + legacy.host.height / 2}), 900, 584);
+            // A window shrunk below an adaptive canvas (rebuild pending) shows it reduced to fit, even without enlarge.
+            const auto reduced = presentation_fit({500, 284, 1600, 1000}, {0, 0, 800, 600}, backing, false);
+            require(reduced.scale == .5 && reduced.host.x == 0 && reduced.host.y == 50, "A larger canvas was not reduced to fit");
+            // Fullscreen on a 1800x1130 display: the adaptive canvas is the whole screen, 1:1.
+            const auto canvas = view_canvas(1800, 1130);
+            require(canvas == GuiCanvas{1800, 1130}, "Full-screen view did not give a full-screen canvas");
+            const auto fullscreen = presentation_fit({0, 0, double(canvas.width), double(canvas.height)}, {0, 0, 1800, 1130}, backing, false);
+            require(fullscreen.scale == 1 && fullscreen.host.width == 1800 && fullscreen.host.height == 1130, "Full-screen canvas not 1:1");
+            const auto legacy_full = presentation_fit(classic, {0, 0, 1800, 1130}, backing, true);
+            require(close(legacy_full.scale, 1130. / 600) && close(legacy_full.host.y, 0), "Legacy screen not letterboxed in full screen");
+            for (const auto& layout : {adaptive, pending, legacy, reduced, fullscreen, legacy_full})
                 for (PresentationPoint p : {PresentationPoint{500, 284}, {1299, 883}, {900.25, 401.75}, {-10, -20}}) {
                     const auto roundtrip = layout.to_logical(layout.to_host(p));
                     point(roundtrip, p.x, p.y);
+                    const auto back = layout.to_host(layout.to_logical(p));
+                    point(back, p.x, p.y);
                 }
         }
+        // The canvas never exceeds the view (a Retina half point does not round up) and stays within its bounds.
+        require(view_canvas(1512.5, 890.9999999) == GuiCanvas{1512, 891} && view_canvas(1512.4, 889.5) == GuiCanvas{1512, 889},
+                "View canvas rounding exceeds the view");
+        require(view_canvas(640, 480) == GuiCanvas{800, 600} && view_canvas(5000, 3000) == GuiCanvas{3200, 1800} &&
+                view_canvas(NAN, -1) == GuiCanvas{800, 600}, "View canvas left its bounds");
         bool rejected = false;
-        try { (void)presentation_layout({0, 0, 800, 600}, {0, 0, 0, 0}, 2); }
+        try { (void)presentation_fit({0, 0, 800, 600}, {0, 0, 0, 0}, 2, true); }
         catch (const std::invalid_argument&) { rejected = true; }
-        require(rejected, "Empty usable area accepted");
-        std::cout << "Presentation at 1:1 in points, Retina independence, monitor recovery, overlays and roundtrips passed\n";
+        require(rejected, "Empty view accepted");
+        std::cout << "Fit transform: 1:1, enlarge, reduce, letterbox, full screen, pixel snapping and roundtrips passed\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -18,12 +18,19 @@ the installed executable and personal-file preservation were verified.
 
 ## Controls
 
-There is no interface scale (removed 2026-11-30; the View menu went with it). The canvas is the Mac's own resolution in
-AppKit points: with New Screens on, the window's content size (800x600 up to the usable screen, resizable, one canvas pixel
-per point, drawn without interpolation and with the native vector text at the display's backing scale, so Retina is crisp);
-with New Screens off, the classic 800x600 canvas in a fixed window, shown 1:1 and reduced, centered, only when the usable
-screen is smaller than it. An `InterfaceScale` value in an old `Presentation.plist` is ignored.
-Legacy screens keep the 800x600 content at 1:1. The original nonactivating desktop backdrop remains a logical
+There is no interface scale (removed 2026-11-30). The user owns the window (2026-12-01): it fills the usable screen at
+first launch, is always resizable (minimum content 800x600), zooms with option-click on the green button or a title-bar
+double-click, and enters native full screen with the green button or View > Enter Full Screen (Control-Command-F;
+current macOS shows it as Globe-F and keeps Control-Command-F as a hidden alias). The game never resizes or moves it.
+An adaptive screen's canvas is the view's size in whole points (the whole screen in full screen), bounded to
+800x600–3200x1800, drawn 1:1 once the rebuild lands. Legacy screens and New Screens off keep the 800x600 canvas,
+scaled up to fit the window, aspect kept, letterboxed in dark grey. One fit (`presentation_fit`: centred; 1:1 when an
+adaptive canvas fits, otherwise the largest size that fits; offset snapped to device pixels) places the drawing and
+inverts every click and pointer reading, so a click on the letterbox maps outside the canvas, and between a resize and
+the game's rebuild the old canvas is drawn reduced or centred where clicks expect it (the rebuild waits for the next
+game event, normally the next mouse movement). The raster is drawn nearest-neighbour when one canvas pixel is a whole
+number of device pixels, filtered (medium) otherwise so 1-pixel lines and glyph stems keep an even weight; the vector
+text is drawn afterwards and stays crisp. The original nonactivating desktop backdrop remains a logical
 engine window, but its host window is hidden; it no longer covers the desktop
 around the game. Repeated original ShowWindow requests retain that policy.
 Overlays keep their relative position and scale.
@@ -173,20 +180,16 @@ restores the native scale/command menus.
 ## Coordinate and sampling model
 
 Legacy screens retain the original 800×600 bitmap and logical global rectangles.
-The first activating 800×600 panel anchors the scene. Related windows share one
-uniform affine transform; the larger nonactivating desktop background is excluded
-from scene sizing. Native z-order is retained. Drawing ports, regions and
-window_bounds remain in original logical coordinates.
+The first activating 800×600 panel anchors the scene. Related windows are placed
+by the primary view's fit (same origin and scale); the larger nonactivating
+desktop background stays hidden. Native z-order is retained. Drawing ports,
+regions and window_bounds remain in original logical coordinates.
 
 The primary panel has a native title bar, close/minimize controls and a shadow.
 Close queues the existing game quit event and leaves the window alive for the
-original save/quit prompts. Native frame rectangles wrap the scaled content;
-the title bar never reduces the engine's 800×600 drawing area. Dragging updates
-the shared input inverse and positions related panels, which attach as child
-windows when shown so they follow minimization. Layout refreshes retain the
-dragged center where the usable display allows it; choosing Fit explicitly
-recenters the window. Window geometry remains
-session-only; legacy screens resize through View's interface-scale menu.
+original save/quit prompts. Dragging or resizing refreshes the fit and
+positions related panels, which attach as child windows when shown so they
+follow minimization and full screen.
 
 ### Adaptive tactics pilot (2026-11-15)
 
@@ -201,8 +204,8 @@ register through `adaptive_screen_enabled`, retaining this single gate.
 
 The local tactics builders (`103b3c50` and its `103baec0` wrapper) accept a
 resizable logical canvas, bounded to 800×600–3200×1800. First entry uses the
-available screen at the selected fixed font scale; Fit uses 100% text and more
-canvas. Later edge resizing remembers the preferred dimensions for the session.
+window's view in points; resizing the window (after a live resize settles) or
+entering full screen gives the next rebuild the new size.
 Other screens and network sessions retain the legacy canvas. The full club
 roster page is not converted by this pilot.
 
@@ -233,12 +236,9 @@ updating only individual controls can invert grids beyond x799 or clip a footer
 below y599. The fixture checks positive grid extents and both footer hit targets
 at 800×600, 1200×680, 1280×900 and 1600×1000, then restores the legacy size.
 
-The usable `NSScreen.visibleFrame` excludes the menu bar and Dock; its native
-content rectangle also reserves the title bar. Fit uses the
-smaller width/height ratio and centers the scene; fixed choices retain the original
-center where possible, constrained to that usable area. Screen/backing notifications
-recompute the layout. Negative screen origins are valid. Alignment snaps inward
-to backing pixels, while the user scale remains in AppKit points.
+The default window frame is the main screen's `visibleFrame` (menu bar and Dock
+excluded). Move, resize, full-screen and screen/backing notifications recompute
+the fit from the primary view. Negative screen origins are valid.
 
 The original raster buffer remains byte-identical. Backgrounds, pictures, tiny
 bitmap masks and deliberately blurred shadows use direct nearest-neighbor Quartz
@@ -317,9 +317,10 @@ and the first typed letter reproduces the regression and verifies the correction
 
 ## Preference and isolation
 
-`Presentation.plist` (in `~/Library/Application Support/CM 01-02 Native/`, next to Runtime) is no longer read or written:
-it only anchors the folder of the other host preferences. A file left by an older build, with or without an `InterfaceScale`
-value, is ignored.
+`Presentation.plist` (in `~/Library/Application Support/CM 01-02 Native/`, next to Runtime) keeps the window frame
+outside full screen and whether the game was in full screen (Version 2: `Frame`, `FullScreen`), written shortly after
+each change. A frame that is corrupt, smaller than 800x600 content or not inside a screen's usable area falls back to
+the default. A Version 1 file (an old `InterfaceScale`) is ignored.
 
 No calendar, RNG, match, scheduler, serialization, background selector or semantic
 replacement was added or changed. The manifest remains 37 entries: 34 Date and

@@ -17,7 +17,7 @@ struct State;
 // status.json. Requests name original commands, controls and keys; none
 // carries a screen position, and none changes what the game simulates.
 struct AutomationRequest {
-    enum class Kind { command, control, key, text, snapshot, memory, profile, capture, sharing, drag, menu, wheel, quit, dialog, activate, print } kind{};
+    enum class Kind { command, control, key, text, snapshot, memory, profile, capture, sharing, drag, menu, wheel, quit, dialog, activate, print, window } kind{};
     // Inputs reach the game and wait for an idle screen; the other requests
     // only observe, at any event boundary.
     bool input() const {

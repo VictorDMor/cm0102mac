@@ -112,7 +112,7 @@ def send(directory, request, timeout=600, settle=0.5):
     if not done["result"].startswith("ok"):
         return done["result"], done, 0.0
     verb = request.split()[0]
-    if verb in ("snapshot", "memory"):
+    if verb in ("snapshot", "memory", "window"):
         return done["result"], done, time.time() - started
     # A request may quit the game (the quit confirmation's yes).
     final = settled(directory, settle, timeout, f"the game after request {sequence}", exit_ok=True)

@@ -169,6 +169,21 @@ AutomationRequest parse(std::uint64_t sequence, const std::string& line) {
         input >> action >> request.name;
         if (action == "stop" && request.name.empty()) {}
         else if (action != "start" || !valid_name(request.name)) throw std::runtime_error("capture needs start and a short lowercase name, or stop");
+    } else if (verb == "window") {
+        // Test-only host window control: zoom, size W H, fullscreen on|off, report.
+        request.kind = AutomationRequest::Kind::window;
+        std::string action;
+        input >> action;
+        if (action == "size") {
+            int width = 0, height = 0; input >> width >> height;
+            if (!input || width < 1 || height < 1 || width > 20000 || height > 20000) throw std::runtime_error("window size needs a width and a height");
+            request.address = std::uint32_t(width); request.size = std::uint32_t(height);
+        } else if (action == "fullscreen") {
+            std::string state; input >> state;
+            if (state != "on" && state != "off") throw std::runtime_error("window fullscreen needs on or off");
+            action += "-" + state;
+        } else if (action != "zoom" && action != "report") throw std::runtime_error("window needs zoom, size, fullscreen or report");
+        request.name = action;
     } else if (verb == "memory") {
         request.kind = AutomationRequest::Kind::memory;
         std::string address, size;

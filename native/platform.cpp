@@ -205,6 +205,8 @@ struct NativePlatform::Impl {
             if (request.kind == Kind::snapshot) {
                 for (const auto& path : user_interface().save_window_images(automation->output("snapshots", request.name)))
                     result += (result.empty() ? "" : " ") + path.string();
+            } else if (request.kind == Kind::window) {
+                result = user_interface().window_request(request.name, int(request.address), int(request.size));
             } else if (request.kind == Kind::profile) {
                 if (request.name.empty()) { guest_profiler::reset(1000000); guest_profiler::start(s); result = "sampling"; }
                 else if (!guest_profiler::running()) throw std::runtime_error("not sampling");
