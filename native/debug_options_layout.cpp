@@ -1,4 +1,5 @@
 #include "debug_options_layout.hpp"
+#include "ui_kit.hpp"
 #include <algorithm>
 #include <array>
 
@@ -24,7 +25,7 @@ DebugOptionsLayout debug_options_layout(GuiCanvas canvas, std::span<const unsign
     out.panel = {sides[1].left, bands[1].top, sides[1].right, bands[1].bottom};
 
     // Title, body and the two footer rows, inside a 10px margin.
-    constexpr int title_height = 45, button_height = 30, margin = 10, row_gap = 6;
+    constexpr int title_height = ui::token::title, button_height = ui::token::button_height, margin = ui::token::margin, row_gap = ui::token::gap;
     const std::array<FormTrack, 3> inset{{{margin}, {0, 1}, {margin}}};
     const auto inner_columns = form_tracks(out.panel, inset, true);
     const ScreenRect inner{inner_columns[1].left, out.panel.top, inner_columns[1].right, out.panel.bottom};
@@ -41,10 +42,8 @@ DebugOptionsLayout debug_options_layout(GuiCanvas canvas, std::span<const unsign
     const auto cells = form_tracks(rows[5], utility, true);
     out.all_on = cells[0];
     out.all_off = cells[2];
-    // Cancel and OK are equal cells at the right.
-    constexpr int footer_width = 300;
-    const std::array<FormTrack, 2> foot{{{0, 1}, {footer_width}}};
-    out.footer = form_tracks(rows[7], foot, true)[1];
+    // Cancel and OK are the kit's button row: equal cells at the right, in one rectangle (the game's two-column grid).
+    out.footer = ui::buttons(rows[7], {2}).trailing;
 
     // Pack the groups into columns and pages, in order; a group is never split.
     const auto height = [&](unsigned group) { return m.heading + int(rows_per_group[group]) * m.row; };

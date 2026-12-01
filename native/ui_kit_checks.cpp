@@ -1,0 +1,217 @@
+// Pure checks of the New Screens kit's geometry (ui_kit.hpp): the dialog and the button row at every canvas of the
+// sweep, mutants that their validators must refuse, the God Mode and club-picker footers on the kit's row, the geometry
+// time and that a steady-state solve allocates nothing. No guest, no snapshot.
+#include "debug_club_picker_layout.hpp"
+#include "debug_options_layout.hpp"
+#include "ui_kit.hpp"
+#include <yoga/Yoga.h>
+#include <cmath>
+#include <memory>
+#include <random>
+#include <chrono>
+#include <cstdlib>
+#include <iostream>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+std::size_t allocations = 0;
+}
+void* operator new(std::size_t size) {
+    ++allocations;
+    if (void* p = std::malloc(size ? size : 1)) return p;
+    throw std::bad_alloc();
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+using namespace cm::aot;
+
+namespace {
+void require(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+template <class F> void require_refused(F&& check, const char* mutant) {
+    require(!check().empty(), std::string("the validator accepted the mutant: ") + mutant);
+}
+std::string size_text(GuiCanvas c) { return std::to_string(c.width) + "x" + std::to_string(c.height); }
+
+std::vector<GuiCanvas> canvases() {
+    std::vector<GuiCanvas> sizes{{800, 600}, {801, 601}, {800, 900}, {1440, 600}, {1280, 900}, {3200, 1800}, {1000, 770},
+                                 {1024, 768}, {1800, 1035}, {1512, 982}};
+    for (const int height : {600, 770, 1035, 1500})
+        for (int width = 800; width <= 2000; width += 40) sizes.push_back({width, height});
+    return sizes;
+}
+
+// The club picker's parts: none may overlap another or leave the panel (the same rule the debugging checks apply).
+std::string picker_problem(const ClubPickerLayout& l) {
+    std::vector<ScreenRect> parts{l.title, l.continent_label, l.continent_previous, l.continent_name, l.continent_next,
+        l.nation_label, l.nation_previous, l.nation_name, l.nation_next, l.search_label, l.search_field, l.search_clear,
+        l.count, l.body, l.previous, l.page, l.next, l.message, l.cancel, l.select};
+    for (const auto& h : l.heading) parts.push_back(h);
+    const auto overlap = [](ScreenRect a, ScreenRect b) { return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
+    for (unsigned i = 0; i < parts.size(); ++i) {
+        const auto p = parts[i];
+        if (p.width() <= 0 || p.height() <= 0) return "empty part " + std::to_string(i);
+        if (p.left < l.panel.left || p.top < l.panel.top || p.right > l.panel.right || p.bottom > l.panel.bottom) return "part outside the panel " + std::to_string(i);
+        for (unsigned j = i + 1; j < parts.size(); ++j)
+            if (overlap(p, parts[j])) return "parts " + std::to_string(i) + " and " + std::to_string(j) + " overlap";
+    }
+    return {};
+}
+
+// The solver as form_layout.cpp had it before the pool: a fresh config and nodes for every call. The pooled one must give the
+// same rectangles whatever it solved before (an earlier version kept a node's other-axis minimum from the last solve).
+std::vector<ScreenRect> fresh_tracks(ScreenRect available, std::span<const FormTrack> tracks, bool horizontal) {
+    using Node = std::unique_ptr<YGNode, decltype(&YGNodeFree)>;
+    std::unique_ptr<YGConfig, decltype(&YGConfigFree)> config{YGConfigNew(), YGConfigFree};
+    YGConfigSetPointScaleFactor(config.get(), 1);
+    std::vector<Node> nodes;
+    nodes.emplace_back(YGNodeNewWithConfig(config.get()), YGNodeFree);
+    const auto root = nodes.front().get();
+    YGNodeStyleSetWidth(root, float(available.width()));
+    YGNodeStyleSetHeight(root, float(available.height()));
+    YGNodeStyleSetFlexDirection(root, horizontal ? YGFlexDirectionRow : YGFlexDirectionColumn);
+    for (const auto track : tracks) {
+        nodes.emplace_back(YGNodeNewWithConfig(config.get()), YGNodeFree);
+        const auto child = nodes.back().get();
+        YGNodeInsertChild(root, child, YGNodeGetChildCount(root));
+        YGNodeStyleSetFlexBasis(child, float(track.minimum));
+        YGNodeStyleSetFlexGrow(child, track.grow);
+        if (horizontal) {
+            YGNodeStyleSetMinWidth(child, float(track.minimum));
+            if (track.maximum) YGNodeStyleSetMaxWidth(child, float(track.maximum));
+        } else {
+            YGNodeStyleSetMinHeight(child, float(track.minimum));
+            if (track.maximum) YGNodeStyleSetMaxHeight(child, float(track.maximum));
+        }
+    }
+    YGNodeCalculateLayout(root, float(available.width()), float(available.height()), YGDirectionLTR);
+    std::vector<ScreenRect> result;
+    for (unsigned i = 0; i < tracks.size(); ++i) {
+        const auto node = YGNodeGetChild(root, i);
+        const int x = available.left + int(std::lround(YGNodeLayoutGetLeft(node))), y = available.top + int(std::lround(YGNodeLayoutGetTop(node)));
+        result.push_back({x, y, x + int(std::lround(YGNodeLayoutGetWidth(node))), y + int(std::lround(YGNodeLayoutGetHeight(node)))});
+    }
+    return result;
+}
+
+void solver_matches_fresh() {
+    std::mt19937 random(7);
+    const auto pick = [&](int low, int high) { return int(low + random() % unsigned(high - low + 1)); };
+    for (int round = 0; round < 3000; ++round) {
+        std::vector<FormTrack> tracks;
+        const int count = pick(1, 12);
+        for (int i = 0; i < count; ++i) {
+            const int minimum = pick(0, 200);
+            tracks.push_back({minimum, pick(0, 3) == 0 ? float(pick(1, 3)) : 0.f, pick(0, 4) == 0 ? minimum + pick(0, 150) : 0});
+        }
+        const ScreenRect area{pick(0, 200), pick(0, 200), 0, 0};
+        const ScreenRect box{area.left, area.top, area.left + pick(0, 1500), area.top + pick(0, 1200)};
+        const bool horizontal = pick(0, 1);
+        const auto expected = fresh_tracks(box, tracks, horizontal), actual = form_tracks(box, tracks, horizontal);
+        require(expected == actual, "the pooled solver differs from a fresh one in round " + std::to_string(round));
+    }
+}
+
+void sweep() {
+    for (const auto size : canvases()) {
+        const std::string at = size_text(size);
+        for (unsigned count = 1; count <= ui::max_buttons; ++count) {
+            const auto d = ui::dialog(size, {145, 390, ui::token::dialog_cap, {count, 0, 0}});
+            require(d.fits, "the holiday-sized dialog must fit at " + at);
+            const auto reason = ui::problem(d, size);
+            require(reason.empty(), "dialog at " + at + " with " + std::to_string(count) + " buttons: " + std::string(reason));
+            require(d.panel.width() == std::min(800, size.width - 130), "capped panel width at " + at);
+            // Two classic buttons are 150 wide when the text is short and never above 190.
+            if (count == 2) require(d.row.width == 150 && d.row.trailing.width() == 300, "two short buttons are 150 wide at " + at);
+        }
+        // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
+        require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
+        // A leading cluster stays left of the trailing group, in order.
+        const auto row = ui::buttons({110, 500, size.width - 20, 535}, {4, 2, 120});
+        require(ui::problem(row).empty() && row.cell[1].right <= row.cell[2].left && row.cell[0].left == 110, "a pager and two buttons at " + at);
+        // The God Mode and club-picker footers use the same row.
+        std::vector<unsigned> groups{6, 5, 4, 7};
+        const auto god = debug_options_layout(size, groups);
+        require(god.footer.height() == ui::token::button_height && god.footer.width() == 2 * 150, "God Mode footer is the kit's row at " + at);
+        const auto picker = club_picker_layout(size);
+        require(picker_problem(picker).empty(), "club picker at " + at + ": " + picker_problem(picker));
+        require(picker.cancel.height() == ui::token::button_height && picker.select.height() == ui::token::button_height &&
+                picker.cancel.width() == picker.select.width() && picker.cancel.width() >= ui::token::button_floor &&
+                picker.cancel.width() <= ui::token::button_max && picker.cancel.right == picker.select.left, "club picker footer is the kit's row at " + at);
+        if (size.width >= 960 + 130) require(picker.cancel.width() == 150, "the wide picker's buttons are 150 wide at " + at);
+    }
+}
+
+void mutants() {
+    const GuiCanvas size{1280, 900};
+    const auto good = ui::dialog(size, {145, 390, ui::token::dialog_cap, {2, 0, 0}});
+    require(ui::problem(good, size).empty(), "the unmutated dialog must pass");
+    const auto shifted = [&](auto edit) { auto d = good; edit(d); return std::string(ui::problem(d, size)); };
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.panel.left += 5; d.panel.right += 5; }); }, "panel moved 5 px");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.panel.left = d.area.left; d.panel.right = d.area.right; }); }, "panel not capped");
+    require_refused([&] { return shifted([&](ui::Dialog& d) { d.panel.right = size.width; d.footer.right = size.width; }); }, "panel at the canvas edge");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.footer.left -= 20; }); }, "footer wider than the panel");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.footer.top = d.panel.bottom - 5; }); }, "footer over the panel");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.panel.left = 20; d.panel.right = 820; d.footer.left = 20; d.footer.right = 820; }); }, "panel over the career menu");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.fits = false; }); }, "dialog flagged as not fitting");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[1].left += 5; d.row.cell[1].right += 5; }); }, "a button moved 5 px");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[0].right -= 10; }); }, "a button 10 px narrower");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[1].left = d.row.cell[0].right - 20; }); }, "two buttons overlapping");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[1].right = d.row.cell[1].left; }); }, "the primary hidden");
+    require_refused([&] { return shifted([](ui::Dialog& d) { std::swap(d.row.cell[0], d.row.cell[1]); }); }, "two buttons swapped");
+    require_refused([&] { return shifted([&](ui::Dialog& d) { d.row.cell[1].right = size.width + 5; }); }, "a button past the canvas");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[0].bottom += 3; }); }, "a button of another height");
+    require_refused([&] { return shifted([](ui::Dialog& d) { d.row.count = 0; }); }, "no buttons");
+    // A canvas too short for the dialog and its footer is a decline, not a clipped dialog.
+    const auto short_canvas = ui::dialog({800, 580}, {145, 390, ui::token::dialog_cap, {2, 0, 0}});
+    require(!short_canvas.fits && !ui::problem(short_canvas, {800, 580}).empty(), "a canvas too short must not fit");
+}
+
+void time_and_allocations() {
+    const GuiCanvas size{2000, 1500};
+    // Warm the pool, then count.
+    for (int i = 0; i < 4; ++i) (void)ui::dialog(size, {145, 390, 800, {3, 0, 0}});
+    std::vector<double> micros;
+    micros.reserve(1000);
+    const auto before = allocations;
+    for (int i = 0; i < 1000; ++i) {
+        const auto begin = std::chrono::steady_clock::now();
+        const auto d = ui::dialog(size, {145, 390, 800, {3, 0, 0}});
+        micros.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+        require(d.fits, "dialog fits for the timing");
+    }
+    // The pool owns the config and the nodes; what remains is Yoga's own flex-line vectors, one or two per solve.
+    const auto per_call = double(allocations - before) / 1000;
+    require(per_call <= 2.0, "a steady-state dialog allocates " + std::to_string(per_call) + " times per call (more than Yoga's own flex line)");
+    std::sort(micros.begin(), micros.end());
+    std::cout << "dialog geometry at 2000x1500: median " << micros[micros.size() / 2] << " us, worst " << micros.back() << " us, " << per_call << " allocations per call (Yoga's flex lines)" << std::endl;
+    require(micros[micros.size() / 2] <= 200, "dialog geometry is more than four times its 50 us budget");
+    std::vector<unsigned> groups{6, 5, 4, 7, 3, 9};
+    micros.clear();
+    for (int i = 0; i < 200; ++i) {
+        const auto begin = std::chrono::steady_clock::now();
+        (void)debug_options_layout({3200, 1800}, groups);
+        micros.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+    }
+    std::sort(micros.begin(), micros.end());
+    std::cout << "God Mode geometry at 3200x1800: median " << micros[micros.size() / 2] << " us" << std::endl;
+    require(micros[micros.size() / 2] <= 200, "God Mode geometry is more than four times its 50 us budget");
+}
+}
+
+int main() {
+    try {
+        solver_matches_fresh();
+        sweep();
+        mutants();
+        time_and_allocations();
+        std::cout << "ui kit: dialog and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "ui kit check failed: " << e.what() << std::endl;
+        return 1;
+    }
+}

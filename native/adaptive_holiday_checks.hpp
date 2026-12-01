@@ -2,8 +2,8 @@
 // capture, with the original's own setting links clicked for the other states (each link carries its value,
 // so its measured width changes). Built with New Screens off and on at six canvases; the adaptive run keeps
 // every control, command, record and RNG draw and only moves them: a panel centered under the title bars and
-// at most 800 wide, the settings carried with its left edge, and two equal 190px buttons right-aligned under
-// it. Mutants of each geometric promise must be refused by the same checker. The calendar mode of the return date
+// at most 800 wide, the settings carried with its left edge, and the kit's two equal button cells (150-190 wide, 35 high)
+// right-aligned under it. Mutants of each geometric promise must be refused by the same checker. The calendar mode of the return date
 // (holiday_return.hpp) is a sixth state: a list of seven columns and eight rows and three equal buttons. Needs TransferScene
 // (adaptive_transfer_status_checks.hpp) and require_rejected (adaptive_paged_checks.hpp).
 struct HolidayShape { int panel = -1, list = -1, footer = -1; bool calendar = false; };
@@ -17,6 +17,16 @@ inline HolidayShape holiday_shape(TransferScene& t) {
         else if (box == ScreenRect{100, 555, 790, 590} && (columns == 2 || columns == 3) && rows == 1) r.footer = int(i);
     }
     return r;
+}
+
+// What the generic audit needs to know about the dialog: the panel, the list inside it and the footer's buttons.
+inline ScreenAuditSpec holiday_audit(const HolidayShape& shape) {
+    ScreenAuditSpec spec;
+    spec.name = "Holiday";
+    spec.panel = shape.panel;
+    spec.members = {shape.panel, shape.list};
+    spec.footers = {shape.footer};
+    return spec;
 }
 
 #include "holiday_return_checks.hpp"
@@ -57,7 +67,8 @@ inline void verify_holiday(TransferScene& t, GuiCanvas size, const HolidayShape&
             (name + ": settings list not inside the panel").c_str());
     // Buttons: two equal cells under the panel, right-aligned to it, inside the canvas.
     require(footer.right == panel.right && footer.top == panel.bottom + 10 && footer.bottom == footer.top + 35 && footer.bottom <= size.height - 10 &&
-            footer.width() == std::min(panel.width(), (shape.calendar ? 3 : 2) * 190), (name + ": footer not compact under the panel").c_str());
+            footer.width() >= (shape.calendar ? 3 : 2) * cm::aot::ui::token::button_min && footer.width() <= (shape.calendar ? 3 : 2) * cm::aot::ui::token::button_max,
+            (name + ": footer not compact under the panel").c_str());
     const auto buttons = holiday_footer_buttons(t, shape);
     require_equal_buttons(buttons, shape.calendar ? 3u : 2u, size, name);
     for (const auto& b : buttons)
@@ -149,6 +160,7 @@ void holiday_builder(const char* path) {
                     t.rebuild(size);
                     shape = holiday_shape(t);
                     require(shape.panel >= 0 && shape.list >= 0 && shape.footer >= 0, "Original holiday panels absent");
+                    cm::aot::ui::clear_last_decline();
                     old = t.layout(records, "Holiday");
                     if (!on || size.original()) {
                         require(t.s.memory.copy_out(t.display, 0x129da8) == old, "Legacy holiday changed");
@@ -157,6 +169,8 @@ void holiday_builder(const char* path) {
                         pick(); return;
                     }
                     verify_holiday(t, size, shape, old, "Holiday");
+                    screen_audit(t, size, holiday_audit(shape), old);
+                    audit_refresh_stable(t, "Holiday");
                     pick();
                 };
                 // Flip settings through the original handler (a result of -11 asks for the same screen again).
@@ -174,6 +188,10 @@ void holiday_builder(const char* path) {
                 const GuiCanvas canvas = adaptive ? GuiCanvas{1280, 900} : GuiCanvas{800, 600};
                 build(canvas);
                 const auto opened = t.meanings();
+                if (adaptive && scenario == 0) {
+                    audit_layout_time(t, "Holiday", {GuiCanvas{801, 601}, GuiCanvas{2000, 1500}, GuiCanvas{3200, 1800}});
+                    build(canvas);
+                }
                 if (scenario >= 1 && scenario <= 3) require(flip(scenario - 1), "Holiday has no such setting");
                 if (scenario == 4) for (unsigned k = 0; k < 7; ++k) require(flip(k), "Holiday has too few settings");
                 // The calendar: the host's link (action 3, value 13) turns the same screen into the month grid.
@@ -194,8 +212,13 @@ void holiday_builder(const char* path) {
                     c.put32(t.manager + 4, 0);
                     require(!adaptive_screen_available(t.s, 0x101c9eb0), "Holiday gate accepted a missing instance");
                     c.put32(t.manager + 4, t.instance);
-                    for (const auto size : transfer_canvases()) build(size);
-                    build({1000, 770});
+                    // The width sweep runs for the settings as opened and for the calendar; the other states use the older six.
+                    // (The calendar takes every other canvas of the sweep: each build runs the original picker on every control.)
+                    if (scenario == 0 || scenario == 5) {
+                        const auto sweep = audit_canvases();
+                        for (std::size_t k = 0; k < sweep.size(); ++k) if (scenario == 0 || k < 6 || k % 2 == 0) build(sweep[k]);
+                    }
+                    else { for (const auto size : transfer_canvases()) build(size); build({1000, 770}); }
                     build(canvas);
                     // The original in-place refresh keeps the layout's bounds.
                     std::vector<std::uint8_t> boxes, again;
@@ -212,6 +235,7 @@ void holiday_builder(const char* path) {
                     const auto saved = t.s.memory.copy_out(t.display, 0x129da8);
                     const auto restore = [&] { t.s.memory.copy_in(t.display, saved); };
                     verify();
+                    audit_mutants(t, holiday_audit(shape), old, [&] { screen_audit(t, canvas, holiday_audit(shape), old); });
                     {   // the panel stays at its classic rectangle
                         c.put32(t.grid(shape.panel), 110); c.put32(t.grid(shape.panel) + 8, 780);
                         c.put32(t.grid(shape.panel) + 4, 145); c.put32(t.grid(shape.panel) + 12, 535);

@@ -1,0 +1,65 @@
+#pragma once
+#include "guest_screen.hpp"
+#include "gui_guest_scope.hpp"
+#include "ui_kit.hpp"
+#include <chrono>
+#include <span>
+#include <string_view>
+
+// The kit's guest-facing layers (docs/new-screens-framework.md, section 2). Binding is read-only: it matches a skeleton's
+// slots against the display's grids and controls and either fills them or returns a `Decline`. Commit writes: it opens the
+// guest scope that restores registers and stack, and only its methods write rectangles, text bounds, flags and rows.
+// A screen therefore reads: bind, compute the geometry, `problem()`, and only then construct the `Commit`.
+namespace cm::aot::ui {
+struct Decline {
+    std::string_view reason, slot;
+    explicit operator bool() const { return !reason.empty(); }
+};
+// A grid the skeleton expects, found by its classic rectangle and column range (and rows, 0 for any).
+struct GridSlot {
+    std::string_view name;
+    ScreenRect classic;
+    unsigned min_columns = 1, max_columns = 1, rows = 0;
+};
+unsigned grid_count(const GuestScreen&);
+unsigned control_count(const GuestScreen&);
+// found[i] receives the index of the grid for slots[i]. Two grids for one slot or no grid for it is a decline.
+Decline bind_grids(const GuestScreen&, std::span<const GridSlot> slots, std::span<int> found);
+// Every control owned by no grid must sit at one of the kept rectangles (title, subtitle, intro), in the career menu's
+// column (right edge at most 110) or have none; an unknown one means the builder is not the shape the skeleton was written for.
+Decline bind_standalone(const GuestScreen&, std::span<const ScreenRect> kept);
+// Declines are logged (stderr with CM_UI_DECLINES=1) and the latest one is kept for the checker.
+void note_decline(std::string_view screen, Decline);
+struct DeclineRecord { std::string_view screen, reason, slot; };
+DeclineRecord last_decline();
+void clear_last_decline();
+
+// What one layout pass cost, for the checker: the kit's own part (binding, geometry, validation) and the commit (which is
+// mostly AutoGrid's measure and publish, original routines run once per grid). Filled by `Stopwatch`.
+struct LayoutTiming { double kit_us = 0, commit_us = 0; };
+LayoutTiming last_timing();
+class Stopwatch {
+    std::chrono::steady_clock::time_point begin_, committed_{};
+public:
+    Stopwatch() : begin_(std::chrono::steady_clock::now()) {}
+    void commit_starts() { committed_ = std::chrono::steady_clock::now(); }
+    ~Stopwatch();
+};
+
+// The commit point. Constructing it saves the guest's registers and stack and makes room below the stack pointer, as the
+// layouts do; the destructor restores them. Nothing here can fail.
+class Commit {
+    GuiGuestScope preserve_;
+public:
+    guest::Cpu& c;
+    const GuestScreen& screen;
+    Commit(State&, guest::Cpu&, const GuestScreen&);
+    // A standalone control's rectangle; its text bounds follow when they mirrored the old rectangle.
+    void place(std::uint32_t control, ScreenRect box) const;
+    // A grid's rectangle, then AutoGrid's own measure and publish.
+    void grid(std::uint32_t grid, ScreenRect box, bool equal_columns = false) const;
+    // A footer: equal columns flagged, the group's rectangle, measure and publish, then every button's text bounds kept
+    // inside its own cell (the hit rectangle and the drawn text must agree). `controls` is the display's control count.
+    void button_row(unsigned grid_index, const ButtonRow&, unsigned controls) const;
+};
+}

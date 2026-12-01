@@ -21,10 +21,14 @@
 #include "debug_match_results.hpp"
 #include "preferences_actions.hpp"
 #include "parallel_matches.hpp"
+#include "ui_kit_screen.hpp"
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <tuple>
 #include <unistd.h>
 
 using namespace cm::aot;
@@ -1132,6 +1136,7 @@ void player_builder(const char* path, unsigned section = 1) {
 #include "adaptive_hall_of_fame_checks.hpp"
 #include "adaptive_manager_status_checks.hpp"
 #include "adaptive_job_information_checks.hpp"
+#include "adaptive_screen_audit.hpp"
 #include "adaptive_holiday_checks.hpp"
 
 void holiday_digest_scene(const char* path) {

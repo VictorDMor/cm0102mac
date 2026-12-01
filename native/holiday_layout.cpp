@@ -1,80 +1,82 @@
-#include "paged_screen_layout.hpp"
+#include "holiday_layout.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
+namespace {
+constexpr ScreenRect panel_box{110, 145, 780, 535}, list_box{130, 250, 760, 535}, intro_box{110, 165, 780, 200},
+                     footer_box_classic{100, 555, 790, 590};
+}
+
+HolidayGeometry holiday_geometry(GuiCanvas canvas, unsigned buttons) {
+    HolidayGeometry g;
+    g.dialog = ui::dialog(canvas, {panel_box.top, panel_box.height(), ui::token::dialog_cap, {buttons, 0, 0}});
+    const auto& panel = g.dialog.panel;
+    g.list = {panel.left + (list_box.left - panel_box.left), list_box.top, panel.right - (panel_box.right - list_box.right), list_box.bottom};
+    g.lead = panel.left - panel_box.left;
+    g.trail = panel.right - panel_box.right;
+    return g;
+}
+
 // Holiday (builder 0x101c9eb0, opener 0x101c9e70, the Manager menu's "Go on holiday"): a panel at
 // 110,145-780,535 with an intro paragraph above a one-column list of thirteen rows at 130,250-760,535 (seven
 // settings, each a text and a link that carries its current value, in two groups), and a Yes/No footer. The
-// original builder keeps every text, link and command; this pass turns it into the same kind of dialog as the
-// message screens: the panel centered under the title bars and at most 800 wide, the settings' text and their
-// links carried with its left edge (a full line follows its right edge), and the two buttons as equal 190px
-// cells right-aligned under the panel. The rows keep their height, so the panel keeps its classic height.
-// In calendar mode (holiday_return.hpp) the list is a grid of seven columns and the footer holds three buttons:
-// the grid keeps its classic top and bottom and takes the panel's width in seven equal columns, and the three
-// buttons are equal 190px cells like the two.
+// original builder keeps every text, link and command; this pass turns it into a kit dialog (ui_kit.hpp): the panel
+// centered under the title bars and at most 800 wide, the settings' text and their links carried with its left edge (a
+// full line follows its right edge), and the footer's buttons as one row of equal cells right-aligned under the panel.
+// The rows keep their height, so the panel keeps its classic height.
+// In calendar mode (holiday_return.hpp) the list is a grid of seven columns and the footer holds three buttons: the grid
+// keeps its classic top and bottom and takes the panel's width in seven equal columns.
 void layout_holiday(State& s, std::uint32_t display, GuiCanvas canvas) {
-    using namespace paged_screen;
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
-    constexpr ScreenRect panel_box{110, 145, 780, 535}, list_box{130, 250, 760, 535}, intro_box{110, 165, 780, 200},
-                         footer_box_classic{100, 555, 790, 590};
-    int panel = -1, list = -1, footer = -1;
-    bool ambiguous = false;
-    const auto claim = [&](int& slot, unsigned i) { ambiguous |= slot >= 0; slot = int(i); };
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
-    for (unsigned i = 0; i < grids; ++i) {
-        const auto grid = screen.grid(i);
-        const auto box = screen.rect(grid);
-        if (box == panel_box && screen.columns(grid) == 1 && screen.rows(grid) == 1) claim(panel, i);
-        else if (box == list_box && (screen.columns(grid) == 1 || screen.columns(grid) == 7)) claim(list, i);
-        else if (box == footer_box_classic && (screen.columns(grid) == 2 || screen.columns(grid) == 3) && screen.rows(grid) == 1) claim(footer, i);
-    }
-    if (ambiguous || panel < 0 || list < 0 || footer < 0) return;
+    // Binding: read-only. Any decline leaves the screen as the builder made it.
+    const ui::GridSlot slots[]{
+        {"panel", panel_box, 1, 1, 1}, {"list", list_box, 1, 7, 0}, {"footer", footer_box_classic, 2, 3, 1}};
+    int found[3];
+    const char* const screen_name = "holiday";
+    if (const auto decline = ui::bind_grids(screen, slots, found)) return ui::note_decline(screen_name, decline);
+    const int panel = found[0], list = found[1], footer = found[2];
+    const unsigned list_columns = screen.columns(screen.grid(list));
+    if (list_columns != 1 && list_columns != 7) return ui::note_decline(screen_name, {"columns", "list"});
     const auto list_grid = screen.grid(list);
     const unsigned rows = screen.rows(list_grid);
     // A scrollbar narrows the column and is not ours to move; keep that state as built.
-    if (!rows || rows > 30 || c.u8(list_grid + 0xbef)) return;
+    if (!rows || rows > 30) return ui::note_decline(screen_name, {"rows", "list"});
+    if (c.u8(list_grid + 0xbef)) return ui::note_decline(screen_name, {"scrollbar", "list"});
+    // The title and subtitle are the shell's (already at this canvas's width, or still classic) and the intro is ours.
+    const ScreenLayout shell{canvas}, classic{GuiCanvas{}};
+    const ScreenRect kept[]{shell.title(), shell.subtitle(), classic.title(), classic.subtitle(), intro_box};
+    if (const auto decline = ui::bind_standalone(screen, kept)) return ui::note_decline(screen_name, decline);
 
-    const ScreenLayout shell{canvas};
-    constexpr int gap = 10, button_height = 35;
-    auto available = shell.content(panel_box.top);
-    const int width = std::min(800, available.width());
-    available.left += (available.width() - width) / 2; available.right = available.left + width;
-    const ScreenRect body{available.left, panel_box.top, available.right, panel_box.bottom};
-    // The dialog and its buttons must fit under the title bars; otherwise it stays as built.
-    if (body.bottom + gap + button_height > canvas.height - 10) return;
-    const ScreenRect list_after{body.left + (list_box.left - panel_box.left), list_box.top,
-                                body.right - (panel_box.right - list_box.right), list_box.bottom};
-    const int lead = body.left - panel_box.left, trail = body.right - panel_box.right;
-    const int total = std::min(body.width(), int(screen.columns(screen.grid(footer))) * 190);
-    const ScreenRect buttons{body.right - total, body.bottom + gap, body.right, body.bottom + gap + button_height};
+    // Geometry: pure, and checked before the first write.
+    const unsigned buttons = screen.columns(screen.grid(footer));
+    const auto g = holiday_geometry(canvas, buttons);
+    if (!g.dialog.fits) return ui::note_decline(screen_name, {"canvas too small", "dialog"});
+    if (const auto reason = ui::problem(g.dialog, canvas); !reason.empty()) return ui::note_decline(screen_name, {reason, "dialog"});
+    const unsigned controls = ui::control_count(screen);
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
+    // Commit.
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         const int owner = c.i16(at + 0x72), left = c.i32(at + 0x28), right = c.i32(at + 0x2c);
         if (owner == list) {
             // A full line follows the list's right edge; a link measured to its words keeps its width.
             if (left && right) {
-                c.put32(at + 0x28, left + lead);
-                c.put32(at + 0x2c, right >= list_box.right - 10 ? right + trail : right + lead);
+                c.put32(at + 0x28, left + g.lead);
+                c.put32(at + 0x2c, right >= list_box.right - 10 ? right + g.trail : right + g.lead);
             }
         } else if (owner < 0 && screen.rect(at + 0x10) == intro_box && left == intro_box.left && right == intro_box.right) {
             // The intro paragraph spans the panel.
-            screen.write(at + 0x10, ScreenRect{body.left, intro_box.top, body.right, intro_box.bottom});
-            c.put32(at + 0x28, body.left); c.put32(at + 0x2c, body.right);
+            screen.write(at + 0x10, ScreenRect{g.dialog.panel.left, intro_box.top, g.dialog.panel.right, intro_box.bottom});
+            c.put32(at + 0x28, g.dialog.panel.left); c.put32(at + 0x2c, g.dialog.panel.right);
         }
     }
-    screen.write(screen.grid(panel), body);
-    screen.measure(screen.grid(panel));
-    screen.publish(screen.grid(panel));
+    commit.grid(screen.grid(panel), g.dialog.panel);
     // The calendar's seven columns are equal, as the footer's cells are.
-    if (screen.columns(list_grid) == 7)
-        for (unsigned column = 0; column < 7; ++column) c.put8(list_grid + 0xbb2 + column, 1);
-    screen.write(list_grid, list_after);
-    screen.measure(list_grid);
-    screen.publish(list_grid);
-    place_footer(screen, c, screen.grid(footer), buttons);
+    commit.grid(list_grid, g.list, list_columns == 7);
+    commit.button_row(unsigned(footer), g.dialog.row, controls);
 }
 }

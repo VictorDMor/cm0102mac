@@ -1,8 +1,30 @@
 # New Screens framework
 
-Status: **proposal** (2026-11-30). Nothing here is implemented yet. It answers Victor's request of 2026-11-30: some New
-Screens came out well and others didn't, so build a shared skeleton and rebuild the screens from it, in native C++, at the
-game's speed.
+Status: **step 1 delivered, 2026-11-30** (uncommitted when written). Victor accepted section 6's recommendations the same day:
+one 35-high footer button of 150-190 (equal in a row), buttons never reordered with utility ones in a leading cluster,
+centered capped panels on wide canvases, classic 800x600 untouched for original builders, the spacing tokens, declines logged
+only, no review for geometry and `low` for binding/commit. What exists now:
+
+- `native/ui_kit.{hpp,cpp}` (in `cm_form_layout`): tokens, a pooled Yoga solver (`form_tracks` now uses it), `buttons()` and
+  `dialog()` with their `problem()` validators. `native/ui_kit_screen.{hpp,cpp}` (in `cm_aot`): `bind_grids`,
+  `bind_standalone`, `Decline` with `note_decline` (stderr with `CM_UI_DECLINES=1`, last one kept for the checker), the
+  `Commit` object (the only writer, so nothing is written before it) and `Stopwatch`.
+- `layout_holiday` and the calendar state are rebuilt on them (`holiday_layout.{hpp,cpp}`); God Mode's and the club picker's
+  footers use `ui::buttons`, so every footer is 35 high with 150-190 wide cells (the picker's shrink on a narrow panel).
+- `native/ui_kit_checks.cpp` (`cm-ui-kit-checks`, ctest `ui_kit_geometry`): pure sweep of 134 canvases (widths 800-2000 step 40
+  at heights 600/770/1035/1500 plus real displays), geometry mutants, a differential test of the pooled solver against a fresh
+  one (it caught a stale cross-axis minimum, and fails when that is reintroduced), geometry time and allocations.
+- `native/adaptive_screen_audit.hpp` (included by `adaptive_gui_checks.cpp`): `ScreenAuditSpec`, `screen_audit` (coverage, inside,
+  overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
+  `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
+  panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
+- Not done from section 2: `table`, `form`, `grid`, `split`, `tabs`; the text-clipping check (invariant 5); a text-measured
+  button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
+  in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
+- Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
+  allocates twice (Yoga's flex-line vectors), not zero. The postpass as a whole is 12 ms at 801x601, 25 ms at 2000x1500 and
+  38 ms at 3200x1800, against the proposal's 1 ms: almost all of it is AutoGrid's own measure and publish, three grids per
+  build, which grows with the canvas (the original routines, unchanged by the kit).
 
 ## 1. What exists
 

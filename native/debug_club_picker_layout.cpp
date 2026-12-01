@@ -1,4 +1,5 @@
 #include "debug_club_picker_layout.hpp"
+#include "ui_kit.hpp"
 #include <algorithm>
 
 namespace cm::aot {
@@ -75,11 +76,18 @@ ClubPickerLayout club_picker_layout(GuiCanvas canvas, ClubPickerMetrics m) {
     const auto columns = form_tracks(out.body, table, true);
     for (unsigned i = 0; i < club_picker_columns; ++i) out.heading[i] = {columns[i].left, heading_row.top, columns[i].right, heading_row.bottom};
 
-    // Footer: pager at the left, the message line in the middle, Cancel and Select at the right.
-    const std::array<FormTrack, 8> foot{{{100}, {90}, {100}, {gap}, {60, 1}, {gap}, {100}, {100}}};
-    const auto cells = form_tracks(footer_row, foot, true);
+    // Footer: pager at the left, the message line in the middle, Cancel and Select at the right as the kit's button row.
+    // The row takes its natural width (150-190 a cell) unless the narrow panel needs the room for the pager and a
+    // 60 px message; then the cells shrink, down to the kit's floor.
+    const int pager = 100 + 90 + 100, spare = 2 * gap + 60;
+    const ScreenRect available{std::max(footer_row.left, footer_row.right - std::max(0, footer_row.width() - pager - spare)),
+                               footer_row.top, footer_row.right, footer_row.bottom};
+    const auto row = ui::buttons(available, {2});
+    const ScreenRect left_part{footer_row.left, footer_row.top, row.trailing.left, footer_row.bottom};
+    const std::array<FormTrack, 6> foot{{{100}, {90}, {100}, {gap}, {60, 1}, {gap}}};
+    const auto cells = form_tracks(left_part, foot, true);
     out.previous = cells[0]; out.page = cells[1]; out.next = cells[2];
-    out.message = cells[4]; out.cancel = cells[6]; out.select = cells[7];
+    out.message = cells[4]; out.cancel = row.cell[0]; out.select = row.cell[1];
     return out;
 }
 }

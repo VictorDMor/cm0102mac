@@ -1,4 +1,5 @@
 #include "form_layout.hpp"
+#include "ui_kit.hpp"
 #include <yoga/Yoga.h>
 #include <array>
 #include <cmath>
@@ -31,27 +32,8 @@ ScreenRect bounds(YGNodeRef node, ScreenRect parent) {
 }
 }
 std::vector<ScreenRect> form_tracks(ScreenRect available, std::span<const FormTrack> tracks, bool horizontal) {
-    Tree tree;
-    const auto root = tree.node();
-    YGNodeStyleSetWidth(root, available.width());
-    YGNodeStyleSetHeight(root, available.height());
-    YGNodeStyleSetFlexDirection(root, horizontal ? YGFlexDirectionRow : YGFlexDirectionColumn);
-    for (const auto track : tracks) {
-        const auto child = tree.node(root);
-        YGNodeStyleSetFlexBasis(child, track.minimum);
-        YGNodeStyleSetFlexGrow(child, track.grow);
-        if (horizontal) {
-            YGNodeStyleSetMinWidth(child, track.minimum);
-            if (track.maximum) YGNodeStyleSetMaxWidth(child, track.maximum);
-        } else {
-            YGNodeStyleSetMinHeight(child, track.minimum);
-            if (track.maximum) YGNodeStyleSetMaxHeight(child, track.maximum);
-        }
-    }
-    YGNodeCalculateLayout(root, available.width(), available.height(), YGDirectionLTR);
-    std::vector<ScreenRect> result;
-    result.reserve(tracks.size());
-    for (unsigned i = 0; i < tracks.size(); ++i) result.push_back(bounds(YGNodeGetChild(root, i), available));
+    std::vector<ScreenRect> result(tracks.size());
+    ui::solve(available, tracks, horizontal, result);
     return result;
 }
 ReadingLayout reading_layout(ScreenRect available, ReadingMetrics metrics) {

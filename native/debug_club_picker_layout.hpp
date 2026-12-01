@@ -8,7 +8,7 @@ namespace cm::aot {
 // pure geometry in the game's own coordinates, laid out with the same Yoga tracks as the God Mode switches
 // (debug_options_layout.cpp); the drawing, texts and actions stay with match_debugging.cpp.
 struct ClubPickerMetrics {
-    int title = 45, margin = 10, gap = 6, field = 28, heading = 24, row = 24, footer = 30;
+    int title = 45, margin = 10, gap = 6, field = 28, heading = 24, row = 24, footer = 35;  // the footer is the kit's button height
     int minimum_wide = 960;                 // the available width that puts the filters on one line
     int narrow_width = 660, wide_width = 1000;
     int minimum_rows = 4;                   // fewer rows than this cannot show a useful list

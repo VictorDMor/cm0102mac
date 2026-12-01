@@ -1,0 +1,86 @@
+#pragma once
+#include "form_layout.hpp"
+#include <array>
+#include <span>
+#include <string_view>
+
+// The New Screens kit (docs/new-screens-framework.md). Layer 1, this header: tokens, a pooled track solver and the
+// geometry blocks (`dialog`, `buttons`). Everything here is pure: a canvas and a few counts in, named rectangles and a
+// `fits` flag out, with no guest access, so it can be checked in microseconds at any canvas. The binding and commit
+// layers, which read and write the guest's display, are in ui_kit_screen.hpp.
+namespace cm::aot::ui {
+namespace token {
+// Spacing.
+inline constexpr int margin = 10;        // between a panel's edge and its content
+inline constexpr int gap = 6;            // between neighbouring cells
+inline constexpr int section = 10;       // between a panel and its footer, between groups
+inline constexpr int inset = 10;         // the closest a control may come to the canvas's edge
+// The content area runs from the career menu (x 110) to the right edge less 20, as the original's screens do.
+inline constexpr int content_left = 110;
+inline constexpr int content_right = 20;
+inline constexpr int title = 45;
+// Rows: game tables (bounded by what fits) and host lists.
+inline constexpr int row_game = 28;
+inline constexpr int row_host = 24;
+// Buttons: one height; the width follows the text and is clamped, equal within a row.
+inline constexpr int button_height = 35;
+inline constexpr int button_min = 150;
+inline constexpr int button_max = 190;
+inline constexpr int button_pad = 24;    // either side of the text
+inline constexpr int button_floor = 100; // a row squeezed by a narrow canvas never goes below this
+// Panel caps.
+inline constexpr int dialog_cap = 800;
+inline constexpr int table_cap = 960;
+inline constexpr int form_cap = 1000;
+inline constexpr int form_wide_cap = 1320;
+}
+
+// The pooled track solver: `form_tracks` without a heap allocation once the pool has grown to the largest track list.
+// Writes at most `out.size()` rectangles and returns how many tracks there are.
+std::size_t solve(ScreenRect available, std::span<const FormTrack> tracks, bool horizontal, std::span<ScreenRect> out);
+template <std::size_t N>
+std::array<ScreenRect, N> track_array(ScreenRect available, const std::array<FormTrack, N>& tracks, bool horizontal) {
+    std::array<ScreenRect, N> out{};
+    solve(available, tracks, horizontal, out);
+    return out;
+}
+
+inline constexpr unsigned max_buttons = 6;
+// A footer's buttons. `leading` of the `count` cells are a utility cluster at the band's left edge (a pager, "None");
+// the rest are the trailing group, flush right, in the original's order (the affirmative button last).
+struct ButtonSpec {
+    unsigned count = 2;
+    unsigned leading = 0;
+    int text_px = 0;   // the widest label's width in pixels, 0 when unknown (the minimum width then applies)
+};
+struct ButtonRow {
+    std::array<ScreenRect, max_buttons> cell{};
+    unsigned count = 0, leading = 0;
+    ScreenRect band{}, trailing{};   // the trailing group's bounding rectangle (what one footer grid takes)
+    int width = 0;                   // one cell
+    bool fits = false;               // the cells fit the band at no less than `token::button_floor`
+};
+// The width of one button for a label of `text_px` pixels.
+int button_width(int text_px);
+ButtonRow buttons(ScreenRect band, ButtonSpec);
+// Empty when the row is well formed: 1-6 cells of equal width (+-1), one top and bottom, the token height, in order, not
+// overlapping, inside the band, the trailing group flush right, none narrower than the floor.
+std::string_view problem(const ButtonRow&);
+
+// A centered, capped panel with a button footer under it.
+struct DialogSpec {
+    int top = 145;               // the panel's top
+    int height = 390;            // the panel's height (its content rows decide it)
+    int cap = token::dialog_cap;
+    ButtonSpec footer{};
+};
+struct Dialog {
+    bool fits = false;           // panel and footer fit between `top` and the canvas's bottom inset
+    ScreenRect area{};           // where the panel may go
+    int cap = token::dialog_cap;
+    ScreenRect panel{}, footer{};
+    ButtonRow row{};
+};
+Dialog dialog(GuiCanvas, DialogSpec);
+std::string_view problem(const Dialog&, GuiCanvas);
+}
