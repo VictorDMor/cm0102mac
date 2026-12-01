@@ -3,6 +3,7 @@
 #include "aot_runtime.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
+#include "shortlist_worker_access.hpp"
 #include <cstdlib>
 #include <cstdio>
 #include <algorithm>
@@ -198,8 +199,10 @@ bool try_native_list_search(State& s) {
     for (unsigned n = 26; n <= 31; ++n) s.memory.write<4>(sp - (32 - n) * 4, r(n));
     s.memory.write<4>(sp + 8, link);
     s.memory.write<4>(sp - 0x80, sp);
-    // Every list_next moved the cursor; both exits put the saved one back.
-    s.memory.write<4>(o.list + list::cursor, o.saved);
+    // Every list_next moved the cursor; both exits put the saved one back. A shortlist worker leaves it
+    // alone: it holds that value already unless another worker's walk is moving it, which a write here
+    // would break (shortlist_worker_access.hpp).
+    if (!shortlist_workers::active_records) s.memory.write<4>(o.list + list::cursor, o.saved);
     if (o.iterations) {
         set(4, o.data); set(5, o.node);
         s.wr<4>(2440, r(2));                   // each bl to list_next records r2

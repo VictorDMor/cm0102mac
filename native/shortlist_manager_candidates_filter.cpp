@@ -16,6 +16,22 @@ namespace cm::aot::shortlist_manager::candidates {
 namespace {
 using shortlist_workers::SharedRecords;
 
+// The person's status byte in the transfer manager's table (+0x9a0, ten bytes a person), which 0x103f43b0 reads.
+std::uint32_t status_byte(Cpu& c, std::uint32_t transfers, std::uint32_t person) {
+    return c.u32(transfers + 0x9a0) + c.u32(person) * 10;
+}
+// Whether 0x103f43b0 may write for this person: its marker (0x10) is set, or the byte cannot be read here (the
+// query then reaches the fault itself, alone). Unmarked, the query only builds and destroys an empty list in its
+// own frame (transfer_manager_selection.cpp, find_special_offer; utility_object.cpp, destroy_list).
+bool status_query_may_write(Cpu& c, std::uint32_t transfers, std::uint32_t person) {
+    try {
+        const Memory::ExactBounds exact_bounds(c.s.memory);
+        return c.u8(status_byte(c, transfers, person)) & 0x10;
+    } catch (const std::runtime_error&) {
+        return true;
+    }
+}
+
 // The flag-clear path of 0x103f43b0 only constructs and destroys a local
 // empty list. Publish both guest frames and the exact return state.
 bool try_empty_transfer_filter(Cpu& c, std::uint32_t transfers, std::uint32_t person) {
@@ -45,7 +61,7 @@ bool try_empty_transfer_filter(Cpu& c, std::uint32_t transfers, std::uint32_t pe
     if (!disjoint(person, 4) || !disjoint(flag_table, 4)) return false;
     try {
         const Memory::ExactBounds exact_bounds(c.s.memory);
-        const auto flag = c.u32(flag_table) + c.u32(person) * 10;
+        const auto flag = status_byte(c, transfers, person);
         if (!disjoint(flag, 1) || (c.u8(flag) & 0x10)) return false;
     } catch (const std::runtime_error&) {
         return false;
@@ -115,7 +131,9 @@ bool Scan::eligible(std::uint32_t entry_address) {
     if (nonzero_logical(c, p.non_player())) {
         const auto listings = c.u32(c.toc(slot::listings));
         if (nonzero_logical(c, listings)) {
-            const auto lock = shortlist_workers::lock(&SharedRecords::manager_list);
+            // On a worker the native search reads the list under a shared hold; a walk it cannot answer
+            // moves the list's cursor and takes the list alone (manager_manager_lists.cpp).
+            shortlist_workers::Access access(&SharedRecords::manager_list);
             if (nonzero(c, std::int8_t(program.call(0x101b1620, 0x1035f368, {listings, person}))))
                 return false;
         }
@@ -231,9 +249,13 @@ bool Scan::common_checks() {
         nonzero(c, std::int8_t(program.call(0x10362d70, 0x1035f71c, {manager, person, club_address}))))
         return false;
     {
-        // These calls share transfer lists and can read the same offer byte
-        // the status query below updates.
-        const auto lock = shortlist_workers::lock(&SharedRecords::transfers);
+        // On a worker these calls only read the transfer manager's records, except 0x103fa290 (loan rows),
+        // whose offer check walks the manager's lists (their cursors) and can clear status bits: that row's
+        // entries take the records alone. The country policy's catch-up of a person's status row (0x103ed520,
+        // bytes 4-7) is serialized by its own lock, inside which it also reads them; under a shared hold nothing
+        // else reads those bytes (0x103ecef0 and the status query read byte 0 only).
+        shortlist_workers::Access access(&SharedRecords::transfers);
+        if (Row::loan(row.flags())) access.exclusive();
         if (!nonzero(c, std::int8_t(program.call(0x1036f590, 0x1035f738, {manager, person, p.club(), club_address}))))
             return false;
         if (nonzero(c, std::int8_t(program.call(0x103ecef0, 0x1035f758, {c.u32(c.toc(slot::transfers)), person, club_address, 1})))) {
@@ -256,7 +278,11 @@ bool Scan::common_checks() {
     }
     const auto transfers = c.u32(c.toc(slot::transfers));
     const auto status = [&] {
-        const auto lock = shortlist_workers::lock(&SharedRecords::transfers);
+        // 0x103f43b0 writes only for a person with the offer marker (0x10 of his status byte): it walks the
+        // offer lists (their cursors) and may clear the marker. Only such a person takes the records alone;
+        // the query then reads everything again.
+        shortlist_workers::Access access(&SharedRecords::transfers);
+        if (shortlist_workers::active_records && status_query_may_write(c, transfers, person)) access.exclusive();
         return try_empty_transfer_filter(c, transfers, person) ? 0 :
             std::int8_t(program.call(0x103f43b0, 0x1035f884, {transfers, person, 0}));
     }();

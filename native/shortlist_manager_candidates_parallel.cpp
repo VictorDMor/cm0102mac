@@ -12,8 +12,9 @@
 #include <exception>
 
 // Each worker owns its guest stack, scratch heap, TOC and random stream.
-// The shortlist filter locks the shared manager and transfer records only
-// during the calls that inspect or mutate their cursors and status bytes.
+// The shortlist filter holds the shared manager and transfer records during
+// the calls that read them: shared while a call only reads, alone for the calls
+// that move their cursors or change status bytes (shortlist_worker_access.hpp).
 namespace cm::aot::shortlist_manager::candidates {
 namespace {
 bool enabled() {

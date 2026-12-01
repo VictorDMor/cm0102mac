@@ -3,6 +3,7 @@
 #include "guest_values.hpp"
 #include "list_search.hpp"
 #include "manager_manager_detail.hpp"
+#include "shortlist_worker_access.hpp"
 
 namespace cm::aot::manager_manager {
 using guest::Cpu;
@@ -24,7 +25,13 @@ std::uint32_t list_contains(Cpu& c, std::uint32_t container_record, std::uint32_
     // without the cursor's intermediate writes. It steps aside, with no effect, when
     // reads are observed, a write observer watches the cursor, a write would alias a
     // later read, or the list holds a null element; the search below covers those.
+    // A shortlist worker reads the list under a shared hold (the candidate filter's, or its own here for any
+    // other caller), so no other worker's walk moves the list while the search reads it; the walk below moves
+    // the cursor and takes the list alone (shortlist_worker_access.hpp; nothing off the workers). The native
+    // search declined without any effect, so the walk reads everything again after the hold turned exclusive.
+    shortlist_workers::Access read(&shortlist_workers::SharedRecords::manager_list);
     if (try_native_list_search(c.s)) return c.r(3);
+    const shortlist_workers::WriteAccess write(&shortlist_workers::SharedRecords::manager_list);
     c.set(0, c.lr());  // mfspr r0,LR
     guest::Frame frame(c, 0x101b1620, 0x80, {.first_gpr = 26});
     lmw_leaves(c, frame.caller());  // where the epilogue's lmw r26,-0x18(r1) leaves it on every exit

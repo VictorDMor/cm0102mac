@@ -8,6 +8,7 @@
 #include <set>
 #include <thread>
 #include "manager_manager_adapter.hpp"
+#include "guest_worker_pool.hpp"
 #include "semantic_io_checks.hpp"
 #include <functional>
 #include <optional>
@@ -117,21 +118,34 @@ struct CursorWalks final : MemoryObserver {
     unsigned collisions = 0, completed = 0;
 };
 
-void parallel_candidates(const State& program) {
+// The candidate fixture: the list of setup(), a staff person whose key (1) is
+// the list's last element, and `entry_count` entries of the scan's list, all
+// naming him. Eligibility stops at the listing lookup, which finds him, so each
+// verdict is "not eligible" and every entry goes through the actual workers.
+struct Candidates {
+    std::unique_ptr<State> s;
+    static constexpr std::uint32_t manager = fixture + 0x2000, entries = manager + 0x1000, person = manager + 0x200;
+    Candidates(std::unique_ptr<State> state) : s(std::move(state)) {}
+    Candidates(Candidates&&) = default;
+    // The worker pool belongs to one State and is remade only for another address: it goes with its State, or a
+    // new State at a freed one's address would find that one's workers.
+    ~Candidates() { if (s) cm::aot::guest_workers(*s).clear(); }
+};
+Candidates candidates(const State& program, std::uint32_t entry_count) {
     namespace filter = cm::aot::shortlist_manager::candidates;
-    namespace workers = cm::aot::shortlist_workers;
-    auto s = setup(program, {"shared staff list", 6, {21, 22, 23, 24, 25, 1}, 1});
-    constexpr std::uint32_t manager = fixture + 0x2000, entries = manager + 0x1000;
-    constexpr std::uint32_t person = manager + 0x200, entry_count = 256;
-    s->memory.map(manager, 0x2000);
-    s->memory.clear(manager, 0x2000);
-    cm::aot::guest::Cpu c(*s);
+    namespace detail = cm::aot::shortlist_manager::detail;
+    Candidates w{setup(program, {"shared staff list", 6, {21, 22, 23, 24, 25, 1}, 1})};
+    w.s->budget = w.s->executed + (std::uint64_t(1) << 40);  // the workers take main's: room for every search
+    constexpr auto manager = Candidates::manager, person = Candidates::person, entries = Candidates::entries;
+    w.s->memory.map(manager, 0x1000 + 12 * entry_count + 0x1000);
+    w.s->memory.clear(manager, 0x1000 + 12 * entry_count + 0x1000);
+    cm::aot::guest::Cpu c(*w.s);
     const auto person_table = manager + 0x104, listing_cell = manager + 0x108;
     c.put32(person_table, person - 0x70);
-    c.put32(c.r(2) + std::uint32_t(cm::aot::shortlist_manager::detail::slot::persons), person_table);
+    c.put32(c.r(2) + std::uint32_t(detail::slot::persons), person_table);
     const auto count = manager + 0x10;
     c.put32(count, 50);
-    c.put32(c.r(2) + std::uint32_t(cm::aot::shortlist_manager::detail::slot::person_count), count);
+    c.put32(c.r(2) + std::uint32_t(detail::slot::person_count), count);
     c.put32(listing_cell, container);
     c.put32(c.r(2) + std::uint32_t(filter::slot::listings), listing_cell);
     c.put32(person, 1);
@@ -139,38 +153,85 @@ void parallel_candidates(const State& program) {
     c.put32(manager + 0x18, entries);
     c.put32(manager + 0x98, entry_count);
     for (std::uint32_t i = 0; i < entry_count; ++i) c.put32(entries + 12 * i, 1);
+    return w;
+}
+// Judges the fixture's entries on the workers; false where the batch came back to the game thread.
+bool judge(Candidates& w, std::uint32_t entry_count) {
+    namespace filter = cm::aot::shortlist_manager::candidates;
+    cm::aot::guest::Cpu c(*w.s);
+    cm::aot::guest::Frame frame(c, filter::entry, 0x1b0, {.first_gpr = 13, .gpr_offset = -0x6c, .first_fpr = 29});
+    c.put8(frame.at(filter::local::category), 0);
+    for (const auto field : {filter::local::category_offset, filter::local::lists_offset,
+                             filter::local::last_category, filter::local::excluded})
+        c.put32(frame.at(field), 0);
+    filter::Scan scan(c, frame, 0, 0);
+    scan.manager = Candidates::manager;
+    scan.salt_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_salt);
+    scan.cursor_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_cursor);
+    if (!scan.judge_on_workers()) return false;
+    require(scan.verdicts.size() == entry_count, "The workers lost entries");
+    for (const auto& verdict : scan.verdicts)
+        require(!verdict.eligible, "A worker accepted a staff member already on the list");
+    return true;
+}
+// Every walk of the list by the original (an observer on the cursor makes the native search step aside): each
+// takes the list alone, so no two walks interleave and the cursor ends restored.
+struct Walks { std::size_t participants; unsigned collisions; bool failed; };
+Walks walks(const State& program, unsigned workers, std::uint32_t entry_count, unsigned rounds) {
+    setenv("CM_MATCH_WORKERS", std::to_string(workers).c_str(), 1);
+    auto w = candidates(program, entry_count);
+    CursorWalks trace;
+    w.s->memory.observer = &trace;
+    bool failed = false;
+    for (unsigned round = 0; round < rounds; ++round) failed = !judge(w, entry_count) || failed;
+    w.s->memory.observer = nullptr;
+    return {trace.participants.size(), trace.collisions + (trace.completed != rounds * entry_count) +
+            (cm::aot::guest::Cpu(*w.s).u32(list + cursor_offset) != 0x5a5a5a5a), failed};
+}
 
+void parallel_candidates(const State& program) {
+    namespace workers = cm::aot::shortlist_workers;
     setenv("CM_SHORTLIST_PARALLEL", "1", 1);
-    setenv("CM_MATCH_WORKERS", "2", 1);
     const auto prior_order = match_day_order();
     set_match_day_order(MatchDayOrder::parallel);
-    CursorWalks trace;
-    s->memory.observer = &trace;
-    // The candidate fixture returns immediately for staff already in the
-    // manager's list. Every entry still goes through the actual worker pool.
+
+    // Original walks (each alone), two workers and eight.
+    const auto two = walks(program, 2, 256, 1);
+    require(!two.failed, "The shortlist did not run on its workers (two workers)");
+    require(two.participants == 2, "The two workers did not both traverse the shared list");
+    require(two.collisions == 0, "Concurrent workers corrupted the manager list cursor");
+    const auto eight = walks(program, 8, 4096, 4);
+    require(!eight.failed, "The shortlist did not run on its workers (eight workers)");
+    require(eight.participants >= 4, "Too few of the eight workers traversed the shared list");
+    require(eight.collisions == 0, "Concurrent workers corrupted the manager list cursor (eight workers)");
+    // Negative control: walks under a shared hold interleave; the check sees it, or a walk meets the other's
+    // cursor and reaches the game's assertion (the 2026-11-26 crash), which sends the batch back.
+    // Interleaving is likely, not certain, on a loaded machine: up to five tries.
+    workers::Access::writes_unguarded = true;
+    auto unguarded = walks(program, 8, 4096, 1);
+    for (unsigned attempt = 1; attempt < 5 && !unguarded.collisions && !unguarded.failed; ++attempt)
+        unguarded = walks(program, 8, 4096, 1);
+    workers::Access::writes_unguarded = false;
+    require(unguarded.collisions > 0 || unguarded.failed, "Unguarded walks did not interleave: the walk check cannot see a torn cursor");
+    std::cout << "walks: two workers " << two.participants << " participants, eight workers " << eight.participants
+              << ", unguarded control: " << unguarded.collisions << " collisions" << (unguarded.failed ? ", batch failed" : "") << '\n';
+
+    // The native search on the workers (no observer): read under shared holds, the cursor left alone, every
+    // answer from the worker's index. Eight workers, repeated.
     {
-        cm::aot::guest::Frame frame(c, filter::entry, 0x1b0, {.first_gpr = 13, .gpr_offset = -0x6c,
-                                                                  .first_fpr = 29});
-        c.put8(frame.at(filter::local::category), 0);
-        for (const auto field : {filter::local::category_offset, filter::local::lists_offset,
-                                 filter::local::last_category, filter::local::excluded})
-            c.put32(frame.at(field), 0);
-        filter::Scan scan(c, frame, 0, 0);
-        scan.manager = manager;
-        scan.salt_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_salt);
-        scan.cursor_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_cursor);
-        require(scan.judge_on_workers(), "The shortlist did not run on its workers");
-        require(scan.verdicts.size() == entry_count, "The workers lost entries");
-        for (const auto& verdict : scan.verdicts)
-            require(!verdict.eligible, "A worker accepted a staff member already on the list");
+        setenv("CM_MATCH_WORKERS", "8", 1);
+        constexpr std::uint32_t entry_count = 4096;
+        auto w = candidates(program, entry_count);
+        const auto answered = native_list_search_index_answers();
+        for (unsigned round = 0; round < 16; ++round) require(judge(w, entry_count), "The shortlist did not run on its workers (native)");
+        require(native_list_search_index_answers() - answered == 16 * entry_count,
+                "The workers' searches did not all come from the index");
+        require(cm::aot::guest::Cpu(*w.s).u32(list + cursor_offset) == 0x5a5a5a5a, "A worker's search moved the list cursor");
     }
     set_match_day_order(prior_order);
-    s->memory.observer = nullptr;
-    require(trace.participants.size() == 2 && trace.completed == entry_count,
-            "The two workers did not both traverse the shared list");
-    require(trace.collisions == 0 && c.u32(list + cursor_offset) == 0x5a5a5a5a,
-            "Concurrent workers corrupted the manager list cursor");
 
+    auto s = setup(program, {"assertion", 1, {1}, 1});
+    cm::aot::guest::Cpu c(*s);
     workers::SharedRecords records;
     const workers::RecordScope scope(records);
     bool passed = false;
@@ -180,6 +241,42 @@ void parallel_candidates(const State& program) {
         passed = std::string_view(error.what()) == "Candidate evaluation reached a game assertion";
     }
     require(passed, "A shortlist worker's assertion reached the guest dialog");
+}
+
+// The readers-writer lock alone: a writer changes two words one after the other, readers under a shared hold
+// must never see them differ. Eight threads, writers among readers; the control reads without the hold.
+unsigned torn_reads(bool hold) {
+    namespace workers = cm::aot::shortlist_workers;
+    workers::SharedRecords records;
+    std::atomic<std::uint64_t> first{0}, second{0};
+    std::atomic<unsigned> torn{0}, writes{0};
+    std::atomic<bool> go{false};
+    std::vector<std::thread> threads;
+    for (unsigned n = 0; n < 8; ++n)
+        threads.emplace_back([&, n] {
+            const workers::RecordScope scope(records);
+            while (!go.load()) std::this_thread::yield();
+            for (unsigned i = 0; i < 1000000; ++i) {
+                if (i % 64 == n) {
+                    workers::Access access(&workers::SharedRecords::transfers);
+                    access.exclusive();
+                    const auto value = first.load(std::memory_order_relaxed) + 1;
+                    first.store(value, std::memory_order_relaxed);
+                    for (int spin = 0; spin < 1000; ++spin) __asm__ __volatile__("" ::: "memory");
+                    second.store(value, std::memory_order_relaxed);
+                    ++writes;
+                } else if (hold) {
+                    const workers::Access access(&workers::SharedRecords::transfers);
+                    if (first.load(std::memory_order_relaxed) != second.load(std::memory_order_relaxed)) ++torn;
+                } else if (first.load(std::memory_order_relaxed) != second.load(std::memory_order_relaxed)) {
+                    ++torn;
+                }
+            }
+        });
+    go = true;
+    for (auto& thread : threads) thread.join();
+    require(first.load() == second.load() && first.load() == writes.load(), "The writers lost an update");
+    return torn.load();
 }
 
 }
@@ -272,6 +369,10 @@ int main(int argc, char** argv) {
             require(a->executed == b->executed, "control count");
         } catch (const std::runtime_error&) { caught = true; }
         require(caught, "The comparison did not notice a different search result");
+        require(torn_reads(true) == 0, "A reader under a shared hold saw a writer's half-done change");
+        unsigned torn = 0;
+        for (unsigned attempt = 0; attempt < 5 && !torn; ++attempt) torn = torn_reads(false);  // likely, not certain
+        require(torn > 0, "Readers without the hold saw no half-done change: the lock check cannot fail");
         parallel_candidates(*program);
         std::cout << cases << " list-search cases identical to the original; error reports left to the original; control caught\n";
         return 0;
