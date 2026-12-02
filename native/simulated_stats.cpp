@@ -3,9 +3,13 @@
 #include "guest_range_sampler.hpp"
 #include "simulated_stats_detail.hpp"
 #include "routine_check.hpp"
+#include "match_day_driver.hpp"
+#include "play_stretch.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdio>
 #include <cstdlib>
 
 namespace cm::aot {
@@ -1124,7 +1128,9 @@ void shuffle_stats_candidates(StatsUpdate& update) {
     }
 }
 
-void prepare_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
+// `record`: the fixture record the match is set up on, the frame's (update.match()) in the original; Parallel
+// Matches gives each match of a stretch its own, a copy of the frame's as prepared here.
+void prepare_stats_match(StatsUpdate& update, std::uint32_t byte_offset, std::uint32_t record) {
     auto& c = update.c;
     const auto frame = c.sp();
     block(c, 0x10371b2c, 47);
@@ -1161,6 +1167,10 @@ void prepare_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
     c.put8(frame + 0x10b, 0);
     c.put8(frame + 0x10c, 0);
     for (unsigned field = 0x10d; field <= 0x114; ++field) c.put8(frame + field, 0xff);
+    if (record != update.match()) {
+        c.s.memory.copy_in(record, c.s.memory.copy_out(update.match(), generated_squads::record_size));
+        c.set(4, record);
+    }
     c.call(0x10430090, 0x10371be8);
 }
 
@@ -1189,9 +1199,27 @@ void report_stats_match_allocation(StatsUpdate& update) {
     c.put8(c.r(3), 0);
 }
 
-void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
+// in_order under `cm-world-replay --match-sharing`: where a parallel stretch would set up, play and finish.
+void mark(Cpu& c, MatchDayMark kind) {
+    if (match_day_mark_hook && match_day_order() == MatchDayOrder::in_order) match_day_mark_hook(c.s, kind, 0);
+}
+// CM_STATS_MATCH_LOG=FILE: one line per simulated-stats match after its play, for comparing the orders' results:
+// game day, the two clubs, goals, penalties (-1: none), and the number of its generated persons (slot -2).
+void log_stats_match(Cpu& c, std::uint32_t record) {
+    static std::FILE* const file = [] { const char* path = std::getenv("CM_STATS_MATCH_LOG"); return path && *path ? std::fopen(path, "a") : nullptr; }();
+    if (!file) return;
+    const auto people = generated_squads::slot(c).first;
+    std::fprintf(file, "%u %08x %08x %d %d %d %d %d\n", unsigned(c.u16(c.toc(-0x7b80))), c.u32(record + 0x1c), c.u32(record + 0x20),
+                 c.i8(record + 0x43), c.i8(record + 0x44), c.i8(record + 0x47), c.i8(record + 0x48),
+                 std::popcount(generated_squads::generated_persons(c, record, people)));
+    std::fflush(file);
+}
+
+// The match's set-up (0x10371b2c-0x10371c78): true when it was set up, its object in r19; false when the pair is
+// left as the original leaves it (an allocation failure reported, or a set-up that declined).
+bool set_up_stats_match(StatsUpdate& update, std::uint32_t byte_offset, std::uint32_t record) {
     auto& c = update.c;
-    prepare_stats_match(update, byte_offset);
+    prepare_stats_match(update, byte_offset, record);
     block(c, 0x10371be8, 2);
     c.set(3, c.r(18) - 0x1f44);
     c.call(0x10773520, 0x10371bf0);
@@ -1203,16 +1231,19 @@ void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
     block(c, 0x10371bfc, 2);
     if (!compare_logical(c, c.r(19))) {
         report_stats_match_allocation(update);
-        return;
+        return false;
     }
     block(c, 0x10371c5c, 6);
-    c.set({{3, c.r(19)}, {4, update.match()}, {5, 1}, {6, 0}, {7, 0}});
+    c.set({{3, c.r(19)}, {4, record}, {5, 1}, {6, 0}, {7, 0}});
     c.call(0x101d1760, 0x10371c74);
     block(c, 0x10371c74, 2);
-    if (!record_value(c, 0, std::int8_t(c.r(3)))) return;
-    block(c, 0x10371c7c, 3);
-    c.set({{3, c.r(19)}, {4, UINT32_MAX}});
-    c.call(0x101d3f60, 0x10371c88);
+    return record_value(c, 0, std::int8_t(c.r(3)));
+}
+
+// After the play (0x10371c88-0x10371d1c): the post-match work, the match object deleted and the generated squads
+// released; r19 holds the match object.
+void finish_stats_match(StatsUpdate& update, std::uint32_t record) {
+    auto& c = update.c;
     block(c, 0x10371c88, 6);
     c.set(3, c.toc(-0x7b4c));
     c.set({{4, c.r(19)}, {5, update.text()}, {6, 0}});
@@ -1228,7 +1259,7 @@ void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
     for (const auto& [pc, slot, target] : listeners) {
         block(c, pc, 5);
         c.set(3, c.toc(std::int32_t(slot)));
-        c.set({{5, update.text()}, {4, update.match()}});
+        c.set({{5, update.text()}, {4, record}});
         c.set(3, c.u32(c.r(3)));
         c.call(target, pc + 20);
     }
@@ -1237,13 +1268,92 @@ void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
     c.call(0x101d3e50, 0x10371d10);
     block(c, 0x10371d10, 3);
     c.set(3, c.u32(update.match_service_slot()));
-    c.set(4, update.match());
+    c.set(4, record);
     c.call(0x10430550, 0x10371d1c);
+}
+
+void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {
+    auto& c = update.c;
+    mark(c, MatchDayMark::set_up);
+    if (!set_up_stats_match(update, byte_offset, update.match())) return;
+    mark(c, MatchDayMark::play);
+    block(c, 0x10371c7c, 3);
+    c.set({{3, c.r(19)}, {4, UINT32_MAX}});
+    c.call(0x101d3f60, 0x10371c88);
+    log_stats_match(c, update.match());
+    mark(c, MatchDayMark::finish);
+    finish_stats_match(update, update.match());
     block(c, 0x10371d1c, 2);
     c.set({{15, c.r(15) + 8}, {16, c.r(16) + 2}});
 }
 
+bool pairs_end(StatsUpdate& update, std::uint32_t pair) {
+    auto& c = update.c;
+    block(c, 0x10371d24, 5);
+    c.set(0, c.u32(update.object() + stats_rows));
+    c.set(3, c.u32(c.r(0) + update.row_offset()));
+    c.set(0, c.r(3) - 1);
+    if (compare(c, std::int32_t(pair), std::int32_t(c.r(0))) >= 0) return true;
+    block(c, 0x10371d38, 5);
+    c.set(3, update.scores() + pair);
+    if (record_value(c, 0, c.i8(c.r(3))) <= 0) return true;
+    block(c, 0x10371d4c, 4);
+    c.set(0, std::uint32_t(c.i8(c.r(3) + 1)));
+    return compare(c, std::int32_t(c.r(0)), -1) <= 0;
+}
+
+// Parallel Matches (CLAUDE.md, the approved exception; TASKS.md, "Lever D"): the group's matches go to the guest
+// workers as their set-ups return, as the parallel match day's do (play_stretch.hpp: their own RNG streams, hand-offs
+// and copies of the generated squads), each on its own fixture record in place of the frame's; their post-match work
+// runs in pair order once the stretch's plays are done, and the frame's record ends as the last match left it.
+void play_stats_match(Cpu& w, const StretchMatch& match) {
+    w.set({{3, match.match}, {4, UINT32_MAX}});
+    w.call(0x101d3f60, 0x10371c88);
+}
+void process_stats_pairs_parallel(StatsUpdate& update) {
+    auto& c = update.c;
+    block(c, 0x10371b1c, 4);
+    const guest::Kept<16> pair(c, 0);
+    const guest::Kept<15> byte_offset(c, 0);
+    c.set(18, 0x10000);
+    PlayStretch stretch(c, true, play_stats_match);
+    const auto flush = [&] {
+        stretch.finish_plays();
+        for (auto& match : stretch.pending()) {
+            // Held-back calls carry person ids, never record addresses: they come after the real slot is back.
+            stretch.give_back(match);
+            log_stats_match(c, match.record);
+            // What the play held back, on 16 free bytes past the match's record.
+            if (match.play) replay_deferred(c, *match.play, match.record + generated_squads::record_size);
+            c.set(19, match.match);
+            finish_stats_match(update, match.record);
+            c.s.memory.copy_in(update.match(), c.s.memory.copy_out(match.record, generated_squads::record_size));
+        }
+        stretch.clear();
+    };
+    for (;;) {
+        if (pairs_end(update, pair)) break;
+        const auto clubs = c.u32(update.clubs_slot()), ids = update.club_ids() + byte_offset;
+        const auto home = c.u32(ids), away = c.u32(ids + 4);
+        if (stretch.clashes(clubs + home * club_stride, clubs + away * club_stride)) flush();
+        const auto record = generated_squads::record_place(stretch.pending().size());
+        if (!set_up_stats_match(update, byte_offset, record)) {
+            // As the original, which tries the pair again: the record goes back to the frame first.
+            c.s.memory.copy_in(update.match(), c.s.memory.copy_out(record, generated_squads::record_size));
+            continue;
+        }
+        // A play that failed: no more set-ups; the flush throws its error.
+        // The stream: the pair's clubs, so two stretches that start from the same cursor and salt (a clash flush,
+        // the next league's update) never give two matches one stream.
+        if (!stretch.add(record, c.r(19), home << 16 ^ away ^ std::uint32_t(pair) << 24, 0) || stretch.full()) flush();
+        block(c, 0x10371d1c, 2);
+        c.set({{15, c.r(15) + 8}, {16, c.r(16) + 2}});
+    }
+    flush();
+}
+
 void process_stats_pairs(StatsUpdate& update) {
+    if (match_day_order() == MatchDayOrder::parallel) return process_stats_pairs_parallel(update);
     auto& c = update.c;
     block(c, 0x10371b1c, 4);
     const guest::Kept<16> pair(c, 0);
@@ -1254,15 +1364,16 @@ void process_stats_pairs(StatsUpdate& update) {
         c.set(0, c.u32(update.object() + stats_rows));
         c.set(3, c.u32(c.r(0) + update.row_offset()));
         c.set(0, c.r(3) - 1);
-        if (compare(c, std::int32_t(std::uint32_t(pair)), std::int32_t(c.r(0))) >= 0) return;
+        if (compare(c, std::int32_t(std::uint32_t(pair)), std::int32_t(c.r(0))) >= 0) break;
         block(c, 0x10371d38, 5);
         c.set(3, update.scores() + pair);
-        if (record_value(c, 0, c.i8(c.r(3))) <= 0) return;
+        if (record_value(c, 0, c.i8(c.r(3))) <= 0) break;
         block(c, 0x10371d4c, 4);
         c.set(0, std::uint32_t(c.i8(c.r(3) + 1)));
-        if (compare(c, std::int32_t(c.r(0)), -1) <= 0) return;
+        if (compare(c, std::int32_t(c.r(0)), -1) <= 0) break;
         run_stats_match(update, byte_offset);
     }
+    mark(c, MatchDayMark::stretch_end);
 }
 
 void update_stats(Cpu& c) {

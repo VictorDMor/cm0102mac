@@ -20,9 +20,10 @@ struct GuestScratch {
     // middle) and room for the worker's own copies of statics (match_play.cpp).
     static constexpr std::uint32_t toc_copy = 0x10000, toc_span = 0x10000, statics = 0x20000, heap = 0x30000;
     static constexpr std::uint32_t game_toc = 0x108bba90;
-    // Between the workers' stacks and the scratch ranges: the parallel match driver's copies of the generated
-    // squads (match_day_driver.cpp), mapped once by the game thread.
-    static constexpr std::uint32_t slot_copies = 0x72a5c000, slot_copies_size = 0x48000;
+    // Between the workers' stacks and the scratch ranges: the copies of the generated squads of the matches set up
+    // ahead of their plays, and the private fixture records of the simulated leagues' matches (play_stretch.hpp),
+    // mapped once by the game thread.
+    static constexpr std::uint32_t slot_copies = 0x72a5c000, slot_copies_size = 0x49000;
     // The range a worker State owns, or 0.
     static std::uint32_t range_of(const State& worker);
     // While set, the worker runs on its TOC copy: the loads of r2 from a transition vector (private_toc below)
