@@ -5,7 +5,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 
-- [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested first: computer lineups B1/B2, player development B4, shortlist order B7 with the scan's stale readers). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
+- [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested next: player development B4, then shortlist order B7 with the scan's stale readers). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
+- [x] B1/B2 (computer lineups) measured 2026-12-02 and found inert: B1 by reading (the stale best score is never consulted for another person), B2 with a count variant (the occupant comparison never had two different records: ref-week 256-511 comparisons, driven holiday to day 250 2,048-4,095). The variant is not kept; the catalogue and the code comment are corrected.
 
 ## God Mode and news answers (Victor, 2026-11-30)
 

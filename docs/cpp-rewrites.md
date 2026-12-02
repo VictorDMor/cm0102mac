@@ -1727,8 +1727,9 @@ the classifier, the arranger or the pick run under `--only 0x10206ea0,0x102104d0
 The game's random draws (halfword + seed word) are divided signed (mulhw), so remainders are taken on the int32 value.
 
 Quirks kept: 0x10209d10's second and third levels and its self-call are unreachable (the second bound is 10n/65535 of a
-32-bit n); 0x102102d0 rolls the staff pointer itself as a number; 0x10210c50 doesn't reset the best score between places and
-rates the occupant with the candidate's side record; 0x1020d7d0 copies the lineup record piecewise around padding bytes.
+32-bit n); 0x102102d0 rolls the staff pointer itself as a number; 0x10210c50 doesn't reset the best score between places (no
+effect: it is consulted only once the person or place has a pick) and rates the occupant with the candidate's side record
+(inert in practice: both are 0 there); 0x1020d7d0 copies the lineup record piecewise around padding bytes.
 
 Intentional simulation correction (2026-11-15, authorized by Victor): substitution comparators 0x1020ea00 / 0x1020ee00
 now form a consistent ordering. The scaled comparator uses each player's own role, with weights 1.35 for role bits 2/4,

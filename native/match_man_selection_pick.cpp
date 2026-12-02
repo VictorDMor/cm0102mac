@@ -220,8 +220,8 @@ void PlaceSelection::find_human_manager() {
 // Phase one: with at least as many places as people, each person goes to the place where it rates best,
 // displacing a worse occupant, until everyone is placed (or 10000 passes).
 void PlaceSelection::fill_by_rating() {
-    // Quirk: the best score (0x140) is not reset for each person, so a person only takes a place that rates above the
-    // best any earlier person found, unless the place is the first it tries.
+    // The best score (0x140) is not reset for each person, but it is only consulted once this person has a place
+    // (r26 != -1), and then it is this person's own: no effect (docs/original-logic-quirks.md, B1).
     r25 = 0;  // the people placed so far
     spill_18c = reg(s8(count_byte));
     spill_190 = reg(s8(primary_byte));

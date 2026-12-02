@@ -52,8 +52,8 @@ reference week none of them changed a draw: the effect stays in records and may 
 
 | # | Where | Quirk | Likely intent | Reach |
 | --- | --- | --- | --- | --- |
-| 1 | MATCH_MAN 0x10210c50, computer lineups (`PlaceSelection::fill_by_rating`) | The best score is not reset for each person: a person only takes a place that rates above the best any earlier person found, unless it is the first place it tries. | Reset per person: each player goes to the place where he rates best. | Every computer lineup (~1,700 ratings per lineup). |
-| 2 | Same routine | The occupant of a place is rated with the candidate's side record. | Rate each player with his own record. | Same. |
+| 1 | MATCH_MAN 0x10210c50, computer lineups (`PlaceSelection::fill_by_rating`) | The best score is not reset for each person. **No effect** (checked 2026-12-02): it is only consulted once the person has a place (`r26 != -1`), and then it is the person's own; the same holds per place in `assign_best_per_place`. | - | None. |
+| 2 | Same routine | The occupant of a place is rated with the candidate's side record (match condition, minutes, match rating). **No effect in practice** (measured 2026-12-02 with a count variant): the comparison ran 256-511 times in the reference week and 2,048-4,095 times in the driven multi-league holiday to day 250, never with two different records: this phase runs without a side (pre-match), where both are 0. | Rate each player with his own record. | None seen. |
 | 3 | MATCH_MAN 0x102102d0 (`best_person`) | Uses the staff pointer itself as a number. | Not clear; read the listing. | Lineup choice. |
 | 4 | GAME 0x10131e10, daily development of a person | Age is the signed low byte of +0x5c (128+ reads as negative and ends a pass). In the 33-34 band the 0x3d test loses a point on a sample that is *not* a multiple of three, unlike the other bands. Else-if chains and independent ifs differ per rating (0x36 above 15 and above 5 both applied; 0x1b exclusive in the 35-37 band). 0x100c2800 reads r9/r10 that no instruction of the last pass writes. | Consistent bands, so veterans decline evenly. | Every person, every day. |
 | 5 | GAME 0x1013d7a0, squad dislikes | The first pass leaves r22 at 10, and the third uses it as a squad slot: the dislike is checked for squad slot 10, not the person. | The person's own slot. | Daily. |
@@ -79,5 +79,6 @@ Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_S
    contract terms, and shortlist picks.
 4. Only then put it behind a setting.
 
-Ranked by how visible each one should be in play: B1/B2 (computer lineups), B4 (player development by age), B7
-with A's shortlist readers (transfer targets), and A's contract readers with B9 (contract and staff terms).
+Ranked by how visible each one should be in play: B4 (player development by age), B7 with A's shortlist readers
+(transfer targets), A's contract readers with B9 (contract and staff terms). B1 and B2, first on the list, turned
+out inert.
