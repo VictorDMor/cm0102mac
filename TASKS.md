@@ -5,9 +5,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 
-- [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested next: B5, squad dislikes checked against slot 10). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
+- [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested next: the staff-contract flag bits read from stack, with B9). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
 - [x] B4's peak age fixed in play, by default and with no setting (Victor, 2026-12-02: "pode corrigir de vez"): `native/rule_fixes.hpp`. Replays, checkers and recorded sessions keep the original rule.
 - [ ] Victor to see in play: attackers and midfielders peak at 28-30 and decline from about 30 (they used to keep rising to 31). Careers already under way change from the next development pass.
+- [x] B5 measured 2026-12-02 with a count variant (not kept): the squad-dislike consequence fires only for person 0 (id + day % 14 == 0), so slot 10 never matters. With both fixed: about 20 unhappy-contract flags a year across the world. Left as is unless Victor wants it.
 - [x] B7 and the shortlist scan's stale readers read 2026-12-02: B7 is an intended pruning floor (0x10216830 stops below it), and the readers copy a date's padding without deciding anything. No change.
 - [x] B4 (player development) measured 2026-12-02 with a count/fix variant (not kept). The peak-age `defender != 0` gives 57% of attackers and midfielders a peak of 31: at 30 they gain ~5 CA a year where their peers lose ~5. The 33-34 gate, strength test, pace double and r9/r10 are small or inert.
 - [x] B1/B2 (computer lineups) measured 2026-12-02 and found inert: B1 by reading (the stale best score is never consulted for another person), B2 with a count variant (the occupant comparison never had two different records: ref-week 256-511 comparisons, driven holiday to day 250 2,048-4,095). The variant is not kept; the catalogue and the code comment are corrected.
