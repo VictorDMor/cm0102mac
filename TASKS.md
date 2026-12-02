@@ -3,6 +3,15 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## Competition engine pilot: the Italian series (Victor, 2026-12-02: "pode fazer o piloto com as Séries italianas; o motor tem que ser robusto o suficiente para poder adicionarmos mais competições e mais temporadas")
+
+- [ ] Victor: approve the estimate (about 2-3.5M tokens for the family, against about 12M module by module) and the profile split below before any block is written.
+- [x] Family measured (inventory of 2026-12-02, session scratchpad `inv/`): ITA_SER_A, B, C1A, C1B, C2A, C2B, C2C, 95 routines, 41,507 instructions, none in C++; 44 distinct shapes (16,444 instructions). Copies differ only in constants (`li`/`addi`: dates, counts) and TOC slots (strings, globals). The only direct caller outside the family is SETUP 0x103526a0 (constructors); the rest is reached through the league vtables. Generated callees outside: COMP_STATS (0x104533a0, 0x104536c0, 0x104564a0, 0x10459b50), STAFF_RECORDS (5), OFFICIALS_MANAGER 0x102d46c0, UEFA_SEEDING 0x104b7e30, 0x1074b830/0x1074bab0.
+- [x] Roles match the league subclasses already rewritten (eng_first: construct, destroy, collect_clubs, configure, next_season, advance_stage, playoffs via cup_stage 0x104bc3c0, club_event, describe_fixture, set_fixture_places). About 65% of the instructions are tables: the calendar (0x104a9810/0x104a9890 rounds and kickoff options; A 0x105417c0, B 0x10548630, C 0x1054f2f0) and the fixed-date fixtures by club name (0x104aab30; A/C 0x10544bf0 shape, B 0x1054abd0).
+- [x] Decompiled C of all 95: `.local/rewrites/ita_series/decompiled/`.
+- Design (proposed): one native league engine (`native/league_engine*`) with the guest ABI only at the routed entries. Per competition, two tables: an original binding (vtable and TOC slots, assertion file and lines, string ids: what ties a profile to the shipped binary) and the rules (club count, configure bytes, promotion/relegation and playoffs, calendar, fixed fixtures), resolved per season through `competition_rules(state, RuleCompetition, season)` with empty Italian timelines wired. New competitions and seasons supply rules only. The older per-module league rewrites (eng_*, bra_reg_*) can move onto it later.
+- Next: audit `tools/ita_series_audit.py` (95 entries, ends, digests, shape groups), census of captures that reach the family, checker over every entry of every profile against its own original, then C1A as the engine's first block.
+
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 
 - [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested next: the staff-contract flag bits read from stack, with B9). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
