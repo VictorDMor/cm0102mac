@@ -3,6 +3,10 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
+
+- [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested first: computer lineups B1/B2, player development B4, shortlist order B7 with the scan's stale readers). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
+
 ## God Mode and news answers (Victor, 2026-11-30)
 
 - Move Player's wage (Victor, 2026-11-30): the destination squad's pay scale. The moved player's rank by current ability among the club's own players sets the wage, as the mean of the two neighbours' wages; it replaces the game's drafting (0x10374f50), whose flat ceilings gave 6,000 -> 250,000 on ref-week.
