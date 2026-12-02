@@ -55,7 +55,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 1 | MATCH_MAN 0x10210c50, computer lineups (`PlaceSelection::fill_by_rating`) | The best score is not reset for each person. **No effect** (checked 2026-12-02): it is only consulted once the person has a place (`r26 != -1`), and then it is the person's own; the same holds per place in `assign_best_per_place`. | - | None. |
 | 2 | Same routine | The occupant of a place is rated with the candidate's side record (match condition, minutes, match rating). **No effect in practice** (measured 2026-12-02 with a count variant): the comparison ran 256-511 times in the reference week and 2,048-4,095 times in the driven multi-league holiday to day 250, never with two different records: this phase runs without a side (pre-match), where both are 0. | Rate each player with his own record. | None seen. |
 | 3 | MATCH_MAN 0x102102d0 (`best_person`) | Uses the staff pointer itself as a number. | Not clear; read the listing. | Lineup choice. |
-| 4 | GAME 0x10131e10, daily development of a person | Age is the signed low byte of +0x5c (128+ reads as negative and ends a pass). In the 33-34 band the 0x3d test loses a point on a sample that is *not* a multiple of three, unlike the other bands. Else-if chains and independent ifs differ per rating (0x36 above 15 and above 5 both applied; 0x1b exclusive in the 35-37 band). 0x100c2800 reads r9/r10 that no instruction of the last pass writes. | Consistent bands, so veterans decline evenly. | Every person, every day. |
+| 4 | GAME 0x10131e10, development of a person (3 passes a year, 120 days apart) | **Peak age** (measured 2026-12-02, see below): after the position tests (attacker or attacking midfielder 15+: 28, midfielder: 29, defensive midfielder: 30), a separate `if` sets 31 for a sweeper of 15+ **or any defender rating other than 0** (0x10132128: `extsb.; beq`). In the 33-34 band the anticipation and positioning gain (+0x1e, +0x39) is open to any nonzero goalkeeper rating, where the 30-32 band asks for 20, and has no cap at 15. The band's strength (+0x3d) loses a point on a sample that is *not* a multiple of three. Pace (+0x36) falls twice above 15 in the 35-37 band, acceleration (+0x1b) once. Age is the signed low byte of +0x5c, and 0x100c2800 reads r9/r10. | Defender 15+, like the sweeper; goalkeeper 20, like the 30-32 band. | Peak age: 57% of attackers and midfielders. The rest are small or none (below). |
 | 5 | GAME 0x1013d7a0, squad dislikes | The first pass leaves r22 at 10, and the third uses it as a squad slot: the dislike is checked for squad slot 10, not the person. | The person's own slot. | Daily. |
 | 6 | GAME 0x1013b040, competition money chain | The block that spreads a row's money exists twice and the copies differ: one multiplies by the competition factor, the other does not. Then the club's floor wins over its ceiling. | One rule for both. | No capture reaches it (end-of-season money). |
 | 7 | SHORTLIST_MANAGER 0x10361490 (`assess_candidate_contribution`) | Takes the running best of the scan as its budget argument, so a candidate's value depends on the candidates listed before him (database order). | Value each candidate on his own. | Every shortlist scan. |
@@ -70,6 +70,37 @@ Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_S
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
 0x10209d10, EUROPEAN_CUP's first draw, DISPUTE's wide-range sampler).
 
+## B4 measured (2026-12-02)
+
+A count variant of 0x10131e10 (not kept; it left the reference week's digest unchanged) on the reference week and on two
+driven multi-league holidays to day 500, one with the original peak and one with the fixed peak (defender 15+). The
+attribute names follow the community's player-file layout from +0x0f (goalkeeper, sweeper, defender, defensive
+midfielder, midfielder, attacking midfielder, attacker, ...); the goalkeeper's handling and reflexes being pulled
+together at +0x2a/+0x3a agree with it.
+
+- **Peak age.** About 78,000 development passes in the run: 32% had peak 31 instead of 28 (16,435), 29 (7,919) or
+  30 (687). Of the players whose positions give 28-30, 57% have a defender rating of 1-14, and so get 31; the other
+  43% (defender 0) keep their peak. The change in current ability per pass, original against fixed (± one
+  standard error about 0.12):
+
+  | Age | 20 | 24 | 27 | 28 | 29 | 30 | 31 | 32 | 34 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Affected, original | +3.2 | +3.1 | +2.6 | +2.6 | +2.1 | +1.8 | -0.1 | -1.2 | -3.4 |
+  | Affected, fixed | +2.7 | +2.5 | +2.0 | +0.9 | -0.5 | -2.0 | -3.1 | -3.7 | -5.8 |
+  | Control (defender 0), original | +2.4 | +2.0 | +1.1 | +0.4 | -0.5 | -1.6 | -2.6 | -3.7 | -5.2 |
+
+  The control group does not move with the fix (every difference within two standard errors), and the fixed affected
+  players follow the control's curve. With the original, an affected striker still gains about 5 points of current
+  ability a year at 30, where his peers without a defender rating lose about 5. By 31 the gap is about 30 points,
+  after a slightly faster rise before 28.
+- **33-34 band gate.** 38% of the gate's openings came only from the nonzero goalkeeper rating, giving 113 extra
+  points of anticipation or positioning in 500 days. Nine went past 15, the 30-32 band's cap. Small.
+- **Strength at 33-34.** 56 cases in 500 days: 41 lost the point with the original test, 15 would with the others'
+  test. Small.
+- **Pace twice at 35-37.** 91 cases, 24 extra points lost. Small.
+- **r9/r10 at 0x100c2800 and the signed age byte.** Garbage in r9/r10 before the call leaves the reference week's
+  digest unchanged. No age reaches 128. Inert.
+
 ## Next, if a quirk is chosen
 
 1. Build its fix as a variant that the original order never takes.
@@ -79,6 +110,6 @@ Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_S
    contract terms, and shortlist picks.
 4. Only then put it behind a setting.
 
-Ranked by how visible each one should be in play: B4 (player development by age), B7 with A's shortlist readers
+Ranked by how visible each one should be in play: B4's peak age (measured: large), B7 with A's shortlist readers
 (transfer targets), A's contract readers with B9 (contract and staff terms). B1 and B2, first on the list, turned
-out inert.
+out inert, and so did the rest of B4 in practice.
