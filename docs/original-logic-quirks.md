@@ -45,6 +45,14 @@ the read, because native owners leave the PC there.
 | 0x1048d000 | FIX_MAN 0x1048ce90 | 1 | state | state | Constant leftover. |
 | 0x107769a4, 0x10776a40, 0x1074acd4, 0x1076b748, 0x105c5134, 0x10bf7bbc | MAIN file controller, GUI_UTILS, graph drawing, import glue | 12 | state | state | Screens and files, not the simulation. |
 
+"State" means the end state's bytes changed, which includes leftovers merely copied into heap records. A reader that
+changes a decision almost always changes the draws after it, and only the four "RNG" rows did.
+
+The shortlist scan's readers are a date's padding (read 2026-12-02). At 0x1035f640 the scan asks 0x10717b20 for
+today plus 200 days into an 8-byte date at sp+0x60 and copies it to sp+0x48. Byte +4 is written (always 0 in the
+audit's values) and bytes +5 to +7 are not. The scan compares only the day and the year, so the leftover is copied
+and never decides anything. 0x1035eabc, 0x1035eb34 and 0x10369e54 are the same kind of date copy.
+
 In practice, the readers whose leftover varies feed **contract offers, staff contract flags, the shortlist scan
 and transfer offers**. Those are the decisions that today depend on what ran before them, not on football. In the
 reference week none of them changed a draw: the effect stays in records and may grow over a season.
@@ -59,7 +67,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 4 | GAME 0x10131e10, development of a person (3 passes a year, 120 days apart) | **Peak age** (fixed in play 2026-12-02) (measured 2026-12-02, see below): after the position tests (attacker or attacking midfielder 15+: 28, midfielder: 29, defensive midfielder: 30), a separate `if` sets 31 for a sweeper of 15+ **or any defender rating other than 0** (0x10132128: `extsb.; beq`). In the 33-34 band the anticipation and positioning gain (+0x1e, +0x39) is open to any nonzero goalkeeper rating, where the 30-32 band asks for 20, and has no cap at 15. The band's strength (+0x3d) loses a point on a sample that is *not* a multiple of three. Pace (+0x36) falls twice above 15 in the 35-37 band, acceleration (+0x1b) once. Age is the signed low byte of +0x5c, and 0x100c2800 reads r9/r10. | Defender 15+, like the sweeper; goalkeeper 20, like the 30-32 band. | Peak age: 57% of attackers and midfielders. The rest are small or none (below). |
 | 5 | GAME 0x1013d7a0, squad dislikes | The first pass leaves r22 at 10, and the third uses it as a squad slot: the dislike is checked for squad slot 10, not the person. | The person's own slot. | Daily. |
 | 6 | GAME 0x1013b040, competition money chain | The block that spreads a row's money exists twice and the copies differ: one multiplies by the competition factor, the other does not. Then the club's floor wins over its ceiling. | One rule for both. | No capture reaches it (end-of-season money). |
-| 7 | SHORTLIST_MANAGER 0x10361490 (`assess_candidate_contribution`) | Takes the running best of the scan as its budget argument, so a candidate's value depends on the candidates listed before him (database order). | Value each candidate on his own. | Every shortlist scan. |
+| 7 | SHORTLIST_MANAGER 0x10361490 (`assess_candidate_contribution`) | Takes the running best of the scan as an argument, so a candidate's assessment depends on the candidates scanned before him. **Not an error** (read 2026-12-02): the argument is a floor, not a budget. The judge's rating 0x10216830 returns -10000 as soon as its running average falls below the floor (best squared times 2.5e-5 over 4), and the assessment rejects a rating more than 10000 below the best. The recruitment callers pass the shortlist row's level in the same place. It is a deliberate shortcut that stops rating candidates who cannot win. | - | None as a fault. |
 | 8 | fog_of_war 0x106fe820, the daily floor of what a human manager knows | A manager with no club knows everyone without a contract fully, because club 0 equals club 0. | Unemployed managers know nothing special. | Human managers between jobs. |
 | 9 | DATABASE 0x1009fd98, virtual staff | The "clamp" sets the count to count + 0x52d + kept instead of clamping. Two resolve clears hit the neighbouring field. | A clamp. | Generated staff. |
 | 10 | PLAYER_REGEN | The appender of list C tests list D's count. List A's removal leaves byte +0x19 of the vacated entry. Registration accepts an id equal to the people count. | Bounds and clean removals. | Retirements and newgens. |
@@ -111,6 +119,7 @@ together at +0x2a/+0x3a agree with it.
    contract terms, and shortlist picks.
 4. Only then put it behind a setting.
 
-Ranked by how visible each one should be in play: B4's peak age (measured: large), B7 with A's shortlist readers
-(transfer targets), A's contract readers with B9 (contract and staff terms). B1 and B2, first on the list, turned
-out inert, and so did the rest of B4 in practice.
+Ranked by how visible each one should be in play: B4's peak age (measured: large; fixed in play), B5 (a squad
+member's dislikes checked against slot 10 instead of the person, daily), A's staff-contract flag bits with B9
+(contract and staff terms). Read or measured as not mattering: B1, B2, the rest of B4, B7 (intended) and the
+shortlist scan's date padding.
