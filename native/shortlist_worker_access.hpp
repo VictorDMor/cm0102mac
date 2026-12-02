@@ -57,8 +57,11 @@ private:
 // Lock order: transfers before manager_list. A manager_list holder (the listing
 // lookup 0x101b1620 and its error report) never asks for transfers; a transfers
 // holder may reach 0x101b1620, which takes manager_list inside it.
-// One batch owns the locks. Workers share the guest records, and the game
-// thread waits for the batch before walking or mutating those records itself.
+// One batch owns the locks. Workers share the guest records; the game thread,
+// which walks the scan beside them, takes transfers alone for the one valuation
+// call that walks those lists (Scan::TransferHold); nothing else it does
+// meanwhile reads what the workers write or writes what they read (measured,
+// `--club-sharing`, "streaming verdicts").
 // manager_list: MANAGER_MANAGER's listing (0x101b1620's list and cursor).
 // transfers: the transfer manager's lists, their cursors and the person rows'
 // status bytes.

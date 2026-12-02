@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <memory>
+#include <thread>
 
 // Each worker owns its guest stack, scratch heap, TOC and random stream.
 // The shortlist filter holds the shared manager and transfer records during
@@ -70,8 +72,46 @@ void Scan::check_staff_score(std::uint32_t ahead) {
         std::fprintf(stderr, "Staff scores checked: %llu, differing: %llu\n", (unsigned long long)checked, (unsigned long long)differ);
 }
 
+// The workers' batch. Slices of `per_slice` entries are handed out in the walk's order, and each is published
+// when judged, so the walk takes the first verdicts while the workers judge the rest. That is exact because the
+// walk's valuations write nothing eligibility reads and read nothing it writes (measured with `--club-sharing`,
+// "streaming verdicts", and live on the multi-league holiday); the one record both walk, a transfer list's
+// cursor (0x103f83c0), the game thread walks under the transfer records' lock (TransferHold). What judging
+// starts from is taken before the walk: the frame's locals and the game's small data, DATE's buffers and the
+// scratch word (take_hand_off), which the valuations go on writing.
+struct Scan::Batch {
+    std::vector<std::unique_ptr<GuestWorker>>* workers = nullptr;
+    std::size_t started = 0, slices = 0;
+    std::atomic<std::size_t> next_slice{0};
+    std::unique_ptr<std::atomic<std::uint8_t>[]> done;   // per slice: 0 pending, 1 judged, 2 failed
+    std::atomic<bool> stop{false};                       // a slice failed: no more are handed out
+    std::atomic<std::size_t> running{0};                  // jobs not yet ended
+    shortlist_workers::SharedRecords shared_records;
+    std::vector<std::uint8_t> frame_locals;
+    PlayContext hand_off;
+    bool finished = false, failed = false;
+};
+namespace {
+constexpr std::size_t per_slice = 64;
+// The scan whose batch is in flight (the game thread only): a scan that a valuation reached would first see it
+// finish, so two batches never share the workers.
+Scan* streaming = nullptr;
+// CM_SHORTLIST_STREAM_CONTROL=1: the walk takes the verdicts of each scan's first slice in pairs swapped, a
+// negative control the results comparison must catch.
+// CM_SHORTLIST_STREAM=0: the walk begins once the whole batch is judged, as before streaming (for comparisons).
+const bool stream = [] { const char* value = std::getenv("CM_SHORTLIST_STREAM"); return !(value && value[0] == '0' && !value[1]); }();
+const bool swapped_control = [] { const char* value = std::getenv("CM_SHORTLIST_STREAM_CONTROL"); return value && value[0] == '1' && !value[1]; }();
+}
+
+std::size_t Scan::verdict_index(std::size_t n) const {
+    return swapped_control && n < per_slice && (n ^ 1) < verdicts.size() ? n ^ 1 : n;
+}
+
 bool Scan::judge_on_workers() {
-    verdicts.clear(); judged_entries.clear(); next_verdict = 0;
+    // Never under running workers: they hold references to this scan's entries and verdicts.
+    finish_workers();
+    verdicts.clear(); judged_entries.clear(); next_verdict = 0; ready_slices = 0; batch.reset();
+    if (streaming) streaming->finish_workers();
     // Not under a diagnostic that watches the judging or the memory (they follow one thread), nor while the
     // workers play a stretch of matches beside the game thread (match_day_driver.cpp).
     if (!enabled() || play_context(c.s) || plays_in_flight.load(std::memory_order_acquire) > 0 || shortlist_candidate_hook ||
@@ -87,61 +127,145 @@ bool Scan::judge_on_workers() {
     if (judged_entries.size() < fewest) { judged_entries.clear(); return false; }
     auto& workers = guest_workers(c.s);
     verdicts.resize(judged_entries.size());
-    const auto frame_locals = c.s.memory.copy_out(at(locals_from), locals_to - locals_from);
+    batch = std::make_shared<Batch>();
+    auto& b = *batch;
+    b.workers = &workers;
+    b.slices = (judged_entries.size() + per_slice - 1) / per_slice;
+    b.done = std::make_unique<std::atomic<std::uint8_t>[]>(b.slices);
+    b.frame_locals = c.s.memory.copy_out(at(locals_from), locals_to - locals_from);
+    take_hand_off(c.s, b.hand_off);
     const auto excluded = c.u32(at(local::excluded));
     // The streams come from the game's own RNG state as this scan finds it and from the row it fills: the same
     // save and day give the same verdicts.
     const std::uint64_t base = (std::uint64_t(c.u32(cursor_slot)) << 32 | c.u32(salt_slot)) ^ (std::uint64_t(row.address) * UINT64_C(0x9e3779b97f4a7c15));
     const auto row_address_now = row.address, club_address_now = club.address;
-    const std::size_t used = std::min<std::size_t>(workers.size(), judged_entries.size() / 64);
-    std::atomic<std::size_t> next_slice{0};
-    shortlist_workers::SharedRecords shared_records;
-    const auto job = [&](State& worker) {
-        const shortlist_workers::RecordScope record_scope(shared_records);
-        Cpu w{worker};
-        PlayContext context;
-        begin_play(worker, context, base);
-        struct End { State& s; PlayContext& context; ~End() { try { end_play(s, context); } catch (...) {} } } end{worker, context};
-        guest::Frame own(w, entry, frame_size, {.first_gpr = 13, .gpr_offset = -0x6c, .first_fpr = 29});
-        worker.memory.copy_in(own.at(locals_from), frame_locals);
-        w.put32(own.at(local::excluded), excluded);
-        Scan scan(w, own, row_address_now, club_address_now);
-        // The RNG's variables are reached through the worker's TOC copy.
-        scan.salt_slot = w.toc(slot::random_salt);
-        scan.cursor_slot = w.toc(slot::random_cursor);
-        for (;;) {
-            const auto slice = next_slice.fetch_add(1);
-            const auto first = slice * 64;
-            if (first >= judged_entries.size()) break;
-            for (auto n = first; n < std::min(first + 64, judged_entries.size()); ++n) {
-                seed_stream(worker, base + n * UINT64_C(0xbf58476d1ce4e5b9));
-                if (!scan.eligible(judged_entries[n])) continue;
-                verdicts[n].eligible = true;
-                scan.capture(verdicts[n]);
-                if (score_ahead && !nonzero(w, std::int8_t(scan.player_row))) {
-                    verdicts[n].score = scan.staff_score(score_control);
-                    verdicts[n].scored = true;
+    const std::size_t used = std::min<std::size_t>(workers.size(), judged_entries.size() / per_slice);
+    const auto job = [&b, &entries = judged_entries, &verdicts = verdicts, excluded, base, row_address_now, club_address_now](State& worker) {
+        struct Ended { Batch& b; ~Ended() { b.running.fetch_sub(1, std::memory_order_release); } } ended{b};
+        {
+            const shortlist_workers::RecordScope record_scope(b.shared_records);
+            Cpu w{worker};
+            PlayContext context;
+            context.toc = b.hand_off.toc;
+            context.date = b.hand_off.date;
+            context.engine = b.hand_off.engine;
+            begin_play(worker, context, base);
+            struct End { State& s; PlayContext& context; ~End() { try { end_play(s, context); } catch (...) {} } } end{worker, context};
+            guest::Frame own(w, entry, frame_size, {.first_gpr = 13, .gpr_offset = -0x6c, .first_fpr = 29});
+            worker.memory.copy_in(own.at(locals_from), b.frame_locals);
+            w.put32(own.at(local::excluded), excluded);
+            Scan scan(w, own, row_address_now, club_address_now);
+            // The RNG's variables are reached through the worker's TOC copy.
+            scan.salt_slot = w.toc(slot::random_salt);
+            scan.cursor_slot = w.toc(slot::random_cursor);
+            while (!b.stop.load(std::memory_order_relaxed)) {
+                const auto slice = b.next_slice.fetch_add(1);
+                if (slice >= b.slices) break;
+                try {
+                    for (auto n = slice * per_slice; n < std::min((slice + 1) * per_slice, entries.size()); ++n) {
+                        seed_stream(worker, base + n * UINT64_C(0xbf58476d1ce4e5b9));
+                        if (!scan.eligible(entries[n])) continue;
+                        verdicts[n].eligible = true;
+                        scan.capture(verdicts[n]);
+                        if (score_ahead && !nonzero(w, std::int8_t(scan.player_row))) {
+                            verdicts[n].score = scan.staff_score(score_control);
+                            verdicts[n].scored = true;
+                        }
+                    }
+                } catch (...) {
+                    b.done[slice].store(2, std::memory_order_release);
+                    b.stop.store(true, std::memory_order_release);
+                    throw;
                 }
+                b.done[slice].store(1, std::memory_order_release);
+            }
+            own.leave();
+        }
+    };
+    std::exception_ptr failure;
+    try {
+        for (; b.started < used; ++b.started) {
+            b.running.fetch_add(1, std::memory_order_relaxed);
+            try { workers[b.started]->start(job); } catch (...) { b.running.fetch_sub(1, std::memory_order_relaxed); throw; }
+        }
+    } catch (...) { failure = std::current_exception(); }
+    if (failure && b.started && stream && !said) {
+        said = true;
+        std::fprintf(stderr, "Shortlist judging: a worker could not start; the others judge the scan\n");
+    }
+    if (b.started) {
+        streaming = this;
+        if (!stream) {
+            finish_workers();
+            if (failure || b.failed) {
+                // As before streaming: a failure on the workers has the whole scan judged in place.
+                batch.reset();
+                verdicts.clear(); judged_entries.clear();
+                return false;
             }
         }
-        own.leave();
-    };
-    std::size_t started = 0;
-    std::exception_ptr failure;
-    try { for (; started < used; ++started) workers[started]->start(job); } catch (...) { failure = std::current_exception(); }
-    for (std::size_t n = 0; n < started; ++n)
-        try { workers[n]->wait(); } catch (...) { if (!failure) failure = std::current_exception(); }
-    if (failure) {
-        // The scan is then judged in place, as without workers; said once, since it should not happen.
-        if (!said) {
-            said = true;
-            try { std::rethrow_exception(failure); }
-            catch (const std::exception& error) { std::fprintf(stderr, "Shortlist judging on workers failed (%s): judged in place\n", error.what()); }
-            catch (...) { std::fprintf(stderr, "Shortlist judging on workers failed: judged in place\n"); }
-        }
+    } else {
+        // None could start: the scan is judged in place, as without workers.
+        b.finished = true;
+        batch.reset();
         verdicts.clear(); judged_entries.clear();
+        if (!said) { said = true; std::fprintf(stderr, "Shortlist judging on workers failed (no worker started): judged in place\n"); }
         return false;
     }
     return true;
+}
+
+bool Scan::verdict_ready(std::size_t n) {
+    const auto slice = n / per_slice;
+    if (slice < ready_slices) return true;
+    if (!batch) return false;
+    auto& b = *batch;
+    auto& flag = b.done[slice];
+    for (unsigned waits = 0; flag.load(std::memory_order_acquire) == 0;) {
+        if (b.finished || b.stop.load(std::memory_order_acquire) || b.running.load(std::memory_order_acquire) == 0) { finish_workers(); break; }
+        // Spin briefly, then give the core away; never nap: a slice takes some tens of microseconds.
+        if (++waits < 256) {
+#if defined(__aarch64__)
+            __builtin_arm_isb(15);
+#endif
+        } else std::this_thread::yield();
+    }
+    if (flag.load(std::memory_order_acquire) == 1) { ready_slices = slice + 1; return true; }
+    // A slice failed or was never judged: the rest of the scan is judged in place, once no worker runs.
+    finish_workers();
+    verdicts.clear(); judged_entries.clear(); next_verdict = 0; ready_slices = 0;
+    return false;
+}
+
+void Scan::finish_workers() noexcept {
+    if (!batch || batch->finished) return;
+    auto& b = *batch;
+    b.finished = true;
+    if (streaming == this) streaming = nullptr;
+    std::exception_ptr failure;
+    for (std::size_t n = 0; n < b.started; ++n)
+        try { (*b.workers)[n]->wait(); } catch (...) { if (!failure) failure = std::current_exception(); }
+    b.failed = failure != nullptr;
+    if (failure && !said) {
+        // Should not happen; said once. The entries of a failed slice and after it are judged in place.
+        said = true;
+        try { std::rethrow_exception(failure); }
+        catch (const std::exception& error) { std::fprintf(stderr, "Shortlist judging on workers failed (%s): judged in place\n", error.what()); }
+        catch (...) { std::fprintf(stderr, "Shortlist judging on workers failed: judged in place\n"); }
+    }
+}
+
+Scan::TransferHold::TransferHold(Scan& scan) {
+    if (!scan.batch || scan.batch->finished) return;
+    batch_ = scan.batch.get();
+    // In the lock order (transfers, then manager_list): a transfers holder may reach 0x101b1620, which walks the
+    // listing list by its cursor (shortlist_worker_access.hpp).
+    batch_->shared_records.transfers.lock();
+    batch_->shared_records.manager_list.lock();
+}
+Scan::TransferHold::~TransferHold() {
+    if (!batch_) return;
+    batch_->shared_records.manager_list.unlock();
+    batch_->shared_records.transfers.unlock();
 }
 }

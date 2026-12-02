@@ -286,9 +286,16 @@ void Scan::set_categories() {
 // +0x58) holds 12-byte entries, the first person id -1 ending the walk;
 // the counts are at manager +0x98.
 void Scan::walk() {
+    // Verdicts belong to this walk only (and the workers are waited for on every path, also if starting them throws).
+    struct Forget {
+        Scan& scan;
+        ~Forget() {
+            scan.finish_workers();
+            scan.batch.reset();
+            scan.verdicts.clear(); scan.judged_entries.clear(); scan.next_verdict = 0; scan.ready_slices = 0; scan.staff_score_ahead.reset();
+        }
+    } forget{*this};
     judge_on_workers();
-    // Verdicts belong to this walk only.
-    struct Forget { Scan& scan; ~Forget() { scan.verdicts.clear(); scan.judged_entries.clear(); scan.next_verdict = 0; scan.staff_score_ahead.reset(); } } forget{*this};
     for (;;) {
         const std::int32_t category = std::int8_t(c.u8(at(local::category)));
         if (compare(c, category, c.i32(at(local::last_category))) > 0) return;

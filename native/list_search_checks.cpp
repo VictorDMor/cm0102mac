@@ -168,7 +168,13 @@ bool judge(Candidates& w, std::uint32_t entry_count) {
     scan.manager = Candidates::manager;
     scan.salt_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_salt);
     scan.cursor_slot = c.toc(cm::aot::shortlist_manager::detail::slot::random_cursor);
+    // The workers judge beside the caller (streamed verdicts): wait for every slice, and for every worker on
+    // every path, before the scan goes away.
+    struct Finish { filter::Scan& scan; ~Finish() { scan.finish_workers(); } } finish{scan};
     if (!scan.judge_on_workers()) return false;
+    for (std::uint32_t n = 0; n < entry_count; ++n)
+        if (!scan.verdict_ready(n)) return false;
+    scan.finish_workers();
     require(scan.verdicts.size() == entry_count, "The workers lost entries");
     for (const auto& verdict : scan.verdicts)
         require(!verdict.eligible, "A worker accepted a staff member already on the list");

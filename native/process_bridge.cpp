@@ -2,7 +2,9 @@
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreServices/CoreServices.h>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <stdexcept>
 
 // Marshal the native Process Manager's scalars. Never truncate host pointers or
@@ -20,6 +22,17 @@ double native_extended80(std::span<const std::uint8_t> bytes) {
 }
 std::int32_t native_fixed(double value) { return ::X2Fix(value); }
 std::uint32_t native_local_date_time() {
+    // CM_FIXED_DATE_TIME=SECONDS: a fixed clock for comparing driven runs (the game seeds its randomness from
+    // it at startup); a test knob, never set in play.
+    static const std::optional<std::uint32_t> fixed = []() -> std::optional<std::uint32_t> {
+        const char* value = std::getenv("CM_FIXED_DATE_TIME");
+        if (!value || !*value) return std::nullopt;
+        char* end = nullptr;
+        const auto seconds = std::strtoul(value, &end, 10);
+        if (*end || seconds > UINT32_MAX) return std::nullopt;   // not a number: the real clock
+        return std::uint32_t(seconds);
+    }();
+    if (fixed) return *fixed;
     // Classic GetDateTime counts local wall-clock seconds since 1904. Its
     // replacement APIs are documented in the SDK's UTCUtils.h. Convert through
     // an integer before narrowing so the original unsigned 32-bit wrap is defined.

@@ -95,13 +95,21 @@ bool try_empty_transfer_filter(Cpu& c, std::uint32_t transfers, std::uint32_t pe
 }
 }
 void Scan::consider(std::uint32_t entry_address) {
-    if (next_verdict < verdicts.size() && judged_entries[next_verdict] == entry_address) {
-        const auto& verdict = verdicts[next_verdict++];
-        if (!verdict.eligible) return;
-        restore(verdict);
-        staff_score_ahead = verdict.scored ? std::optional{verdict.score} : std::nullopt;
-        value();
-        return;
+    if (next_verdict < verdicts.size()) {
+        if (judged_entries[next_verdict] == entry_address) {
+            if (verdict_ready(next_verdict)) {
+                const auto& verdict = verdicts[verdict_index(next_verdict++)];
+                if (!verdict.eligible) return;
+                restore(verdict);
+                staff_score_ahead = verdict.scored ? std::optional{verdict.score} : std::nullopt;
+                value();
+                return;
+            }
+        } else {
+            // Not the entry the workers judged: every verdict in before this one is judged in place, as when the
+            // walk began after the whole batch.
+            finish_workers();
+        }
     }
     if (shortlist_candidate_hook) [[unlikely]] {
         shortlist_candidate_hook(c.s, 1);

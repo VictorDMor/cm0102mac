@@ -60,9 +60,15 @@ void Scan::value() {
         if (compare(c, limit, -1) != 0 && compare(c, r18.value(), limit) > 0) return;
         if (nonzero(c, std::int8_t(player_row))) adjust_score();
     }
-    if (nonzero(c, std::int8_t(player_row)) &&
-        !nonzero(c, std::int8_t(program.call(0x103f83c0, 0x103601c0, {c.u32(c.toc(slot::transfers)), person, club_address, 0, 0}))))
-        return;
+    if (nonzero(c, std::int8_t(player_row))) {
+        // It walks the transfer manager's offer lists by their cursors, which the workers judging beside the walk
+        // walk too (Scan::Batch).
+        const auto offered = [&] {
+            const TransferHold hold(*this);
+            return std::int8_t(program.call(0x103f83c0, 0x103601c0, {c.u32(c.toc(slot::transfers)), person, club_address, 0, 0}));
+        }();
+        if (!nonzero(c, offered)) return;
+    }
     // The score x (92 + a draw below 17) / 100, in single precision.
     advance(0x103601e8);
     const std::int32_t value = draw();

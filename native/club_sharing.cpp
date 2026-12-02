@@ -76,7 +76,47 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     std::map<std::uint32_t, Written> score_writes;
     std::unordered_map<std::uint32_t, std::uint32_t> scan_written;   // word -> last writer PC in this scan, outside scoring
     std::map<std::pair<std::uint32_t, std::uint32_t>, Written> score_stale;   // (writer, reader) -> words
+    // Streaming verdicts (the workers' judging beside the walk's valuations): within a scan, what a later entry's
+    // eligibility reads or writes that an earlier entry's valuation wrote (kinds 0 and 2), and what it writes that
+    // an earlier valuation read (kind 1). `own` counts accesses to words the access's own judging or valuation
+    // had written first.
+    struct WordUse { std::uint32_t pc; std::uint64_t entry; };
+    std::unordered_map<std::uint32_t, WordUse> stream_wrote, stream_read;
+    std::unordered_set<std::uint32_t> stream_own;
+    struct StreamConflict { std::uint64_t accesses = 0, own = 0; std::uint32_t sample = 0; std::unordered_set<std::uint32_t> words; std::string block; };
+    std::map<std::tuple<int, std::uint32_t, std::uint32_t>, StreamConflict> stream_conflicts;
+    void stream_conflict(int kind, std::uint32_t earlier, std::uint32_t word, bool own) {
+        auto& entry = stream_conflicts[{kind, earlier, s.pc}];
+        ++entry.accesses;
+        if (own) ++entry.own;
+        if (!entry.sample) { entry.sample = word; entry.block = block_of(word); }
+        if (entry.words.size() < 100000) entry.words.insert(word);
+    }
+    void stream_access(std::uint32_t start, std::uint64_t size, bool write) {
+        if (!scanning || !judging || allocator_depth || (start >= stack_low && start < stack_high) || rng(start)) return;
+        // The staff score inside the valuation (phases 5/6) runs on the workers with the eligibility.
+        const bool value_side = valuing && !scoring;
+        if (!value_side && own_block(start)) return;
+        for (auto word = start & ~3u; word < start + std::max<std::uint64_t>(size, 1); word += 4) {
+            const bool own = stream_own.count(word);
+            if (value_side) {
+                if (write) { stream_wrote[word] = {s.pc, judged_in_scan}; stream_own.insert(word); }
+                else if (!own) stream_read.try_emplace(word, WordUse{s.pc, judged_in_scan});
+                continue;
+            }
+            const auto wrote = stream_wrote.find(word);
+            const bool earlier_wrote = wrote != stream_wrote.end() && wrote->second.entry < judged_in_scan;
+            if (write) {
+                const auto read = stream_read.find(word);
+                if (read != stream_read.end() && read->second.entry < judged_in_scan) stream_conflict(1, read->second.pc, word, own);
+                if (earlier_wrote) stream_conflict(2, wrote->second.pc, word, own);
+                stream_own.insert(word);
+            } else if (earlier_wrote) stream_conflict(0, wrote->second.pc, word, own);
+        }
+    }
     void candidate(int phase) {
+        if (phase == 1 || phase == 4) stream_own.clear();
+        if (phase == 0) { stream_wrote.clear(); stream_read.clear(); }
         if (phase == 5) { scoring = true; ++scores; return; }
         if (phase == 6) { scoring = false; return; }
         scoring = false;
@@ -146,6 +186,7 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     }
     void access(std::uint32_t start, std::uint64_t size, bool write) {
         track();
+        stream_access(start, size, write);
         const auto club = current();
         if (write && start <= rng_cursor && start + size > rng_cursor) {
             ++(club ? draws_inside : draws_outside);
@@ -306,6 +347,22 @@ void ClubSharing::report(std::ostream& out) const {
             out << "  writer " << hex_text(stale[n].first.first) << " -> reader " << hex_text(stale[n].first.second) << ": words="
                 << stale[n].second->words.size() << " accesses=" << stale[n].second->accesses << " sample=" << hex_text(stale[n].second->sample)
                 << " in " << stale[n].second->block << '\n';
+    }
+    {
+        static const char* const kinds[] = {"a later entry's eligibility reads what an earlier valuation wrote",
+            "a later entry's eligibility writes what an earlier valuation read", "a later entry's eligibility writes what an earlier valuation wrote"};
+        for (int kind = 0; kind < 3; ++kind) {
+            std::vector<std::pair<std::tuple<int, std::uint32_t, std::uint32_t>, const Impl::StreamConflict*>> rows;
+            std::uint64_t accesses = 0;
+            for (const auto& [key, value] : i.stream_conflicts)
+                if (std::get<0>(key) == kind) { rows.push_back({key, &value}); accesses += value.accesses; }
+            std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second->accesses > b.second->accesses; });
+            out << "\n-- streaming verdicts, " << kinds[kind] << ": " << accesses << " accesses, " << rows.size() << " PC pairs --\n";
+            for (std::size_t n = 0; n < std::min<std::size_t>(rows.size(), 200); ++n)
+                out << "  valuation " << hex_text(std::get<1>(rows[n].first)) << " -> eligibility " << hex_text(std::get<2>(rows[n].first))
+                    << ": words=" << rows[n].second->words.size() << " accesses=" << rows[n].second->accesses << " own-first=" << rows[n].second->own
+                    << " sample=" << hex_text(rows[n].second->sample) << " in " << rows[n].second->block << '\n';
+        }
     }
     static const char* const names[] = {"club conflicts, a club reads what another club of the day wrote",
         "club conflicts, two clubs of the day write", "club conflicts, a club writes what another club of the day read"};

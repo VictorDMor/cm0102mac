@@ -8,6 +8,7 @@
 #include "shortlist_manager_detail.hpp"
 #include "shortlist_manager_random.hpp"
 #include <array>
+#include <memory>
 #include <optional>
 #include <bit>
 #include <vector>
@@ -238,8 +239,9 @@ struct Scan {
     void walk();
     void log_scan();
     // With the Parallel Matches setting (TASKS.md, "The shortlist manager's 37%"): the entries' eligibility is
-    // judged on guest workers before the walk, and consider() takes each verdict in list order instead of
-    // judging. What an eligible entry's judging left for the valuation comes back with the verdict.
+    // judged on guest workers beside the walk, in slices of the walk's order, and consider() takes each verdict
+    // in list order instead of judging, once its slice is done. What an eligible entry's judging left for the
+    // valuation comes back with the verdict.
     struct Verdict {
         bool eligible = false;
         // A staff row's score (0x101ad080), computed on the worker right after eligibility: it draws nothing,
@@ -256,6 +258,27 @@ struct Scan {
     std::vector<Verdict> verdicts;
     std::size_t next_verdict = 0;
     std::optional<std::uint32_t> staff_score_ahead;   // the current entry's, from its verdict
+    // The workers' batch while they judge beside the walk (shortlist_manager_candidates_parallel.cpp).
+    struct Batch;
+    std::shared_ptr<Batch> batch;
+    std::size_t ready_slices = 0;   // slices of verdicts known done
+    // Whether entry n's verdict is in (waiting for its slice); false when its slice failed, and the scan's
+    // remaining entries are then judged in place.
+    bool verdict_ready(std::size_t n);
+    std::size_t verdict_index(std::size_t n) const;   // n, except under the stream's negative control
+    // Waits for every worker of the batch; a failure leaves the verdicts not yet taken unusable.
+    void finish_workers() noexcept;
+    // The transfer manager's records, taken alone by the game thread while the workers judge beside it, for a
+    // valuation call that walks their lists (their cursors).
+    class TransferHold {
+    public:
+        explicit TransferHold(Scan&);
+        ~TransferHold();
+        TransferHold(const TransferHold&) = delete;
+        TransferHold& operator=(const TransferHold&) = delete;
+    private:
+        Batch* batch_ = nullptr;
+    };
     // 0x101ad080(listings, person, club, its manager, the row's kind): a staff candidate's score.
     // `kind_flip` alters the row's kind (the check's negative control only).
     std::uint32_t staff_score(std::uint32_t kind_flip = 0) {
