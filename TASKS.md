@@ -6,7 +6,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 
 - [ ] Victor: choose which quirks of `docs/original-logic-quirks.md`, if any, get a fix variant and a measured comparison (suggested next: shortlist order B7 with the scan's stale readers). Nothing changes in the game until then. Evidence (audit, per-site noise and zero runs): session scratchpad `quirks/`.
-- [ ] Victor: B4's peak age (docs/original-logic-quirks.md, "B4 measured") is the first quirk with a large effect. Should it become an option ("Regras realistas"-style), off by default? The fix changes simulation results, so it needs your yes.
+- [x] B4's peak age fixed in play, by default and with no setting (Victor, 2026-12-02: "pode corrigir de vez"): `native/rule_fixes.hpp`. Replays, checkers and recorded sessions keep the original rule.
+- [ ] Victor to see in play: attackers and midfielders peak at 28-30 and decline from about 30 (they used to keep rising to 31). Careers already under way change from the next development pass.
 - [x] B4 (player development) measured 2026-12-02 with a count/fix variant (not kept). The peak-age `defender != 0` gives 57% of attackers and midfielders a peak of 31: at 30 they gain ~5 CA a year where their peers lose ~5. The 33-34 gate, strength test, pace double and r9/r10 are small or inert.
 - [x] B1/B2 (computer lineups) measured 2026-12-02 and found inert: B1 by reading (the stale best score is never consulted for another person), B2 with a count variant (the occupant comparison never had two different records: ref-week 256-511 comparisons, driven holiday to day 250 2,048-4,095). The variant is not kept; the catalogue and the code comment are corrected.
 

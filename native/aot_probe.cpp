@@ -1,3 +1,4 @@
+#include "rule_fixes.hpp"
 #include "restart_game.hpp"
 #include "calendar_adapter.hpp"
 #include "date_subsystem_audit.hpp"
@@ -147,6 +148,7 @@ int cm::aot::run_probe(int argc, char** argv) {
         // as its own oracle. Normal apps retain the production defaults.
         state->calendar_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_DATE_ORIGINAL") != nullptr;
         state->rng_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_RNG_ORIGINAL") != nullptr;
+        cm::aot::initialize_rule_fixes();
         state->string_original = std::getenv("CM_AOT_STRING_CORE_ORIGINAL") != nullptr;
         state->formatted_input_original = std::getenv("CM_AOT_FORMATTED_INPUT_ORIGINAL") != nullptr;
         state->formatted_output_original = std::getenv("CM_AOT_FORMATTED_OUTPUT_ORIGINAL") != nullptr;

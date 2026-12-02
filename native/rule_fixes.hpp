@@ -1,0 +1,14 @@
+#pragma once
+// Corrections of the original's logic errors that Victor approved for play (docs/original-logic-quirks.md): the game
+// runs them by default, with no setting. Everything that reproduces the original keeps its rules: replays and checkers
+// never call initialize_rule_fixes, and the app keeps them off in a session being recorded (CM_AOT_LAUNCH_CAPTURE,
+// CM_AOT_SEASON_REFERENCE), in the original match order (CM_MATCH_DAY_ORDER=original) and with any CM_*_ORIGINAL set.
+// CM_RULE_FIXES=1/on or 0/off overrides all of it, for comparisons.
+//
+// Current fixes:
+// - B4, peak age (0x10131e10, 2026-12-02): a defender rating of 15 or more, not any nonzero one, gives the peak of 31.
+namespace cm::aot {
+bool rule_fixes_enabled();
+// At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.
+void initialize_rule_fixes();
+}

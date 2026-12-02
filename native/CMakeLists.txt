@@ -91,7 +91,7 @@ set(CM_STAFF_CONTRACTS_SOURCES staff_contracts_expiry.cpp staff_contracts_terms.
 target_sources(cm_aot PRIVATE ${CM_STAFF_CONTRACTS_SOURCES})
 target_sources(cm_aot PRIVATE simulated_stats.cpp)
 target_sources(cm_aot PRIVATE match_day_driver.cpp match_play.cpp play_stretch.cpp)
-target_sources(cm_aot PRIVATE restart_game.cpp parallel_matches.cpp shortlist_manager_candidates_parallel.cpp)
+target_sources(cm_aot PRIVATE restart_game.cpp parallel_matches.cpp rule_fixes.cpp shortlist_manager_candidates_parallel.cpp)
 target_sources(cm_aot PRIVATE holiday_return.cpp holiday_digest.cpp holiday_article.cpp
     holiday_digest_store.cpp holiday_match_report.cpp holiday_status.cpp holiday_transfers.cpp)
 target_sources(cm_aot PRIVATE por_second.cpp)

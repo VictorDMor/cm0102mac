@@ -29,6 +29,7 @@
 #include "game_unit.hpp"
 #include "game_unit_detail.hpp"
 #include "game_unit_pool.hpp"
+#include "rule_fixes.hpp"
 #include <bit>
 
 namespace cm::aot::game_unit {
@@ -268,7 +269,13 @@ bool Develop::open(Frame& frame, std::uint32_t argument) {
     else if (sext8(c.u8(record + attribute_13)) >= 0xf) k[20] = 0x1d;
     else if (sext8(c.u8(record + attribute_12)) >= 0xf) k[20] = 0x1e;
     if (c.u8(record + kind) == 0x14) k[20] = 0x21;
-    else if (sext8(c.u8(record + attribute_10)) >= 0xf || sext8(c.u8(record + attribute_11)) != 0) k[20] = 0x1f;
+    // The sweeper (+0x10) of 15 or more, or the defender (+0x11): the original tests the defender against 0
+    // (0x10132128: `extsb.; beq`), so any defender rating gives 31 over the attackers' and midfielders' peaks. The game
+    // asks 15, as for the sweeper (rule_fixes.hpp; docs/original-logic-quirks.md, B4). The byte is read only after a
+    // sweeper below 15, as the original does.
+    else if (sext8(c.u8(record + attribute_10)) >= 0xf ||
+             (rule_fixes_enabled() ? sext8(c.u8(record + attribute_11)) >= 0xf : sext8(c.u8(record + attribute_11)) != 0))
+        k[20] = 0x1f;
     return true;
 }
 
