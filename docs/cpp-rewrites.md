@@ -2849,6 +2849,26 @@ timelines empty). A new league family or season joins with data; where it differ
 - Test fixtures that answer owner calls at the dispatcher (`english_rules_checks.cpp`) must decline those owners
   (`*_declining`): the engine, like the generated pages, calls LEAGUE, CUP, FINANCE, COMP, COMP_UTIL and HUMAN_MANAGER in place.
 
+## The cup engine: the English cups (tools/cup_engine_audit.py)
+
+A native cup engine beside the league engine (`native/cup_engine*`), on the machinery both share
+(`competition_engine_common`, `competition_engine_checks`): Profile = Binding + Rules, one algorithm per role (construct,
+destroy, new_season, configure, stage_calendar, select_entrants), Rules resolved per season through `competition_rules`
+(`EnglishCupRules`; no English cup has a timeline entry). Entry rules name pyramid levels (1 the Premier League, 5 the
+Conference, 6 and below for leagues added later), not the shipped leagues' table addresses. Design and blocks:
+`.local/rewrites/eng_cups/design.md`.
+- ENG_CHARITY (6) and ENG_FA_TROPHY (6) in production since 2026-12-03. The 00/01 Conference Cup is a second object of
+  the Trophy's class: the Trophy profile's alternate Rules, chosen by the object's competition record.
+- The generated pages' 00/01 hooks (`eng_conference_cup.cpp`, `eng_fa_trophy_2000.cpp`, registered in `compile_recomp.py`)
+  no longer run in the game for these entries; they stay as the checker's reference for the 00/01 rules
+  (`cup_engine_equivalence_389`), beside the `--verify-rewrite` expectations (`cup_engine_rules_389`).
+- r4-r10 at return: construct and select_entrants are proved unread; stage_calendar is compared on r4-r7 (one glue site,
+  0x10450fb0, reads r8-r10) and reproduces r4-r8 as the original's last format stores leave them.
+- Checker cases that answer a virtual's target must answer it for the whole run: the glue 0x10781320 saves r2 at sp+0x14
+  and reloads it, so answering only its nth call left each side reloading r2 from different leftover stack.
+- Not reached: loading a career saved before the Conference Cup existed (`absent_from_old_saves`); the Trophy's r9 at its
+  constructor's first virtual call (no `li r9` in the listing; the trace found no difference).
+
 ## fog_of_war.cpp: what each human manager knows of every person
 
 24 routines (0x106fd120..0x106ff550, `tools/fog_of_war_audit.py`), native-first: `native/fog_of_war*.cpp`,

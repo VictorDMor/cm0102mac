@@ -121,6 +121,20 @@ struct EnglishLeagueRules {
     // The Conference of the edition's data (the 2000/01 data: conference_389_rules, as ConferenceLeagueRules says for the old module).
     const league_engine::Rules* conference = &league_engine::england::conference_rules;
 };
+// The cup engine's rules of the English cups (cup_engine_detail.hpp, data in cup_engine_england.cpp). Drafts: no routed routine
+// reads them yet; competition_rules.cpp pins them to the old fields (TrophyRules, EnglandRules::conference_cup) per edition.
+namespace cup_engine {
+struct Rules;
+namespace england {
+extern const Rules charity_rules, fa_trophy_rules, fa_trophy_389_rules, conference_cup_389_rules;
+}
+}
+struct EnglishCupRules {
+    const cup_engine::Rules* charity = &cup_engine::england::charity_rules;
+    const cup_engine::Rules* fa_trophy = &cup_engine::england::fa_trophy_rules;
+    // The 00/01 Conference Cup: a second object of the FA Trophy's class (null: the edition has none).
+    const cup_engine::Rules* conference_cup = nullptr;
+};
 enum class CroatianSecondFormat { regional_groups, national_table };
 enum class CroatianFirstFormat { single_table_16, split_table_12 };
 enum class CroatianSuperCupFormat { absent, golden_goal, extra_time };
@@ -141,6 +155,7 @@ struct CompetitionRules {
     CroatianSuperCupFormat croatian_super_cup = CroatianSuperCupFormat::absent;
     ItalianLeagueRules italy;
     EnglishLeagueRules english_leagues;
+    EnglishCupRules english_cups;
 };
 inline constexpr CompetitionRules global_rules{};
 
@@ -175,6 +190,7 @@ enum class RuleCompetition {
     english_conference,
     fa_trophy,
     conference_cup,
+    english_charity,
     brazilian_serie_b,
     inter_american_cup,
     croatian_second,

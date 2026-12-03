@@ -196,4 +196,6 @@ bool apply_cm0001_conference_cup_rounds(State& s) {
     s.pc = calendar_exit;
     return true;
 }
+// The test above, for the cup engine's load policy (cup_engine_season.cpp, Rules::absent_from_old_saves).
+bool cm0001_restoring_england(const guest::Cpu& c, std::uint32_t england_stack) { return restoring_england(c, england_stack); }
 }

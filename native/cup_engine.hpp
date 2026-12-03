@@ -1,0 +1,44 @@
+#pragma once
+// The cup engine: the roles of a domestic cup object (CUP.CPP's kind: rounds +0xa0, entrants +0xa4, matches +0xac) as typed C++,
+// one function per role, run with a cup's profile (cup_engine_detail.hpp: its Binding to the shipped binary and its Rules). The
+// English cups' design is .local/rewrites/eng_cups/design.md; the machinery it shares with the league engine is
+// competition_engine_common.hpp. Drafts: cup_engine_routines.inc lists them for the check tools only.
+#include "guest_abi.hpp"
+#include <cstddef>
+#include <cstdint>
+
+namespace cm::aot::cup_engine {
+using guest::Cpu;
+
+// The roles a cup routine plays (vtable slot or caller in the comment).
+enum class Role : std::uint8_t {
+    construct,        // SETUP's England builder 0x103510d0
+    destroy,          // +0x08
+    new_season,       // +0x10
+    stage_calendar,   // +0x44
+    configure,        // +0x94
+    select_entrants,  // direct: construct and new_season
+};
+inline constexpr std::size_t role_count = 6;
+const char* role_name(Role);
+
+struct Profile;
+
+// (object, year, record): the object built (the base CUP's constructor, the cup's fields, its season set up unless the save holds
+// it), or null where a load policy refuses it.
+std::uint32_t construct(Cpu&, const Profile&, std::uint32_t object, std::uint32_t year, std::uint32_t record);
+std::uint32_t destroy(Cpu&, const Profile&, std::uint32_t object, std::uint32_t deleting);
+void new_season(Cpu&, const Profile&, std::uint32_t object);
+// (object, stage, out count halfword, out code halfword, out enabled byte or null): the rounds block of stage -1, else 0.
+std::uint32_t stage_calendar(Cpu&, const Profile&, std::uint32_t object, std::int8_t stage, std::uint32_t count_out,
+                             std::uint32_t code_out, std::uint32_t enabled_out);
+std::uint32_t configure(Cpu&, const Profile&, std::uint32_t object);
+// The entrant rows (+0xa4) by the season's entry rules: 1 when complete, 0 or -1 as the rules' failures say. `rollover` is true
+// when new_season asks (the caller's return address), which some failure policies return -1 for.
+std::uint32_t select_entrants(Cpu&, const Profile&, std::uint32_t object, bool rollover);
+
+namespace england {
+// ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (whose class also runs the 00/01 Conference Cup: its rules, by the object's record).
+extern const Profile charity, fa_trophy;
+}
+}

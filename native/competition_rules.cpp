@@ -1,4 +1,5 @@
 #include "season_competition_rules.hpp"
+#include "english_cup_rules_389.hpp"
 #include "aot_runtime.hpp"
 #include "career_rules.hpp"
 #include "platform.hpp"
@@ -9,17 +10,6 @@
 
 namespace cm::aot {
 namespace {
-// CM00/01 3.89, Windows calendar at 0x53f6d0. The two-legged ties use
-// the home clubs' grounds. The delay is in days, independently of the
-// separate date used by the replay scheduler. Windows leaves the second-leg
-// rule word uninitialized. Use zero for that field rather than allocator data.
-constexpr ConferenceCupRules conference_cup_389{22, {{
-    {{22,  8, 0, 1}, { 6,  9, 0, 1}, 2,  10, 12, 6, 12,  0, 3, 4, 0, 0, 1,  0, 0},
-    {{30,  9, 0, 4}, { 2, 11, 0, 1}, 2,  20, 16, 8, 10, 12, 3, 4, 0, 0, 0,  0},
-    {{ 4, 11, 0, 2}, {16, 11, 0, 2}, 2,  30,  8, 4,  0,  0, 3, 4, 0, 0, 0,  0},
-    {{17, 11, 0, 3}, { 2,  1, 1, 1}, 2, 130,  4, 2,  0,  0, 0, 6, 3, 0, 2, 49},
-    {{24,  2, 1, 2}, {12,  3, 1, 5}, 1, 150,  2, 1,  0,  0, 0, 6, 3, 0, 2, 14},
-}}};
 
 // League-selection rows whose CM01/02 constructors need competitions, awards
 // or fixed club identities the audited CM00/01 data does not have. Their
@@ -48,7 +38,9 @@ constexpr auto cm0001_389 = inherit(global_rules, [](CompetitionRules& rules) {
     rules.england.conference.has_knockout_calendar = false;
     rules.england.conference.club_payment = 0;
     rules.england.fa_trophy.qualification = TrophyQualification::english_lower_division;
-    rules.england.conference_cup = &conference_cup_389;
+    rules.england.conference_cup = &english_rules::conference_cup_389;
+    rules.english_cups.fa_trophy = &cup_engine::england::fa_trophy_389_rules;
+    rules.english_cups.conference_cup = &cup_engine::england::conference_cup_389_rules;
     rules.english_leagues.conference = &league_engine::england::conference_389_rules;
     rules.unavailable_countries = cm0001_unavailable;
     rules.croatian_first = CroatianFirstFormat::split_table_12;
@@ -72,6 +64,19 @@ constexpr bool conference_rules_match(const CompetitionRules& rules) {
                      flags.has_knockout_calendar && flags.club_payment == 100000;
 }
 static_assert(conference_rules_match(cm0102) && conference_rules_match(si_3968) && conference_rules_match(cm0001_389));
+// The cup engine's English cups (drafts) take the rules the old fields name in each edition: the 00/01 Conference Cup where
+// EnglandRules::conference_cup is set, the 00/01 Trophy qualification where TrophyRules says so.
+constexpr bool cup_rules_match(const CompetitionRules& rules) {
+    const auto& cups = rules.english_cups;
+    return cups.charity == &cup_engine::england::charity_rules &&
+           (cups.conference_cup == &cup_engine::england::conference_cup_389_rules) ==
+               (rules.england.conference_cup == &english_rules::conference_cup_389) &&
+           (cups.conference_cup != nullptr) == (rules.england.conference_cup != nullptr) &&
+           (cups.fa_trophy == &cup_engine::england::fa_trophy_389_rules) ==
+               (rules.england.fa_trophy.qualification == TrophyQualification::english_lower_division) &&
+           (cups.fa_trophy == &cup_engine::england::fa_trophy_rules || cups.fa_trophy == &cup_engine::england::fa_trophy_389_rules);
+}
+static_assert(cup_rules_match(cm0102) && cup_rules_match(si_3968) && cup_rules_match(cm0001_389));
 
 // Historical rule changes, per competition. Each entry needs its source and a
 // check of the seasons before, at and after it (database_seasons_checks.cpp).
@@ -93,7 +98,11 @@ constexpr std::array wired{RuleCompetition::english_leagues, RuleCompetition::cr
                            RuleCompetition::italian_serie_a, RuleCompetition::italian_serie_b,
                            RuleCompetition::italian_serie_c1a, RuleCompetition::italian_serie_c1b,
                            RuleCompetition::italian_serie_c2a, RuleCompetition::italian_serie_c2b,
-                           RuleCompetition::italian_serie_c2c};
+                           RuleCompetition::italian_serie_c2c,
+                           // The cup engine's English cups read their Rules at each season setup
+                           // (cup_engine::season_rules). No timeline entry yet.
+                           RuleCompetition::english_charity, RuleCompetition::fa_trophy,
+                           RuleCompetition::conference_cup};
 static_assert(std::ranges::all_of(timeline, [](const RuleChange& change) {
     return std::ranges::find(wired, change.competition) != wired.end();
 }), "a timeline entry names a competition nothing reads seasonally");

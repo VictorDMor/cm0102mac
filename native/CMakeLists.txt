@@ -4770,6 +4770,30 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     set_tests_properties(league_engine_english_rules_389 PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
     add_test(NAME league_engine_production COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --production)
 endif()
+# The cup engine (tools/cup_engine_audit.py): the English cups ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (with the 00/01 Conference
+# Cup, a second object of the Trophy's class) as profiles of one engine, on the competition engines' shared machinery, routed:
+# the production test proves every listed entry runs as C++. The checker builds the Trophy
+# (and, under the 00/01 edition, the Conference Cup) with the original constructor, as SETUP's England builder does.
+file(GLOB CM_CUP_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cup_engine*.cpp")
+list(FILTER CM_CUP_ENGINE_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+target_sources(cm_aot PRIVATE ${CM_CUP_ENGINE_SOURCES})
+file(GLOB CM_CUP_ENGINE_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cup_engine_checks*.cpp")
+add_executable(cm-cup-engine-checks ${CM_CUP_ENGINE_CHECK_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/competition_engine_checks.cpp")
+target_link_libraries(cm-cup-engine-checks PRIVATE cm_aot)
+target_compile_options(cm-cup-engine-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/program.json")
+    add_test(NAME cup_engine_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_cup_engine_audit.py")
+endif()
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    set(CM_CUP_ENGINE_INPUTS --world "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    add_test(NAME cup_engine_equivalence COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --mutate 4 --call-trace)
+    # The 00/01 rules (the Conference Cup, the Trophy's qualifiers) against the generated pages with today's hooks, and their
+    # expectations on the C++ alone.
+    add_test(NAME cup_engine_equivalence_389 COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --mutate 4 --call-trace)
+    add_test(NAME cup_engine_rules_389 COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --verify-rewrite)
+    set_tests_properties(cup_engine_equivalence_389 cup_engine_rules_389 PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
+    add_test(NAME cup_engine_production COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --production)
+endif()
 option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)
 if(CM_LEAGUE_ENGINE_COVERAGE)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/league-engine-coverage")
