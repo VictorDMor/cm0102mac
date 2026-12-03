@@ -76,6 +76,9 @@ public:
     ~NativeUI();
     void notify_holiday_return();
     void clear_holiday_badge();
+    // A transient label (text in the game's single-byte encoding) drawn to the left of the squad's God Mode button
+    // (CommandContext::god_mode_rect, last known) for `seconds`; a later call replaces it. Safe from any thread.
+    void show_toast(std::string_view text, double seconds = 1.6);
     void initialize_cursor();
     void create_cursor(std::uint32_t token, const ColorCursor& cursor);
     void set_cursor(std::uint32_t token);

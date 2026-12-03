@@ -31,6 +31,9 @@ public:
     CareerRules& career_rules();
     holiday_digest::Store& holiday_digests();
     void notify_holiday_return();
+    // A short-lived message (about 1.5 s) beside the squad's God Mode button; `text` is in the game's single-byte
+    // encoding. Nothing outside an interactive session.
+    void show_squad_message(std::string_view text);
     // The guest's resolved temporary folder, where the original save code
     // collects and restores `*.tmp` members.
     void note_temporary_directory(std::string guest_directory);

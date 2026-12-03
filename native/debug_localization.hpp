@@ -10,7 +10,9 @@ enum class DebugText { best_xi, add_goal, goal, on, off, recover_squad, extend_c
     // After `page`: handled before the table lookups, so they never index the group words above.
     force_free_signing, move_player, move_to, picker_add_title, picker_nation, picker_continent, picker_search, picker_club,
     picker_reputation, picker_control, picker_human, picker_cpu, picker_current, picker_national, picker_select,
-    picker_no_clubs, picker_no_match, picker_search_hint, picker_choose, picker_refused };
+    picker_no_clubs, picker_no_match, picker_search_hint, picker_choose, picker_refused,
+    // The squad shortcuts' transient messages (Command-H, Command-E).
+    toast_players_recovered, toast_contracts_extended };
 // Original language IDs and single-byte game text encoding; unknown IDs use English.
 std::string_view debug_text(unsigned language, DebugText text);
 std::string_view debug_text(const State&, DebugText text);

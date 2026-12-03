@@ -850,9 +850,24 @@ int main(int argc, char** argv) {
         require(debug_text(9, DebugText::remove_sale_clause) == "Remover Cl\xe1usula de Venda" &&
                 debug_text(0, DebugText::remove_sale_clause) == "Remove Release Clause" &&
                 debug_text(255, DebugText::remove_sale_clause) == "Remove Release Clause", "Sale clause localization/fallback");
-        require(debug_text(9, DebugText::debugging) == "Debugging" &&
-                debug_text(0, DebugText::debugging) == "Debugging" &&
-                debug_text(255, DebugText::debugging) == "Debugging", "Debugging menu localization/fallback");
+        require(debug_text(9, DebugText::debugging) == "God Mode" &&
+                debug_text(0, DebugText::debugging) == "God Mode" &&
+                debug_text(255, DebugText::debugging) == "God Mode", "God Mode menu localization/fallback");
+        for (unsigned language = 0; language < 11; ++language)
+            require(debug_text(language, DebugText::debugging) == "God Mode", "God Mode label differs in a language");
+        // The squad shortcuts' messages: present, distinct and non-empty in every language, English for an unknown one.
+        for (const auto text : {DebugText::toast_players_recovered, DebugText::toast_contracts_extended}) {
+            for (unsigned language = 0; language < 11; ++language)
+                require(!debug_text(language, text).empty() && debug_text(language, text).back() == '!',
+                        "Squad shortcut message missing or unterminated");
+            require(debug_text(255, text) == debug_text(0, text), "Squad shortcut message fallback");
+        }
+        require(debug_text(9, DebugText::toast_players_recovered) == "Jogadores recuperados e felizes!" &&
+                debug_text(9, DebugText::toast_contracts_extended) == "Todos os contratos renovados por +1 ano!" &&
+                debug_text(0, DebugText::toast_players_recovered) == "Players recovered and happy!" &&
+                debug_text(0, DebugText::toast_contracts_extended) == "All contracts renewed for +1 year!" &&
+                debug_text(3, DebugText::toast_players_recovered) != debug_text(0, DebugText::toast_players_recovered),
+            "Squad shortcut messages differ from the requested texts");
         require(debug_text(9, DebugText::recover_players) == "Recuperar jogadores" &&
                 debug_text(0, DebugText::recover_players) == "Recover Players" &&
                 debug_text(255, DebugText::recover_players) == "Recover Players", "Recover Players localization/fallback");

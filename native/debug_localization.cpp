@@ -7,7 +7,7 @@ std::string_view debug_text(unsigned language, DebugText text) {
     if (text >= DebugText::force_free_signing) {
         // English, US English, French, German, Italian, Spanish, Danish, Dutch, Norwegian, Portuguese and Swedish.
         // "God Mode" (the menu and its modal) is the same in every language; it lives in the table further down.
-        static constexpr std::array<std::array<std::string_view, 11>, unsigned(DebugText::picker_refused) - unsigned(DebugText::force_free_signing) + 1> words{{
+        static constexpr std::array<std::array<std::string_view, 11>, unsigned(DebugText::toast_contracts_extended) - unsigned(DebugText::force_free_signing) + 1> words{{
             {"Force Free Agent Signing", "Force Free Agent Signing", "Forcer la signature d'un libre", "Vertragslosen Spieler erzwingen",
              "Forza ingaggio svincolato", "Forzar fichaje de libre", "Tving kontraktl\370s spiller", "Transfervrije speler afdwingen",
              "Tving kontraktl\370s spiller", "For\347ar Assinar Livre", "Tvinga kontraktsl\366s spelare"},
@@ -41,7 +41,16 @@ std::string_view debug_text(unsigned language, DebugText text) {
             {"This move is not allowed", "This move is not allowed", "Ce transfert n'est pas permis", "Dieser Wechsel ist nicht erlaubt",
              "Questo trasferimento non \350 consentito", "Este traslado no est\341 permitido", "Dette skifte er ikke tilladt",
              "Deze overstap is niet toegestaan", "Dette skiftet er ikke tillatt", "Esta mudan\347a n\343o \351 permitida",
-             "Det h\344r flytten \344r inte till\345ten"}}};
+             "Det h\344r flytten \344r inte till\345ten"},
+            {"Players recovered and happy!", "Players recovered and happy!", "Joueurs r\351cup\351r\351s et heureux !",
+             "Spieler erholt und gl\374cklich!", "Giocatori recuperati e felici!", "\241Jugadores recuperados y felices!",
+             "Spillere restitueret og glade!", "Spelers hersteld en gelukkig!", "Spillere restituert og forn\370yde!",
+             "Jogadores recuperados e felizes!", "Spelare \345terst\344llda och n\366jda!"},
+            {"All contracts renewed for +1 year!", "All contracts renewed for +1 year!", "Tous les contrats prolong\351s d'un an !",
+             "Alle Vertr\344ge um 1 Jahr verl\344ngert!", "Tutti i contratti rinnovati di 1 anno!",
+             "\241Todos los contratos renovados por +1 a\361o!", "Alle kontrakter forl\346nget med 1 \345r!",
+             "Alle contracten met 1 jaar verlengd!", "Alle kontrakter fornyet med 1 \345r!",
+             "Todos os contratos renovados por +1 ano!", "Alla kontrakt f\366rl\344ngda med 1 \345r!"}}};
         return words[unsigned(text) - unsigned(DebugText::force_free_signing)][language < 11 ? language : 0];
     }
     if (text == DebugText::force_staff_signing) {
@@ -191,19 +200,20 @@ std::string_view debug_text(unsigned language, DebugText text) {
     if (text >= DebugText::underdogs)
         return extra[language < extra.size() ? language : 0][unsigned(text) - unsigned(DebugText::underdogs)];
     // English, US English, French, German, Italian, Spanish, Danish,
-    // Dutch, Norwegian, Portuguese and Swedish, as in the original language menu.
+    // Dutch, Norwegian, Portuguese and Swedish, as in the original language menu. The `debugging` column (the squad
+    // and fixture menu's button, once "Debugging") is "God Mode" in every language, like the options screen's.
     static constexpr std::array<std::array<std::string_view, 12>, 11> labels{{
-        {"Best XI", "Add Goal", "Goal", "On", "Off", "Recover", "Extend Contract by 1 Year", "Cancel Sale", "Remove Release Clause", "Debugging", "Recover Players", "Play for Free"},
-        {"Best XI", "Add Goal", "Goal", "On", "Off", "Recover", "Extend Contract by 1 Year", "Cancel Sale", "Remove Release Clause", "Debugging", "Recover Players", "Play for Free"},
-        {"Meilleur onze", "Ajouter un but", "But", "Activ\xe9", "D\xe9sactiv\xe9", "Soigner", "Prolonger le contrat d'un an", "Annuler la vente", "Retirer la clause lib\xe9ratoire", "D\xe9" "bogage", "R\xe9" "cup\xe9rer les joueurs", "Jouer gratuitement"},
-        {"Beste Elf", "Tor hinzuf\xfcgen", "Tor", "Ein", "Aus", "Heilen", "Vertrag um 1 Jahr verl\xe4ngern", "Verkauf abbrechen", "Ausstiegsklausel entfernen", "Debugging", "Spieler wiederherstellen", "Kostenlos spielen"},
-        {"Migliori 11", "Aggiungi gol", "Gol", "Attivo", "Disattivo", "Recupera", "Rinnova contratto di 1 anno", "Annulla vendita", "Rimuovi clausola rescissoria", "Debug", "Recupera giocatori", "Gioca gratis"},
-        {"Mejor once", "A\xf1" "adir gol", "Gol", "Activado", "Desactivado", "Recuperar", "Renovar contrato por 1 a\xf1o", "Cancelar venta", "Eliminar cl\xe1usula de rescisi\xf3n", "Depuraci\xf3" "n", "Recuperar jugadores", "Jugar gratis"},
-        {"Bedste 11", "Tilf\xf8j m\xe5l", "M\xe5l", "Til", "Fra", "Restituer", "Forl\xe6ng kontrakt med 1 \xe5r", "Annuller salg", "Fjern frik\xf8" "bsklausul", "Fejlfinding", "Gendan spillere", "Spil gratis"},
-        {"Beste elf", "Doelpunt toevoegen", "Doelpunt", "Aan", "Uit", "Herstellen", "Contract met 1 jaar verlengen", "Verkoop annuleren", "Afkoopclausule verwijderen", "Foutopsporing", "Spelers herstellen", "Gratis spelen"},
-        {"Beste 11", "Legg til m\xe5l", "M\xe5l", "P\xe5", "Av", "Restituer", "Forny kontrakten med 1 \xe5r", "Avbryt salg", "Fjern utkj\xf8psklausul", "Feils\xf8king", "Gjenopprett spillere", "Spill gratis"},
-        {"Melhor 11", "Adicionar Gol", "Gol", "Ligado", "Desligado", "Recuperar", "Renovar Contrato por 1 Ano", "Cancelar Venda", "Remover Cl\xe1usula de Venda", "Debugging", "Recuperar jogadores", "Jogar de Gra\xe7" "a"},
-        {"B\xe4sta elvan", "L\xe4gg till m\xe5l", "M\xe5l", "P\xe5", "Av", "\xc5terst\xe4ll", "F\xf6rl\xe4ng kontraktet med 1 \xe5r", "Avbryt f\xf6rs\xe4ljning", "Ta bort utk\xf6psklausul", "Fels\xf6kning", "\xc5terst\xe4ll spelare", "Spela gratis"},
+        {"Best XI", "Add Goal", "Goal", "On", "Off", "Recover", "Extend Contract by 1 Year", "Cancel Sale", "Remove Release Clause", "God Mode", "Recover Players", "Play for Free"},
+        {"Best XI", "Add Goal", "Goal", "On", "Off", "Recover", "Extend Contract by 1 Year", "Cancel Sale", "Remove Release Clause", "God Mode", "Recover Players", "Play for Free"},
+        {"Meilleur onze", "Ajouter un but", "But", "Activ\xe9", "D\xe9sactiv\xe9", "Soigner", "Prolonger le contrat d'un an", "Annuler la vente", "Retirer la clause lib\xe9ratoire", "God Mode", "R\xe9" "cup\xe9rer les joueurs", "Jouer gratuitement"},
+        {"Beste Elf", "Tor hinzuf\xfcgen", "Tor", "Ein", "Aus", "Heilen", "Vertrag um 1 Jahr verl\xe4ngern", "Verkauf abbrechen", "Ausstiegsklausel entfernen", "God Mode", "Spieler wiederherstellen", "Kostenlos spielen"},
+        {"Migliori 11", "Aggiungi gol", "Gol", "Attivo", "Disattivo", "Recupera", "Rinnova contratto di 1 anno", "Annulla vendita", "Rimuovi clausola rescissoria", "God Mode", "Recupera giocatori", "Gioca gratis"},
+        {"Mejor once", "A\xf1" "adir gol", "Gol", "Activado", "Desactivado", "Recuperar", "Renovar contrato por 1 a\xf1o", "Cancelar venta", "Eliminar cl\xe1usula de rescisi\xf3n", "God Mode", "Recuperar jugadores", "Jugar gratis"},
+        {"Bedste 11", "Tilf\xf8j m\xe5l", "M\xe5l", "Til", "Fra", "Restituer", "Forl\xe6ng kontrakt med 1 \xe5r", "Annuller salg", "Fjern frik\xf8" "bsklausul", "God Mode", "Gendan spillere", "Spil gratis"},
+        {"Beste elf", "Doelpunt toevoegen", "Doelpunt", "Aan", "Uit", "Herstellen", "Contract met 1 jaar verlengen", "Verkoop annuleren", "Afkoopclausule verwijderen", "God Mode", "Spelers herstellen", "Gratis spelen"},
+        {"Beste 11", "Legg til m\xe5l", "M\xe5l", "P\xe5", "Av", "Restituer", "Forny kontrakten med 1 \xe5r", "Avbryt salg", "Fjern utkj\xf8psklausul", "God Mode", "Gjenopprett spillere", "Spill gratis"},
+        {"Melhor 11", "Adicionar Gol", "Gol", "Ligado", "Desligado", "Recuperar", "Renovar Contrato por 1 Ano", "Cancelar Venda", "Remover Cl\xe1usula de Venda", "God Mode", "Recuperar jogadores", "Jogar de Gra\xe7" "a"},
+        {"B\xe4sta elvan", "L\xe4gg till m\xe5l", "M\xe5l", "P\xe5", "Av", "\xc5terst\xe4ll", "F\xf6rl\xe4ng kontraktet med 1 \xe5r", "Avbryt f\xf6rs\xe4ljning", "Ta bort utk\xf6psklausul", "God Mode", "\xc5terst\xe4ll spelare", "Spela gratis"},
     }};
     return labels[language < labels.size() ? language : 0][static_cast<unsigned>(text)];
 }

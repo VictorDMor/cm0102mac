@@ -142,7 +142,7 @@ int main(int argc, char** argv) {
         require(c.actions[4] == 3 && c.actions[0] == 0, "File modal whitelist and stale Continue rejection");
         s.memory.write<4>(vector, 0x102c0000); controls({1000,1022,1059,1071,-2});
         c = original_command_context(s, 0xffff);
-        require(c.actions == std::array<std::int16_t,direct_command_count>{1000,1022,0,1059,-2,0}, "Career action identities and startup-only Load");
+        require(c.actions == std::array<std::int16_t,direct_command_count>{1000,1022,0,1059,-2,0,0,0}, "Career action identities and startup-only Load");
         s.memory.write<2>(root + 0x2c3a, 1);
         require(!original_command_context(s, 0xffff).ready, "Nested active frames must reject commands");
         s.memory.write<2>(root + 0x2c3a, 0);
@@ -296,6 +296,98 @@ int main(int argc, char** argv) {
             !deliver_original_command(s, c, DirectCommand::best_xi), "Best XI accepted a disabled menu item");
         controls({1000,30023,30024});
         require(!original_command_context(s, 0xffff).actions[best], "Best XI appeared without its squad item");
+
+        // Command-H / Command-E: the God Mode drop-down's items, from the same live context as Best XI.
+        {
+            const auto recover = std::size_t(DirectCommand::recover_players), extend = std::size_t(DirectCommand::extend_contracts);
+            const auto label = [&](unsigned index, const std::string& text) {
+                const auto control = screen + 0xba864 + index * 0x17c;
+                s.memory.write<4>(control + 0x38, 0x10); // Closed pop-up items.
+                s.memory.copy_in(control + 0x78, std::vector<std::uint8_t>(256)); // Not the tail of a longer old label.
+                s.memory.copy_in(control + 0x78, std::vector<std::uint8_t>(text.begin(), text.end()));
+            };
+            label(2, "     Recuperar jogadores");
+            label(3, "     Renovar Todos os Contratos por 1 Ano");
+            label(4, "     Remover Insatisfa\347\365es");
+            controls({1000,30004,30005,30021,30035});
+            s.memory.write<2>(screen + 0x129da4, 1);
+            const auto area = screen + 4;
+            for (unsigned i = 0; i < 4; ++i) s.memory.write<4>(area + i * 4, std::uint32_t(std::array{446, 100, 556, 120}[i]));
+            note_squad_god_mode_grid(screen, 0);
+            c = original_command_context(s, 0xffff);
+            require(c.actions[recover] == 30005 && c.controls[recover] == 2 && c.actions[extend] == 30021 && c.controls[extend] == 3 &&
+                    c.recover_players_title == "Recuperar jogadores + Remover Insatisfa\347\365es" &&
+                    c.extend_contracts_title == "Renovar Todos os Contratos por 1 Ano",
+                "The God Mode items must give Command-H and Command-E their controls and localized titles");
+            require(c.god_mode_rect && *c.god_mode_rect == std::array<std::int32_t, 4>{446, 100, 556, 120},
+                "The God Mode button's rectangle was not read from its grid");
+            note_squad_god_mode_grid(screen, -1);
+            require(!original_command_context(s, 0xffff).god_mode_rect, "A screen without a God Mode grid reported a rectangle");
+            note_squad_god_mode_grid(screen, 5);
+            require(!original_command_context(s, 0xffff).god_mode_rect, "A grid beyond the screen's areas reported a rectangle");
+            note_squad_god_mode_grid(screen, 0);
+            c = original_command_context(s, 0xffff);
+            const auto pass_through_picker = [&](unsigned index, const char* message) {
+                require(call_original(s, picker, arguments) == index && s.memory.read<1>(pressed) == 0 &&
+                        s.memory.read<2>(screen + 0x12a904) == 0xffff, message);
+                s.wr<4>(4128, 0x1076ff7c);
+            };
+            const auto press = [&](DirectCommand command, unsigned index, const char* message) {
+                require(deliver_original_command(s, c, command) && s.memory.read<2>(screen + 0x12a904) == index, message);
+                pass_through_picker(index, message);
+            };
+            press(DirectCommand::recover_players, 2, "Command-H did not select the Recover Players item through the original picker");
+            require(take_squad_shortcut(screen, 2) == SquadShortcut::recover_players, "Command-H left no shortcut note for the squad handler");
+            require(take_squad_shortcut(screen, 2) == SquadShortcut::none, "A shortcut note survived its consumption");
+            press(DirectCommand::extend_contracts, 3, "Command-E did not select the Extend All Contracts item through the original picker");
+            require(take_squad_shortcut(screen, 2) == SquadShortcut::none, "A shortcut note matched another control");
+            press(DirectCommand::extend_contracts, 3, "Command-E rejected a second time");
+            require(take_squad_shortcut(screen, 3) == SquadShortcut::extend_contracts, "Command-E left no shortcut note");
+            press(DirectCommand::recover_players, 2, "Command-H before a note on another screen");
+            require(take_squad_shortcut(screen + 4, 2) == SquadShortcut::none && take_squad_shortcut(screen, 2) == SquadShortcut::none,
+                "A shortcut note matched another screen, or the refused match kept it");
+            // A click on the same item after an unconsumed shortcut is not a shortcut.
+            press(DirectCommand::recover_players, 2, "Command-H before a click");
+            require(deliver_original_control(s, c, 2, true), "The drop-down item could not be clicked");
+            require(take_squad_shortcut(screen, 2) == SquadShortcut::none, "A click on a God Mode item counted as a shortcut");
+            pass_through_picker(2, "Pop-up click");
+            // Only Remove Unhappiness (the other feature off): Command-H goes through it, without a joined title.
+            controls({1000,30004,30021,30035});
+            label(2, "     Renovar Todos os Contratos por 1 Ano");
+            label(3, "     Remover Insatisfa\347\365es");
+            c = original_command_context(s, 0xffff);
+            require(c.actions[recover] == 30035 && c.controls[recover] == 3 && c.recover_players_title == "Remover Insatisfa\347\365es" &&
+                    c.actions[extend] == 30021, "Command-H must work with Remove Unhappiness alone");
+            // Recover Players alone.
+            controls({1000,30004,30005});
+            label(2, "     Recuperar jogadores");
+            c = original_command_context(s, 0xffff);
+            require(c.actions[recover] == 30005 && c.recover_players_title == "Recuperar jogadores" && !c.actions[extend] &&
+                    c.extend_contracts_title.empty(), "Command-H must work with Recover Players alone");
+            // No God Mode items (features off), a disabled item, a locked list, another screen, a nested dialog.
+            controls({1000,30004});
+            c = original_command_context(s, 0xffff);
+            require(!c.actions[recover] && !c.actions[extend] && c.recover_players_title.empty() && c.extend_contracts_title.empty() &&
+                    !c.god_mode_rect && !deliver_original_command(s, c, DirectCommand::recover_players),
+                "The God Mode shortcuts appeared without their drop-down items");
+            controls({1000,30004,30005,30021});
+            s.memory.write<4>(screen + 0xba864 + 3 * 0x17c + 12, 0);
+            c = original_command_context(s, 0xffff);
+            require(c.actions[recover] == 30005 && !c.actions[extend], "Command-E accepted a disabled item");
+            s.memory.write<4>(screen + 0xba864 + 3 * 0x17c + 12, 2);
+            c = original_command_context(s, 0xffff);
+            s.memory.write<4>(descriptor + 0x14 + 7 * 8, 0x800);
+            require(!original_command_context(s, 0xffff).actions[recover] && !deliver_original_command(s, c, DirectCommand::recover_players),
+                "A locked squad list offered Command-H");
+            s.memory.write<4>(descriptor + 0x14 + 7 * 8, 0);
+            s.memory.write<4>(vector, 0x102c0000);
+            require(!original_command_context(s, 0xffff).actions[extend], "Command-E appeared on another screen");
+            s.memory.write<4>(vector, 0x10036f10);
+            s.memory.write<2>(root + 0x2c3a, 1);
+            require(!deliver_original_command(s, c, DirectCommand::extend_contracts), "Command-E entered a nested dialog");
+            s.memory.write<2>(root + 0x2c3a, 0);
+            note_squad_god_mode_grid(screen, -1);
+        }
         controls({30004});
         s.memory.write<4>(vector, 0x102c0000);
         require(!original_command_context(s, 0xffff).actions[best], "Best XI appeared on another screen");

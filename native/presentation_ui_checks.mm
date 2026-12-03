@@ -166,6 +166,146 @@ void window_ownership() {
     }
     ui.dispose_window(11);
 }
+// The key-down event AppKit would route to the menu for Command + `key`.
+NSEvent* command_key(NSString* key, unsigned short code, bool repeat) {
+    return [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagCommand
+        timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:0 context:nil
+        characters:key charactersIgnoringModifiers:key isARepeat:repeat keyCode:code];
+}
+// How many enabled items of the whole menu bar own Command + `key` (a shortcut taken twice would never reach its command).
+int key_owners(NSMenu* menu, NSString* key) {
+    int owners = 0;
+    for (NSMenuItem* entry in menu.itemArray) {
+        if (entry.submenu) owners += key_owners(entry.submenu, key);
+        else if (!entry.hidden && entry.enabled && [entry.keyEquivalent isEqualToString:key] &&
+                 (entry.keyEquivalentModifierMask & NSEventModifierFlagCommand)) ++owners;
+    }
+    return owners;
+}
+NSView* toast_in(NSView* view) {
+    for (NSView* sub in view.subviews) if ([NSStringFromClass(sub.class) isEqualToString:@"CMToastView"]) return sub;
+    return nil;
+}
+// Command-H (recover and soothe the squad) and Command-E (extend every contract): menu items that exist, carry their
+// key and are enabled only where the squad's God Mode drop-down items are, the events they queue, and the
+// transient message drawn beside the God Mode button.
+void squad_god_mode_menu(CMMenuCheckApplication* app, NativeUI& ui) {
+    auto recover = named(NSApp.mainMenu, @"recover_players"), extend = named(NSApp.mainMenu, @"extend_contracts");
+    ui.update_commands({}, "Dialog");
+    require(recover && extend && recover.hidden && extend.hidden && !recover.enabled && !extend.enabled &&
+            ![recover.keyEquivalent length] && ![extend.keyEquivalent length],
+        "The God Mode shortcuts are exposed outside a squad");
+    require(key_owners(NSApp.mainMenu, @"h") == 0 && key_owners(NSApp.mainMenu, @"e") == 0 &&
+            ![NSApp.mainMenu performKeyEquivalent:command_key(@"h", 4, false)] &&
+            ![NSApp.mainMenu performKeyEquivalent:command_key(@"e", 14, false)],
+        "Command-H or Command-E is taken outside the squad (by the God Mode items or by another menu item)");
+    // A squad whose drop-down has only Extend All Contracts: Command-E alone.
+    CommandContext context;
+    context.ready = true; context.identity = 777;
+    context.actions[std::size_t(DirectCommand::best_xi)] = 30004;
+    context.best_xi_title = "Melhor 11";
+    context.actions[std::size_t(DirectCommand::extend_contracts)] = 30021;
+    context.extend_contracts_title = "Renovar Todos os Contratos por 1 Ano";
+    ui.update_commands(context, "Ready");
+    require(extend.enabled && !extend.hidden && [extend.keyEquivalent isEqualToString:@"e"] &&
+            extend.keyEquivalentModifierMask == NSEventModifierFlagCommand &&
+            [extend.title isEqualToString:@"Renovar Todos os Contratos por 1 Ano"] &&
+            recover.hidden && !recover.enabled && ![recover.keyEquivalent length],
+        "Command-E must be offered alone when the squad has only the contract item");
+    ui.update_commands({}, "Dialog");
+    // The full drop-down.
+    context.actions[std::size_t(DirectCommand::recover_players)] = 30005;
+    context.recover_players_title = "Recuperar jogadores + Remover Insatisfa\347\365es"; // The game's single-byte encoding.
+    ui.update_commands(context, "Ready");
+    require(recover.enabled && !recover.hidden && [recover.keyEquivalent isEqualToString:@"h"] &&
+            recover.keyEquivalentModifierMask == NSEventModifierFlagCommand &&
+            [recover.title isEqualToString:@"Recuperar jogadores + Remover Insatisfações"],
+        "Command-H lost its localized title, key or enabled state");
+    require(key_owners(NSApp.mainMenu, @"h") == 1 && key_owners(NSApp.mainMenu, @"e") == 1 && key_owners(NSApp.mainMenu, @"a") == 1,
+        "Command-A/H/E must each have exactly one enabled menu owner on the squad");
+    UIEvent event{UIEvent::Kind::update};
+    app.menuTestEvent = command_key(@"h", 4, false);
+    require([NSApp.mainMenu performKeyEquivalent:app.menuTestEvent], "Command-H did not activate Recover Players");
+    app.menuTestEvent = nil;
+    require(ui.poll(event, 0) && event.kind == UIEvent::Kind::command &&
+            event.message == std::uint32_t(DirectCommand::recover_players) && event.command_context == context.identity,
+        "Command-H lost its queued game command/context");
+    require(!recover.enabled && !extend.enabled && !ui.poll(event, 0), "Command-H queued a duplicate or left the others enabled");
+    ui.update_commands(context, "Ready");
+    app.menuTestEvent = command_key(@"h", 4, true);
+    [NSApp.mainMenu performKeyEquivalent:app.menuTestEvent];
+    app.menuTestEvent = nil;
+    require(!ui.poll(event, 0), "A repeated Command-H ran the recovery again");
+    app.menuTestEvent = command_key(@"e", 14, false);
+    require([NSApp.mainMenu performKeyEquivalent:app.menuTestEvent], "Command-E did not activate Extend All Contracts");
+    app.menuTestEvent = nil;
+    require(ui.poll(event, 0) && event.kind == UIEvent::Kind::command &&
+            event.message == std::uint32_t(DirectCommand::extend_contracts) && event.command_context == context.identity,
+        "Command-E lost its queued game command/context");
+    ui.update_commands(context, "Ready");
+    app.menuTestEvent = command_key(@"e", 14, true);
+    [NSApp.mainMenu performKeyEquivalent:app.menuTestEvent];
+    app.menuTestEvent = nil;
+    require(!ui.poll(event, 0), "A repeated Command-E extended the contracts again");
+    // A stale context (another screen) is refused by the game, and the keys vanish with the squad.
+    ui.update_commands({}, "Dialog");
+    require(recover.hidden && extend.hidden && !recover.enabled && !extend.enabled &&
+            ![NSApp.mainMenu performKeyEquivalent:command_key(@"h", 4, false)] &&
+            ![NSApp.mainMenu performKeyEquivalent:command_key(@"e", 14, false)] && !ui.poll(event, 0),
+        "The God Mode shortcuts survived leaving the squad");
+
+    // The transient message, beside the God Mode button (canvas coordinates 446..556 x 300..320 of the game window).
+    ui.create_window(11, 13, 0x02200000, LegacyRect{200, 100, 800, 900});
+    ui.show_window(11, true);
+    ui.commit_canvas({800, 600});
+    drain(ui);
+    NSWindow* window = [NSApp windowWithWindowNumber:ui.window_number(11)];
+    require(window != nil, "No game window for the squad message");
+    NSView* view = window.contentView;
+    const std::string players = "Jogadores recuperados e felizes!", contracts = "Todos os contratos renovados por +1 ano!";
+    ui.show_toast(players);
+    require(!toast_in(view), "A message appeared before the squad reported where its God Mode button is");
+    context.god_mode_rect = std::array<std::int32_t, 4>{446, 300, 556, 320};
+    ui.update_commands(context, "Ready");
+    ui.show_toast(players);
+    NSView* toast = toast_in(view);
+    require(toast && [toast.accessibilityValue isEqualToString:@"Jogadores recuperados e felizes!"], "The squad message is not shown");
+    const auto button = fitted_point(view, 800, 600, true, 446, 300);
+    const auto scale = std::min(view.bounds.size.width / 800, view.bounds.size.height / 600);
+    require(std::abs(toast.frame.origin.y - button.y) < 1.5 && std::abs(toast.frame.size.height - 20 * scale) < 1.5 &&
+            toast.frame.origin.x >= 3.9 && NSMaxX(toast.frame) <= button.x + 0.5 && NSMaxX(toast.frame) >= button.x - 12 * scale - 0.5,
+        "The squad message is not at the left of the God Mode button");
+    require([view hitTest:NSMakePoint(NSMidX(toast.frame), NSMidY(toast.frame))] != toast, "The squad message takes the mouse");
+    ui.show_toast(contracts);
+    require(toast_in(view) && [toast_in(view).accessibilityValue isEqualToString:@"Todos os contratos renovados por +1 ano!"] &&
+            [view.subviews indexOfObjectPassingTest:^BOOL(NSView* sub, NSUInteger, BOOL*) {
+                return [NSStringFromClass(sub.class) isEqualToString:@"CMToastView"]; }] != NSNotFound,
+        "A second message did not replace the first");
+    {
+        int count = 0;
+        for (NSView* sub in view.subviews) count += [NSStringFromClass(sub.class) isEqualToString:@"CMToastView"];
+        require(count == 1, "Two squad messages are on screen at once");
+    }
+    // A queued command empties the context until the next boundary; the message and its anchor stay.
+    ui.update_commands({}, "Dialog");
+    require(toast_in(view), "The message vanished while the game was busy");
+    ui.update_commands(context, "Ready");
+    require(toast_in(view), "The message vanished when the squad came back");
+    // It lasts a second or two and then goes.
+    ui.show_toast(players, 0.05);
+    wait_for([&] { UIEvent e{UIEvent::Kind::update}; ui.poll(e, 0); return !toast_in(view); }, 1);
+    require(!toast_in(view), "The squad message did not expire");
+    ui.show_toast(players);
+    require(toast_in(view), "A new message did not show after the previous one expired");
+    // Leaving the squad (a screen without the button) removes it.
+    CommandContext elsewhere;
+    elsewhere.ready = true; elsewhere.identity = 888;
+    ui.update_commands(elsewhere, "Ready");
+    require(!toast_in(view), "The message stayed after leaving the squad");
+    ui.show_toast(players);
+    require(!toast_in(view), "A message appeared off the squad");
+    ui.dispose_window(11);
+}
 void best_xi_menu(CMMenuCheckApplication* app) {
     NativeUI ui;
     ui.set_menu_bar({});
@@ -204,6 +344,7 @@ void best_xi_menu(CMMenuCheckApplication* app) {
     context.best_xi_title = "B\344sta elvan"; // Existing Swedish game encoding.
     ui.update_commands(context,"Ready");
     require([item.title isEqualToString:@"Bästa elvan"], "Best XI native title used the wrong game encoding");
+    squad_god_mode_menu(app, ui);
 }
 }
 int main(int argc, char** argv) {

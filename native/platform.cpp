@@ -2010,6 +2010,9 @@ DatabaseSeasons& NativePlatform::database_seasons() { return *impl_->seasons; }
 void NativePlatform::notify_holiday_return() {
     if (impl_->ui && impl_->event_mode == EventMode::interactive) impl_->ui->notify_holiday_return();
 }
+void NativePlatform::show_squad_message(std::string_view text) {
+    if (impl_->ui && impl_->event_mode == EventMode::interactive) impl_->ui->show_toast(text);
+}
 holiday_digest::Store& NativePlatform::holiday_digests() { return impl_->holiday_digests; }
 CareerRules& NativePlatform::career_rules() { return impl_->career_rules; }
 void NativePlatform::note_temporary_directory(std::string guest_directory) {

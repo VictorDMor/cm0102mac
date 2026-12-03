@@ -266,6 +266,32 @@ std::uint8_t original_character(NSEvent* event) {
 }
 @end
 
+// The squad shortcuts' transient message: a rounded dark label over the game view. It never takes the mouse.
+@interface CMToastView : NSView
+@property(nonatomic, copy) NSString* text;
+@property(nonatomic) CGFloat fontSize;
+@end
+@implementation CMToastView
+- (NSView*)hitTest:(NSPoint)point { (void)point; return nil; }
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityStaticTextRole; }
+- (id)accessibilityValue { return self.text; }
+- (NSDictionary*)textAttributes {
+    return @{NSFontAttributeName: [NSFont boldSystemFontOfSize:self.fontSize], NSForegroundColorAttributeName: NSColor.whiteColor};
+}
+- (NSSize)textSize { return [self.text sizeWithAttributes:self.textAttributes]; }
+- (void)drawRect:(NSRect)dirty {
+    (void)dirty;
+    const auto bounds = self.bounds;
+    NSBezierPath* shape = [NSBezierPath bezierPathWithRoundedRect:bounds xRadius:bounds.size.height / 4 yRadius:bounds.size.height / 4];
+    [[NSColor colorWithCalibratedWhite:0.08 alpha:0.9] setFill];
+    [shape fill];
+    const auto size = self.textSize;
+    [self.text drawAtPoint:NSMakePoint((bounds.size.width - size.width) / 2, (bounds.size.height - size.height) / 2)
+        withAttributes:self.textAttributes];
+}
+@end
 @interface CMNativeAppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate> {
 @public
     cm::aot::UIEventQueue* pending;
@@ -729,16 +755,56 @@ struct NativeUI::Impl {
     CommandContext command_context;
     bool quick_save_available = false;
     std::string command_status = "Unavailable while starting";
+    // The squad shortcuts' message. The anchor (the God Mode button's rectangle in canvas coordinates) outlives
+    // command_context, which a queued command empties until the game's next boundary.
+    CMToastView* toast = nil;
+    NSTimeInterval toast_expires = 0;
+    std::optional<std::array<std::int32_t, 4>> toast_anchor;
+    void place_toast() {
+        if (!toast || !toast_anchor || !primary_window || !windows.contains(primary_window)) return;
+        auto view = (CMNativeView*)windows.at(primary_window).contentView;
+        if (toast.superview != view) [view addSubview:toast];
+        const auto& a = *toast_anchor;
+        // The rectangle is in the game window's own coordinates; the view maps the canvas's logical (screen) ones.
+        const double left = view->logicalBounds[1], top = view->logicalBounds[0];
+        const NSPoint top_left = [view viewPoint:{left + a[0], top + a[1]}];
+        const NSPoint bottom_right = [view viewPoint:{left + a[2], top + a[3]}];
+        const CGFloat height = bottom_right.y - top_left.y;
+        const CGFloat scale = height / std::max(1, a[3] - a[1]);
+        toast.fontSize = std::max<CGFloat>(11, height * 0.58);
+        const CGFloat width = toast.textSize.width + height * 0.9;
+        // Right-aligned just left of the button; kept inside the view on a narrow canvas.
+        const CGFloat x = std::max<CGFloat>(4, top_left.x - 6 * scale - width);
+        toast.frame = NSMakeRect(x, top_left.y, width, height);
+        toast.needsDisplay = YES;
+    }
+    void remove_toast() {
+        [toast removeFromSuperview];
+        toast = nil;
+    }
+    void expire_toast() {
+        if (toast && NSProcessInfo.processInfo.systemUptime >= toast_expires) remove_toast();
+    }
     void refresh_commands() {
+        // Leaving the squad (a ready context without its God Mode button) ends the message with it.
+        if (command_context.ready) {
+            toast_anchor = command_context.god_mode_rect;
+            if (!toast_anchor) remove_toast(); else place_toast();
+        }
         for (NSMenuItem* item in direct_menu.itemArray) {
-            if (item.tag == NSInteger(DirectCommand::best_xi)) {
-                item.hidden = command_context.best_xi_title.empty();
-                // AppKit can consume a disabled menu's key equivalent. Remove
-                // it outside the squad so editors retain Command-A/Select All.
-                item.keyEquivalent = command_context.ready &&
-                    command_context.actions[std::size_t(DirectCommand::best_xi)] ? @"a" : @"";
-                if (!item.hidden) item.title = [[NSString alloc] initWithBytes:command_context.best_xi_title.data()
-                    length:command_context.best_xi_title.size() encoding:NSISOLatin1StringEncoding];
+            // Squad shortcuts: shown (and given their key) only on the squad that has the drop-down item.
+            // AppKit can consume a disabled menu's key equivalent, so outside the squad the key is removed:
+            // editors keep Command-A/Select All, and Command-H/E fall through as before.
+            const auto command = DirectCommand(item.tag);
+            const std::string* title = item.tag == NSInteger(DirectCommand::best_xi) ? &command_context.best_xi_title :
+                item.tag == NSInteger(DirectCommand::recover_players) ? &command_context.recover_players_title :
+                item.tag == NSInteger(DirectCommand::extend_contracts) ? &command_context.extend_contracts_title : nullptr;
+            if (title) {
+                item.hidden = title->empty();
+                item.keyEquivalent = command_context.ready && command_context.actions[std::size_t(command)] ?
+                    (command == DirectCommand::best_xi ? @"a" : command == DirectCommand::recover_players ? @"h" : @"e") : @"";
+                if (!item.hidden) item.title = [[NSString alloc] initWithBytes:title->data()
+                    length:title->size() encoding:NSISOLatin1StringEncoding];
             }
             if (item.tag >= 0 && item.tag < NSInteger(direct_command_count))
                 item.enabled = command_context.ready && command_context.actions[item.tag] != 0;
@@ -1125,6 +1191,17 @@ void NativeUI::notify_holiday_return() {
 }
 void NativeUI::clear_holiday_badge() {
     CM_PROFILE_ON_MAIN("NativeUI::clear_holiday_badge", dismiss_holiday_badge);
+}
+void NativeUI::show_toast(std::string_view text, double seconds) {
+    if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::show_toast", [&] { return show_toast(text, seconds); });
+    @autoreleasepool {
+        NSString* string = [[NSString alloc] initWithBytes:text.data() length:text.size() encoding:NSISOLatin1StringEncoding];
+        if (!string.length || !impl_->toast_anchor) return;
+        if (!impl_->toast) impl_->toast = [[CMToastView alloc] initWithFrame:NSZeroRect];
+        impl_->toast.text = string;
+        impl_->toast_expires = NSProcessInfo.processInfo.systemUptime + seconds;
+        impl_->place_toast();
+    }
 }
 GuiCanvas NativeUI::adaptive_canvas(bool enabled) {
     if (!on_main_thread()) {
@@ -1613,11 +1690,20 @@ void NativeUI::pump_native_events(double timeout_seconds, bool until_pending) {
                 untilDate:deadline
                 inMode:NSDefaultRunLoopMode dequeue:YES];
             if (native) {
-                const bool best_xi_key = native.type == NSEventTypeKeyDown &&
+                // The squad shortcuts: Command-A (Best XI), Command-H (Recover Players, Remove Unhappiness) and
+                // Command-E (Extend All Contracts). Each is taken only while its command is available; a
+                // repeat or the key-up of a taken press is swallowed too, as the command empties the context.
+                std::optional<DirectCommand> squad_command;
+                if (native.type == NSEventTypeKeyDown &&
                     (native.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift |
-                        NSEventModifierFlagControl | NSEventModifierFlagOption)) == NSEventModifierFlagCommand &&
-                    [native.charactersIgnoringModifiers.lowercaseString isEqualToString:@"a"] &&
-                    ((impl->command_context.ready && impl->command_context.actions[std::size_t(DirectCommand::best_xi)]) ||
+                        NSEventModifierFlagControl | NSEventModifierFlagOption)) == NSEventModifierFlagCommand) {
+                    NSString* key = native.charactersIgnoringModifiers.lowercaseString;
+                    if ([key isEqualToString:@"a"]) squad_command = DirectCommand::best_xi;
+                    else if ([key isEqualToString:@"h"]) squad_command = DirectCommand::recover_players;
+                    else if ([key isEqualToString:@"e"]) squad_command = DirectCommand::extend_contracts;
+                }
+                const bool best_xi_key = squad_command &&
+                    ((impl->command_context.ready && impl->command_context.actions[std::size_t(*squad_command)]) ||
                      impl->host_command_keyups.contains(native.keyCode));
                 const bool command_key = native.type == NSEventTypeKeyDown && (native.modifierFlags & NSEventModifierFlagCommand) &&
                     (best_xi_key || native.keyCode == 1 || native.keyCode == 31 || native.keyCode == 36 || native.keyCode == 43 || native.keyCode == 33);
@@ -1643,6 +1729,7 @@ void NativeUI::pump_native_events(double timeout_seconds, bool until_pending) {
         // Also refresh at the existing host service boundary: visibleFrame can
         // change with Dock/menu-bar configuration without a window resize.
         impl->publish_geometry();
+        impl->expire_toast();
     }
 }
 void service_native_ui() {
@@ -1882,8 +1969,8 @@ void NativeUI::set_menu_bar(const std::vector<std::uint32_t>& menus) {
         NSMenuItem* game_top = [[NSMenuItem alloc] initWithTitle:@"Game" action:nil keyEquivalent:@""];
         impl_->direct_menu = [[NSMenu alloc] initWithTitle:@"Game"];
         impl_->direct_menu.autoenablesItems = NO;
-        NSArray<NSString*>* command_titles = @[@"Continue Game", @"Save Game…", @"Load Game…", @"Game Options…", @"Back or Cancel", @""];
-        NSArray<NSString*>* command_keys = @[@"\r", @"", @"o", @",", @"[", @"a"];
+        NSArray<NSString*>* command_titles = @[@"Continue Game", @"Save Game…", @"Load Game…", @"Game Options…", @"Back or Cancel", @"", @"", @""];
+        NSArray<NSString*>* command_keys = @[@"\r", @"", @"o", @",", @"[", @"a", @"h", @"e"];
         for (std::size_t i = 0; i < direct_command_count; ++i) {
             NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:command_titles[i] action:@selector(directCommandAction:) keyEquivalent:command_keys[i]];
             item.tag = i; item.target = impl_->delegate;

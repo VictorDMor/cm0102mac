@@ -48,6 +48,21 @@ game frame/content dimensions. Save/Load was not retested for this change.
 | `open_game_options` | Game > Game Options…; Command-comma | Start screen and supported career screens |
 | `back_or_cancel` | Game > Back or Cancel; Command-[ | Original Back control, file/options dialog Cancel, or confirmation No |
 | `best_xi` | Game > localized Best XI; Command-A | Managed Squad with the enabled Lineup → Best XI item; unavailable in other sections, locked lists and dialogs |
+| `recover_players` | Game > the God Mode drop-down's Recover Players (+ Remove Unhappiness) item; Command-H | Managed Squad whose God Mode drop-down has an enabled Recover Players or Remove Unhappiness item (debugging features on); same limits as `best_xi` |
+| `extend_contracts` | Game > the God Mode drop-down's Extend All Contracts item; Command-E | Managed Squad whose God Mode drop-down has the enabled item; same limits as `best_xi` |
+
+Command-H and Command-E activate the drop-down's own controls through the same preselected-input path as
+Best XI, so the squad handler (`dispatch_best_xi_control`) runs them. Command-H runs Recover Players and then
+Remove Unhappiness (each only if its feature is on); a click on either item still runs just that item. The
+handler tells the shortcut from a click by a host-side note (`take_squad_shortcut`), and only the shortcut
+shows a message (`DebugText::toast_players_recovered`, `toast_contracts_extended`) for about 1.6 seconds
+at the left of the God Mode button, right-aligned to it and drawn over the game view by the host
+(`NativeUI::show_toast`; the button's rectangle comes from `CommandContext::god_mode_rect`, read from its
+grid area, so the message follows the adaptive layout). The squad menu button, once "Debugging", is "God Mode"
+in every language. No other menu uses Command-H or Command-E: the original menu bar is Apple, File (S, Q) and
+Edit (Z, X, C, V) (its Debug menu, with an E, is not in the bar), and the app menu has no Hide item, so
+Command-H does nothing elsewhere either. As with Command-A, the key is removed from the menu item whenever the
+squad has no such item, so nothing is captured outside it.
 
 Load deliberately remains unavailable inside a career. The Mac original Restart
 control (action 1071) opens a confirmation, but its confirmed restart only calls

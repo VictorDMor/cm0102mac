@@ -5,6 +5,7 @@
 #include "match_debugger_cards.hpp"
 #include "direct_commands.hpp"
 #include "ui_bridge.hpp"
+#include "platform.hpp"
 #include "debug_localization.hpp"
 #include "debug_contract_date.hpp"
 #include "debug_underdogs.hpp"
@@ -1375,6 +1376,7 @@ void append_best_xi_control(State& s) {
     GuestCall call(s);
     if (!call.call(0x1014c490, {club, 0, 1}) || (call.call(0x1073ef70, {ui, 7}) & 0x800)) return;
     const auto page = screen(s, ui);
+    note_squad_god_mode_grid(page, -1);
     const auto count = s.memory.read<2>(page + 0x129da4);
     // Original two-cell View/Sort and Clear Team/Filter grids. The ordinary
     // layout publishes their drawing and hit rectangles from these bounds.
@@ -1400,6 +1402,8 @@ void append_best_xi_control(State& s) {
     const auto dropdown = [&](std::uint32_t left, std::uint32_t right, DebugText label) {
         call.args({0, 1, 0, 0xffffffffu});
         const auto cell_grid = call.call(0x107198c0, {page, left, top, right, top + 20, 1, 0, 1});
+        // The shortcuts' message is drawn beside this button (CommandContext::god_mode_rect).
+        if (label == DebugText::debugging) note_squad_god_mode_grid(page, std::int32_t(cell_grid));
         call.args({paper, call.text(debug_text(s, label)), 0, 0});
         const auto cell = call.call(0x107444e0, {ui, cell_grid, 0, 0, 0x30, ink, 12, 1});
         call.args({0, 0x130, menu_paper, cell});
@@ -1449,6 +1453,8 @@ bool dispatch_best_xi_control(State& s) {
     if (!lineup_action && action != recover_squad_action && action != free_squad_action &&
         action != extend_all_contracts_action && action != remove_unhappiness_action) return false;
     bool accepted = false;
+    // Command-H / Command-E select the same drop-down items as a click; only the shortcut also reports back.
+    const auto shortcut = take_squad_shortcut(screen(s, root(s)), std::int16_t(signed_value<2>(s.r<4>(12))));
     if ((lineup_action || action_enabled(action)) && (s.memory.read<4>(control + 12) & 2)) {
         GuestCall call(s);
         const auto ui = root(s), club = call.call(0x1073ef70, {ui, 0});
@@ -1457,9 +1463,23 @@ bool dispatch_best_xi_control(State& s) {
         const auto columns = call.call(0x1073ef70, {ui, 7});
         if (view == 1 && !(columns & 0x800) && call.call(0x1014c490, {club, 0, 1})) {
             if (action == call_up_action) accepted = call_up_national_squad(s, club, managed);
+            else if ((action == recover_squad_action || action == remove_unhappiness_action) &&
+                     shortcut == SquadShortcut::recover_players) {
+                // Command-H: the drop-down's Recover Players and Remove Unhappiness, in that order, whichever of
+                // the two features is on.
+                bool recovered = false, soothed = false;
+                if (action_enabled(recover_squad_action)) recovered = recover_debug_squad(s, club);
+                if (action_enabled(remove_unhappiness_action)) soothed = remove_debug_unhappiness(s, club);
+                accepted = recovered || soothed;
+                if (accepted && s.platform) s.platform->show_squad_message(debug_text(s, DebugText::toast_players_recovered));
+            }
             else if (action == recover_squad_action) accepted = recover_debug_squad(s, club);
             else if (action == free_squad_action) accepted = free_debug_squad(s, club);
-            else if (action == extend_all_contracts_action) accepted = extend_debug_club_contracts(s, club);
+            else if (action == extend_all_contracts_action) {
+                accepted = extend_debug_club_contracts(s, club);
+                if (accepted && shortcut == SquadShortcut::extend_contracts && s.platform)
+                    s.platform->show_squad_message(debug_text(s, DebugText::toast_contracts_extended));
+            }
             else if (action == remove_unhappiness_action) accepted = remove_debug_unhappiness(s, club);
             else {
                 const auto humans = std::uint32_t(s.memory.read<4>(s.memory.read<4>(s.r<4>(8) - 0x7a54)));

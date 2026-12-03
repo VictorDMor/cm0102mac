@@ -9,6 +9,25 @@ constexpr std::uint32_t action_mailbox = 0x25819e;
 constexpr std::uint32_t startup_handler = 0x10334940;
 constexpr std::uint32_t file_handler = 0x100ee9d0;
 constexpr std::uint32_t options_handler = 0x1033f840;
+constexpr std::int16_t recover_squad_action = 30005, remove_unhappiness_action = 30035, extend_all_contracts_action = 30021;
+// Host-side notes of the squad screen, valid only for the screen they name (the game thread alone touches them).
+struct SquadNotes {
+    std::uint32_t grid_screen = 0;
+    std::int32_t grid = -1;
+    std::uint32_t shortcut_screen = 0;
+    std::int16_t shortcut_control = -1;
+    SquadShortcut shortcut = SquadShortcut::none;
+} squad_notes;
+}
+void note_squad_god_mode_grid(std::uint32_t screen, std::int32_t grid) {
+    squad_notes.grid_screen = grid >= 0 ? screen : 0;
+    squad_notes.grid = grid;
+}
+SquadShortcut take_squad_shortcut(std::uint32_t screen, std::int16_t index) {
+    const auto taken = squad_notes.shortcut_screen == screen && squad_notes.shortcut_control == index ?
+        squad_notes.shortcut : SquadShortcut::none;
+    squad_notes = {squad_notes.grid_screen, squad_notes.grid};
+    return taken;
 }
 std::optional<CommandScreen> original_command_screen(const State& s, std::uint16_t mask) {
     // Processing uses a different poll with mask 0400. Never retain commands
@@ -83,15 +102,50 @@ CommandContext original_command_context(const State& s, const CommandScreen& scr
                     // Reuse the live Lineup item, which is built only for a
                     // manageable squad. Its handler rechecks ownership/locks.
                     allow(DirectCommand::best_xi, 30004);
-                    if (c.actions[std::size_t(DirectCommand::best_xi)]) {
+                    // The God Mode drop-down's items exist only while the debugging features are on. Recover
+                    // Players is the control Command-H activates (its handler then also runs Remove Unhappiness);
+                    // a squad with only that second item is activated through it.
+                    allow(DirectCommand::recover_players, recover_squad_action);
+                    const bool recover_item = c.actions[std::size_t(DirectCommand::recover_players)] != 0;
+                    if (!recover_item) allow(DirectCommand::recover_players, remove_unhappiness_action);
+                    allow(DirectCommand::extend_contracts, extend_all_contracts_action);
+                    const auto active = [&](DirectCommand command) { return c.actions[std::size_t(command)] != 0; };
+                    // The item's own localized label, without the pop-up's leading spaces.
+                    const auto label = [&](std::int16_t control_index) {
+                        const auto control = c.screen + 0xba864 + control_index * 0x17c;
+                        const auto bytes = s.memory.copy_out(control + 0x78, 256);
+                        std::string text(bytes.begin(), std::find(bytes.begin(), bytes.end(), 0));
+                        text.erase(0, text.find_first_not_of(' '));
+                        return text;
+                    };
+                    if (active(DirectCommand::best_xi) || active(DirectCommand::recover_players) ||
+                        active(DirectCommand::extend_contracts)) {
                         // A queued command must not select a different club or
                         // fixture after a rebuild with the same control IDs.
                         for (unsigned index : {0u, 1u, 3u, 4u, 7u})
                             c.identity = (c.identity ^ value(index)) * 1099511628211ULL;
-                        const auto control = c.screen + 0xba864 + c.controls[std::size_t(DirectCommand::best_xi)] * 0x17c;
-                        const auto label = s.memory.copy_out(control + 0x78, 256);
-                        c.best_xi_title.assign(label.begin(), std::find(label.begin(), label.end(), 0));
-                        c.best_xi_title.erase(0, c.best_xi_title.find_first_not_of(' '));
+                    }
+                    if (active(DirectCommand::best_xi))
+                        c.best_xi_title = label(c.controls[std::size_t(DirectCommand::best_xi)]);
+                    if (active(DirectCommand::recover_players)) {
+                        c.recover_players_title = label(c.controls[std::size_t(DirectCommand::recover_players)]);
+                        const auto second = std::find_if(enabled.begin(), enabled.end(),
+                            [](const auto& item) { return item.first == remove_unhappiness_action; });
+                        if (recover_item && second != enabled.end()) {
+                            const auto more = label(second->second);
+                            if (!more.empty()) c.recover_players_title += " + " + more;
+                        }
+                    }
+                    if (active(DirectCommand::extend_contracts))
+                        c.extend_contracts_title = label(c.controls[std::size_t(DirectCommand::extend_contracts)]);
+                    // Where the squad's God Mode button is (its grid area's rectangle, after the adaptive layout).
+                    if ((active(DirectCommand::recover_players) || active(DirectCommand::extend_contracts)) &&
+                        squad_notes.grid_screen == c.screen && squad_notes.grid >= 0 &&
+                        squad_notes.grid < std::int32_t(std::min<std::uint32_t>(250, s.memory.read<2>(c.screen + 0x129da4)))) {
+                        const auto area = c.screen + 4 + std::uint32_t(squad_notes.grid) * 0xbf0;
+                        const auto word = [&](unsigned at) { return std::int32_t(s.memory.read<4>(area + at)); };
+                        if (word(8) > word(0) && word(12) > word(4))
+                            c.god_mode_rect = std::array<std::int32_t, 4>{word(0), word(4), word(8), word(12)};
                     }
                 }
             }
@@ -156,7 +210,16 @@ bool deliver_original_command(State& s, const CommandContext& expected, DirectCo
     if (std::size_t(command) >= direct_command_count) return false;
     const auto current = original_command_context(s, 0xffff);
     if (!current.ready || current != expected || !current.actions[std::size_t(command)]) return false;
-    return activate(s, current, current.controls[std::size_t(command)]);
+    squad_notes = {squad_notes.grid_screen, squad_notes.grid};
+    if (!activate(s, current, current.controls[std::size_t(command)])) return false;
+    // The squad handler tells these apart from a click on the same drop-down item by this note.
+    if (command == DirectCommand::recover_players || command == DirectCommand::extend_contracts) {
+        squad_notes.shortcut_screen = current.screen;
+        squad_notes.shortcut_control = current.controls[std::size_t(command)];
+        squad_notes.shortcut = command == DirectCommand::recover_players ? SquadShortcut::recover_players :
+                                                                           SquadShortcut::extend_contracts;
+    }
+    return true;
 }
 // An item of a closed pop-up menu: kind 0x10 (+0x38) and no rectangle (+0x10)
 // until its pop-up opens. A user reaches it only through the pop-up, while
@@ -176,6 +239,7 @@ bool deliver_original_control(State& s, const CommandContext& expected, std::int
     const auto controls = original_controls(s, current);
     if (index < 0 || std::size_t(index) >= controls.size() || !(controls[std::size_t(index)].flags & 2)) return false;
     if (closed_popup_item(s, current, index) != popup_item) return false;
+    squad_notes = {squad_notes.grid_screen, squad_notes.grid};
     return activate(s, current, index);
 }
 }
