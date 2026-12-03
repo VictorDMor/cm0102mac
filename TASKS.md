@@ -3,19 +3,12 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
-## Competition engine pilot: the Italian series (Victor, 2026-12-02: "pode fazer o piloto com as Séries italianas; o motor tem que ser robusto o suficiente para poder adicionarmos mais competições e mais temporadas"; estimate approved: "prossiga")
+## League engine (Italian series done 2026-12-03)
 
-One native league engine (`native/league_engine*`): Profile = Binding (ties to the shipped binary) + Rules (the football, resolved per season through `competition_rules`; empty Italian timelines wired). Brief: `.local/rewrites/ita_series/brief.md`. Audit `tools/league_engine_audit.py`: 95 entries, 41,507 instructions, roles from the decoded vtables.
-
-- [x] Scaffold, audit and checker `cm-league-engine-checks` (world multi-week: live A, B, C1A, C1B; C2A/B/C built with the original constructors). About 447k tokens.
-- [x] Serie C block (62 entries, 27,575 instructions) as drafts: all cases, mutations and trace clean. About 530k tokens for the agent (~19 per instruction), against 235-486 per instruction in GAME.CPP.
-- [x] Serie A and B block (33 entries, 13,932 instructions) as drafts on the same engine: policies `PlayoffFormat` (fixed places / tie breaks), `TieBreaks`, `Pyramid` (A drives the whole Italian pyramid); call sites from tables generated from the listing (`league_engine_italy_sites.inc`), the C series moved to them. All 95 entries: 3,258 cases returned, 157 faulted alike, 5,710 mutated returned, 1,182 faulted alike, 140,634 trace pairs, 0 findings. About 330k tokens for the agent (~24 per instruction).
-- [ ] A/B thin coverage: A new_season returns in 1 of 22 cases, the A/B tie-break playoff 1 of 12, link_divisions 1 of 3, sort_pass 1 of 3 (pre-season state faults alike). news_report with fewer than 36 C1 clubs deals all 36 slots reading leftover stack: reproduced at the original offsets, no case reaches it.
-- Found: a callee under 0x1049f780 and A's news item read leftover stack that `tools/stack_contract.py` does not list (no capture reaches them); the engine keeps the original's r19-r31 and frame image there. Confirmed by experiment in the checker.
-- [ ] Coverage build, then close the open outcomes by risk: prepare_moves (2 cases returned, 10 faulted alike: pre-season there is no first stage), allocation failures and virtual answers of 0 (ledger.json), before routing to production.
-- [ ] Production: ROUTINE lines, `--production`, paired replays (no capture reaches the family: census 2026-12-02, both world captures stop at their SetRect screen), install, progress workbook, docs.
-- Known: the engine calls other modules' owners in place (`run_owner_in_place`) or through the dispatcher, as the generated page does, not through typed headers: under the checker LEAGUE/CUP/CUP_STAGE decline and their generated bodies differ from their C++ in fault-path read order and delete[]'s registers. Revisit once those modules' C++ is the checker's reference too.
-- Not wired: `cm-world-replay --check-routines` does not know the adapter yet (`world_replay_main.cpp`).
+The seven Italian series run on `native/league_engine*` in production (95 routines; `docs/cpp-rewrites.md`, "The league engine"). Left over:
+- [ ] Revisit: the engine calls other modules' owners in place (`run_owner_in_place`) or through the dispatcher, not through typed headers, because under the checker LEAGUE/CUP/CUP_STAGE decline and their generated bodies differ from their C++ in fault-path read order and delete[]'s registers. Switch once those modules' C++ is the checker's reference too.
+- [ ] `cm-world-replay --check-routines` does not know the adapter (`world_replay_main.cpp`); no capture reaches the family anyway (ref-week and multi-week stop at their SetRect screen).
+- [ ] Candidates to join by data: the English, German and Brazilian regional leagues already rewritten one module at a time (imitation-era code).
 
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 

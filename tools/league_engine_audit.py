@@ -34,9 +34,9 @@ is called from the span, and the span is called only by SETUP.CPP's seven `bl` o
 - Not in the brief's table: A's vtable +0xb8 is 0x10544120 (193 instructions, role 'link_divisions': four league_base 0x104a9210
   calls that join divisions), a routine of this module. In B and the C modules +0xb8 belongs to league_base.
 
-Production: none yet. native/league_engine_routines.inc lists each C++ routine with the digest of the original body it replaces
+Production: all 95 entries (2026-12-03). native/league_engine_routines.inc lists each C++ routine with the digest of the original body it replaces
 (LEAGUE_ENGINE_ROUTINE routes it, LEAGUE_ENGINE_DRAFT only runs it in the check tools); the generator hooks exactly the listed entries
-(LEAGUE_ENGINE_HOOKED), so every other entry runs its generated body. COMPLETE (False until all 95 are routed) makes the generator
+(LEAGUE_ENGINE_HOOKED), so every other entry runs its generated body. COMPLETE makes the generator
 require them all. tools/test_league_engine_audit.py pins the digests, the roles, the profiles and the shape groups.
 """
 import hashlib
@@ -244,7 +244,7 @@ def rewritten(path=INCLUDES, drafts=False):
 LEAGUE_ENGINE_ENTRIES = ENTRIES
 LEAGUE_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 # Whether the generator requires every entry routed (LEAGUE_ENGINE_ROUTINE).
-COMPLETE = False
+COMPLETE = True
 
 
 def require_league_engine_index(db, path=INCLUDES, complete=None):

@@ -50,7 +50,11 @@ void end_pyramid_season(Cpu& c, const Profile& p, std::uint32_t object, const Ca
         k(callee::limit_club_byte, site++,
           {level_object(c, p, level), limit.value, limit.excluded, limit.included, limit.minimum});
     // The lower levels' new seasons (vt +0x10; only the optional level's first division is null-tested).
-    for (const auto level : py.seasons) k.virtual_call(0x10, glue++, {level_object(c, p, level)});
+    for (std::size_t n = 0; n < py.seasons.size(); ++n) {
+        // The original's r4 at the first: the competition table it loads the object from.
+        if (n == 0 && p.binding.season_r4_table) c.set(4, c.u32(c.toc(comp::toc::competitions)));
+        k.virtual_call(0x10, glue++, {level_object(c, p, py.seasons[n])});
+    }
     if (!py.seasons_optional.empty() && level_object(c, p, py.seasons_optional[0]))
         for (std::size_t n = 0; n < py.seasons_optional.size(); ++n)
             k.virtual_call(0x10, glue + n, {level_object(c, p, py.seasons_optional[n])});

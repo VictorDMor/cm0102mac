@@ -1218,6 +1218,24 @@ constexpr std::int32_t champion_cup = -0x6ad4;
 constexpr StageRegisters serie_c_stage_registers[] = {{0x802, 2, 5, 0x800, 0, 1}, {0x800, 2, 4, 5, 0x200, 0}};
 constexpr StageRegisters tie_stage_registers[] = {{3, twice_ties, 0x200, 0, natural, natural}};
 
+// Serie A's and B's tie result: r13-r31 by path at its final virtual calls (the original's register allocation).
+using K = Binding::KeptRegister;
+using Kt = Binding::Kept;
+constexpr Binding::EventPaths serie_a_event_kept{
+    {{K{Kt::half, 0x1c}, K{Kt::minus_1}, K{Kt::index}, K{Kt::index_less_1}, K{Kt::offset}, K{Kt::half, 0x1a}, K{Kt::row},
+      K{Kt::byte, 0x43}, K{Kt::byte, 0x42}, K{Kt::byte, 0x41}, K{Kt::byte, 0x40}, K{Kt::half, 0x3c}, K{Kt::half, 0x3a},
+      K{Kt::half, 0x38}, K{Kt::byte, 0x37}, K{Kt::byte, 0x36}, K{Kt::byte, 0x35}, K{}, K{}}},
+    {{K{}, K{}, K{Kt::index}}},
+    {{K{}, K{}, K{Kt::count}}},
+};
+constexpr Binding::EventPaths serie_b_event_kept{
+    {{K{Kt::half, 0x1c}, K{Kt::minus_1}, K{Kt::index_less_1}, K{Kt::offset}, K{Kt::half, 0x1a}, K{Kt::row}, K{Kt::byte, 0x43},
+      K{Kt::byte, 0x42}, K{Kt::byte, 0x41}, K{Kt::byte, 0x40}, K{Kt::half, 0x3c}, K{Kt::half, 0x3a}, K{Kt::half, 0x38},
+      K{Kt::byte, 0x37}, K{Kt::byte, 0x36}, K{Kt::byte, 0x35}, K{Kt::byte, 0x34}, K{Kt::word, 0x30}, K{}}},
+    {},
+    {},
+};
+using Lp = Binding::Loop;
 // Role order: construct, destroy, new_season, advance_stage, create_playoff_stages, stage_calendar, club_event,
 // describe_fixture, result_points, configure, prepare_moves, collect_clubs, preset_fixtures, daily_update,
 // load_extra, save_extra, link_divisions, rank_pass_1, rank_pass_2, news_report, sort_pass, sort_clubs.
@@ -1235,7 +1253,9 @@ constexpr Binding a_binding{
       {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x28},
       {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x2a},
       {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x2c}}},
-    ConstructRegisters::one_zero, &italian_levels};
+    ConstructRegisters::one_zero, &italian_levels, &serie_a_event_kept,
+    {Lp::zones, Lp::offset, Lp::offset, Lp::standings, Lp::index, Lp::equal_or_uefa, Lp::index},
+    {Lp::zero, Lp::index, Lp::points_before, Lp::standings, Lp::row_before, Lp::offset_before, Lp::refill}, true};
 constexpr Binding b_binding{
     {0x10548240, 0x10548590, 0x10549e30, 0x1054a0c0, 0x1054a180, 0x10548630, 0x1054a470, 0, 0, 0x10549d40, 0,
      0x10549be0, 0x1054abd0, 0x1054a8f0, 0x1054ab60, 0x1054aba0, 0, 0, 0, 0, 0, 0x1054aa70},
@@ -1249,7 +1269,8 @@ constexpr Binding b_binding{
       {Binding::Left::row_byte, Binding::Left::row_offset, Binding::Left::fixture, 0x26},
       {Binding::Left::row_byte, Binding::Left::row_offset, Binding::Left::row_offset, 0x27},
       {Binding::Left::row_half, Binding::Left::standings, Binding::Left::standings, 0x28}}},
-    ConstructRegisters::zero, nullptr};
+    ConstructRegisters::zero, nullptr, &serie_b_event_kept,
+    {Lp::points_before, Lp::standings_or_zones, Lp::index, Lp::natural, Lp::natural, Lp::natural, Lp::natural}, {}, false};
 constexpr Binding c1a_binding{
     {0x1054eeb0, 0x1054f1f0, 0x10550340, 0x105505e0, 0x105506a0, 0x1054f2f0, 0x10550a40, 0x10550c70, 0x10550dd0,
      0x10550260, 0x10550f00, 0x10550110, 0x10550fd0},

@@ -101,7 +101,9 @@ std::vector<std::uint32_t> league_engine_entries() {
 bool league_engine_dispatch_probe(State& s) {
     if (league_engine_declining) return false;
     const auto* routine = listed(s.pc);
-    return routine && (!routine_checker || routine_checker->wants(s.pc)) && run(s, *routine);
+    // As try_modern_league_engine: a draft runs only under a checker.
+    if (!routine || (!routine_checker && !routine->production)) return false;
+    return (!routine_checker || routine_checker->wants(s.pc)) && run(s, *routine);
 }
 
 bool try_modern_league_engine(State& s, std::uint32_t entry) {

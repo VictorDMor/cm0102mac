@@ -370,6 +370,28 @@ struct Binding {
     std::array<EventLeft, 7> event_left{};
     ConstructRegisters construct_registers = ConstructRegisters::fixed_stages;
     const PyramidBinding* pyramid = nullptr;
+    // r13-r31 at those calls, by path (their callees save them, and a callee below reads leftover stack): `held` the
+    // argument registers above (or the caller's), `index` the winner's row, `offset` its byte offset, `row` its
+    // address, the moved row's fields (`byte`/`half` sign-extended/`word`, before the swap), the club count.
+    enum class Kept : std::uint8_t { held, index, index_less_1, offset, row, minus_1, byte, half, word, count };
+    struct KeptRegister {
+        Kept kind = Kept::held;
+        std::uint8_t offset = 0;
+    };
+    struct EventPaths {
+        std::array<KeptRegister, 19> swap, below, none;  // r13..r31
+    };
+    const EventPaths* event_kept = nullptr;
+    // r4-r10 at the tie routines' "no tie" vt +0x9c (its target reads r7-r10): the tie loop's leftovers. `index` is the
+    // loop's index at its end, `*_before` of the row before it; `equal_or_uefa` the last row level on points with the
+    // next, else the European refill's UEFA count less 8; `refill` that count less 8, else the Champions League's.
+    enum class Loop : std::uint8_t {
+        natural, zero, zones, standings, standings_or_zones, index, offset, offset_before, row_before, points_before,
+        equal_or_uefa, refill,
+    };
+    std::array<Loop, 7> daily_left{}, playoff_left{};
+    // The pyramid's first lower season call has the competition table in r4 (its load), the others the last callee's.
+    bool season_r4_table = false;
 
     constexpr std::uint32_t entry(Role role) const { return entries[std::size_t(role)]; }
 };
@@ -411,6 +433,9 @@ class StackFrame {
 public:
     StackFrame(Cpu& c, std::uint32_t size)
         : c_(c), caller_(c.sp()), size_(size), lr_(c.lr()), exceptions_(std::uncaught_exceptions()) {
+        // The link register in the caller's save word, as the original's prologue (`stw r0,8(r1)`): the same value,
+        // and the production proof's sign that the C++ ran before a still-generated callee (league_engine_checks.cpp).
+        c.put32(caller_ + 8, lr_);
         c.put32(caller_ - size, caller_);
         c.set(1, caller_ - size);
     }

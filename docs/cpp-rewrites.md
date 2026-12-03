@@ -2832,6 +2832,31 @@ file's run of function descriptors, the class vtable 0x108cf608 and the contigui
 - `season-day` reaches 3 entries and `same-save-continue` 14; the nation-awards `original-save` the writer. No capture
   reaches the loader, the tree or three of the four draws.
 
+## The league engine: the Italian series (tools/league_engine_audit.py)
+
+95 routines of ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP (41,507 instructions, 44 distinct shapes) run on one native engine,
+`native/league_engine*`, all in production. One algorithm per vtable role, parameterized by a Profile = Binding (what
+ties it to the shipped binary: TOC slots, pool texts, assertion lines, call-site tables generated from the listing in
+`league_engine_italy_sites.inc`, frame sizes, register values a callee reads) + Rules (the football: calendars, preset
+fixtures, playoff stages, prizes, pyramid exchanges), resolved per season through `competition_rules` (Italian
+timelines empty). A new league family or season joins with data; where it differs in logic, a named policy in Rules
+(`PlayoffFormat`, `TieBreaks`, `Pyramid`), never a test on the profile.
+- Owners of other modules (LEAGUE, CUP, CUP_STAGE) are called in place or through the dispatcher, as the generated
+  page does, not through their typed headers: under the checker those owners decline, and their generated bodies differ
+  from their C++ in fault-path read order and in delete[]'s registers.
+- Stack readers `tools/stack_contract.py` does not list (no capture reaches them): a callee under 0x1049f780 and Serie
+  A's news item read leftover stack; the engine keeps the original's r19-r31 and frame image at those calls, and
+  club_event A/B leaves r13-r31 per path at its final calls. describe_fixture's 0x1074bab0 copies the register save
+  area into a 0xd0 row.
+- Season-end paths are checked from states built by the game's own routines (`league_engine_checks_cases_season_end.cpp`:
+  synthetic final results, then the league's own day and advance_stage), never by editing derived fields.
+- The frame writes the caller's LR save word as the prologue does: the production proof (`--production`) needs it to
+  tell the C++ ran before a still-generated callee (fread/fwrite in load/save_extra).
+- Quirks kept: news_report deals all 36 slots of its C1 list even with fewer clubs (unreachable with consistent data:
+  the exchanges keep C1 at 36); A/B's new_season frees the tie-break stage array but not its objects.
+- No capture reaches the family (census 2026-12-02); evidence is the checker on multi-week (live A, B, C1A, C1B; C2A/B/C
+  built with the original constructors).
+
 ## fog_of_war.cpp: what each human manager knows of every person
 
 24 routines (0x106fd120..0x106ff550, `tools/fog_of_war_audit.py`), native-first: `native/fog_of_war*.cpp`,

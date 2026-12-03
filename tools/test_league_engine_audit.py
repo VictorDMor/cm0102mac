@@ -168,10 +168,10 @@ CELL_LOADS = {-0x36e0: 0x105506c8, -0x36de: 0x105506cc, -0x36dc: 0x10555e28, -0x
 # -0x5fd0, pool -0x44bc).
 PREVIOUS = (-0x5ff4, 0x108dafa8, -0x44ec, b'HOL_PRM.CPP\0', 0x105410b0)
 NEXT = (-0x5fd0, 0x108db588, -0x44bc, b'JAP_J1.CPP\0', 0x10569ff8)
-# The routed entries: none yet. When a block is routed its entries go here, and in DRAFTS while only a check tool runs them.
-# DRAFTS: the seven Italian series (league_engine_routines_serie_c.inc, league_engine_routines_serie_ab.inc).
-ROUTED = set()
-DRAFTS = {0x105413d0, 0x10541720, 0x105417c0, 0x10542b00, 0x10542c80, 0x10542d70, 0x105431e0, 0x105432a0, 0x10543780,
+# The routed entries: all 95, the seven Italian series (league_engine_routines_serie_c.inc, league_engine_routines_serie_ab.inc).
+# DRAFTS: entries only a check tool runs (none).
+DRAFTS = set()
+ROUTED = {0x105413d0, 0x10541720, 0x105417c0, 0x10542b00, 0x10542c80, 0x10542d70, 0x105431e0, 0x105432a0, 0x10543780,
           0x10543c10, 0x10543e70, 0x10544120, 0x10544430, 0x105445a0, 0x10544710, 0x10544a90, 0x10544b80, 0x10544bc0,
           0x10544bf0, 0x10548240, 0x10548590, 0x10548630, 0x10549be0, 0x10549d40, 0x10549e30, 0x1054a0c0, 0x1054a180,
           0x1054a470, 0x1054a8f0, 0x1054aa70, 0x1054ab60, 0x1054aba0, 0x1054abd0, 0x1054eeb0, 0x1054f1f0, 0x1054f2f0,
@@ -484,7 +484,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
 
     def test_production_ownership_is_asserted_and_the_hook_checks_fail_when_they_should(self):
         from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
-        self.assertFalse(audit.COMPLETE)
+        self.assertTrue(audit.COMPLETE)
         listed = audit.rewritten(drafts=True)
         pinned = {a: (b, d) for a, b, _, d in CONTRACTS}
         for entry, end, expected in listed:
