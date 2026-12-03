@@ -204,6 +204,8 @@ enum class PlayoffFormat : std::uint8_t {
     // tie-break stage (TieBreaks). Each season frees the array (the objects stay: a quirk of the original) and
     // re-arms the check (+0x49 1); the tie count is saved with the league (+0xec, load/save_extra).
     tie_breaks,
+    // The Premier League: no stage at all (count 0, no array); destroy and new_season leave the stage fields alone.
+    none,
 };
 // What club_event records of a playoff stage's outcome (stage != -1).
 enum class PlayoffEvents : std::uint8_t {
@@ -232,6 +234,24 @@ struct TieBreaks {
 struct Exchange {  // 0x104a9210 between two levels: the upper's and the lower's objects, then r6, 1, r8, r9
     std::uint8_t upper, lower;
     std::uint32_t r6, r8, r9;
+    bool mode_r7 = false;  // r7 is link_divisions' mode (its r4) rather than 1 (the English leagues)
+};
+// A new_season limit call (0x104aa240) on one level with its own arguments; `optional` levels are null-tested first.
+struct LevelLimit {
+    std::uint8_t level;
+    std::uint32_t value, excluded, included, minimum;
+    bool optional = false;
+};
+// How a season driver exchanges clubs with the levels around its played ones.
+enum class PyramidExchange : std::uint8_t {
+    // Serie A: the unplayed level's best clubs ranked up, the lowest divisions' relegated down (exchange_with_unplayed), and the
+    // regroupings.
+    unplayed_ranked,
+    // The Premier League: with the Conference in the game, link_divisions' Third-Conference exchange behind a ground test, and the
+    // feeder leagues' champions into the Conference (rank_pass_2); without it, the Conference's best club up to the Third Division
+    // behind the ground test and the Third's relegated down (rank_pass_1). A season whose stored bytes give more than one place each
+    // way (the Third's +0xc3, the Conference's +0xc0) runs the port's several-places exchange instead (english_rules::several_places).
+    english_conference,
 };
 // The exchange with a level the game does not play: the clubs of `sources` (with `same_nation`: also their
 // nation's +0x68 the Binding's nation cell) are ranked (COMP_UTIL 0x104635b0) and the best `promoted` join
@@ -265,6 +285,11 @@ struct Pyramid {
     std::span<const std::uint8_t> limited, limited_optional;  // new_season: 0x104aa240 on these (the second replaces)
     LimitArguments limit;
     std::span<const std::uint8_t> seasons, seasons_optional;  // new_season: their vt +0x10 (the second adds)
+    PyramidExchange exchange = PyramidExchange::unplayed_ranked;
+    // Per-level limits (replace `limited`/`limit` when set) and whether the driver's vt +0x64 comes before the limits and the lower
+    // seasons (the Premier League) rather than after them (Serie A).
+    std::span<const LevelLimit> level_limits = {};
+    bool refresh_before_seasons = false;
 };
 struct Rules {
     std::int16_t clubs;
@@ -291,6 +316,9 @@ struct Rules {
     std::array<std::uint16_t, 3> table_honour{0xa0, 0x82, 0x28}, playoff_honour{};
     // create_playoff_stages' clubs block: four words (the Italian series) or one per playoff club (the table's +0xc1, the English).
     bool clubs_per_playoff_club = false;
+    // The Premier League's named reserves (EnglandRules::premier_named_reserves, english_rules::named_reserves: a career's bench
+    // override wins) after configure's bytes.
+    bool premier_named_reserves = false;
     // construct's stage count (+0x2c) and stages array: -1 one per `stages`; 0 none (the Conference: its knockout calendar is there,
     // stage 0 of the calendar, but no stage is ever made).
     std::int8_t stage_count = -1;
@@ -500,6 +528,16 @@ struct Binding {
     bool playoffs_set_last_stage = true;
     // construct writes the ground halfwords after the start-up call (the Conference) rather than before it (the Third).
     bool ground_after_start = false;
+    // configure's r8-r10 at its calendar call: the next level's id cell itself in r8, 0 in r9 and configure_r10 (the Premier
+    // League), instead of configure_link_registers' ids.
+    bool configure_next_cell = false;
+    // configure writes the bench and substitution bytes (+0x46/+0x47: the Premier League writes neither).
+    bool configure_bench = true;
+    // The lower seasons' first `season_r4_levels` calls have the competition table in r4 (with season_r4_table).
+    std::uint8_t season_r4_levels = 1;
+    // link_divisions' r4 and r5 at its first call: this level's id times four and the competition table (the Premier League: the
+    // Third Division's); -1 the caller's.
+    std::int8_t link_r4_level = -1;
     // r5 at construct's configure call (+0x94): `start_caller` what the calls before left, else a value (the Conference's ground seats).
     std::int64_t configure_call_r5 = start_caller;
     // result_points leaves r4 = the kind sign-extended (the Italian series) or what the statistics lookup left (the English).

@@ -2,7 +2,11 @@
 // original draw, home-selection and division-transfer bodies execute here;
 // only allocation, file bytes and unrelated news/finance boundaries are modeled.
 #include "english_competition_rules.hpp"
-#include "eng_prm.hpp"
+#include "comp_adapter.hpp"
+#include "comp_util_adapter.hpp"
+#include "finance_adapter.hpp"
+#include "human_manager_adapter.hpp"
+#include "league_base_adapter.hpp"
 #include "cup_base_adapter.hpp"
 #include "cup_stage.hpp"
 #include "semantic_io_checks.hpp"
@@ -180,6 +184,16 @@ void check_draw(Cpu& c,std::uint32_t stage) {
 // with and without the Conference in the game; a season saved with one place keeps the original's
 // exchange.
 void lower_divisions(const char* oracle) {
+    // The probe answers LEAGUE, FINANCE, COMP, COMP_UTIL and HUMAN_MANAGER routines the Premier's exchanges call. The game (the
+    // generated pages and the league engine alike) calls those C++ owners in place, past any dispatch probe; declining them here
+    // sends the calls through the dispatcher, where the probe answers them (the old eng_prm module called them through it).
+    struct Declining {
+        Declining() { set(true); }
+        ~Declining() { set(false); }
+        static void set(bool on) {
+            league_base_declining = finance_declining = comp_declining = comp_util_declining = human_manager_declining = on;
+        }
+    } declining;
     auto state=std::make_unique<State>();load_program(*state,oracle);Cpu c(*state);
     setup(c);
     const auto variable=[&](int slot,unsigned offset,std::uint32_t value) {

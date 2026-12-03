@@ -8,6 +8,7 @@
 #include "league_engine_adapter.hpp"
 #include "routine_check.hpp"
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace cm::aot::league_engine_checks {
@@ -126,6 +127,11 @@ void prepare_world(State& s) {
         std::fprintf(stderr, "world: %-3s %s object %08x record %08x id %u clubs %u last stage %d\n", series_name[n], series.built ? "built" : "live ",
                      series.object, series.record, series.id, series.clubs, series.stages);
     }
+    // The career was configured under the cm0102 edition's English rules (three places each way between the Third Division and the
+    // Conference: the Third's +0xc3 is 3). Under the shipped rules (CM_ENGLISH_RULES_ORIGINAL, the comparison with the original) the
+    // Third's season holds one, as the original's configure leaves it: the Premier League's exchange reads the stored byte.
+    if (std::getenv("CM_ENGLISH_RULES_ORIGINAL") && w.series[english_third].object)
+        s.memory.write<1>(w.series[english_third].object + 0xc3, 1);
     dispatch_probe = previous_probe;
     s.registers = saved_registers;
     league_engine_declining = saved_declining;

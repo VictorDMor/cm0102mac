@@ -147,12 +147,6 @@ if(CM_POL_CUP_COVERAGE)
     target_compile_definitions(cm-pol-cup-checks PRIVATE CM_POL_CUP_COVERAGE=1)
     target_link_options(cm-pol-cup-checks PRIVATE "-fprofile-instr-generate=${CM_POL_CUP_PROFILE}")
 endif()
-file(GLOB CM_ENG_PRM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/eng_prm*.cpp")
-list(FILTER CM_ENG_PRM_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
-target_sources(cm_aot PRIVATE ${CM_ENG_PRM_SOURCES})
-add_executable(cm-eng-prm-checks eng_prm_checks.cpp)
-target_link_libraries(cm-eng-prm-checks PRIVATE cm_aot)
-target_compile_options(cm-eng-prm-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 file(GLOB CM_CONTRACT_MANAGER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/contract_manager*.cpp")
 list(FILTER CM_CONTRACT_MANAGER_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_CONTRACT_MANAGER_SOURCES})
@@ -3128,24 +3122,6 @@ target_link_libraries(cm-actor-policy-production-checks PRIVATE cm_match_debugge
 target_compile_options(cm-actor-policy-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
-    set(CM_ENG_PRM_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/eng_prm_reference.cpp")
-    add_custom_command(OUTPUT "${CM_ENG_PRM_REFERENCE}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_eng_prm_reference.py"
-            "${CM_ORACLE_DIR}" "${CM_ENG_PRM_REFERENCE}"
-        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/make_eng_prm_reference.py"
-            "${CMAKE_SOURCE_DIR}/../tools/eng_prm_audit.py"
-            "${CMAKE_SOURCE_DIR}/eng_prm_routines.inc"
-            "${CMAKE_SOURCE_DIR}/../tools/compile_recomp.py"
-            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
-        VERBATIM)
-    target_sources(cm-eng-prm-checks PRIVATE "${CM_ENG_PRM_REFERENCE}")
-    add_test(NAME eng_prm_equivalence COMMAND cm-eng-prm-checks "${CM_ORACLE_DIR}")
-    set_tests_properties(eng_prm_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
-    add_test(NAME eng_prm_audit
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_eng_prm_audit.py")
-endif()
-
-if(EXISTS "${CM_ORACLE_DIR}/program.json")
     set(CM_POL_CUP_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/pol_cup_reference.cpp")
     add_custom_command(OUTPUT "${CM_POL_CUP_REFERENCE}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_pol_cup_reference.py"
@@ -4776,12 +4752,13 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     # Under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with its generated body.
     set_tests_properties(league_engine_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
     # The English rules the cases pin (`verify`: the promotion places the registry resolves, the expanded First Division season kept by
-    # its stored bytes, the Conference's edition flags), checked on the C++ alone: the edition's rules (cm0102) and the 2000/01 data's.
+    # its stored bytes, the Conference's edition flags, the Premier League's named reserves and the several-places exchange), checked on the C++ alone: the edition's rules (cm0102) and the 2000/01 data's.
     string(JOIN "," CM_LEAGUE_ENGINE_ENGLISH_ENTRIES
         0x10524600,0x10524940,0x10524a50,0x105262f0,0x10526460,0x10526520,0x105267c0,0x10526af0,0x10526c00,0x10528c60,0x10528e50
         0x10528f20,0x105291c0,0x10529280,0x10529470,0x105295f0,0x105296d0,0x1052c9d0,0x1052cd00,0x1052ce10,0x1052e770,0x1052e910
         0x1052e9e0,0x1052ec80,0x1052ed40,0x1052ef30,0x1052f0b0,0x1052f190,0x1052f300,0x1052f650,0x1052f760,0x105310c0,0x10531260
         0x10531350,0x105315f0,0x105316b0,0x105318a0,0x10531a20,0x10531b00
+        0x10529840,0x10529b80,0x10529c20,0x1052bbc0,0x1052bd60,0x1052be10,0x1052c190,0x1052c420,0x1052c770
     )
     set(CM_LEAGUE_ENGINE_ENGLISH --only "${CM_LEAGUE_ENGINE_ENGLISH_ENTRIES}")
     add_test(NAME league_engine_english_rules COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --verify-rewrite ${CM_LEAGUE_ENGINE_ENGLISH})

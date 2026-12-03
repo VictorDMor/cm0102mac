@@ -1027,9 +1027,11 @@ int main(int argc, char** argv) {
             if (!options.production) prepare_world(*state);
             if (options.production) status |= production_proof(*state);
             else if (options.cases) {
-                // --verify-rewrite runs the routines as the game does (no nested comparisons): the routine under test is the C++, the
-                // others as routed.
-                routine_checker = options.verify_rewrite ? nullptr : &checker;
+                // --verify-rewrite compares nothing: a checker that wants the same entries but never compares keeps every call on the
+                // path the compared runs take (the engine's routines as C++, other owners through the dispatcher, where a case's answers
+                // reach them).
+                RoutineChecker routed(wanted, 0, 0);  // wants the same entries, compares none (no call is due with 0, 0)
+                routine_checker = options.verify_rewrite ? &routed : &checker;
                 run_cases(*state, random);
                 routine_checker = nullptr;
             }

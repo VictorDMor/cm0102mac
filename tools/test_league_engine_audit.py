@@ -137,6 +137,11 @@ ENTRIES = tuple(a for a, _, _, _ in CONTRACTS)
 # The English leagues (ENG_SECOND.CPP, ENG_THIRD.CPP): entry, end, instructions, digest; their drafts; the vtables (TOC word address,
 # vtable) and their slots' entries; the alignment words the export leaves out.
 ENGLISH_CONTRACTS = (
+    (0x10529840, 0x10529b7c, 207, '8865ca484ddfe02a'), (0x10529b80, 0x10529c14, 37, '931a371aa5c5be4b'),
+    (0x10529c20, 0x1052bbc0, 2024, '8b16c09641d99859'), (0x1052bbc0, 0x1052bd5c, 103, '1ed1eb6d534478c2'),
+    (0x1052bd60, 0x1052be10, 44, '56bffb4e9737bdf8'), (0x1052be10, 0x1052c188, 222, '26119a64c4e37587'),
+    (0x1052c190, 0x1052c41c, 161, '4cb7a882de1cbd7f'), (0x1052c420, 0x1052c768, 207, '70ef8a2c8e01f084'),
+    (0x1052c770, 0x1052c9c8, 150, '27e6f6bd27494a66'),
     (0x10524600, 0x10524940, 208, '9ee4aa53a4e110f5'), (0x10524940, 0x10524a44, 64, '23ecfad50a86fd48'),
     (0x10524a50, 0x105262e8, 1574, '48e59ef0c26548be'), (0x105262f0, 0x10526460, 92, 'c995848ac00f2a77'),
     (0x10526460, 0x1052651c, 47, 'd51997a21f244011'), (0x10526520, 0x105267b8, 165, '8abf484d6c12a9ab'),
@@ -158,11 +163,13 @@ ENGLISH_CONTRACTS = (
     (0x105316b0, 0x10531894, 121, '041ae66148bb7087'), (0x105318a0, 0x10531a1c, 94, 'a34fa1b6963d59bb'),
     (0x10531a20, 0x10531af8, 54, '077a2511e4cc4c0f'), (0x10531b00, 0x10531c64, 89, 'ee167cae11e43c7e'),
 )
+ENGLISH_CONTRACTS = tuple(sorted(ENGLISH_CONTRACTS))  # in address order, as the audit lists them
 ENGLISH_ENTRIES = tuple(a for a, _, _, _ in ENGLISH_CONTRACTS)
 # ENG_CONF.CPP and ENG_FIRST.CPP are drafts their old modules still own; the Second and the Third are routed.
+# ENG_PRM.CPP's nine are drafts its old module still owns; the other English entries are routed.
 ENGLISH_DRAFTS = set()
 ENGLISH_ROUTED = set(ENGLISH_ENTRIES)
-ENGLISH_VTABLES = {'CONF': (0x108b5a68, 0x108da5f4), 'FIRST': (0x108b5a6c, 0x108da6cc), 'SECOND': (0x108b5a74, 0x108da87c),
+ENGLISH_VTABLES = {'CONF': (0x108b5a68, 0x108da5f4), 'FIRST': (0x108b5a6c, 0x108da6cc), 'PRM': (0x108b5a70, 0x108da7a4), 'SECOND': (0x108b5a74, 0x108da87c),
                    'THIRD': (0x108b5a78, 0x108da954)}
 # Calls from outside the span: SETUP.CPP's seven `bl` of the constructors.
 INCOMING = {0x10352848: 0x105413d0, 0x10352884: 0x10548240, 0x103528c0: 0x1054eeb0, 0x103528fc: 0x105545f0,
@@ -567,7 +574,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
 
     def test_the_english_leagues_entries_digests_vtables_and_hooks(self):
         self.assertEqual(audit.ENGLISH_ROUTINES, tuple((a, b) for a, b, _, _ in ENGLISH_CONTRACTS))
-        self.assertEqual(sum(count for _, _, count, _ in ENGLISH_CONTRACTS), 5232 + 5241)
+        self.assertEqual(sum(count for _, _, count, _ in ENGLISH_CONTRACTS), 5232 + 3155 + 5241)
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             for start, end, count, expected in ENGLISH_CONTRACTS:
                 body = routine_records(db, start, end)
@@ -576,7 +583,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
                 self.assertEqual([r['address'] for r in body], [a for a in range(start, end, 4) if a not in audit.ENGLISH_UNREACHABLE])
             # Every instruction of each module's span is one of its routines' (the rest is padding).
             span = [r for start, end in audit.ENGLISH_SPANS.values() for r in routine_records(db, start, end)]
-        self.assertEqual(len(span), 5232 + 5241)
+        self.assertEqual(len(span), 5232 + 3155 + 5241)
         # The two vtables, decoded from the export: every slot that names a routine of the span is the role's.
         with open(EXPORT / 'segment-1.bin', 'rb') as f:
             segment = f.read()
@@ -589,7 +596,8 @@ class LeagueEngineAuditTests(unittest.TestCase):
             self.assertEqual(own, expected, key)
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             audit.require_league_engine_index(db)
-            # Every English entry so far (Conference, First, Second, Third) is routed: required complete, the family passes.
+            # Every English entry is routed: the family is required complete (COMPLETE) and passes.
+            self.assertIn('england', audit.COMPLETE)
             audit.require_league_engine_index(db, complete={'england'})
         # Every English page carries the engine's hooks.
         from compile_recomp import generate_page
@@ -651,7 +659,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
     def test_the_checkers_role_table_is_the_audits(self):
         table = (ROOT / 'native/league_engine_checks_roles.inc').read_text()
         self.assertEqual(table, audit.role_table())
-        self.assertEqual(len(table.splitlines()), 95 + 39)
+        self.assertEqual(len(table.splitlines()), 95 + 48)
         self.assertIn('{english_second, Role::result_points, 0x1052f190, 0x1052f2f4},', table)
         self.assertIn('{serie_c2c, Role::preset_fixtures, 0x105669c0, 0x10569fdc},', table)
 

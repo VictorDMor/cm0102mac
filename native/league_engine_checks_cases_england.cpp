@@ -4,6 +4,7 @@
 #include "league_engine_checks_cases.hpp"
 #include "season_competition_rules.hpp"
 #include <array>
+#include <set>
 #include <cstdlib>
 
 namespace cm::aot::league_engine_checks {
@@ -22,11 +23,129 @@ std::function<void(State&)> after_new_season_keeping(Series series, std::vector<
 }
 }
 
+// The Premier League's rules: its named reserves (EnglandRules::premier_named_reserves, 7 in the cm0102 edition, none shipped: +0x46
+// as configure leaves it) and the port's several-places exchange (the Third's +0xc3 and the Conference's +0xc0 at 3) in every
+// combination of the three candidates' ground tests (0x100f7cf0 answered: 0 refused, 1 accepted), at the season's end, with the
+// Conference in the game (link_divisions) and without it (rank_pass_1). Each refusal keeps the next best placed relegated club of the
+// Third up (row +0x40 0xfe); with the Conference in the game the refused candidate's row is marked to stay (0xff).
+void premier_rules(const Scenario& sc, Emit& emit, std::uint32_t object) {
+    const auto reserves = competition_rules(sc.s).england.premier_named_reserves;
+    const std::uint32_t bench = reserves ? reserves : 0x77;
+    emit.add(english_premier, Role::configure, {.registers = {{3, object}}, .memory = {w8(object + 0x46, 0x77)},
+                                                .verify = [object, bench](State& s) { return s.memory.read<1>(object + 0x46) == bench; }},
+             "rule named reserves " + num(bench));
+    const auto third = world().series[english_third].object, conference = world().series[english_conference].object;
+    if (!third || !conference) return;
+    // The season's end with `each` places each way: the tables played and settled by the leagues' own day (finish_table).
+    const auto end_with = [third, conference](std::uint32_t each) { return [third, conference, each](State& s) {
+        s.memory.write<1>(third + 0xc3, each);
+        s.memory.write<1>(conference + 0xc0, each);
+        for (const auto league : {english_third, english_conference}) {
+            const auto league_object = world().series[league].object;
+            guest::Cpu c(s);
+            const auto rows = c.u32(league_object + 0xb0);
+            const auto clubs = c.i16(league_object + 0x3e), legs = c.i16(league_object + 0x3c);
+            for (std::int32_t row = 0; row < clubs; ++row) {
+                c.put8(rows + std::uint32_t(row) * 0x44 + 0x14, std::uint32_t((clubs - 1) * legs));
+                c.put16(rows + std::uint32_t(row) * 0x44 + 0x1c, std::uint32_t(3 * (clubs - row) + 10));
+            }
+            // The season's end (LEAGUE.CPP 0x104a1c30, vt +0x9c) marks the rows by +0xc0..+0xc3, once (+0xe0 its done flag).
+            c.put8(league_object + 0xe0, 0);
+            original_call(s, 0x104a1c30, {league_object});  // the classification (vt +0x9c): the rows' marks by +0xc0..+0xc3
+            if (std::getenv("CM_LEAGUE_ENGINE_DEBUG_MARKS")) {
+                std::fprintf(stderr, "setup %08x c0..c3 %08x marks", league_object, c.u32(league_object + 0xc0));
+                for (std::int32_t row = 0; row < clubs; ++row) std::fprintf(stderr, " %02x", c.u8(rows + std::uint32_t(row) * 0x44 + 0x40));
+                std::fprintf(stderr, "\n");
+            }
+        }
+    }; };
+    const auto table_slot = sc.global(-0x7b5c) + world().series[english_conference].id * 4;
+    // The same season's end, then the Conference taken out of the game (its competition table slot cleared after its own end of
+    // season ran): the exchange without it (rank_pass_1).
+    const auto without = [end_with, table_slot](std::uint32_t each) {
+        return [after = end_with(each), table_slot](State& s) {
+            after(s);
+            s.memory.write<4>(table_slot, 0);
+        };
+    };
+    // The original's one place each way: the champion's ground test passed or refused, with the Conference in the game and without.
+    for (const std::uint32_t passed : {0u, 1u}) {
+        const std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {{0x100f7cf0, passed}};
+        emit.add(english_premier, Role::link_divisions, {.registers = {{3, object}, {4, 1}}, .answers = answers, .setup = end_with(1)},
+                 "one place, ground " + num(passed));
+        emit.add(english_premier, Role::rank_pass_1, {.registers = {{3, object}}, .answers = answers, .setup = without(1)},
+                 "one place, no Conference, ground " + num(passed));
+        emit.add(english_premier, Role::new_season, {.registers = {{3, object}}, .answers = answers, .setup = end_with(1)},
+                 "one place, at the season's end, ground " + num(passed));
+    }
+    emit.add(english_premier, Role::rank_pass_2, {.registers = {{3, object}}, .setup = end_with(1)}, "feeder champions at the season's end");
+    emit.add(english_premier, Role::rank_pass_2, {.registers = {{3, object}}, .memory = {w32(sc.toc(-0x7a10), 0x7ffffffe)},
+                                                  .setup = end_with(1)}, "feeder champions, no club of the nation");
+    // A rules-on case: the shipped game never stores more than one place each way.
+    if (std::getenv("CM_ENGLISH_RULES_ORIGINAL")) return;
+    const auto places = std::vector<Write>{w8(third + 0xc3, 3), w8(conference + 0xc0, 3)};
+    const auto at_end = end_with(3);
+    const auto third_record = world().series[english_third].record;
+    std::set<std::uint32_t> initial_third;
+    for (std::uint32_t n = 0; n < sc.global(-0x7b50); ++n)
+        if (sc.r32(sc.club(n) + 0x30) == third_record) initial_third.insert(sc.club(n));
+    for (unsigned accepted = 0; accepted < 8; ++accepted) {
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> answers;
+        unsigned refusals = 0;
+        for (unsigned n = 0; n < 3; ++n) {
+            const bool yes = (accepted >> n) & 1;
+            answers.push_back({0x100f7cf0, yes ? 1u : 0u});
+            refusals += !yes;
+        }
+        // The Third's reprieved rows: one per refusal; with the Conference in the game, the refused candidates' rows stay.
+        const auto reprieved = [third, refusals](State& s) {
+            guest::Cpu c(s);
+            unsigned count = 0;
+            for (std::int32_t row = 0; row < c.i16(third + 0x3e); ++row)
+                count += c.u8(c.u32(third + 0xb0) + std::uint32_t(row) * 0x44 + 0x40) == 0xfe;
+            return count == refusals;
+        };
+        const auto stays = [conference, accepted, reprieved, third](State& s) {
+            guest::Cpu c(s);
+            if (std::getenv("CM_LEAGUE_ENGINE_DEBUG_MARKS")) {
+                std::fprintf(stderr, "conference marks");
+                for (unsigned n = 0; n < 4; ++n) std::fprintf(stderr, " %02x", c.u8(c.u32(conference + 0xb0) + n * 0x44 + 0x40));
+                std::fprintf(stderr, " third marks");
+                for (unsigned n = 18; n < 24; ++n) std::fprintf(stderr, " %02x", c.u8(c.u32(third + 0xb0) + n * 0x44 + 0x40));
+                std::fprintf(stderr, "\n");
+            }
+            for (unsigned n = 0; n < 3; ++n)
+                if (!((accepted >> n) & 1) && c.u8(c.u32(conference + 0xb0) + n * 0x44 + 0x40) != 0xff) return false;
+            return reprieved(s);
+        };
+        const auto label = "rule several places grounds " + num((accepted & 1) != 0) + num((accepted & 2) != 0) + num((accepted & 4) != 0);
+        emit.add(english_premier, Role::link_divisions, {.registers = {{3, object}, {4, 1}}, .memory = places, .answers = answers,
+                                                         .verify = stays, .setup = at_end}, label + " with the Conference");
+        // Without the Conference a club taken up (move_in) runs the ground test again itself, which takes the next answer: the
+        // combinations where every club after the first accepted one is accepted too keep the answers in step.
+        if (accepted != 0 && accepted != 4 && accepted != 6 && accepted != 7) continue;
+        // And the accepted candidates joined the Third Division (club +0x30 its record): one per acceptance.
+        const auto joined_third = [reprieved, third_record, initial_third, newcomers = 3 - refusals](State& s) {
+            guest::Cpu c(s);
+            const auto clubs = c.u32(c.toc(-0x7be8));
+            unsigned count = 0;
+            for (std::int32_t n = 0; n < c.i32(c.toc(-0x7b50)); ++n) {
+                const auto club = clubs + std::uint32_t(n) * 0x248;
+                count += c.u32(club + 0x30) == third_record && !initial_third.count(club);
+            }
+            return count == newcomers && reprieved(s);
+        };
+        emit.add(english_premier, Role::rank_pass_1, {.registers = {{3, object}}, .memory = places, .answers = answers,
+                                                      .verify = joined_third, .setup = without(3)},
+                 label + " without the Conference");
+    }
+}
+
 LEAGUE_ENGINE_CASES("england") {
     Emit emit{&cases};
     const Scenario& sc = scenario;
     const auto today = sc.toc(-0x7b80);
-    for (const auto series : {english_second, english_third, english_first, english_conference}) {
+    for (const auto series : {english_second, english_third, english_first, english_conference, english_premier}) {
         const auto& info = world().series[series];
         if (!info.object) continue;
         const auto object = info.object;
@@ -50,7 +169,8 @@ LEAGUE_ENGINE_CASES("england") {
             series == english_second ? std::array<std::uint32_t, 4>{2, 4, 0, 4}
             : series == english_third ? std::array<std::uint32_t, 4>{3, 4, 0, promotion.third_relegated}
             : series == english_first ? std::array<std::uint32_t, 4>{promotion.automatic, promotion.playoff_clubs, 0, 3}
-                                      : std::array<std::uint32_t, 4>{promotion.conference_promoted, 0, 0, 3};
+            : series == english_premier ? std::array<std::uint32_t, 4>{0, 0, 0, promotion.premier_relegated}
+                                        : std::array<std::uint32_t, 4>{promotion.conference_promoted, 0, 0, 3};
         const auto placed = [object, places](State& s) {
             for (unsigned n = 0; n < 4; ++n)
                 if (std::uint32_t(s.memory.read<1>(object + 0xc0 + n)) != places[n]) return false;
@@ -157,6 +277,7 @@ LEAGUE_ENGINE_CASES("england") {
                                                    .verify = [paid](State& s) { return (s.memory.read<1>(payment_mark) == 1) == paid; }},
                      std::string("rule conference payment ") + (paid ? "paid" : "none"));
         }
+        if (series == english_premier) premier_rules(sc, emit, object);
     }
 }
 }

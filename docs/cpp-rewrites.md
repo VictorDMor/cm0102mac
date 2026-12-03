@@ -881,20 +881,6 @@ intercepts before `run_until`'s native-leaf shortcut; `dispatch_probe` alone
 cannot supply a scripted answer for such leaves. Modeled dependency stops
 are partial checks, separate from completed returns.
 
-## ENG_PRM.CPP: English Premier Division
-
-All nine routines (0x10529840–0x1052c9d0, 3,155 indexed instructions) use
-plain C++23 in `native/eng_prm_*`; `tools/eng_prm_audit.py` pins their source
-and production ownership. `cm-eng-prm-checks` compares complete returns with
-private hook-free reference pages, including seven December calendar variants
-and the assertion fallback. External scripted calls record arguments, preserved
-registers, CR fields and continuations; separate cases use real calendar and
-club-collection dependencies. Existing ordinary captures have zero module
-dispatches and establish integration compatibility only. The original still
-promotes a lower-league club when all three remembered league slots are full,
-without changing that list; the rewrite preserves this behavior.
-
-
 ## SCRMAN.CPP: screen manager, history and command transport
 
 `native/screen_manager_*` owns all 85 entries in 0x1073c1b0–0x10744fc0,
@@ -2853,6 +2839,15 @@ timelines empty). A new league family or season joins with data; where it differ
 - Rules-on tests survive the old modules: `--verify-rewrite` runs the C++ side of each case that has an expectation and
   checks it (`league_engine_english_rules`, and `_389` under `CM_COMPETITION_EDITION=cm0001_389`, an edition switch only
   states without a platform, i.e. check tools, read). Each expectation was shown to fail on the generated original.
+- ENG_PRM (9) completed the family the same day (old `eng_prm_*` deleted): `PlayoffFormat::none`; the Premier drives the
+  English rollover (link_divisions passes its caller's mode in r7; +0x64 before the per-level limits and the lower
+  seasons). Its exchanges (`league_engine_pyramid.cpp`) keep the original's frame and registers at their calls because
+  move_in reads leftover stack: the Conference promotion's ground test, the exchange without the Conference, the feeder
+  champions 0x1052c420, and the port-only several-places exchange (chosen by the Third's +0xc3 and the Conference's +0xc0;
+  checked against the old C++ before its deletion, then pinned by `--verify-rewrite`). The original still promotes a
+  lower-league club when all three remembered league slots are full, without changing that list; kept.
+- Test fixtures that answer owner calls at the dispatcher (`english_rules_checks.cpp`) must decline those owners
+  (`*_declining`): the engine, like the generated pages, calls LEAGUE, CUP, FINANCE, COMP, COMP_UTIL and HUMAN_MANAGER in place.
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

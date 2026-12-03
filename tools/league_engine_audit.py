@@ -138,11 +138,13 @@ ENTRIES = tuple(entry for entry, _ in ROUTINES)
 ENGLISH_MODULES = (
     ("CONF", "ENG_CONF.CPP", "english_conference", 0x108da5f4, 0x108b5a68, -0x4530),
     ("FIRST", "ENG_FIRST.CPP", "english_first", 0x108da6cc, 0x108b5a6c, -0x4528),
+    ("PRM", "ENG_PRM.CPP", "english_premier", 0x108da7a4, 0x108b5a70, -0x451c),
     ("SECOND", "ENG_SECOND.CPP", "english_second", 0x108da87c, 0x108b5a74, -0x4514),
     ("THIRD", "ENG_THIRD.CPP", "english_third", 0x108da954, 0x108b5a78, -0x450c),
 )
-# Each module's span (ENG_PRM.CPP, 0x10529840..0x1052c9d0, is not in the family yet).
-ENGLISH_SPANS = {"CONF": (0x10524600, 0x105267c0), "FIRST": (0x105267c0, 0x10529840), "SECOND": (0x1052c9d0, 0x1052f300),
+# Each module's span.
+ENGLISH_SPANS = {"CONF": (0x10524600, 0x105267c0), "FIRST": (0x105267c0, 0x10529840), "PRM": (0x10529840, 0x1052c9d0),
+                 "SECOND": (0x1052c9d0, 0x1052f300),
                  "THIRD": (0x1052f300, 0x10531c70)}
 ENGLISH_ROUTINES_WITH_ROLES = (
     # ENG_CONF.CPP
@@ -153,6 +155,10 @@ ENGLISH_ROUTINES_WITH_ROLES = (
     (0x10528c60, 0x10528e4c, 'collect_clubs'), (0x10528e50, 0x10528f1c, 'configure'), (0x10528f20, 0x105291b8, 'new_season'),
     (0x105291c0, 0x1052927c, 'advance_stage'), (0x10529280, 0x10529464, 'create_playoff_stages'),
     (0x10529470, 0x105295ec, 'club_event'), (0x105295f0, 0x105296c8, 'describe_fixture'), (0x105296d0, 0x10529834, 'result_points'),
+    # ENG_PRM.CPP
+    (0x10529840, 0x10529b7c, 'construct'), (0x10529b80, 0x10529c14, 'destroy'), (0x10529c20, 0x1052bbc0, 'stage_calendar'),
+    (0x1052bbc0, 0x1052bd5c, 'collect_clubs'), (0x1052bd60, 0x1052be10, 'configure'), (0x1052be10, 0x1052c188, 'new_season'),
+    (0x1052c190, 0x1052c41c, 'rank_pass_1'), (0x1052c420, 0x1052c768, 'rank_pass_2'), (0x1052c770, 0x1052c9c8, 'link_divisions'),
     # ENG_SECOND.CPP
     (0x1052c9d0, 0x1052ccfc, 'construct'), (0x1052cd00, 0x1052ce04, 'destroy'), (0x1052ce10, 0x1052e770, 'stage_calendar'),
     (0x1052e770, 0x1052e908, 'collect_clubs'), (0x1052e910, 0x1052e9dc, 'configure'), (0x1052e9e0, 0x1052ec78, 'new_season'),
@@ -168,9 +174,10 @@ ENGLISH_ROUTINES = tuple((entry, end) for entry, end, _ in ENGLISH_ROUTINES_WITH
 ENGLISH_ENTRIES = tuple(entry for entry, _ in ENGLISH_ROUTINES)
 # Alignment words the export leaves out inside the English routines (as UNREACHABLE for Italy).
 ENGLISH_UNREACHABLE = frozenset((0x1052499c, 0x10526588, 0x10526b4c, 0x10528d18, 0x10528f88, 0x10529570,
+                                 0x1052c250, 0x1052c3a4, 0x1052c658, 0x1052c680, 0x1052c6e4,
                                  0x1052cd5c, 0x1052ea48, 0x1052f030, 0x1052f6ac, 0x105313b8, 0x105319a0))
-# Entries another C++ owner still holds while the engine's lines are drafts (none: the old ENG_THIRD, ENG_FIRST and ENG_CONF modules
-# were deleted when the engine took their entries, 2026-12-03). An entry has one owner, so the generator does not hook these.
+# Entries another C++ owner still holds while the engine's lines are drafts (none: the old English modules were deleted when the
+# engine took their entries, 2026-12-03). An entry has one owner, so the generator does not hook these.
 OWNED_ELSEWHERE = frozenset()
 
 
@@ -313,7 +320,7 @@ LEAGUE_ENGINE_ENTRIES = ENTRIES + ENGLISH_ENTRIES
 # (an entry another owner still holds is not hooked here: OWNED_ELSEWHERE)
 LEAGUE_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True) if entry not in OWNED_ELSEWHERE)
 # The families whose every entry the generator requires routed (LEAGUE_ENGINE_ROUTINE).
-COMPLETE = frozenset({"italy"})
+COMPLETE = frozenset({"italy", "england"})
 
 
 def require_league_engine_index(db, path=INCLUDES, complete=None):

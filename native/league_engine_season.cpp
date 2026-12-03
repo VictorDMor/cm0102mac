@@ -2,6 +2,7 @@
 // collect_clubs, preset_fixtures, load_extra (+0x28) and save_extra (+0x2c); and the profile lookups
 // (league_engine_detail.hpp).
 #include "league_engine_detail.hpp"
+#include "english_competition_rules.hpp"
 #include "league_base.hpp"
 #include <algorithm>
 #include <stdexcept>
@@ -100,7 +101,8 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
     c.put8(object + competition::owner, 0xff);
     c.put32(object + competition::last_stage, 0xffffffffu);
     const auto& rules = season_rules(c, p, object);
-    if (rules.playoff_format == PlayoffFormat::fixed_places) {
+    if (rules.playoff_format != PlayoffFormat::tie_breaks) {
+        // (PlayoffFormat::none: no stage, as a fixed-places league with none.)
         const auto stages = rules.stage_count >= 0 ? std::uint32_t(rules.stage_count) : std::uint32_t(rules.stages.size());
         c.put32(object + stage_count, stages);
         c.put32(object + competition::stages,
@@ -198,7 +200,7 @@ void new_season(Cpu& c, const Profile& p, std::uint32_t object) {
     if (rules.playoff_format == PlayoffFormat::fixed_places) {
         delete_stages(k, object, glue++);
         c.put32(object + competition::last_stage, 0xffffffffu);
-    } else {
+    } else if (rules.playoff_format == PlayoffFormat::tie_breaks) {
         // The tie-break stage's array goes (not the stage: a quirk of the original); the tie check is armed again.
         if (const auto stages = c.u32(object + competition::stages)) k(callee::free_block, 1, {stages});
         c.put32(object + competition::stages, 0);
@@ -225,8 +227,11 @@ void new_season(Cpu& c, const Profile& p, std::uint32_t object) {
         report(c, p, frame, Role::new_season, 3);
         return;
     }
+    // Virtual +0x64 (0x104aa0c0) after the lower levels' seasons (Serie A) or before them (the Premier League).
+    const bool refresh_first = rules.pyramid && rules.pyramid->refresh_before_seasons;
+    if (refresh_first) k.virtual_call(0x64, glue++, {object});
     if (rules.pyramid) end_pyramid_season(c, p, object, k, glue);
-    k.virtual_call(0x64, glue, {object});
+    if (!refresh_first) k.virtual_call(0x64, glue, {object});
     k(callee::touch_clubs, 0, {object});
     k(callee::officials_season, 0, {c.u32(c.toc(toc::officials)), c.u32(object + competition::record)});
 }
@@ -264,11 +269,16 @@ std::uint32_t configure(Cpu& c, const Profile& p, std::uint32_t object) {
     }
     c.put32(object + competition::parent, linked(c, object, p.binding.parent));
     c.put32(object + competition::next, linked(c, object, p.binding.next));
-    c.put8(object + competition::bench, table.bench);
-    c.put8(object + competition::substitutes, table.substitutions);
+    if (p.binding.configure_bench) {
+        c.put8(object + competition::bench, table.bench);
+        c.put8(object + competition::substitutes, table.substitutions);
+    }
     if (table.byte_4c >= 0) c.put8(object + competition::byte_4c, std::uint32_t(table.byte_4c));
     c.put16(object + league::flags, c.u16(object + league::flags) | table.flags);
     if (table.byte_e6 >= 0) c.put8(object + league::byte_e6, std::uint32_t(table.byte_e6));
+    if (season_rules(c, p, object).premier_named_reserves) english_rules::named_reserves(c, object);
+    if (p.binding.configure_next_cell)
+        c.set({{8, c.toc(p.binding.next.slot)}, {9, 0}, {10, p.binding.configure_r10}});
     if (p.binding.configure_link_registers)
         c.set({{8, c.u32(object + competition::next)}, {9, c.u32(object + competition::parent)}, {10, p.binding.configure_r10}});
     // Virtual +0x44: the calendar of the table.

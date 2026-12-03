@@ -35,9 +35,10 @@ three fail nobody moves. When the Conference is not in the game the candidates
 are the first three clubs of the original's own list of Conference clubs. The
 Conference's own relegation (three clubs) and the Third Division's promotion
 (three clubs and a four-club playoff) are unchanged. The exchange is in
-`native/eng_prm_season.cpp`; the season's own rule bytes choose, so a season with
-one place each way, as an existing career's current season is, ends through the
-original's code. The generated ENG_PRM reference (`CM_ENG_PRM_ORIGINAL=1`) knows
+the league engine's Premier pyramid (`native/league_engine_pyramid.cpp`, since
+2026-12-03; before, `eng_prm_season.cpp`); the season's own rule bytes choose, so a
+season with one place each way, as an existing career's current season is, ends
+through the original's code. The generated ENG_PRM reference (`CM_LEAGUE_ENGINE_ORIGINAL=1`) knows
 one place only: a paired replay across the end of a three-place season cannot
 match. The ground test (0x100f7cf0 with r7 = 1) is the original's, side effects
 included, now run for each candidate; the news item for a refused club is the

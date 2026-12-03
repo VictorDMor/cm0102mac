@@ -22,8 +22,8 @@ namespace italy {
 extern const Profile serie_a, serie_b, serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c;
 }
 namespace england {
-// The English leagues (league_engine_england.cpp): ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP.
-extern const Profile first_division, second_division, third_division, conference;
+// The English leagues (league_engine_england.cpp): ENG_PRM.CPP, ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP.
+extern const Profile premier_league, first_division, second_division, third_division, conference;
 }
 
 // The constructor (called by SETUP 0x103526a0): the league object with `year` (a halfword) and the competition
@@ -63,7 +63,8 @@ std::uint32_t daily_update(Cpu&, const Profile&, std::uint32_t league, std::uint
 std::uint32_t load_extra(Cpu&, const Profile&, std::uint32_t league, std::uint32_t file);
 void save_extra(Cpu&, const Profile&, std::uint32_t league, std::uint32_t file);
 // Virtual +0xb8 of a season driver (Serie A): every level's move places (vt +0xac) and the exchanges between levels.
-void link_divisions(Cpu&, const Profile&, std::uint32_t league);
+// `mode` (r4) is the r7 of the exchanges whose Exchange says so (the English leagues); the Italian ones pass 1.
+void link_divisions(Cpu&, const Profile&, std::uint32_t league, std::uint32_t mode = 1);
 // A season driver's exchange with a level the game does not play (Pyramid::unplayed, or with `optional_level`
 // present Pyramid::unplayed_optional: ITA_SER_A's 0x10543c10 and 0x10543e70).
 void exchange_with_unplayed(Cpu&, const Profile&, std::uint32_t league, bool optional_level);

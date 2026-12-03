@@ -1,4 +1,4 @@
-// The English leagues' profiles: ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP as Binding (their routines, TOC slots, pools, register
+// The English leagues' profiles: ENG_PRM.CPP, ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP as Binding (their routines, TOC slots, pools, register
 // allocation) and Rules (the football, as shipped). The two modules are clones: one calendar (46 rounds with seven December
 // variants by the date, league_engine_england_calendar.inc), one two-round promotion playoff of four clubs, the same events. They
 // differ in their promotion places (Second: two up, the playoff 3rd-6th, four down; Third: three up, the playoff 4th-7th, one down
@@ -137,6 +137,49 @@ constexpr Rules conference_format(bool tv_slots, std::span<const PlayoffStage> s
     return rules;
 }
 
+// ---- The Premier League (ENG_PRM.CPP): the season driver of the English divisions ----------------------------------------------
+#include "league_engine_england_calendar_premier.inc"
+
+// The rollover it drives (PyramidExchange::english_conference): link_divisions prepares itself and the three divisions below
+// (+0xac), joins each pair with r7 its mode, then with the Conference in the game prepares it and promotes its champion behind the
+// ground test; the exchanges with the Conference's side (rank_pass_1 without it, rank_pass_2 with it); after its own set-up and
+// +0x64, the club-byte limits on the Third (1, 3, -3, 1) and the Conference (2, 0, -3, 1) and the lower seasons.
+constexpr std::uint8_t premier_prepared[] = {0, 1, 2, 3}, premier_prepared_optional[] = {4};
+constexpr Exchange premier_exchanges[] = {{0, 1, 1, 0xffffffffu, 0xffffffffu, true},
+                                         {1, 2, 1, 0xffffffffu, 0xffffffffu, true},
+                                         {2, 3, 1, 0xffffffffu, 0xffffffffu, true}};
+constexpr LevelLimit premier_limits[] = {{3, 1, 3, 0xfffffffdu, 1}, {4, 2, 0, 0xfffffffdu, 1, true}};
+constexpr std::uint8_t premier_seasons[] = {1, 2, 3}, premier_seasons_optional[] = {4};
+constexpr Pyramid english_pyramid{
+    .optional_level = 4, .prepared = premier_prepared, .prepared_optional = premier_prepared_optional,
+    .exchanges = premier_exchanges, .exchanges_optional = {}, .unplayed = {}, .unplayed_optional = {}, .groups = {},
+    .groups_optional = {}, .limited = {}, .limited_optional = {}, .limit = {}, .seasons = premier_seasons,
+    .seasons_optional = premier_seasons_optional, .exchange = PyramidExchange::english_conference,
+    .level_limits = premier_limits, .refresh_before_seasons = true};
+// The levels' id cells: the Premier League, the First, Second and Third Divisions, the Conference.
+constexpr std::int32_t english_level_cells[] = {-0x67a0, -0x67a4, -0x67a8, -0x67ac, -0x6874};
+constexpr PyramidBinding english_levels{english_level_cells, -0x7a10, 0, {}, {}, {}, {}};
+
+// configure: two legs, 3 and 1 points, goal difference, goals scored, wins; three down (the registry's premier_relegated),
+// +0x4c 2; no bench bytes (the registry's named reserves instead).
+constexpr TableRules premier_table{2, 1, 3, 1, 2, {tie_break::goal_difference, tie_break::goals_scored, tie_break::wins, 0}, 3, 0, 0, 0,
+                                   3, 0, 0, 0, 2, -1, true,
+                                   {PromotionField::shipped, PromotionField::shipped, PromotionField::shipped, PromotionField::premier_relegated}};
+constexpr PrizeNews premier_later[] = {{12000000}}, premier_earlier[] = {{5000000}};
+constexpr DatedPrizeNews premier_news{1999, premier_later, premier_earlier};
+constexpr Rules premier_rules() {
+    Rules rules{20, premier_table, 0, premier_opening, {}, {}, ChampionCup::none, MovePlaces::table, marks(0)};
+    rules.playoff_format = PlayoffFormat::none;
+    rules.prize_pool = 250000;
+    rules.dated_news = &premier_news;
+    rules.pyramid = &english_pyramid;
+    rules.december = &premier_december;
+    rules.premier_named_reserves = true;
+    rules.ground_capacity = 10000;
+    rules.ground_seats = 10000;
+    return rules;
+}
+
 #include "league_engine_england_sites.inc"
 
 // The pools: "ENG_SECOND.CPP" (15 bytes) and "ENG_THIRD.CPP" (14), then the format, "Error" and the promotion text.
@@ -164,6 +207,17 @@ constexpr Binding first_binding{
     .sites = english_first_sites, .stage_registers = playoff_registers,
     .ruling_body = 9, .stages_cleared = true, .configure_r10 = 0, .playoffs_set_last_stage = false, .result_r4_kind = false,
     .describe_registers = describe_allocation};
+// The Premier League: r5 9 and the vtable in r6 at the start-up call; r8 the First Division's id cell, r9 0, r10 1 at its
+// calendar call; its first two lower seasons have the competition table in r4.
+constexpr Binding premier_binding{
+    .entries = {0x10529840, 0x10529b80, 0x1052be10, 0, 0, 0x10529c20, 0, 0, 0, 0x1052bd60, 0, 0x1052bbc0, 0, 0, 0, 0, 0x1052c770,
+                0x1052c190, 0x1052c420, 0, 0, 0},
+    .vtable_slot = -0x6020, .pool_slot = -0x451c, .division_slot = -0x67a0,
+    .parent = {0}, .next = {-0x67a4}, .champion_cup_slot = 0,
+    .configure_link_registers = false, .first_seeds = 0, .schedule_freed_first = false, .text = {0, 0xc, 0x19, 0, 0, 0}, .names = {},
+    .sites = english_premier_sites, .stage_registers = {}, .pyramid = &english_levels, .season_r4_table = true,
+    .ruling_body = 9, .start_registers = {9, start_vtable, start_caller}, .configure_r10 = 1, .configure_next_cell = true,
+    .configure_bench = false, .season_r4_levels = 2, .link_r4_level = 3, .result_r4_kind = false};
 // The Conference writes its ground halfwords after the start-up call; configure holds the Third Division's id in r9, -1 in r8 and 0
 // in r10 at its calendar call.
 constexpr Binding conference_binding{
@@ -196,8 +250,9 @@ constexpr Rules third_division_rules = lower_rules(table(3, 1, PromotionField::t
 constexpr Rules first_division_rules = first_rules(first_playoff, marks(2), &first_expanded);
 constexpr Rules conference_rules = conference_format(true, conference_knockout, 100000);
 constexpr Rules conference_389_rules = conference_format(false, {}, 0);
+constexpr Rules premier_league_rules = premier_rules();
 static_assert(valid(second_division_rules) && valid(third_division_rules) && valid(first_division_rules) &&
-              valid(first_expanded_rules) && valid(conference_rules) && valid(conference_389_rules));
+              valid(first_expanded_rules) && valid(conference_rules) && valid(conference_389_rules) && valid(premier_league_rules));
 
 constexpr Profile second_division{second_binding, RuleCompetition::english_leagues, &second_division_rules,
                                   [](const CompetitionRules& rules) { return rules.english_leagues.second_division; }};
@@ -205,6 +260,8 @@ constexpr Profile third_division{third_binding, RuleCompetition::english_leagues
                                  [](const CompetitionRules& rules) { return rules.english_leagues.third_division; }};
 constexpr Profile first_division{first_binding, RuleCompetition::english_leagues, &first_division_rules,
                                  [](const CompetitionRules& rules) { return rules.english_leagues.first_division; }};
+constexpr Profile premier_league{premier_binding, RuleCompetition::english_leagues, &premier_league_rules,
+                                 [](const CompetitionRules& rules) { return rules.english_leagues.premier_league; }};
 constexpr Profile conference{conference_binding, RuleCompetition::english_leagues, &conference_rules,
                              [](const CompetitionRules& rules) { return rules.english_leagues.conference; }};
 }

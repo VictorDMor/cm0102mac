@@ -68,3 +68,7 @@
 0x105295f0,  // english_first describe_fixture: vt +0x50: no direct caller; the 2 glue sites loading slot 0x50 read none of r4-r10 after the call (virtual_after.py)
 0x10524600,  // english_conference construct: only caller SETUP (0x10351380) reads none of r4-r10 after it (register_contract.py --after)
 0x105262f0,  // english_conference collect_clubs: its two callers (construct 0x10524758, new_season 0x1052664c) read only r3 after it (register_contract.py --after); no virtual slot
+0x10529840,  // english_premier construct: only caller SETUP (0x10351280) reads none of r4-r10 after it (register_contract.py --after)
+0x1052bbc0,  // english_premier collect_clubs: its two callers (construct 0x10529994, new_season 0x1052bf3c) read only r3 after it (register_contract.py --after); no virtual slot
+0x1052c190,  // english_premier rank_pass_1: its only caller (new_season 0x1052be80, whose own return is compared) reads none after it (register_contract.py --after)
+0x1052c420,  // english_premier rank_pass_2: its only caller (new_season 0x1052be74, whose own return is compared) reads none after it (register_contract.py --after)

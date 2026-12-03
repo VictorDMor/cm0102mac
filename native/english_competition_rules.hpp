@@ -10,11 +10,16 @@ namespace cm::aot::english_rules {
 // and reserve/youth competitions even when their clubs play in the Premier League.
 // A career's own bench for the league (competition_overrides.hpp) wins: the
 // record and the fixtures already hold it, from the setup that made them.
-inline void premier_bench(guest::Cpu& c, std::uint32_t league) {
-    if (c.u32(league) != c.toc(-0x6020)) return;
+// The named reserves of a Premier League object (the league engine's configure calls it with its policy; premier_bench below
+// first tests that the league is the Premier League, for the two load hooks).
+inline void named_reserves(guest::Cpu& c, std::uint32_t league) {
     if (competition_overrides::active(c.s) &&
         competition_overrides::bench_overridden(c.s, c.i32(c.u32(league + 4)), c.i16(league + 0x40))) return;
     if (const auto reserves = competition_rules(c.s).england.premier_named_reserves) c.put8(league + 0x46, reserves);
+}
+inline void premier_bench(guest::Cpu& c, std::uint32_t league) {
+    if (c.u32(league) != c.toc(-0x6020)) return;
+    named_reserves(c, league);
 }
 inline void loaded_premier_fixture(guest::Cpu& c, std::uint32_t fixture) {
     // Runs for every fixture a load reads: the cheap tests come before the rules.

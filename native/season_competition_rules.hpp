@@ -111,9 +111,10 @@ struct ItalianLeagueRules {
 // The league engine's rules of the English leagues it runs (league_engine_detail.hpp, data in league_engine_england.cpp). The
 // promotion places a season takes stay EnglandRules::promotion's (the engine reads them as english_rules::new_season does).
 namespace league_engine::england {
-extern const Rules first_division_rules, second_division_rules, third_division_rules, conference_rules, conference_389_rules;
+extern const Rules premier_league_rules, first_division_rules, second_division_rules, third_division_rules, conference_rules, conference_389_rules;
 }
 struct EnglishLeagueRules {
+    const league_engine::Rules* premier_league = &league_engine::england::premier_league_rules;
     const league_engine::Rules* first_division = &league_engine::england::first_division_rules;
     const league_engine::Rules* second_division = &league_engine::england::second_division_rules;
     const league_engine::Rules* third_division = &league_engine::england::third_division_rules;
