@@ -2,8 +2,8 @@
 // original draw, home-selection and division-transfer bodies execute here;
 // only allocation, file bytes and unrelated news/finance boundaries are modeled.
 #include "english_competition_rules.hpp"
-#include "eng_first.hpp"
 #include "eng_prm.hpp"
+#include "cup_base_adapter.hpp"
 #include "cup_stage.hpp"
 #include "semantic_io_checks.hpp"
 #include "routine_check.hpp"
@@ -327,7 +327,12 @@ int main(int argc,char** argv) {
         // The withdrawn preset (three automatic places, an eight-club playoff, four down): a career's
         // season saved with it still ends by it, so the check goes on with the bytes such a save loads.
         c.put8(first+0xc0,3);c.put8(first+0xc1,8);c.put8(premier+0xc3,4);
+        // The probe answers the stage's first round (CUP.CPP 0x1047ef50) as external, but the game calls that owner in place (the
+        // generated page and the league engine alike: page_10529's try_modern_cup_base), past any dispatch probe. Declining the cup
+        // owner for this call sends it through the dispatcher, where the probe answers it.
+        cup_base_declining=true;
         invoke(c,0x10529280,{first});const auto stage=c.u32(c.u32(first+0xc));
+        cup_base_declining=false;
         check_draw(c,stage);
         // Save and load the actual stage serializer with eight seeded entrants.
         const auto expected_rounds=state->memory.copy_out(c.u32(stage+0xa0),3*0x78);

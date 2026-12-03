@@ -128,19 +128,31 @@ ROLE = {entry: role for entry, _, role in ROUTINES_WITH_ROLES}
 END = dict(ROUTINES)
 ENTRIES = tuple(entry for entry, _ in ROUTINES)
 
-# ---- The English leagues (ENG_SECOND.CPP, ENG_THIRD.CPP; .local/rewrites/eng_leagues/design.md) ------------------------------------
-# Two modules after ENG_PRM.CPP (whose last routine ends at 0x1052c9c8) and before FRA_FIRST.CPP (0x10531c70): 22 routines, 5,241
-# instructions. Their vtables (47 words, TOC word -0x601c SECOND, -0x6018 THIRD) are decoded by tools/test_league_engine_audit.py like
+# ---- The English leagues (ENG_CONF/FIRST/SECOND/THIRD.CPP; .local/rewrites/eng_leagues/design.md) ---------------------------------
+# ENG_CONF.CPP and ENG_FIRST.CPP (0x10524600..0x10529840: 17 routines, 5,232 instructions) before ENG_PRM.CPP; ENG_SECOND.CPP and
+# ENG_THIRD.CPP after it (0x1052c9d0..0x10531c70, before FRA_FIRST.CPP: 22 routines, 5,241 instructions). Their vtables (47 words, TOC word -0x601c SECOND, -0x6018 THIRD) are decoded by tools/test_league_engine_audit.py like
 # the Italian ones. The constructors are SETUP's direct calls (0x10351334 SECOND, 0x10351370 THIRD); collect_clubs and
 # create_playoff_stages are each called from their module only. Each calendar has one 7-way jump table (the December blocks: SECOND
 # 0x108da860, THIRD 0x108da938), interior targets and not entries. SECOND's result_points 0x1052f190 is named only by its descriptor (the
 # 2026-12-02 inventory left it unowned).
 ENGLISH_MODULES = (
+    ("CONF", "ENG_CONF.CPP", "english_conference", 0x108da5f4, 0x108b5a68, -0x4530),
+    ("FIRST", "ENG_FIRST.CPP", "english_first", 0x108da6cc, 0x108b5a6c, -0x4528),
     ("SECOND", "ENG_SECOND.CPP", "english_second", 0x108da87c, 0x108b5a74, -0x4514),
     ("THIRD", "ENG_THIRD.CPP", "english_third", 0x108da954, 0x108b5a78, -0x450c),
 )
-ENGLISH_SPAN = (0x1052c9d0, 0x10531c70)
+# Each module's span (ENG_PRM.CPP, 0x10529840..0x1052c9d0, is not in the family yet).
+ENGLISH_SPANS = {"CONF": (0x10524600, 0x105267c0), "FIRST": (0x105267c0, 0x10529840), "SECOND": (0x1052c9d0, 0x1052f300),
+                 "THIRD": (0x1052f300, 0x10531c70)}
 ENGLISH_ROUTINES_WITH_ROLES = (
+    # ENG_CONF.CPP
+    (0x10524600, 0x10524940, 'construct'), (0x10524940, 0x10524a44, 'destroy'), (0x10524a50, 0x105262e8, 'stage_calendar'),
+    (0x105262f0, 0x10526460, 'collect_clubs'), (0x10526460, 0x1052651c, 'configure'), (0x10526520, 0x105267b8, 'new_season'),
+    # ENG_FIRST.CPP
+    (0x105267c0, 0x10526aec, 'construct'), (0x10526af0, 0x10526bf4, 'destroy'), (0x10526c00, 0x10528c60, 'stage_calendar'),
+    (0x10528c60, 0x10528e4c, 'collect_clubs'), (0x10528e50, 0x10528f1c, 'configure'), (0x10528f20, 0x105291b8, 'new_season'),
+    (0x105291c0, 0x1052927c, 'advance_stage'), (0x10529280, 0x10529464, 'create_playoff_stages'),
+    (0x10529470, 0x105295ec, 'club_event'), (0x105295f0, 0x105296c8, 'describe_fixture'), (0x105296d0, 0x10529834, 'result_points'),
     # ENG_SECOND.CPP
     (0x1052c9d0, 0x1052ccfc, 'construct'), (0x1052cd00, 0x1052ce04, 'destroy'), (0x1052ce10, 0x1052e770, 'stage_calendar'),
     (0x1052e770, 0x1052e908, 'collect_clubs'), (0x1052e910, 0x1052e9dc, 'configure'), (0x1052e9e0, 0x1052ec78, 'new_season'),
@@ -155,17 +167,16 @@ ENGLISH_ROUTINES_WITH_ROLES = (
 ENGLISH_ROUTINES = tuple((entry, end) for entry, end, _ in ENGLISH_ROUTINES_WITH_ROLES)
 ENGLISH_ENTRIES = tuple(entry for entry, _ in ENGLISH_ROUTINES)
 # Alignment words the export leaves out inside the English routines (as UNREACHABLE for Italy).
-ENGLISH_UNREACHABLE = frozenset((0x1052cd5c, 0x1052ea48, 0x1052f030, 0x1052f6ac, 0x105313b8, 0x105319a0))
-# Entries another C++ owner still holds while the engine's lines are drafts (none: ENG_THIRD.CPP's old module was deleted when the
-# engine took its entries, 2026-12-03). An entry has one owner, so the generator does not hook these.
+ENGLISH_UNREACHABLE = frozenset((0x1052499c, 0x10526588, 0x10526b4c, 0x10528d18, 0x10528f88, 0x10529570,
+                                 0x1052cd5c, 0x1052ea48, 0x1052f030, 0x1052f6ac, 0x105313b8, 0x105319a0))
+# Entries another C++ owner still holds while the engine's lines are drafts (none: the old ENG_THIRD, ENG_FIRST and ENG_CONF modules
+# were deleted when the engine took their entries, 2026-12-03). An entry has one owner, so the generator does not hook these.
 OWNED_ELSEWHERE = frozenset()
 
 
 def english_module_of(entry):
-    """The key of the English module an address lies in ("SECOND", "THIRD"), or None."""
-    if not ENGLISH_SPAN[0] <= entry < ENGLISH_SPAN[1]:
-        return None
-    return "SECOND" if entry < 0x1052f300 else "THIRD"
+    """The key of the English module an address lies in ("CONF", "FIRST", "SECOND", "THIRD"), or None."""
+    return next((key for key, (start, end) in ENGLISH_SPANS.items() if start <= entry < end), None)
 
 
 # The families the engine runs: their entries, and the ones whose every entry the generator requires routed.

@@ -9,8 +9,9 @@ The seven Italian series run on `native/league_engine*` in production (95 routin
 - [ ] Revisit: the engine calls other modules' owners in place (`run_owner_in_place`) or through the dispatcher, not through typed headers, because under the checker LEAGUE/CUP/CUP_STAGE decline and their generated bodies differ from their C++ in fault-path read order and delete[]'s registers. Switch once those modules' C++ is the checker's reference too.
 - [ ] `cm-world-replay --check-routines` does not know the adapter (`world_replay_main.cpp`); no capture reaches the family anyway (ref-week and multi-week stop at their SetRect screen).
 - [x] England block 1 (2026-12-03): ENG_SECOND and ENG_THIRD on the engine, in production; old eng_third deleted. Phase 1 ~130k, block ~230k tokens (estimate was 150k).
-- [ ] England blocks 2-4 (design `.local/rewrites/eng_leagues/design.md`): First + the `expanded` alternate (11 routines), Conference + its edition rules (6), Premier: driver, ground test, the Conference champions exchange and the port-only several-places exchange (9). Each keeps its old module as the rules-on reference until its delivery deletes it.
-- [ ] A rules-on regression test that survives the old modules' deletion: a verify-only mode in cm-league-engine-checks (expectations on the rewrite side only), so the current English preset stays checked after the last old module goes.
+- [x] England blocks 2-3 (2026-12-03): ENG_FIRST (with the `expanded` alternate) and ENG_CONF (with the cm0001_389 edition rules) on the engine, in production; old eng_first/eng_conf deleted. ~180k tokens.
+- [ ] England block 4: ENG_PRM (9 routines): the season driver, the ground test, the Conference champions exchange and the port-only several-places exchange (old eng_prm as the rules-on reference until its delivery deletes it; design `.local/rewrites/eng_leagues/design.md`).
+- [x] Rules-on regression test that survives the old modules: `--verify-rewrite` (tests `league_engine_english_rules`, `_389`).
 - [ ] Later candidates: Germany (26 routines, 3,924 of 7,840 instructions still generated), Brazil national (44, 5,935 of 7,851), Brazil regional (83, 5,732 of 11,619). Estimate 1.7-2.8M tokens for all four families.
 
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")

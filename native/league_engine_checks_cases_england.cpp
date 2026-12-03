@@ -3,20 +3,30 @@
 // places moved by an offset). The shared lists (league_engine_checks_cases*.cpp) run on the English series too.
 #include "league_engine_checks_cases.hpp"
 #include "season_competition_rules.hpp"
+#include <array>
+#include <cstdlib>
 
 namespace cm::aot::league_engine_checks {
 using namespace cases;
 
 namespace {
 constexpr std::uint32_t out_base = scratch_base + 0x6000, fixture = scratch_base + 0x30000, stats_record = scratch_base + 0x40000,
-                        date_row = scratch_base + 0x8800, make_date = 0x107156f0, stats_row = 0x10459b50;
+                        date_row = scratch_base + 0x8800, make_date = 0x107156f0, stats_row = 0x10459b50,
+                        payment_mark = scratch_base + 0x8900, cash_add = 0x100f5730;
+// The season's set-up from a state whose stored bytes a case wrote: new_season's configure rewrites them, so they are written again.
+std::function<void(State&)> after_new_season_keeping(Series series, std::vector<Write> bytes) {
+    return [series, bytes](State& s) {
+        original_call(s, entry_of(series, Role::new_season), {world().series[series].object});
+        for (const auto& write : bytes) s.memory.write<1>(write.address, std::uint8_t(write.value));
+    };
+}
 }
 
 LEAGUE_ENGINE_CASES("england") {
     Emit emit{&cases};
     const Scenario& sc = scenario;
     const auto today = sc.toc(-0x7b80);
-    for (const auto series : {english_second, english_third}) {
+    for (const auto series : {english_second, english_third, english_first, english_conference}) {
         const auto& info = world().series[series];
         if (!info.object) continue;
         const auto object = info.object;
@@ -31,15 +41,25 @@ LEAGUE_ENGINE_CASES("england") {
         for (const std::uint32_t doy : {0u, 1u, 300u, 330u, 331u, 333u, 334u, 335u, 336u, 337u, 338u, 339u, 340u, 0x7fffu, 0x8000u, 0xffffu})
             calendar({w16(date_row, doy)}, {{make_date, date_row}}, "stage -1 date answered day " + num(doy));
 
-        // The season's relegation places the registry decides (EnglandRules::promotion.third_relegated for the Third; the Second keeps
-        // its shipped four): the byte +0xc3 configure leaves equals the rule set's, with CM_ENGLISH_RULES_ORIGINAL (shipped: 1) and
-        // without it (the cm0102 edition: 3). Checked on the original's and the rewrite's final state alike.
-        const std::uint32_t relegated = series == english_third ? competition_rules(sc.s).england.promotion.third_relegated : 4u;
-        const auto places = [object, relegated](State& s) { return std::uint32_t(s.memory.read<1>(object + 0xc3)) == relegated; };
-        emit.add(series, Role::configure, {.registers = {{3, object}}, .memory = {w8(object + 0xc3, 0x77)}, .verify = places},
-                 "relegation places " + num(relegated));
-        emit.add(series, Role::new_season, {.registers = {{3, object}}, .memory = {w8(object + 0xc3, 0x77)}, .verify = places},
-                 "relegation places " + num(relegated));
+        // The season's promotion places the registry decides (EnglandRules::promotion; resolved for the season as english_rules::new_season
+        // does): the four bytes +0xc0..+0xc3 configure leaves, with CM_ENGLISH_RULES_ORIGINAL (the shipped rules) and without it (the
+        // cm0102 edition's `current`). The First's two (automatic 2, playoff 4) are the same under both; the Third's relegation and the
+        // Conference's promotion differ (1 shipped, 3 current). Checked on every side's final state (and alone with --verify-rewrite).
+        const auto& promotion = competition_rules(sc.s).england.promotion;
+        const std::array<std::uint32_t, 4> places =
+            series == english_second ? std::array<std::uint32_t, 4>{2, 4, 0, 4}
+            : series == english_third ? std::array<std::uint32_t, 4>{3, 4, 0, promotion.third_relegated}
+            : series == english_first ? std::array<std::uint32_t, 4>{promotion.automatic, promotion.playoff_clubs, 0, 3}
+                                      : std::array<std::uint32_t, 4>{promotion.conference_promoted, 0, 0, 3};
+        const auto placed = [object, places](State& s) {
+            for (unsigned n = 0; n < 4; ++n)
+                if (std::uint32_t(s.memory.read<1>(object + 0xc0 + n)) != places[n]) return false;
+            return true;
+        };
+        const auto label = "rule promotion places " + num(places[0]) + "," + num(places[1]) + "," + num(places[2]) + "," + num(places[3]);
+        const auto stale = std::vector<Write>{w32(object + 0xc0, 0x77777777)};
+        emit.add(series, Role::configure, {.registers = {{3, object}}, .memory = stale, .verify = placed}, label);
+        emit.add(series, Role::new_season, {.registers = {{3, object}}, .memory = stale, .verify = placed}, label);
 
         // The prize news by the game's year (the halfword after the day at TOC -0x7b80's date).
         for (const std::uint32_t year : {0u, 1998u, 1999u, 2000u, 2001u, 0x7fffu, 0xffffu})
@@ -73,6 +93,70 @@ LEAGUE_ENGINE_CASES("england") {
             for (const std::uint32_t a : {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 0x100u + 2u})
                 emit.add(series, Role::result_points, {.registers = {{3, object}, {4, first_club}, {5, kind}, {6, a}, {7, a}, {8, 9u - (a & 0xff) % 10}},
                                                        .answers = stats}, "kind " + num(kind) + " places " + num(a));
+
+        // The First Division's withdrawn `expanded` preset, kept by a season configured with it (its stored bytes 3 and 8): the
+        // eight-club playoff's calendar, its stage, and the playoff places; the bytes decide whatever the presets.
+        // A rules-on case: the shipped game has no such season, so the comparison with the original (CM_ENGLISH_RULES_ORIGINAL) leaves
+        // it out.
+        if (series == english_first && !std::getenv("CM_ENGLISH_RULES_ORIGINAL")) {
+            const auto expanded = std::vector<Write>{w8(object + 0xc0, 3), w8(object + 0xc1, 8)};
+            const auto expanded_calendar = [](State& s) {
+                guest::Cpu c(s);
+                const auto rows = c.r(3);
+                return rows && c.u16(out_base) == 3 && c.u16(out_base + 4) == 160 && c.u8(out_base + 8) == 0 &&
+                       c.u16(rows + 0x08) == 120 && c.u16(rows + 0x0c) == 8 && c.u16(rows + 0x0e) == 0x203 && c.u16(rows + 0x1a) == 8 &&
+                       c.u16(rows + 0x78 + 0x08) == 130 && c.u16(rows + 0xf0 + 0x08) == 150 && c.u16(rows + 0xf0 + 0x0c) == 0 &&
+                       c.u16(rows + 0xf0 + 0x1a) == 2;
+            };
+            emit.add(series, Role::stage_calendar, {.registers = {{3, object}, {4, 0}, {5, out_base}, {6, out_base + 4}, {7, out_base + 8}},
+                                                    .memory = expanded, .verify = expanded_calendar}, "rule expanded stage 0 calendar");
+            const auto expanded_stage = [object](State& s) {
+                guest::Cpu c(s);
+                const auto array = c.u32(object + 0x0c), stage = array ? c.u32(array) : 0;
+                return stage && c.i16(stage + 0x3e) == 8 && c.i16(stage + 0x3c) == 3;
+            };
+            emit.add(series, Role::create_playoff_stages, {.registers = {{3, object}}, .memory = expanded, .verify = expanded_stage},
+                     "rule expanded playoff stage");
+            emit.add(series, Role::create_playoff_stages, {.registers = {{3, object}}, .memory = expanded, .verify = expanded_stage,
+                                                           .setup = after_new_season_keeping(series, expanded)},
+                     "rule expanded playoff stage after new_season");
+            const auto marks = [](std::array<std::uint32_t, 3> want) {
+                return [want](State& s) {
+                    for (unsigned n = 0; n < 3; ++n)
+                        if (std::uint32_t(s.memory.read<1>(stats_record + 0x76 + n)) != want[n]) return false;
+                    return true;
+                };
+            };
+            emit.add(series, Role::result_points, {.registers = {{3, object}, {4, first_club}, {5, 0}, {6, 2}, {7, 5}, {8, 8}},
+                                                   .memory = expanded, .answers = stats, .verify = marks({5, 8, 11})},
+                     "rule expanded marks stage 0");
+            emit.add(series, Role::result_points, {.registers = {{3, object}, {4, first_club}, {5, 0xffffffffu}, {6, 1}, {7, 9}, {8, 6}},
+                                                   .memory = expanded, .answers = stats, .verify = marks({1, 4, 11})},
+                     "rule expanded marks table");
+        }
+        // The Conference's edition flags (ConferenceLeagueRules; the league engine's Rules per edition): TV kickoff slots (round 0's
+        // first slot: weekday rule 5, or unscheduled), the knockout calendar (stage 0: three rounds, or none), each club's payment
+        // (the cash routine 0x100f5730 reached, marked by a poke).
+        if (series == english_conference) {
+            const auto& flags = competition_rules(sc.s).england.conference;
+            const std::uint32_t slot = flags.use_tv_kickoff_slots ? 5 : 0xff;
+            emit.add(series, Role::stage_calendar, {.registers = {{3, object}, {4, 0xffffffffu}, {5, out_base}, {6, out_base + 4}, {7, out_base + 8}},
+                                                    .verify = [slot](State& s) { guest::Cpu c(s); return c.r(3) && c.u8(c.r(3) + 0xc) == slot; }},
+                     "rule conference kickoff slot " + num(slot));
+            const bool knockout = flags.has_knockout_calendar;
+            emit.add(series, Role::stage_calendar, {.registers = {{3, object}, {4, 0}, {5, out_base}, {6, out_base + 4}, {7, out_base + 8}},
+                                                    .memory = {w16(out_base, 0x7777)},
+                                                    .verify = [knockout](State& s) {
+                                                        guest::Cpu c(s);
+                                                        return knockout ? c.r(3) && c.u16(out_base) == 3 : !c.r(3) && c.u16(out_base) == 0x7777;
+                                                    }},
+                     std::string("rule conference knockout calendar ") + (knockout ? "present" : "absent"));
+            const bool paid = flags.club_payment != 0;
+            emit.add(series, Role::collect_clubs, {.registers = {{3, object}}, .memory = {w8(payment_mark, 0)},
+                                                   .pokes = {{cash_add, {w8(payment_mark, 1)}}},
+                                                   .verify = [paid](State& s) { return (s.memory.read<1>(payment_mark) == 1) == paid; }},
+                     std::string("rule conference payment ") + (paid ? "paid" : "none"));
+        }
     }
 }
 }

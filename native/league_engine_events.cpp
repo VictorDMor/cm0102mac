@@ -171,7 +171,7 @@ void result_points(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t
                    std::uint32_t first, std::uint32_t second, std::uint32_t third) {
     const auto frame = role_frame(c, p, Role::result_points);
     const auto row = Calls{c, p, Role::result_points}(callee::stats_row, 0, {c.u32(object + competition::stats), club});
-    const auto& marks = season_rules(c, p, object).marks;
+    const auto& marks = stored_rules(c, p, object).marks;  // by the season's stored format (StoredFormat)
     // Compared as the low bytes, stored as the low bytes.
     const auto band_of = [&](std::uint32_t value) -> const Band* {
         for (const auto& band : marks.bands)

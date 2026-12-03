@@ -82,13 +82,22 @@ struct PlayoffStage {
     StagePurpose purpose;
     std::uint16_t code;
     std::span<const KnockoutRound> rounds;
-    std::array<std::uint8_t, 4> places;
+    std::array<std::uint8_t, 8> places;
     std::uint8_t type, extra, region;
     // CUP_STAGE's +0x40 stack argument: -1 the code the stage's calendar wrote in the frame (the Italian series), else this value
     // (the English leagues pass their code as a constant, whatever the calendar call left); and whether the seed bytes' address is
     // its +0x54 argument (the English leagues pass none: 0).
     std::int32_t code_argument = -1;
     bool seeds_argument = true;
+    // How many of `places` the stage has; the seed bytes when they are not the places (they sit at `seeds_offset` in the frame);
+    // CUP_STAGE's +0x48 argument (1: the draw keeps the seeded pairs); whether the calendar zeroes the stage's round rows before
+    // filling them; whether the binding's registers after the stage's calendar apply (false for a format the original never
+    // had: the port's expanded First Division playoff).
+    std::uint8_t place_count = 4;
+    std::span<const std::uint8_t> seed_bytes = {};
+    std::uint16_t seeds_offset = 0x5c;
+    std::uint32_t draw_argument = 0;
+    bool zero_rows = false, binding_registers = true;
 };
 // Where a byte of the season's promotion places comes from (TableRules::promotion_source).
 enum class PromotionField : std::uint8_t { shipped, automatic, playoff_clubs, premier_relegated, conference_promoted, third_relegated };
@@ -140,9 +149,27 @@ struct ResultMarks {
 };
 // collect_clubs' prize news when it depends on the game's date (the English leagues): the year of the date at TOC -0x7b80 above
 // `after_year` files `later`, else `earlier` (0x1049f6d0 with the amount and no record).
+// One prize news call: the amount and the record it is filed for (`own` the league's, a TOC cell of a division id, or none), and
+// the r6 the original leaves at the call (0: the caller's).
+struct PrizeNews {
+    enum class Record : std::uint8_t { none, own, cell };
+    std::uint32_t amount;
+    Record record = Record::none;
+    std::int32_t cell = 0;
+    std::uint32_t r6 = 0;
+};
 struct DatedPrizeNews {
     std::uint16_t after_year;
-    std::uint32_t later, earlier;
+    std::span<const PrizeNews> later, earlier;
+};
+struct Rules;
+// A season format the league keeps by its stored bytes rather than by the season's rules: the bytes +0xc0 and +0xc1 that
+// configure wrote (a season configured with the withdrawn `expanded` preset keeps them in the save) select `rules` for the
+// roles that run after configure (the stage calendar, the playoff stages, result_points). Matched on the bytes alone, whatever
+// the build or the presets (as english_rules::expanded_season).
+struct StoredFormat {
+    std::uint8_t automatic, playoff_clubs;
+    const Rules* rules;
 };
 // A part of a calendar whose rounds the original files from its own call sites: the first round_date (0x104a9810) and match_slot
 // (0x104a9890) site of the part in the routine's listing order.
@@ -264,6 +291,13 @@ struct Rules {
     std::array<std::uint16_t, 3> table_honour{0xa0, 0x82, 0x28}, playoff_honour{};
     // create_playoff_stages' clubs block: four words (the Italian series) or one per playoff club (the table's +0xc1, the English).
     bool clubs_per_playoff_club = false;
+    // construct's stage count (+0x2c) and stages array: -1 one per `stages`; 0 none (the Conference: its knockout calendar is there,
+    // stage 0 of the calendar, but no stage is ever made).
+    std::int8_t stage_count = -1;
+    // The table's match slots: as listed (TV kickoff slots), or one unscheduled slot per round at its first slot's site (the
+    // Conference of the 2000/01 data).
+    bool tv_kickoff_slots = true;
+    const StoredFormat* stored = nullptr;
     // construct's halfwords +0xe2 and +0xe4 (the ground a club needs to come up, inferred: the Premier League's exchange with the
     // Conference tests a club's ground against the Third Division's); 0 and 0: not written.
     std::uint16_t ground_capacity = 0, ground_seats = 0;
@@ -464,6 +498,10 @@ struct Binding {
     // create_playoff_stages ends by setting the last stage index to the last stage made (the Italian series; the English leave it
     // to advance_stage, which set it before the call).
     bool playoffs_set_last_stage = true;
+    // construct writes the ground halfwords after the start-up call (the Conference) rather than before it (the Third).
+    bool ground_after_start = false;
+    // r5 at construct's configure call (+0x94): `start_caller` what the calls before left, else a value (the Conference's ground seats).
+    std::int64_t configure_call_r5 = start_caller;
     // result_points leaves r4 = the kind sign-extended (the Italian series) or what the statistics lookup left (the English).
     bool result_r4_kind = true;
     // describe_fixture's register allocation: what r29-r31 hold while its callees run, the registers its two stack bytes are
@@ -489,6 +527,8 @@ struct Profile {
 
 // The Rules of the season the league object is in (its year halfword), as the registry resolves them.
 const Rules& season_rules(Cpu&, const Profile&, std::uint32_t league);
+// The Rules of the season's playoff phase: the stored format's where the league's bytes match it (StoredFormat), else season_rules.
+const Rules& stored_rules(Cpu&, const Profile&, std::uint32_t league);
 // The whole rule set the registry resolves for that season (its other competitions' fields as the edition has them).
 CompetitionRules season_rule_set(Cpu&, const Profile&, std::uint32_t league);
 // The parts of the roles a policy adds (league_engine_ties.cpp, league_engine_pyramid.cpp).

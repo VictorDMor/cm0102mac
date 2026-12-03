@@ -1,4 +1,4 @@
-// The English leagues' profiles: ENG_SECOND.CPP and ENG_THIRD.CPP as Binding (their routines, TOC slots, pools, register
+// The English leagues' profiles: ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP as Binding (their routines, TOC slots, pools, register
 // allocation) and Rules (the football, as shipped). The two modules are clones: one calendar (46 rounds with seven December
 // variants by the date, league_engine_england_calendar.inc), one two-round promotion playoff of four clubs, the same events. They
 // differ in their promotion places (Second: two up, the playoff 3rd-6th, four down; Third: three up, the playoff 4th-7th, one down
@@ -53,7 +53,8 @@ constexpr TableRules table(std::uint8_t automatic, std::uint8_t relegation, Prom
 constexpr ResultMarks marks(std::uint8_t automatic) {
     return {{{{std::uint8_t(automatic + 1), std::uint8_t(automatic + 5)}, {0, 0}}}, {0, 0}, PlayoffMarks::offset, 1, 3, automatic};
 }
-constexpr DatedPrizeNews second_news{1999, 2500000, 300000}, third_news{1999, 1000000, 200000};
+constexpr PrizeNews second_later[] = {{2500000}}, second_earlier[] = {{300000}}, third_later[] = {{1000000}}, third_earlier[] = {{200000}};
+constexpr DatedPrizeNews second_news{1999, second_later, second_earlier}, third_news{1999, third_later, third_earlier};
 
 constexpr Rules lower_rules(TableRules format, std::span<const PlayoffStage> stages, ResultMarks result, std::uint32_t pool,
                             const DatedPrizeNews* news, std::uint16_t capacity, std::uint16_t seats) {
@@ -70,11 +71,78 @@ constexpr Rules lower_rules(TableRules format, std::span<const PlayoffStage> sta
     return rules;
 }
 
+// ---- The First Division (ENG_FIRST.CPP) and the Conference (ENG_CONF.CPP) ---------------------------------------------------------
+#include "league_engine_england_calendar_first_conference.inc"
+
+// The First Division's playoff: the semi-finals as the lower divisions', the final on 28 May (weekday rule 0, a final: kind 2) at a
+// neutral ground.
+constexpr KnockoutRound first_playoff_rounds[] = {
+    playoff_rounds(28, 0, 0),
+    {{17, 4, true, 3}, {28, 4, true, 0}, 2, 4, {150, 1, 0, 3, 0, 5, 2, 1, 0, 0, 0, 1, 0, {0, 0, 0}}}};
+constexpr PlayoffStage first_playoff[] = {
+    {StagePurpose::promotion, 160, first_playoff_rounds, {5, 2, 4, 3}, 0, 1, 20, 160, false}};
+// The withdrawn `expanded` preset (english_rules::expanded: three up, an eight-club playoff), for a season configured with it
+// (its stored bytes +0xc0 3 and +0xc1 8): three single-leg rounds in May, the higher seed at home until the neutral final, places
+// 4th-11th drawn in a fixed bracket (4/11 v 7/8, 5/10 v 6/9; english_rules::playoff_places), seeds 12 - place. The port's format,
+// with no original code: its calendar zeroes the rows and leaves the registers to its last call.
+constexpr KnockoutRound expanded_rounds[] = {
+    {{7, 4, true, 0}, {12, 4, true, 5}, 1, 0, {120, 0, 8, 0x203, 0, 5, 8, 4, 8, 0, 0, 1, 0, {0, 0, 0}}},
+    {{14, 4, true, 0}, {19, 4, true, 5}, 1, 0, {130, 1, 8, 0x203, 0, 5, 4, 2, 0, 0, 0, 1, 0, {0, 0, 0}}},
+    {{21, 4, true, 0}, {28, 4, true, 0}, 2, 4, {150, 2, 0, 0x203, 0, 5, 2, 1, 0, 0, 0, 1, 0, {0, 0, 0}}}};
+constexpr std::uint8_t expanded_seeds[] = {8, 1, 5, 4, 7, 2, 6, 3};
+constexpr PlayoffStage expanded_playoff[] = {
+    {StagePurpose::promotion, 160, expanded_rounds, {3, 10, 6, 7, 4, 9, 5, 8}, 0, 1, 20, 160, true, 8, expanded_seeds, 0x60, 1, true,
+     false}};
+constexpr ResultMarks expanded_marks{{{{4, 12}, {0, 0}}}, {0, 0}, PlayoffMarks::offset, 1, 8, 3};
+// The prizes' news: from 2000, the Premier League's clubs, this division's and the Second Division's; before, one amount for all.
+constexpr PrizeNews first_later[] = {{5877777, PrizeNews::Record::cell, -0x67a0}, {4100000, PrizeNews::Record::own},
+                                     {4100000, PrizeNews::Record::cell, -0x67a8}},
+                    first_earlier[] = {{1000000}};
+constexpr DatedPrizeNews first_news{1999, first_later, first_earlier};
+
+constexpr Rules first_rules(std::span<const PlayoffStage> stages, ResultMarks result, const StoredFormat* stored) {
+    auto rules = lower_rules(table(2, 3, PromotionField::shipped), stages, result, 70000, &first_news, 0, 0);
+    rules.table.promotion_source = {PromotionField::automatic, PromotionField::playoff_clubs, PromotionField::shipped,
+                                    PromotionField::shipped};
+    rules.calendar = first_opening;
+    rules.december = &first_december;
+    rules.stored = stored;
+    return rules;
+}
+constexpr Rules first_expanded_rules = first_rules(expanded_playoff, expanded_marks, nullptr);
+constexpr StoredFormat first_expanded{3, 8, &first_expanded_rules};
+
+// The Conference: 22 clubs, one up (the registry's conference_promoted) and three down, no +0x4c; its knockout calendar (stage 0:
+// three rounds, the final on 26 May) is there but no stage is made (stage count 0). Prizes 5,000; each club's payment of 100,000
+// (none in the 2000/01 data, which also has no TV kickoff slots and no knockout calendar).
+constexpr KnockoutRound conference_rounds[] = {
+    {{7, 4, true, 0}, {12, 4, true, 5}, 1, 0, {130, 0, 0, 0x204, 3, 5, 4, 2, 4, 0, 0, 2, 4, {0, 0, 0}}},
+    {{17, 4, true, 3}, {19, 4, true, 5}, 1, 0, {150, 1, 0, 0x204, 3, 5, 2, 1, 0, 0, 0, 2, 4, {0, 0, 0}}},
+    {{24, 4, true, 3}, {26, 4, true, 5}, 1, 4, {360, 2, 0, 3, 0, 5, 2, 1, 1, 4, 0, 1, 0, {0, 0, 0}}}};
+constexpr PlayoffStage conference_knockout[] = {{StagePurpose::promotion, 160, conference_rounds, {}, 0, 1, 20, 160, false}};
+constexpr Rules conference_format(bool tv_slots, std::span<const PlayoffStage> stages, std::uint32_t payment) {
+    auto format = table(1, 3, PromotionField::shipped);
+    format.playoff_clubs = 0;
+    format.byte_4c = -1;
+    format.promotion_source = {PromotionField::conference_promoted, PromotionField::shipped, PromotionField::shipped,
+                               PromotionField::shipped};
+    Rules rules{22, format, 0, conference_opening, stages, {}, ChampionCup::none, MovePlaces::table, marks(1)};
+    rules.prize_pool = 5000;
+    rules.prize_news = payment;
+    rules.december = &conference_december;
+    rules.stage_count = 0;
+    rules.tv_kickoff_slots = tv_slots;
+    rules.ground_capacity = 1000;
+    rules.ground_seats = 600;
+    return rules;
+}
+
 #include "league_engine_england_sites.inc"
 
 // The pools: "ENG_SECOND.CPP" (15 bytes) and "ENG_THIRD.CPP" (14), then the format, "Error" and the promotion text.
 constexpr PoolText second_text{0, 0xf, 0x1c, 0x22, 0, 0}, third_text{0, 0xe, 0x1b, 0x21, 0, 0};
 constexpr StageRegisters playoff_registers[] = {{5, 3, 0, 1, natural, natural}};
+constexpr StageRegisters conference_registers[] = {{1, 5, 3, 0, 2, natural}};
 using Held = Binding::DescribeHeld;
 constexpr Binding::DescribeRegisters describe_allocation{{Held::buffer, Held::clubs, Held::output}, 10, 11, false};
 
@@ -87,6 +155,25 @@ constexpr Binding second_binding{
     .configure_link_registers = true, .first_seeds = 0, .schedule_freed_first = false, .text = second_text, .names = {},
     .sites = english_second_sites, .stage_registers = playoff_registers,
     .ruling_body = 9, .stages_cleared = true, .configure_r10 = 0, .playoffs_set_last_stage = false, .result_r4_kind = false, .describe_registers = describe_allocation};
+constexpr Binding first_binding{
+    .entries = {0x105267c0, 0x10526af0, 0x10528f20, 0x105291c0, 0x10529280, 0x10526c00, 0x10529470, 0x105295f0, 0x105296d0,
+                0x10528e50, 0, 0x10528c60, 0},
+    .vtable_slot = -0x6024, .pool_slot = -0x4528, .division_slot = -0x67a4,
+    .parent = {-0x67a0}, .next = {-0x67a8}, .champion_cup_slot = 0,
+    .configure_link_registers = true, .first_seeds = 0, .schedule_freed_first = false, .text = {0, 0xe, 0x1b, 0x21, 0, 0}, .names = {},
+    .sites = english_first_sites, .stage_registers = playoff_registers,
+    .ruling_body = 9, .stages_cleared = true, .configure_r10 = 0, .playoffs_set_last_stage = false, .result_r4_kind = false,
+    .describe_registers = describe_allocation};
+// The Conference writes its ground halfwords after the start-up call; configure holds the Third Division's id in r9, -1 in r8 and 0
+// in r10 at its calendar call.
+constexpr Binding conference_binding{
+    .entries = {0x10524600, 0x10524940, 0x10526520, 0, 0, 0x10524a50, 0, 0, 0, 0x10526460, 0, 0x105262f0, 0},
+    .vtable_slot = -0x6028, .pool_slot = -0x4530, .division_slot = -0x6874,
+    .parent = {-0x67ac}, .next = {0}, .champion_cup_slot = 0,
+    .configure_link_registers = true, .first_seeds = 0, .schedule_freed_first = false, .text = {0, 0xd, 0x1a, 0, 0, 0}, .names = {},
+    .sites = english_conference_sites, .stage_registers = conference_registers,
+    .ruling_body = 9, .stages_cleared = true, .configure_r10 = 0, .playoffs_set_last_stage = false, .ground_after_start = true, .configure_call_r5 = 600,
+    .result_r4_kind = false};
 // The Third links on to the Conference only when the nation has that level (bit 4 of the nation's byte +0x120); its constructor
 // leaves its ground halfwords in r5 and r6 and the vtable in r7 at the start-up call.
 constexpr Binding third_binding{
@@ -106,11 +193,19 @@ constexpr Binding third_binding{
 constexpr Rules second_division_rules = lower_rules(table(2, 4, PromotionField::shipped), second_playoff, marks(2), 20000, &second_news, 0, 0);
 constexpr Rules third_division_rules = lower_rules(table(3, 1, PromotionField::third_relegated), third_playoff, marks(3), 10000, &third_news,
                                                    6000, 1000);
-static_assert(valid(second_division_rules) && valid(third_division_rules));
+constexpr Rules first_division_rules = first_rules(first_playoff, marks(2), &first_expanded);
+constexpr Rules conference_rules = conference_format(true, conference_knockout, 100000);
+constexpr Rules conference_389_rules = conference_format(false, {}, 0);
+static_assert(valid(second_division_rules) && valid(third_division_rules) && valid(first_division_rules) &&
+              valid(first_expanded_rules) && valid(conference_rules) && valid(conference_389_rules));
 
 constexpr Profile second_division{second_binding, RuleCompetition::english_leagues, &second_division_rules,
                                   [](const CompetitionRules& rules) { return rules.english_leagues.second_division; }};
 constexpr Profile third_division{third_binding, RuleCompetition::english_leagues, &third_division_rules,
                                  [](const CompetitionRules& rules) { return rules.english_leagues.third_division; }};
+constexpr Profile first_division{first_binding, RuleCompetition::english_leagues, &first_division_rules,
+                                 [](const CompetitionRules& rules) { return rules.english_leagues.first_division; }};
+constexpr Profile conference{conference_binding, RuleCompetition::english_leagues, &conference_rules,
+                             [](const CompetitionRules& rules) { return rules.english_leagues.conference; }};
 }
 }

@@ -49,6 +49,7 @@ constexpr auto cm0001_389 = inherit(global_rules, [](CompetitionRules& rules) {
     rules.england.conference.club_payment = 0;
     rules.england.fa_trophy.qualification = TrophyQualification::english_lower_division;
     rules.england.conference_cup = &conference_cup_389;
+    rules.english_leagues.conference = &league_engine::england::conference_389_rules;
     rules.unavailable_countries = cm0001_unavailable;
     rules.croatian_first = CroatianFirstFormat::split_table_12;
     rules.croatian_second = CroatianSecondFormat::national_table;
@@ -62,6 +63,15 @@ static_assert(cm0001_389.brazil.serie_b_single_table == global_rules.brazil.seri
 static_assert(si_3968.england.conference.club_payment == global_rules.england.conference.club_payment);
 static_assert(!si_3968.england.conference_cup && si_3968.unavailable_countries.empty());
 static_assert(cm0001_389.england.conference_cup && cm0001_389.unavailable_countries.size() == 7);
+// The league engine's Conference follows the edition's Conference flags (the old module reads the flags; one Rules per combination).
+constexpr bool conference_rules_match(const CompetitionRules& rules) {
+    const auto& flags = rules.england.conference;
+    return rules.english_leagues.conference == &league_engine::england::conference_389_rules
+               ? !flags.use_tv_kickoff_slots && !flags.has_knockout_calendar && flags.club_payment == 0
+               : rules.english_leagues.conference == &league_engine::england::conference_rules && flags.use_tv_kickoff_slots &&
+                     flags.has_knockout_calendar && flags.club_payment == 100000;
+}
+static_assert(conference_rules_match(cm0102) && conference_rules_match(si_3968) && conference_rules_match(cm0001_389));
 
 // Historical rule changes, per competition. Each entry needs its source and a
 // check of the seasons before, at and after it (database_seasons_checks.cpp).

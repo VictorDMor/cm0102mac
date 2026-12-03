@@ -47,7 +47,7 @@ std::function<void(State&)> season_end(bool stages = true) {
             finish_table(s, Series(n));
         }
         if (stages)
-            for (const auto series : {serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c, english_second, english_third})
+            for (const auto series : {serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c, english_second, english_third, english_first})
                 if (world().series[series].object) original_call(s, entry_of(series, Role::advance_stage), {world().series[series].object});
     };
 }

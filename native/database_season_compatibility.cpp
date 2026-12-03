@@ -5,6 +5,7 @@
 #include "season_competition_rules.hpp"
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <string_view>
 
 namespace cm::aot {
@@ -179,7 +180,18 @@ std::optional<CompetitionEdition> release_edition(DatabaseRelease release) {
     return std::nullopt;
 }
 CompetitionEdition competition_edition(const State& s) {
-    if (!s.platform) return CompetitionEdition::cm0102;
+    // A state with no platform is a check tool's: CM_COMPETITION_EDITION=cm0001_389 (or si_3968) gives it another edition's rules
+    // (the league engine's checker compares the 2000/01 Conference with them). The game always has a platform.
+    if (!s.platform) {
+        static const auto edition = [] {
+            const char* name = std::getenv("CM_COMPETITION_EDITION");
+            const std::string_view value = name ? name : "";
+            return value == "cm0001_389" ? CompetitionEdition::cm0001_389
+                   : value == "si_3968"  ? CompetitionEdition::si_3968
+                                         : CompetitionEdition::cm0102;
+        }();
+        return edition;
+    }
     // A career saved by this port names its edition; older saves and new
     // careers are recognised by their database names.
     if (const auto pinned = s.platform->career_rules().edition()) return *pinned;

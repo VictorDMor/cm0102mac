@@ -153,21 +153,6 @@ target_sources(cm_aot PRIVATE ${CM_ENG_PRM_SOURCES})
 add_executable(cm-eng-prm-checks eng_prm_checks.cpp)
 target_link_libraries(cm-eng-prm-checks PRIVATE cm_aot)
 target_compile_options(cm-eng-prm-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
-file(GLOB CM_ENG_CONF_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/eng_conf*.cpp")
-list(FILTER CM_ENG_CONF_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
-target_sources(cm_aot PRIVATE ${CM_ENG_CONF_SOURCES})
-add_executable(cm-eng-conf-checks eng_conf_checks.cpp)
-target_link_libraries(cm-eng-conf-checks PRIVATE cm_aot)
-target_compile_options(cm-eng-conf-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
-option(CM_ENG_CONF_COVERAGE "Instrument ENG_CONF.CPP checker only" OFF)
-if(CM_ENG_CONF_COVERAGE)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/eng-conf-coverage")
-    set(CM_ENG_CONF_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/eng-conf-coverage/check-%p.profraw")
-    target_sources(cm-eng-conf-checks PRIVATE ${CM_ENG_CONF_SOURCES})
-    target_compile_options(cm-eng-conf-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_CONF_PROFILE}" -fcoverage-mapping)
-    target_compile_definitions(cm-eng-conf-checks PRIVATE CM_ENG_CONF_COVERAGE=1)
-    target_link_options(cm-eng-conf-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_CONF_PROFILE}")
-endif()
 file(GLOB CM_CONTRACT_MANAGER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/contract_manager*.cpp")
 list(FILTER CM_CONTRACT_MANAGER_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_CONTRACT_MANAGER_SOURCES})
@@ -3161,29 +3146,6 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
 endif()
 
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
-    set(CM_ENG_CONF_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/eng_conf_reference.cpp")
-    add_custom_command(OUTPUT "${CM_ENG_CONF_REFERENCE}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_eng_conf_reference.py"
-            "${CM_ORACLE_DIR}" "${CM_ENG_CONF_REFERENCE}"
-        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/make_eng_conf_reference.py"
-            "${CMAKE_SOURCE_DIR}/../tools/eng_conf_audit.py"
-            "${CMAKE_SOURCE_DIR}/eng_conf_routines.inc"
-            "${CMAKE_SOURCE_DIR}/../tools/compile_recomp.py"
-            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
-        VERBATIM)
-    target_sources(cm-eng-conf-checks PRIVATE "${CM_ENG_CONF_REFERENCE}")
-    add_test(NAME eng_conf_equivalence COMMAND cm-eng-conf-checks "${CM_ORACLE_DIR}")
-    set_tests_properties(eng_conf_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
-    add_test(NAME eng_conf_audit
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_eng_conf_audit.py")
-    if(EXISTS "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
-        add_test(NAME eng_conf_career_state COMMAND cm-eng-conf-checks "${CM_ORACLE_DIR}"
-            "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
-        set_tests_properties(eng_conf_career_state PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
-    endif()
-endif()
-
-if(EXISTS "${CM_ORACLE_DIR}/program.json")
     set(CM_POL_CUP_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/pol_cup_reference.cpp")
     add_custom_command(OUTPUT "${CM_POL_CUP_REFERENCE}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_pol_cup_reference.py"
@@ -4463,42 +4425,6 @@ if(CM_CUP_STAGE_COVERAGE)
     target_link_options(cm-cup-stage-checks PRIVATE "-fprofile-instr-generate=${CM_CUP_STAGE_PROFILE}")
 endif()
 
-# ENG_FIRST.CPP: handwritten English First Division implementation.
-file(GLOB CM_ENG_FIRST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/eng_first*.cpp")
-list(FILTER CM_ENG_FIRST_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
-target_sources(cm_aot PRIVATE ${CM_ENG_FIRST_SOURCES})
-add_executable(cm-eng-first-checks eng_first_checks.cpp)
-target_link_libraries(cm-eng-first-checks PRIVATE cm_aot)
-target_compile_options(cm-eng-first-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
-if(EXISTS "${CM_ORACLE_DIR}/program.json")
-    set(CM_ENG_FIRST_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/eng_first_reference.cpp")
-    add_custom_command(OUTPUT "${CM_ENG_FIRST_REFERENCE}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_eng_first_reference.py"
-            "${CM_ORACLE_DIR}" "${CM_ENG_FIRST_REFERENCE}"
-        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/make_eng_first_reference.py"
-            "${CMAKE_SOURCE_DIR}/../tools/eng_first_audit.py"
-            "${CMAKE_SOURCE_DIR}/eng_first_routines.inc"
-            "${CMAKE_SOURCE_DIR}/../tools/compile_recomp.py"
-            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
-        VERBATIM)
-    target_sources(cm-eng-first-checks PRIVATE "${CM_ENG_FIRST_REFERENCE}")
-    add_test(NAME eng_first_equivalence COMMAND cm-eng-first-checks "${CM_ORACLE_DIR}")
-    add_test(NAME eng_first_original_override COMMAND "${CMAKE_COMMAND}" -E env CM_ENG_FIRST_ORIGINAL=1
-        $<TARGET_FILE:cm-eng-first-checks> "${CM_ORACLE_DIR}" --original-routing)
-    set_tests_properties(eng_first_equivalence eng_first_original_override PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
-    add_test(NAME eng_first_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_eng_first_audit.py")
-endif()
-option(CM_ENG_FIRST_COVERAGE "Instrument ENG_FIRST.CPP checker only" OFF)
-if(CM_ENG_FIRST_COVERAGE)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/eng-first-coverage")
-    set(CM_ENG_FIRST_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/eng-first-coverage/check-%p.profraw")
-    target_sources(cm-eng-first-checks PRIVATE ${CM_ENG_FIRST_SOURCES})
-    target_compile_options(cm-eng-first-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_FIRST_PROFILE}" -fcoverage-mapping)
-    target_compile_definitions(cm-eng-first-checks PRIVATE CM_ENG_FIRST_COVERAGE=1
-        CM_ENG_FIRST_PROFILE_DIR="${CMAKE_CURRENT_BINARY_DIR}/eng-first-coverage")
-    target_link_options(cm-eng-first-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_FIRST_PROFILE}")
-endif()
-
 # The sort family (qsort4x.c, qsort8x.c, the byte sort and their entry) in C++.
 file(GLOB CM_QSORT4X_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qsort4x*.cpp")
 list(FILTER CM_QSORT4X_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
@@ -4847,7 +4773,21 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     # Against the original, under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with
     # its generated body.
     add_test(NAME league_engine_equivalence COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --mutate 4 --call-trace)
+    # Under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with its generated body.
     set_tests_properties(league_engine_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
+    # The English rules the cases pin (`verify`: the promotion places the registry resolves, the expanded First Division season kept by
+    # its stored bytes, the Conference's edition flags), checked on the C++ alone: the edition's rules (cm0102) and the 2000/01 data's.
+    string(JOIN "," CM_LEAGUE_ENGINE_ENGLISH_ENTRIES
+        0x10524600,0x10524940,0x10524a50,0x105262f0,0x10526460,0x10526520,0x105267c0,0x10526af0,0x10526c00,0x10528c60,0x10528e50
+        0x10528f20,0x105291c0,0x10529280,0x10529470,0x105295f0,0x105296d0,0x1052c9d0,0x1052cd00,0x1052ce10,0x1052e770,0x1052e910
+        0x1052e9e0,0x1052ec80,0x1052ed40,0x1052ef30,0x1052f0b0,0x1052f190,0x1052f300,0x1052f650,0x1052f760,0x105310c0,0x10531260
+        0x10531350,0x105315f0,0x105316b0,0x105318a0,0x10531a20,0x10531b00
+    )
+    set(CM_LEAGUE_ENGINE_ENGLISH --only "${CM_LEAGUE_ENGINE_ENGLISH_ENTRIES}")
+    add_test(NAME league_engine_english_rules COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --verify-rewrite ${CM_LEAGUE_ENGINE_ENGLISH})
+    add_test(NAME league_engine_english_rules_389 COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --verify-rewrite
+        ${CM_LEAGUE_ENGINE_ENGLISH})
+    set_tests_properties(league_engine_english_rules_389 PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
     add_test(NAME league_engine_production COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --production)
 endif()
 option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)

@@ -64,6 +64,15 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
                 k(callee::round_date, part.date_site + n,
                   {schedule, index, round.date.day, round.date.month, round.date.next_year,
                    sext8(std::uint8_t(round.date.weekday)), round.kind, year()});
+                if (!rules.tv_kickoff_slots) {
+                    // One unscheduled slot at the round's first slot's site.
+                    const auto& none = unscheduled[0];
+                    k(callee::match_slot, slots,
+                      {schedule, index, 0, sext16(std::uint16_t(none.first)), sext8(std::uint8_t(none.second)),
+                       sext8(std::uint8_t(none.third)), none.tail});
+                    slots += round.slots.size();
+                    continue;
+                }
                 for (std::uint32_t slot = 0; slot < round.slots.size(); ++slot) {
                     const auto& s = round.slots[slot];
                     k(callee::match_slot, slots++,
@@ -89,14 +98,16 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
         }
         return schedule;
     }
-    if (stage < 0 || std::size_t(stage) >= rules.stages.size()) {
+    // The stages by the season's stored format (StoredFormat).
+    const auto& phase = stored_rules(c, p, object);
+    if (stage < 0 || std::size_t(stage) >= phase.stages.size()) {
         if (p.binding.stage_in_r8) c.set(8, sext8(std::uint8_t(stage)));  // the original's `extsb r8,r4`
         return 0;
     }
-    const auto& playoff = rules.stages[std::size_t(stage)];
+    const auto& playoff = phase.stages[std::size_t(stage)];
     // The draw and fixture dates' sites follow on from the earlier stages' rounds.
     std::size_t earlier = 0;
-    for (std::size_t s = 0; s < std::size_t(stage); ++s) earlier += rules.stages[s].rounds.size();
+    for (std::size_t s = 0; s < std::size_t(stage); ++s) earlier += phase.stages[s].rounds.size();
     if (enabled_out) c.put8(enabled_out, 0);
     const auto rounds = std::uint32_t(playoff.rounds.size());
     c.put16(count_out, rounds);
@@ -106,6 +117,8 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
         report(c, p, frame, Role::stage_calendar, std::size_t(stage) + stage_checks);
         return 0;
     }
+    if (playoff.zero_rows)
+        for (std::uint32_t at = 0; at < rounds * knockout_row; ++at) c.put8(schedule + at, 0);
     for (std::uint32_t index = 0; index < rounds; ++index) {
         const auto& round = playoff.rounds[index];
         k(callee::draw_date, earlier + index,
@@ -120,7 +133,7 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
         format_round(c, object, schedule + index * knockout_row, round.format);
     }
     // r4-r9 as the original's format stores leave them, where its clone says so (league_engine_detail.hpp).
-    if (std::size_t(stage) < p.binding.stage_registers.size())
+    if (playoff.binding_registers && std::size_t(stage) < p.binding.stage_registers.size())
         for (unsigned n = 0; n < 6; ++n) {
             const auto value = p.binding.stage_registers[std::size_t(stage)][n];
             if (value == natural) continue;
@@ -144,7 +157,7 @@ void advance_stage(Cpu& c, const Profile& p, std::uint32_t object) {
 }
 
 void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
-    const auto& rules = season_rules(c, p, object);
+    const auto& rules = stored_rules(c, p, object);
     if (rules.playoff_format == PlayoffFormat::tie_breaks) {
         create_tie_break_stage(c, p, object);
         return;
@@ -170,14 +183,15 @@ void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
         report(c, p, frame, Role::create_playoff_stages, 0);
         return;
     }
-    const auto count = frame.at(0x5a), code = frame.at(0x58), seeds = frame.at(0x5c);
+    const auto count = frame.at(0x5a), code = frame.at(0x58);
     const auto stages = rules.stages.size();
     for (std::size_t index = 0; index < stages; ++index) {
         const auto& stage = rules.stages[index];
         const bool last = index + 1 == stages;
-        for (std::uint32_t n = 0; n < stage.places.size(); ++n) {
+        const auto seeds = frame.at(stage.seeds_offset);
+        for (std::uint32_t n = 0; n < stage.place_count; ++n) {
             c.put32(clubs + 4 * n, c.u32(standings() + stage.places[n] * league::standing_row));
-            c.put8(seeds + n, stage.places[n]);
+            c.put8(seeds + n, stage.seed_bytes.empty() ? stage.places[n] : stage.seed_bytes[n]);
         }
         if (index == 0 && p.binding.first_seeds && !p.original->stages.empty() &&
             stage.places == p.original->stages[0].places) {
@@ -197,7 +211,7 @@ void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
             c.put32(frame.at(0x3c), stage.extra);
             c.put32(frame.at(0x40), stage.code_argument < 0 ? sext16(c.u16(code)) : std::uint32_t(stage.code_argument));
             c.put32(frame.at(0x44), stage.region);
-            c.put32(frame.at(0x48), 0);
+            c.put32(frame.at(0x48), stage.draw_argument);
             c.put32(frame.at(0x4c), 0);
             c.put32(frame.at(0x50), 0);
             c.put32(frame.at(0x54), stage.seeds_argument ? seeds : 0);

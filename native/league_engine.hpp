@@ -22,8 +22,8 @@ namespace italy {
 extern const Profile serie_a, serie_b, serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c;
 }
 namespace england {
-// The English leagues (league_engine_england.cpp): ENG_SECOND.CPP and ENG_THIRD.CPP so far.
-extern const Profile second_division, third_division;
+// The English leagues (league_engine_england.cpp): ENG_FIRST.CPP, ENG_SECOND.CPP, ENG_THIRD.CPP and ENG_CONF.CPP.
+extern const Profile first_division, second_division, third_division, conference;
 }
 
 // The constructor (called by SETUP 0x103526a0): the league object with `year` (a halfword) and the competition

@@ -895,27 +895,6 @@ promotes a lower-league club when all three remembered league slots are full,
 without changing that list; the rewrite preserves this behavior.
 
 
-## ENG_CONF.CPP: English Conference
-
-The six entries at 0x10524600–0x105267c0 (2,150 indexed instructions) live
-in `native/eng_conf_*`. The league calendar has 42 rounds and seven December
-variants. Its stage-zero branch also builds three knockout rounds, but normal
-Conference construction sets the extra-stage count to zero and last index to
--1. The shared enumerator starts at -1 and continues only below that count;
-normal configuration therefore requests only the league calendar. The dormant
-knockout branch is preserved without enabling it. Destruction and annual reset
-use an inclusive last-stage index and reload the count and pointer after each
-virtual destructor, since callbacks can change them.
-
-## ENG_FIRST.CPP: English First Division
-
-The league uses 46 rounds and a two-round playoff calendar. Playoff entrants
-retain the original seed order: sixth, third, fifth, fourth. Stage-zero fixture
-places 1–3 map to league places 3–5; the league stage collapses places 3–6 to
-the third/sixth boundary pair. Event kinds and stage selectors use signed bytes,
-while fixture-place comparisons use unsigned bytes. Destruction and annual
-reset reload the inclusive stage index and array after virtual callbacks.
-
 ## SCRMAN.CPP: screen manager, history and command transport
 
 `native/screen_manager_*` owns all 85 entries in 0x1073c1b0–0x10744fc0,
@@ -2865,6 +2844,15 @@ timelines empty). A new league family or season joins with data; where it differ
   `PromotionField` overlay in configure, `DatedPrizeNews`, `PlayoffEvents::english`, `PlayoffMarks::offset`. Rules-on
   cases were compared with the old C++ before it was deleted; since then only the rules-off comparison with the original
   is a test (the generated Third writes the shipped byte).
+- ENG_FIRST (11) and ENG_CONF (6) joined the same day; their `eng_first_*`/`eng_conf_*` modules are deleted. The First's
+  playoff keeps the original seed order (sixth, third, fifth, fourth); a season configured with the withdrawn `expanded`
+  preset is recognised by its stored +0xc0/+0xc1 bytes alone and ends by its own Rules (`StoredFormat`). The Conference
+  (42 rounds, seven December variants) keeps a dormant three-round knockout calendar: its stage count is 0, so normal
+  configuration never requests it. Its edition flags (`ConferenceLeagueRules`: TV kickoff slots, knockout calendar,
+  club payment) are `EnglishLeagueRules::conference`; `competition_rules.cpp` pins the two equal per edition.
+- Rules-on tests survive the old modules: `--verify-rewrite` runs the C++ side of each case that has an expectation and
+  checks it (`league_engine_english_rules`, and `_389` under `CM_COMPETITION_EDITION=cm0001_389`, an edition switch only
+  states without a platform, i.e. check tools, read). Each expectation was shown to fail on the generated original.
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

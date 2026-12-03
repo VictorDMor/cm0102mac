@@ -226,8 +226,6 @@ from contract_screens_audit import (CONTRACT_SCREENS_ENTRIES, contract_screens_h
     require_contract_screens_hooks, require_contract_screens_index)
 from news_screens_audit import NEWS_SCREENS_ENTRIES, require_news_screens_index, news_screens_hook, require_news_screens_hooks
 from eng_prm_audit import ENG_PRM_ENTRIES, require_eng_prm_index, eng_prm_hook
-from eng_conf_audit import ENG_CONF_ENTRIES, require_eng_conf_index, eng_conf_hook
-from eng_first_audit import ENG_FIRST_ENTRIES, require_eng_first_index, eng_first_hook, require_eng_first_hooks
 from qsort4x_audit import QSORT4X_ENTRIES, require_qsort4x_index, qsort4x_hook, require_qsort4x_hooks
 from date_audit import DATE_ENTRIES, require_date_index, date_hook, require_date_hooks
 from injury_unit_audit import (INJURY_UNIT_ENTRIES, require_injury_unit_index,
@@ -446,8 +444,6 @@ OWNER_REPLACEMENTS = (tuple((entry, module) for entry, module in SEMANTIC_REPLAC
                       tuple((entry, "match_pl_adapter") for entry in MATCH_PL_ENTRIES) +
                       tuple((entry, "match_eng_adapter") for entry in MATCH_ENG_ENTRIES) +
                       tuple((entry, "eng_prm_adapter") for entry in ENG_PRM_ENTRIES) +
-                      tuple((entry, "eng_conf_adapter") for entry in ENG_CONF_ENTRIES) +
-                      tuple((entry, "eng_first_adapter") for entry in ENG_FIRST_ENTRIES) +
                       tuple((entry, "qsort4x_adapter") for entry in QSORT4X_ENTRIES) +
                       tuple((entry, "date_adapter") for entry in DATE_ENTRIES) +
                       tuple((entry, "game_config_adapter") for entry in GAME_CONFIG_ENTRIES) +
@@ -1532,7 +1528,7 @@ def staff_score_forwarded_loads(instructions):
     return forwarded
 
 
-def generate_page(page, instructions, selected, local_temporaries=True, userops=None, guest_context_transfers=True, exception_runtime_hooks=True, compiler_arithmetic_hooks=True, register_context_hooks=True, stdlib_core_hooks=True, time_runtime_hooks=True, import_descriptor_hooks=True, native_service_hooks=True, engine_initialization_hooks=True, utility_object_hooks=True, tree_mutation_hooks=True, aggregate_object_hooks=True, record_group_hooks=True, record_query_hooks=True, record_history_hooks=True, match_engine_hooks=True, match_actor_hooks=True, actor_construction_hooks=True, spatial_role_hooks=True, marking_pressure_hooks=True, player_decision_hooks=True, actor_motion_hooks=True, player_movement_hooks=True, match_discipline_hooks=True, match_random_hooks=True, team_spatial_hooks=True, pitch_distance_hooks=True, actor_order_hooks=True, movement_choice_hooks=True, team_line_hooks=True, ball_action_hooks=True, ball_contact_hooks=True, actor_attributes_hooks=True, awol_records_hooks=True, contract_query_hooks=True, contract_storage_hooks=True, contract_terms_hooks=True, contract_review_hooks=True, transfer_offer_hooks=True, transfer_offer_unit_hooks=True, injury_unit_hooks=True, finance_hooks=True, human_manager_hooks=True, fog_of_war_hooks=True, comp_hooks=True, league_base_hooks=True, cup_base_hooks=True, comp_util_hooks=True, player_regen_hooks=True, game_unit_hooks=True, font_engine_hooks=True, font_cpp_hooks=True, graph_carbon_hooks=True, assertion_hooks=True, league_engine_hooks=True, display_hooks=True, club_shortlist_storage_hooks=True, shortlist_category_hooks=True, shortlist_links_hooks=True, shortlist_recruitment_hooks=True, shortlist_assessment_hooks=True, shortlist_quotation_hooks=True, shortlist_policy_hooks=True, profile_qualification_hooks=True, contract_draft_hooks=True, contract_display_hooks=True, money_value_hooks=True, money_text_hooks=True, money_configuration_hooks=True, game_config_hooks=True, preferences_actions_hooks=True, preferences_screen_hooks=True, localization_lookup_hooks=True, localization_format_hooks=True, localization_catalog_hooks=True, range_sampling_hooks=True, match_target_hooks=True, match_selection_hooks=True, match_selection_support_hooks=True, actor_encounter_hooks=True, match_event_hooks=True, actor_flags_hooks=True, actor_effects_hooks=True, target_acceptance_hooks=True, actor_action_hooks=True, actor_policy_hooks=True, native_record_field_hooks=True, native_sort8_hooks=True, native_leaf_lowering=False, block_accounting=False, inlining=None, nontrapping_divisions=None, list_search_hooks=True, tactics_hooks=True, main_program_hooks=True, player_stats_hooks=True, shortlist_manager_hooks=True, club_history_hooks=True, club_records_hooks=True, match_pl_hooks=True, match_eng_hooks=True, eng_prm_hooks=True, eng_conf_hooks=True, eng_first_hooks=True, qsort4x_hooks=True, date_hooks=True, bra_reg_central_hooks=True, bra_reg_parana_hooks=True, bra_reg_gaucho_hooks=True, european_cup_hooks=True, media_hooks=True, utils_hooks=True, file_screens_hooks=True, rng_core_hooks=True, inter_amer_cup_hooks=True, competition_retirement_hooks=True, euro_champ_qual_hooks=True, pol_cup_hooks=True, siprint_hooks=True, database_hooks=True, match_man_hooks=True, manager_manager_hooks=True, discipline_hooks=True, cup_stage_hooks=True, db_files_hooks=True, international_awards_hooks=True, nation_awards_hooks=True, fifa_rankings_hooks=True, cash_hooks=True, awol_hooks=True, dispute_hooks=True, award_manager_hooks=True, award_shortlist_hooks=True, transfer_screens_hooks=True, oceania_nations_hooks=True, news_hooks=True, news_screens_hooks=True, contract_screens_hooks=True, screen_manager_hooks=True, contract_manager_hooks=True, staff_contracts_hooks=True, simulated_stats_hooks=True, por_second_hooks=True, ger_first_hooks=True, african_nations_hooks=True,
+def generate_page(page, instructions, selected, local_temporaries=True, userops=None, guest_context_transfers=True, exception_runtime_hooks=True, compiler_arithmetic_hooks=True, register_context_hooks=True, stdlib_core_hooks=True, time_runtime_hooks=True, import_descriptor_hooks=True, native_service_hooks=True, engine_initialization_hooks=True, utility_object_hooks=True, tree_mutation_hooks=True, aggregate_object_hooks=True, record_group_hooks=True, record_query_hooks=True, record_history_hooks=True, match_engine_hooks=True, match_actor_hooks=True, actor_construction_hooks=True, spatial_role_hooks=True, marking_pressure_hooks=True, player_decision_hooks=True, actor_motion_hooks=True, player_movement_hooks=True, match_discipline_hooks=True, match_random_hooks=True, team_spatial_hooks=True, pitch_distance_hooks=True, actor_order_hooks=True, movement_choice_hooks=True, team_line_hooks=True, ball_action_hooks=True, ball_contact_hooks=True, actor_attributes_hooks=True, awol_records_hooks=True, contract_query_hooks=True, contract_storage_hooks=True, contract_terms_hooks=True, contract_review_hooks=True, transfer_offer_hooks=True, transfer_offer_unit_hooks=True, injury_unit_hooks=True, finance_hooks=True, human_manager_hooks=True, fog_of_war_hooks=True, comp_hooks=True, league_base_hooks=True, cup_base_hooks=True, comp_util_hooks=True, player_regen_hooks=True, game_unit_hooks=True, font_engine_hooks=True, font_cpp_hooks=True, graph_carbon_hooks=True, assertion_hooks=True, league_engine_hooks=True, display_hooks=True, club_shortlist_storage_hooks=True, shortlist_category_hooks=True, shortlist_links_hooks=True, shortlist_recruitment_hooks=True, shortlist_assessment_hooks=True, shortlist_quotation_hooks=True, shortlist_policy_hooks=True, profile_qualification_hooks=True, contract_draft_hooks=True, contract_display_hooks=True, money_value_hooks=True, money_text_hooks=True, money_configuration_hooks=True, game_config_hooks=True, preferences_actions_hooks=True, preferences_screen_hooks=True, localization_lookup_hooks=True, localization_format_hooks=True, localization_catalog_hooks=True, range_sampling_hooks=True, match_target_hooks=True, match_selection_hooks=True, match_selection_support_hooks=True, actor_encounter_hooks=True, match_event_hooks=True, actor_flags_hooks=True, actor_effects_hooks=True, target_acceptance_hooks=True, actor_action_hooks=True, actor_policy_hooks=True, native_record_field_hooks=True, native_sort8_hooks=True, native_leaf_lowering=False, block_accounting=False, inlining=None, nontrapping_divisions=None, list_search_hooks=True, tactics_hooks=True, main_program_hooks=True, player_stats_hooks=True, shortlist_manager_hooks=True, club_history_hooks=True, club_records_hooks=True, match_pl_hooks=True, match_eng_hooks=True, eng_prm_hooks=True, qsort4x_hooks=True, date_hooks=True, bra_reg_central_hooks=True, bra_reg_parana_hooks=True, bra_reg_gaucho_hooks=True, european_cup_hooks=True, media_hooks=True, utils_hooks=True, file_screens_hooks=True, rng_core_hooks=True, inter_amer_cup_hooks=True, competition_retirement_hooks=True, euro_champ_qual_hooks=True, pol_cup_hooks=True, siprint_hooks=True, database_hooks=True, match_man_hooks=True, manager_manager_hooks=True, discipline_hooks=True, cup_stage_hooks=True, db_files_hooks=True, international_awards_hooks=True, nation_awards_hooks=True, fifa_rankings_hooks=True, cash_hooks=True, awol_hooks=True, dispute_hooks=True, award_manager_hooks=True, award_shortlist_hooks=True, transfer_screens_hooks=True, oceania_nations_hooks=True, news_hooks=True, news_screens_hooks=True, contract_screens_hooks=True, screen_manager_hooks=True, contract_manager_hooks=True, staff_contracts_hooks=True, simulated_stats_hooks=True, por_second_hooks=True, ger_first_hooks=True, african_nations_hooks=True,
                   direct_owner_calls=None, register_frame_lowering=False, transfer_manager_hooks=True, bra_nat_second_hooks=True, rb_greece_hooks=True, hall_of_fame_hooks=True, national_teams_hooks=True, ruling_bodies_hooks=True, croatian_cup_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
@@ -2080,14 +2076,10 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "inter_amer_cup_adapter.hpp"')
     if pol_cup_hooks and page_addresses & set(POL_CUP_ENTRIES):
         code.insert(1, '#include "pol_cup_adapter.hpp"')
-    if eng_first_hooks and page_addresses & set(ENG_FIRST_ENTRIES):
-        code.insert(1, '#include "eng_first_adapter.hpp"')
     if qsort4x_hooks and page_addresses & set(QSORT4X_ENTRIES):
         code.insert(1, '#include "qsort4x_adapter.hpp"')
     if date_hooks and page_addresses & set(DATE_ENTRIES):
         code.insert(1, '#include "date_adapter.hpp"')
-    if eng_conf_hooks and page_addresses & set(ENG_CONF_ENTRIES):
-        code.insert(1, '#include "eng_conf_adapter.hpp"')
     if bra_reg_central_hooks and page_addresses & set(BRA_REG_CENTRAL_ENTRIES):
         code.insert(1, '#include "bra_reg_central_adapter.hpp"')
     if bra_reg_parana_hooks and page_addresses & set(BRA_REG_PARANA_ENTRIES):
@@ -2793,12 +2785,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(inter_amer_cup_hook(a))
         if pol_cup_hooks and a in POL_CUP_ENTRIES:
             code.append(pol_cup_hook(a))
-        if eng_first_hooks and a in ENG_FIRST_ENTRIES:
-            code.append(eng_first_hook(a))
         if qsort4x_hooks and a in QSORT4X_ENTRIES:
             code.append(qsort4x_hook(a))
-        if eng_conf_hooks and a in ENG_CONF_ENTRIES:
-            code.append(eng_conf_hook(a))
         if bra_reg_central_hooks and a in BRA_REG_CENTRAL_ENTRIES:
             code.append(bra_reg_central_hook(a))
         if bra_reg_parana_hooks and a in BRA_REG_PARANA_ENTRIES:
@@ -3220,8 +3208,6 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
     if called_families:
         code.insert(1, '#include "direct_owner_call.hpp"')
     result = "\n".join(code) + "\n"
-    if eng_first_hooks:
-        require_eng_first_hooks(page, instructions, result)
     if qsort4x_hooks:
         require_qsort4x_hooks(page, instructions, result)
     if date_hooks:
@@ -3509,7 +3495,7 @@ SELECTABLE_INDEX_AUDITS = (
 INDEX_AUDITS = (
     require_list_search, require_tactics_index, require_main_program_index, require_club_history_index,
     require_club_records_index, require_match_pl_index, require_match_eng_index, require_eng_prm_index,
-    require_eng_conf_index, require_eng_first_index, require_qsort4x_index, require_date_index, require_game_config_index, require_ruling_bodies_index, require_transfer_offer_unit_index, require_injury_unit_index, require_finance_index, require_human_manager_index, require_fog_of_war_index, require_comp_index, require_league_base_index, require_cup_base_index, require_display_index, require_bra_reg_central_index, require_bra_reg_parana_index, require_bra_reg_gaucho_index, require_european_cup_index, require_media_index, require_utils_index, require_file_screens_index,
+    require_qsort4x_index, require_date_index, require_game_config_index, require_ruling_bodies_index, require_transfer_offer_unit_index, require_injury_unit_index, require_finance_index, require_human_manager_index, require_fog_of_war_index, require_comp_index, require_league_base_index, require_cup_base_index, require_display_index, require_bra_reg_central_index, require_bra_reg_parana_index, require_bra_reg_gaucho_index, require_european_cup_index, require_media_index, require_utils_index, require_file_screens_index,
     require_inter_amer_cup_index, require_euro_champ_qual_index, require_pol_cup_index, require_croatian_cup_index,
     require_fifa_rankings_index, require_cash_index, require_awol_index, require_siprint_index, require_database_index, require_match_man_index, require_manager_manager_index, require_discipline_index, require_cup_stage_index,
     require_transfer_manager_index, require_db_files_index, require_international_awards_index, require_nation_awards_index,

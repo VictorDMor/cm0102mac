@@ -41,6 +41,15 @@ CompetitionRules season_rule_set(Cpu& c, const Profile& p, std::uint32_t object)
     return competition_rules(c.s, p.competition, c.i16(object + competition::year));
 }
 
+const Rules& stored_rules(Cpu& c, const Profile& p, std::uint32_t object) {
+    const auto& rules = season_rules(c, p, object);
+    if (const auto* stored = rules.stored;
+        stored && c.u8(object + league::automatic_promotion) == stored->automatic &&
+        c.u8(object + league::playoff_clubs) == stored->playoff_clubs)
+        return *stored->rules;
+    return rules;
+}
+
 const Rules& season_rules(Cpu& c, const Profile& p, std::uint32_t object) {
     const auto resolved = season_rule_set(c, p, object);
     const Rules* rules = p.select ? p.select(resolved) : nullptr;
@@ -71,10 +80,13 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
     c.put16(object + competition::year, year);
     c.put32(object + competition::record, record);
     c.put8(object + competition::ruling_body, p.binding.ruling_body);
-    if (const auto& start = season_rules(c, p, object); start.ground_capacity || start.ground_seats) {
-        c.put16(object + ground_capacity, start.ground_capacity);
-        c.put16(object + ground_seats, start.ground_seats);
-    }
+    const auto ground = [&] {
+        if (const auto& start = season_rules(c, p, object); start.ground_capacity || start.ground_seats) {
+            c.put16(object + ground_capacity, start.ground_capacity);
+            c.put16(object + ground_seats, start.ground_seats);
+        }
+    };
+    if (!p.binding.ground_after_start) ground();
     // Virtual +0x20 (0x104a6850): a league the save holds is read, not built. The roles' virtual calls on the league go
     // through the pointer glue as the original's (a check answers them there). r5-r7 as the original leaves them there.
     for (unsigned n = 0; n < 3; ++n) {
@@ -83,17 +95,18 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
         else if (value != start_caller) c.set(5 + n, std::uint32_t(value));
     }
     if (k.virtual_call(0x20, 0, {object, 1}) != 0) return object;
+    if (p.binding.ground_after_start) ground();
 
     c.put8(object + competition::owner, 0xff);
     c.put32(object + competition::last_stage, 0xffffffffu);
     const auto& rules = season_rules(c, p, object);
     if (rules.playoff_format == PlayoffFormat::fixed_places) {
-        const auto stages = std::uint32_t(rules.stages.size());
+        const auto stages = rules.stage_count >= 0 ? std::uint32_t(rules.stage_count) : std::uint32_t(rules.stages.size());
         c.put32(object + stage_count, stages);
         c.put32(object + competition::stages,
                 std::int32_t(stages) > 0 ? k(callee::allocate_block, 0, {stages * 4}) : 0);
         // The original's r4 at the next call: the object it reloads to store the array, or the -1 it stored at +0x30.
-        c.set(4, std::int32_t(stages) > 0 ? object : 0xffffffffu);
+        c.set(4, object);
     } else {
         // No stage until a tie needs one (daily_update); the tie count cleared, the tie check armed.
         c.put8(object + tie_count, 0);
@@ -105,6 +118,7 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
         else c.set(4, 0);
     }
     // Virtual +0x94: this profile's configure.
+    if (p.binding.configure_call_r5 != start_caller) c.set(5, std::uint32_t(p.binding.configure_call_r5));
     if (k.virtual_call(0x94, 1, {object}) == 0) {
         report(c, p, frame, Role::construct, 0);
         return object;
@@ -295,7 +309,16 @@ std::uint32_t collect_clubs(Cpu& c, const Profile& p, std::uint32_t object) {
         if (const auto* dated = rules.dated_news) {
             // By the game's date: the year of the date at TOC -0x7b80, a halfword, compared unsigned.
             const bool later = c.u16(c.toc(toc::date) + 2) > dated->after_year;
-            k(callee::prize_news, later ? 0 : 1, {object, later ? dated->later : dated->earlier, 0});
+            // The calls' sites: the later list's, then the earlier's (listing order).
+            std::size_t site = later ? 0 : dated->later.size();
+            for (const auto& news : later ? dated->later : dated->earlier) {
+                std::uint32_t record = 0;
+                if (news.record == PrizeNews::Record::own) record = c.u32(object + competition::record);
+                else if (news.record == PrizeNews::Record::cell)
+                    record = c.u32(c.toc(comp::toc::records)) + c.u32(c.toc(news.cell)) * comp::record::size;
+                if (news.r6) c.set(6, news.r6);
+                k(callee::prize_news, site++, {object, news.amount, record});
+            }
         } else if (rules.prize_news) {
             k(callee::prize_news, 0, {object, rules.prize_news, 0});
         }

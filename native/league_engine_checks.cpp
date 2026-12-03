@@ -89,7 +89,8 @@ struct Options {
     unsigned all = 40, every = 400, mutate = 0, mutated_calls = 4;
     std::uint32_t seed = 1;
     std::set<std::uint32_t> only;
-    bool corrupt = false, null_page = false, cases = true, strict = false, require_all = false, show_faults = false, show_sites = false, call_trace = false, corrupt_trace = false, production = false;
+    bool corrupt = false, null_page = false, cases = true, strict = false, require_all = false, show_faults = false, show_sites = false, call_trace = false, corrupt_trace = false, production = false,
+         verify_rewrite = false;
 } options;
 
 struct Tally { std::uint64_t returned = 0, faulted = 0, timed_out = 0, calls = 0; };
@@ -711,6 +712,7 @@ unsigned results_of(std::uint32_t entry) {
     return (declared & RoutineChecker::result_r3) | RoutineChecker::result_f1;
 }
 
+std::uint64_t verified_runs = 0, verified_faults = 0;
 void run_cases(State& s, std::mt19937& random) {
     Scenario scenario{s};
     std::vector<Case> cases;
@@ -785,6 +787,30 @@ void run_cases(State& s, std::mt19937& random) {
         case_exits = &item.exits;
         case_pokes = &item.pokes;
         case_verify = &item.verify;
+        if (options.verify_rewrite) {
+            // --verify-rewrite: only the C++ side of each case with expectations runs (in a child), and its `verify` is checked:
+            // a regression test of what the cases pin, with no original to compare against.
+            if (item.verify) {
+                std::cout.flush();
+                std::cerr.flush();
+                const auto child = ::fork();
+                if (child < 0) throw std::runtime_error("fork");
+                if (child == 0) {
+                    int code = 0;
+                    try { bounded_rewrite(s, item.entry); } catch (...) { code = 3; }
+                    ::_exit(code);
+                }
+                int status = 0;
+                ::waitpid(child, &status, 0);
+                const bool ran = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+                ++(ran ? verified_runs : verified_faults);
+                if (!ran) std::cerr << "VERIFY RUN STOPPED [" << item.label << "]\n";
+            }
+            s.memory.observer = nullptr;
+            for (auto w = undo.rbegin(); w != undo.rend(); ++w) store(s, w->first, w->second);
+            s.memory.observer = saved_observer;
+            continue;
+        }
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
@@ -844,7 +870,7 @@ bool summary(const RoutineChecker* checker) {
 }
 
 int main(int argc, char** argv) {
-    const auto usage = "usage: cm-league-engine-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production]\n";
+    const auto usage = "usage: cm-league-engine-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production] [--verify-rewrite]\n";
     try {
         for (int n = 1; n < argc; ++n) {
             const std::string_view option(argv[n]);
@@ -865,6 +891,7 @@ int main(int argc, char** argv) {
             else if (option == "--show-sites") options.show_sites = options.call_trace = true;
             else if (option == "--corrupt-trace") options.call_trace = options.corrupt_trace = true;
             else if (option == "--production") options.production = true;
+            else if (option == "--verify-rewrite") options.verify_rewrite = true;
             // Maps low memory, so a path through a null pointer runs on as on the original machine
             // and returns to be compared, instead of counting as a fault on both sides.
             else if (option == "--null-page") options.null_page = true;
@@ -1000,12 +1027,19 @@ int main(int argc, char** argv) {
             if (!options.production) prepare_world(*state);
             if (options.production) status |= production_proof(*state);
             else if (options.cases) {
-                routine_checker = &checker;
+                // --verify-rewrite runs the routines as the game does (no nested comparisons): the routine under test is the C++, the
+                // others as routed.
+                routine_checker = options.verify_rewrite ? nullptr : &checker;
                 run_cases(*state, random);
                 routine_checker = nullptr;
             }
         }
         if (options.production) return status;
+        if (options.verify_rewrite) {
+            std::cout << "verify_rewrite: runs=" << verified_runs << " stopped=" << verified_faults
+                      << " expectation_failures=" << *expectation_failures << '\n';
+            return verified_runs && !verified_faults && !*expectation_failures ? 0 : 1;
+        }
         const bool complete = summary(&checker);
         if (options.call_trace) print_trace_findings();
         if (options.corrupt_trace) {
