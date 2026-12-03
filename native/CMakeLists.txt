@@ -4864,6 +4864,40 @@ if(CM_GAME_UNIT_COVERAGE)
     target_link_options(cm-game-unit-checks PRIVATE "-fprofile-instr-generate=${CM_GAME_UNIT_PROFILE}" -fsanitize=undefined)
 endif()
 
+# The league engine (tools/league_engine_audit.py): one engine for the Italian series ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP, a
+# profile per series. The module is not complete: the production test names no --require-all until every entry is routed (COMPLETE).
+# The inputs are the 26-country career (multi-week), whose world holds Serie A, B, C1/A and C1/B; the checker builds the three C2
+# series on fresh objects with the original constructors.
+file(GLOB CM_LEAGUE_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/league_engine*.cpp")
+list(FILTER CM_LEAGUE_ENGINE_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+target_sources(cm_aot PRIVATE ${CM_LEAGUE_ENGINE_SOURCES})
+file(GLOB CM_LEAGUE_ENGINE_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/league_engine_checks*.cpp")
+add_executable(cm-league-engine-checks ${CM_LEAGUE_ENGINE_CHECK_SOURCES})
+target_link_libraries(cm-league-engine-checks PRIVATE cm_aot)
+target_compile_options(cm-league-engine-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/program.json")
+    add_test(NAME league_engine_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_league_engine_audit.py")
+endif()
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    set(CM_LEAGUE_ENGINE_INPUTS --world "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    add_test(NAME league_engine_equivalence COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --mutate 4 --call-trace)
+    add_test(NAME league_engine_production COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --production)
+endif()
+option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)
+if(CM_LEAGUE_ENGINE_COVERAGE)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/league-engine-coverage")
+    set(CM_LEAGUE_ENGINE_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/league-engine-coverage/check-%m.profraw")
+    add_library(cm_league_engine_coverage OBJECT ${CM_LEAGUE_ENGINE_SOURCES})
+    target_link_libraries(cm_league_engine_coverage PRIVATE cm_aot)
+    # Undefined behaviour the guest's wrapping arithmetic must never turn into: reported, not fatal.
+    target_compile_options(cm_league_engine_coverage PRIVATE "-fprofile-instr-generate=${CM_LEAGUE_ENGINE_PROFILE}" -fcoverage-mapping -ffp-contract=off
+        -fsanitize=signed-integer-overflow,shift,integer-divide-by-zero,float-cast-overflow)
+    target_compile_definitions(cm_league_engine_coverage PRIVATE CM_LEAGUE_ENGINE_COVERAGE=1)
+    target_sources(cm-league-engine-checks PRIVATE $<TARGET_OBJECTS:cm_league_engine_coverage>)
+    target_compile_definitions(cm-league-engine-checks PRIVATE CM_LEAGUE_ENGINE_COVERAGE=1)
+    target_link_options(cm-league-engine-checks PRIVATE "-fprofile-instr-generate=${CM_LEAGUE_ENGINE_PROFILE}" -fsanitize=undefined)
+endif()
+
 # The font engine (tools/font_engine_audit.py): the T2K scaler under the game's text, rewritten block by block. The module is not
 # complete: the production test names no --require-all until every entry is routed (COMPLETE). The inputs are a UI state with
 # fonts loaded (the save-info capture); the end-to-end comparison renders every glyph of every shipped font.

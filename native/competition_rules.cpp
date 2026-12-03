@@ -77,7 +77,12 @@ constexpr std::array timeline{
 // any other would be ignored, so wire its reader first (as
 // english_rules::new_season does) and list it here.
 constexpr std::array wired{RuleCompetition::english_leagues, RuleCompetition::croatian_second,
-                           RuleCompetition::croatian_cup, RuleCompetition::croatian_super_cup};
+                           RuleCompetition::croatian_cup, RuleCompetition::croatian_super_cup,
+                           // The league engine's Italian series read their Rules at each season setup
+                           // (league_engine::season_rules). No timeline entry yet.
+                           RuleCompetition::italian_serie_c1a, RuleCompetition::italian_serie_c1b,
+                           RuleCompetition::italian_serie_c2a, RuleCompetition::italian_serie_c2b,
+                           RuleCompetition::italian_serie_c2c};
 static_assert(std::ranges::all_of(timeline, [](const RuleChange& change) {
     return std::ranges::find(wired, change.competition) != wired.end();
 }), "a timeline entry names a competition nothing reads seasonally");

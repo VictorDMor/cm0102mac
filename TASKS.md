@@ -3,14 +3,17 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
-## Competition engine pilot: the Italian series (Victor, 2026-12-02: "pode fazer o piloto com as Séries italianas; o motor tem que ser robusto o suficiente para poder adicionarmos mais competições e mais temporadas")
+## Competition engine pilot: the Italian series (Victor, 2026-12-02: "pode fazer o piloto com as Séries italianas; o motor tem que ser robusto o suficiente para poder adicionarmos mais competições e mais temporadas"; estimate approved: "prossiga")
 
-- [ ] Victor: approve the estimate (about 2-3.5M tokens for the family, against about 12M module by module) and the profile split below before any block is written.
-- [x] Family measured (inventory of 2026-12-02, session scratchpad `inv/`): ITA_SER_A, B, C1A, C1B, C2A, C2B, C2C, 95 routines, 41,507 instructions, none in C++; 44 distinct shapes (16,444 instructions). Copies differ only in constants (`li`/`addi`: dates, counts) and TOC slots (strings, globals). The only direct caller outside the family is SETUP 0x103526a0 (constructors); the rest is reached through the league vtables. Generated callees outside: COMP_STATS (0x104533a0, 0x104536c0, 0x104564a0, 0x10459b50), STAFF_RECORDS (5), OFFICIALS_MANAGER 0x102d46c0, UEFA_SEEDING 0x104b7e30, 0x1074b830/0x1074bab0.
-- [x] Roles match the league subclasses already rewritten (eng_first: construct, destroy, collect_clubs, configure, next_season, advance_stage, playoffs via cup_stage 0x104bc3c0, club_event, describe_fixture, set_fixture_places). About 65% of the instructions are tables: the calendar (0x104a9810/0x104a9890 rounds and kickoff options; A 0x105417c0, B 0x10548630, C 0x1054f2f0) and the fixed-date fixtures by club name (0x104aab30; A/C 0x10544bf0 shape, B 0x1054abd0).
-- [x] Decompiled C of all 95: `.local/rewrites/ita_series/decompiled/`.
-- Design (proposed): one native league engine (`native/league_engine*`) with the guest ABI only at the routed entries. Per competition, two tables: an original binding (vtable and TOC slots, assertion file and lines, string ids: what ties a profile to the shipped binary) and the rules (club count, configure bytes, promotion/relegation and playoffs, calendar, fixed fixtures), resolved per season through `competition_rules(state, RuleCompetition, season)` with empty Italian timelines wired. New competitions and seasons supply rules only. The older per-module league rewrites (eng_*, bra_reg_*) can move onto it later.
-- Next: audit `tools/ita_series_audit.py` (95 entries, ends, digests, shape groups), census of captures that reach the family, checker over every entry of every profile against its own original, then C1A as the engine's first block.
+One native league engine (`native/league_engine*`): Profile = Binding (ties to the shipped binary) + Rules (the football, resolved per season through `competition_rules`; empty Italian timelines wired). Brief: `.local/rewrites/ita_series/brief.md`. Audit `tools/league_engine_audit.py`: 95 entries, 41,507 instructions, roles from the decoded vtables.
+
+- [x] Scaffold, audit and checker `cm-league-engine-checks` (world multi-week: live A, B, C1A, C1B; C2A/B/C built with the original constructors). About 447k tokens.
+- [x] Serie C block (62 entries, 27,575 instructions) as drafts: all cases, mutations and trace clean. About 530k tokens for the agent (~19 per instruction), against 235-486 per instruction in GAME.CPP.
+- [ ] Serie A and B block (33 entries, 13,932 instructions; extra slots +0x1c daily_update, +0x28/+0x2c load/save_extra, A's +0xb8 link_divisions, the rank/sort/news helpers).
+- [ ] Coverage build, then close the open outcomes by risk: prepare_moves (2 cases returned, 10 faulted alike: pre-season there is no first stage), allocation failures and virtual answers of 0 (ledger.json), before routing to production.
+- [ ] Production: ROUTINE lines, `--production`, paired replays (no capture reaches the family: census 2026-12-02, both world captures stop at their SetRect screen), install, progress workbook, docs.
+- Known: the engine calls other modules' owners in place (`run_owner_in_place`) or through the dispatcher, as the generated page does, not through typed headers: under the checker LEAGUE/CUP/CUP_STAGE decline and their generated bodies differ from their C++ in fault-path read order and delete[]'s registers. Revisit once those modules' C++ is the checker's reference too.
+- Not wired: `cm-world-replay --check-routines` does not know the adapter yet (`world_replay_main.cpp`).
 
 ## Original logic quirks (Victor, 2026-12-02: "monte o catálogo")
 

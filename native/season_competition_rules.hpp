@@ -91,6 +91,21 @@ namespace croatia_cup {
 struct Profile;
 extern const Profile cm0102, cm0001_389, si_3968;
 }
+// The league engine's rules of each Italian series (league_engine_detail.hpp, data in league_engine_italy.cpp).
+namespace league_engine {
+struct Rules;
+namespace italy {
+extern const Rules serie_c1a_rules, serie_c1b_rules, serie_c2a_rules, serie_c2b_rules, serie_c2c_rules;
+}
+}
+struct ItalianLeagueRules {
+    const league_engine::Rules* serie_c1a = &league_engine::italy::serie_c1a_rules;
+    const league_engine::Rules* serie_c1b = &league_engine::italy::serie_c1b_rules;
+    const league_engine::Rules* serie_c2a = &league_engine::italy::serie_c2a_rules;
+    const league_engine::Rules* serie_c2b = &league_engine::italy::serie_c2b_rules;
+    const league_engine::Rules* serie_c2c = &league_engine::italy::serie_c2c_rules;
+};
+
 enum class CroatianSecondFormat { regional_groups, national_table };
 enum class CroatianFirstFormat { single_table_16, split_table_12 };
 enum class CroatianSuperCupFormat { absent, golden_goal, extra_time };
@@ -109,6 +124,7 @@ struct CompetitionRules {
     CroatianSecondFormat croatian_second = CroatianSecondFormat::regional_groups;
     const croatia_cup::Profile* croatian_cup = &croatia_cup::cm0102;
     CroatianSuperCupFormat croatian_super_cup = CroatianSuperCupFormat::absent;
+    ItalianLeagueRules italy;
 };
 inline constexpr CompetitionRules global_rules{};
 
@@ -148,6 +164,11 @@ enum class RuleCompetition {
     croatian_second,
     croatian_cup,
     croatian_super_cup,
+    italian_serie_c1a,
+    italian_serie_c1b,
+    italian_serie_c2a,
+    italian_serie_c2b,
+    italian_serie_c2c,
 };
 struct RuleChange {
     RuleCompetition competition;
