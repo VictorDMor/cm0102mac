@@ -51,13 +51,15 @@ struct LeagueRound {
     std::span<const MatchSlot> slots = unscheduled;
 };
 // The format fields of a knockout round row (0x78 bytes, cup_base_detail.hpp's Round; european_cup_calendar.cpp
-// `format_round` writes the same fields). Names are CUP.CPP's where it has one.
+// `format_round` writes the same fields). Names are CUP.CPP's where it has one. With `sized_by_ties` the entrants,
+// ties and field_1e come from the league's tie count (+0xec, a signed byte, read for each): twice, once, twice.
 struct RoundFormat {
     std::uint16_t label, index, field_0c, flags, field_10;
     std::uint8_t byte_18;
     std::uint16_t entrants, ties, field_1e, field_20;
     std::uint8_t byte_22, leg_rule, byte_24;
     std::array<std::uint32_t, 3> prizes;
+    bool sized_by_ties = false;
 };
 // A knockout round of a playoff stage: the draw date (0x104854f0), the fixture date with its kind and word
 // (0x10485570), then the format.
@@ -71,6 +73,7 @@ struct KnockoutRound {
 enum class StagePurpose : std::uint8_t {
     promotion,   // the winner goes up (club_event 1: promoted, 2 or -1: beaten)
     relegation,  // the loser goes down (club_event 1: stays, 2 or -1: relegated)
+    tie_break,   // clubs level on points across a zone boundary play it off (Serie A and B)
 };
 // A playoff stage (a CUP_STAGE object, 0x104bc3c0). `places` are the standings rows (0-based) of its clubs in
 // entry order; the same bytes are the stage's seeds (its 0x54 stack argument). `type`, `extra` and `region` are its
@@ -82,15 +85,18 @@ struct PlayoffStage {
     std::array<std::uint8_t, 4> places;
     std::uint8_t type, extra, region;
 };
-// The season's format, written by configure (+0x94). Field names from league_base_detail.hpp.
+// The season's format, written by configure (+0x94). Field names from league_base_detail.hpp. The first
+// `tie_break_count` tie-break bytes are written; `byte_4c` and `byte_e6` only when not -1.
 struct TableRules {
     std::uint16_t legs;   // +0x3c: how often each pair meets (inferred)
     std::uint8_t type;    // +0x42
     std::uint8_t win_points, draw_points, byte_c6;
-    std::array<std::uint8_t, 3> tie_breaks;  // +0xc7..+0xc9 (league_base::table::tie_break)
+    std::array<std::uint8_t, 4> tie_breaks;  // +0xc7..+0xca (league_base::table::tie_break)
+    std::uint8_t tie_break_count;
     std::uint8_t automatic_promotion, playoff_clubs, byte_c2, relegation;
     std::uint8_t bench, substitutions;       // +0x46, +0x47
     std::uint16_t flags;                     // or-ed into +0xdc
+    std::int16_t byte_4c = -1, byte_e6 = -1;  // +0x4c, +0xe6 (inferred: +0xe6 arms the tie check, daily_update)
 };
 // The first season's fixture list by club name: `pairings` holds the same number of matches for each date, in the
 // order the original files them (the home club first).
@@ -124,6 +130,69 @@ enum class MovePlaces : std::uint8_t {
     table,              // the base class's places (0x104aa340): the standings row + 1
     promotion_playoff,  // the same, then the first playoff stage's entrants: its winner 2, the runner-up 3, the rest from 4
 };
+// How the league's playoff stages live.
+enum class PlayoffFormat : std::uint8_t {
+    // Serie C: the stages array is made with the league (one per Rules stage); each season deletes the stage objects
+    // and keeps the array; the stages are the fixed places' promotion playoff and playout.
+    fixed_places,
+    // Serie A and B: no stage until a daily update finds clubs level on points across a zone boundary; then one
+    // tie-break stage (TieBreaks). Each season frees the array (the objects stay: a quirk of the original) and
+    // re-arms the check (+0x49 1); the tie count is saved with the league (+0xec, load/save_extra).
+    tie_breaks,
+};
+// The tie-break play-offs (Serie A and B). The zone of each place is a byte: rows i and i+1 level on points (+0x1c)
+// in different zones play off. `zones` is the shipped table (the module's TOC data, read there while it is this);
+// with `european` the zones are refilled from the nation's European places (UEFA_SEEDING 0x104b7e30: the Champions
+// League places 2, the UEFA Cup places 3, two Intertoto places 4) and the relegation places (5, from `last_place`
+// down).
+struct TieBreaks {
+    std::span<const std::uint8_t> zones;
+    bool european;
+    std::uint8_t last_place;
+    bool first_tie_only;       // daily_update: the first tie found is sorted and the check stops (Serie A)
+    bool resort_on_result;     // club_event: the table is sorted before a tie-break winner moves up (Serie A)
+    bool settle_without_ties;  // the playoff with no tie left calls vt +0x9c (Serie A)
+};
+// A season driver's pyramid (Serie A runs the Italian divisions' rollover). Levels are indices into
+// Binding::pyramid's cells. An optional level (Serie C2: present when its first division has an object) switches
+// the branches marked `optional`.
+struct Exchange {  // 0x104a9210 between two levels: the upper's and the lower's objects, then r6, 1, r8, r9
+    std::uint8_t upper, lower;
+    std::uint32_t r6, r8, r9;
+};
+// The exchange with a level the game does not play: the clubs of `sources` (with `same_nation`: also their
+// nation's +0x68 the Binding's nation cell) are ranked (COMP_UTIL 0x104635b0) and the best `promoted` join
+// `target`; the clubs marked relegated (row +0x40 = 3) of the `lowest` divisions (rows counted by the first) go to
+// `relegated_to`.
+struct UnplayedExchange {
+    std::array<std::uint8_t, 3> sources;
+    std::uint8_t source_count;
+    bool same_nation;
+    std::uint8_t target, promoted;
+    std::array<std::uint8_t, 3> lowest;
+    std::uint8_t lowest_count, relegated_to;
+};
+// The regional regrouping of a level: its clubs (at most `per_group` times the groups) are sorted (the qsort
+// descriptor of the Binding) and dealt `per_group` to each group in order; with `news`, a club that changes group
+// files the news item 0x13.
+struct Regroup {
+    std::array<std::uint8_t, 3> groups;
+    std::uint8_t group_count, per_group;
+    bool news;
+};
+struct LimitArguments {  // 0x104aa240's r4-r7
+    std::uint32_t value, excluded, included, minimum;
+};
+struct Pyramid {
+    std::uint8_t optional_level;
+    std::span<const std::uint8_t> prepared, prepared_optional;  // link_divisions: their vt +0xac, in order
+    std::span<const Exchange> exchanges, exchanges_optional;
+    UnplayedExchange unplayed, unplayed_optional;  // rank_pass_1 (no optional level), rank_pass_2
+    Regroup groups, groups_optional;               // news_report, sort_pass
+    std::span<const std::uint8_t> limited, limited_optional;  // new_season: 0x104aa240 on these (the second replaces)
+    LimitArguments limit;
+    std::span<const std::uint8_t> seasons, seasons_optional;  // new_season: their vt +0x10 (the second adds)
+};
 struct Rules {
     std::int16_t clubs;
     TableRules table;
@@ -134,16 +203,31 @@ struct Rules {
     ChampionCup champion;
     MovePlaces moves;
     ResultMarks marks;
+    PlayoffFormat playoff_format = PlayoffFormat::fixed_places;
+    const TieBreaks* ties = nullptr;
+    // collect_clubs: the season's prize pool (0x1049f540, its result at +0x28) and the prize news amount
+    // (0x1049f6d0); 0: none.
+    std::uint32_t prize_pool = 0, prize_news = 0;
+    const Pyramid* pyramid = nullptr;
 };
 
 // What every Rules must satisfy for the roles to run (checked at compile time for the checked-in profiles; an
-// authored-pack compiler must check it too). The preset fixtures file the same number of matches on each date.
+// authored-pack compiler must check it too). The preset fixtures file the same number of matches on each date; a
+// tie-break league has its tie rules and one tie-break stage; the tie-break count fits.
 constexpr bool valid(const Rules& rules) {
     const auto& presets = rules.presets;
     if (presets.dates.empty() != presets.pairings.empty()) return false;
     if (!presets.dates.empty() &&
         (presets.pairings.size() < presets.dates.size() || presets.pairings.size() % presets.dates.size() != 0))
         return false;
+    if (rules.table.tie_break_count > rules.table.tie_breaks.size()) return false;
+    if (rules.playoff_format == PlayoffFormat::tie_breaks &&
+        (!rules.ties || rules.ties->zones.empty() || rules.stages.size() != 1 ||
+         rules.stages[0].purpose != StagePurpose::tie_break))
+        return false;
+    if (rules.playoff_format == PlayoffFormat::fixed_places)
+        for (const auto& stage : rules.stages)
+            if (stage.purpose == StagePurpose::tie_break) return false;
     return rules.clubs > 0;
 }
 
@@ -152,8 +236,9 @@ constexpr bool valid(const Rules& rules) {
 enum class Role : std::uint8_t {
     construct, destroy, new_season, advance_stage, create_playoff_stages, stage_calendar, club_event,
     describe_fixture, result_points, configure, prepare_moves, collect_clubs, preset_fixtures,
+    daily_update, load_extra, save_extra, link_divisions, rank_pass_1, rank_pass_2, news_report, sort_pass, sort_clubs,
 };
-inline constexpr std::size_t role_count = std::size_t(Role::preset_fixtures) + 1;
+inline constexpr std::size_t role_count = std::size_t(Role::sort_clubs) + 1;
 // A competition the league links to (configure's +0x1c and +0x20): the word in a TOC cell, or -1 for slot 0. With a
 // nonzero `nation_flag` the link exists only when the record's nation has that bit of its byte +0x120 (the nation's
 // loaded levels, comp_detail.hpp descriptor::nation_loaded), else -1.
@@ -172,15 +257,71 @@ struct PooledName {
     std::string_view name;
     std::uint16_t offset;
 };
-// Source lines of the assertions, per site.
-struct AssertionLines {
-    std::array<std::uint16_t, 5> construct;  // configure, collect_clubs, set_up, sort_standings, the statistics object
-    std::array<std::uint16_t, 3> calendar;   // the table's schedule, the first and the second stage's
-    std::uint16_t collect_clubs;
-    std::array<std::uint16_t, 4> new_season;  // configure, collect_clubs, set_up, sort_standings
-    std::uint16_t advance_stage;
-    std::array<std::uint16_t, 3> playoff;  // the clubs array, the first stage, the second stage
-    std::uint16_t preset_allocation, preset_count;
+// The original's call sites of one role (league_engine_italy_sites.inc, from the listing): each `bl` with the
+// offset of its return address from the routine's entry, sorted by target then address; and its assertion reports
+// (the offset of the `bl 0x10739890`, or of the assert 0x107755c0's `bl`, the frame offsets of the two buffers and
+// the source line) in listing order.
+struct Site {
+    std::uint32_t target;
+    std::uint16_t back;
+};
+struct Check {
+    std::uint16_t at, name, extension, line;
+};
+struct RoleSites {
+    std::span<const Site> calls;
+    std::span<const Check> checks;
+    std::uint16_t frame;  // the routine's frame size (`stwu`): the assertion buffers and stack arguments sit in it
+};
+// The original's r4 and r5 at a tie-break league's configure call in construct (its register allocation).
+enum class ConstructRegisters : std::uint8_t { fixed_stages, one_zero, zero };
+// The frame of a tie-break routine: its zone table and tie list are guest stack the routine reads back (a mutated
+// club count reads past them into the saved registers), so the routine keeps the original's frame image: its size,
+// the first saved register, and the offsets of the zone table, the two seeding outputs (European places at +1, UEFA
+// at +0), the tie list and the stage calendar's two outputs (count, code).
+struct TieFrame {
+    std::uint16_t size;
+    std::uint8_t first_gpr;
+    std::uint16_t zones, seeding, list, count, code;
+};
+// r4-r9 as the original's stores of a playoff stage's last round format leave them (stage_calendar), per stage:
+// a value, `natural` (the last callee's), or `twice_ties` (the tie count doubled, as the sized format stores it).
+inline constexpr std::int64_t natural = -1, twice_ties = -2;
+using StageRegisters = std::array<std::int64_t, 6>;
+// What a register holds at the calls of an exchange with an unplayed level, in its three phases (collecting the
+// level's clubs, promoting the best, relegating): a callee below the promotions reads leftover stack that holds
+// these registers (a saved-register image), so the exchange keeps the original's r19-r31 there (and its frame
+// image). `cell` is the TOC word at `slot`; `caller` leaves the caller's value.
+enum class Held : std::uint8_t { caller, object, lowest_0, lowest_1, lowest_2, list, found, cursor, rows, index, promoted, row, cell };
+struct HeldRegister {
+    Held collect, promote, relegate;
+    std::int32_t slot = 0;
+};
+struct PassRegisters {
+    std::uint16_t frame;
+    std::array<HeldRegister, 13> held;  // r19..r31
+};
+// The TOC cells of a season driver's levels (Pyramid's indices), the cell its same-nation filter compares with, the
+// qsort descriptor its regroupings sort with, and the registers of its two exchanges (rank_pass_1, rank_pass_2).
+// The frame and r26-r31 of a regrouping: the news item it files is a frame buffer whose unwritten bytes are what
+// its earlier callees saved there (the original's registers), so it keeps the original's frame image, buffers and
+// registers at its calls. `record`, `index` and `cursor` are the deal's (the caller's before it).
+enum class GroupHeld : std::uint8_t { caller, record, index, cursor, group_0, group_1, group_2, found, cell };
+struct RegroupRegisters {
+    std::uint16_t frame;
+    std::uint8_t first_gpr;
+    std::uint16_t list, item;
+    std::array<GroupHeld, 6> held;  // r26..r31
+    std::int32_t slot;              // the TOC word a `cell` register holds
+    // r7-r10 at the qsort (they reach it): the records' base, the club count's cell, and the collect loop's leftovers.
+    enum class Left : std::uint8_t { records, club_count, found, index, club };
+    std::array<Left, 4> sort;
+};
+struct PyramidBinding {
+    std::span<const std::int32_t> levels;
+    std::int32_t nation, regroup_order;
+    PassRegisters unplayed, unplayed_optional;
+    RegroupRegisters groups, groups_optional;
 };
 struct Binding {
     std::array<std::uint32_t, role_count> entries;  // 0: the profile has no routine of its own for the role
@@ -188,12 +329,8 @@ struct Binding {
     std::int32_t division_slot;  // the cell of the division's id (collect_clubs)
     Link parent, next;
     std::int32_t champion_cup_slot;  // the cell of the champion's cup id; 0: none
-    // The playoff routine of a clone without the champion step is that many bytes shorter before its first call.
-    std::int32_t playoff_shift;
-    // The offset of the return address of configure's calendar call (the clones' configure differ in length).
-    std::uint16_t configure_calendar_back;
-    // Whether the clone's configure holds the two links and the playoff byte in r8, r9 and r10 at its calendar call
-    // (they reach the virtual call as arguments); C1B's keeps the caller's there.
+    // Whether the clone's configure holds the two links in r8 and r9 and 4 in r10 at its calendar call (they reach
+    // the virtual call as arguments); C1B's keeps the caller's there.
     bool configure_link_registers;
     // The TOC data (r2 + offset, two halfwords) the playoff routine copies as the first stage's seed bytes: the shipped
     // first stage's places. Read there (it is guest memory) while the season's first stage has the shipped places.
@@ -203,7 +340,36 @@ struct Binding {
     bool schedule_freed_first;
     PoolText text;
     std::span<const PooledName> names;
-    AssertionLines lines;
+    std::array<RoleSites, role_count> sites;
+    std::span<const StageRegisters> stage_registers;
+    // Whether the calendar's prologue sign-extends the stage into r8 (`extsb r8,r4`: Serie C), which a stage the
+    // league does not have leaves there.
+    bool stage_in_r8 = false;
+    // Tie-break leagues: the TOC cells of the zone tables daily_update and the playoff copy, and of the seeding object.
+    std::int32_t zones_daily = 0, zones_playoff = 0, seeding = 0;
+    TieFrame daily_frame{}, playoff_frame{};
+    // r6-r10 at daily_update's call of the base class's day (which reads them): what the original's copy of the zone
+    // table left there: 0-3 its k-th word, 4 its halfword +0x10, 5 the table's address, -1 the caller's.
+    std::array<std::int8_t, 5> daily_zone_registers{-1, -1, -1, -1, -1};
+    // A tie-break league's club_event keeps its arguments in non-volatile registers (and saves r13-r31: its frame
+    // image) where the base class's outcome routine it calls finds them in leftover stack: the register of each
+    // argument (0: none).
+    struct EventRegisters {
+        std::uint8_t object, club, event, fixture;
+    } event_registers{};
+    // r4-r10 at the tie result's final virtual calls (their targets read them), by the path the move took: the
+    // winner swapped with the row above, moved with the row below, or no move. The sources are the original's
+    // register allocation: `row_byte`/`row_half` read the moved row before the swap at `offset`.
+    enum class Left : std::uint8_t {
+        natural, count_offset, count, one, event, fixture, standings, row_offset, row_byte, row_half,
+    };
+    struct EventLeft {
+        Left swap, below, none;
+        std::uint8_t offset = 0;
+    };
+    std::array<EventLeft, 7> event_left{};
+    ConstructRegisters construct_registers = ConstructRegisters::fixed_stages;
+    const PyramidBinding* pyramid = nullptr;
 
     constexpr std::uint32_t entry(Role role) const { return entries[std::size_t(role)]; }
 };
@@ -218,8 +384,20 @@ struct Profile {
 
 // The Rules of the season the league object is in (its year halfword), as the registry resolves them.
 const Rules& season_rules(Cpu&, const Profile&, std::uint32_t league);
+// The parts of the roles a policy adds (league_engine_ties.cpp, league_engine_pyramid.cpp).
+struct Calls;
+void create_tie_break_stage(Cpu&, const Profile&, std::uint32_t league);
+std::uint32_t tie_break_event(Cpu&, const Profile&, std::uint32_t league, std::uint32_t club, std::int8_t event,
+                              std::int8_t stage, std::uint32_t fixture);
+// A season driver's new season before its own (vt +0xb8 at glue site `glue`, the exchanges, the regroupings) and
+// after its set-up (the limits, the lower levels' seasons from glue site `glue`, which it moves past their sites).
+void begin_pyramid_season(Cpu&, const Profile&, std::uint32_t league, const Calls&, std::size_t glue);
+void end_pyramid_season(Cpu&, const Profile&, std::uint32_t league, const Calls&, std::size_t& glue);
 // The guest address of a pool name the binding lists (a logic error for a name it does not).
 std::uint32_t pooled_name(Cpu&, const Profile&, std::string_view name);
+// The return address of the original's `nth` `bl target` in `role` (listing order; past the last, the last: an
+// authored rule can make more calls than the shipped code). A logic error for a target the role never calls.
+std::uint32_t back(const Profile&, Role, std::uint32_t target, std::size_t nth = 0);
 
 // ---- The guest stack ----------------------------------------------------------------------------------------------
 
@@ -252,14 +430,21 @@ private:
     int exceptions_;
 };
 
-// The original's assertion report at `site` (the offset of its `bl 0x10739890` from the role's entry), with the
-// module's pool and the two buffers at the frame offsets the original passes. It clears the success flag.
-inline void report(Cpu& c, const Profile& p, const StackFrame& frame, std::uint32_t site, std::uint32_t name,
-                   std::uint32_t extension, std::uint32_t line) {
+// The role's frame, the size of the original's (Binding::sites).
+inline StackFrame role_frame(Cpu& c, const Profile& p, Role role) {
+    return StackFrame(c, p.binding.sites[std::size_t(role)].frame);
+}
+// The original's assertion report `nth` of `role` (its site, its buffers in this frame, its line), with the
+// module's pool. It clears the success flag.
+inline void report(Cpu& c, const Profile& p, std::uint32_t frame_base, Role role, std::size_t nth) {
+    const auto& check = p.binding.sites[std::size_t(role)].checks[nth];
     const auto pool = c.toc(p.binding.pool_slot);
     const auto& text = p.binding.text;
-    guest::report_assertion(c, {site, pool + text.file, pool + text.format, pool + text.title, frame.at(name),
-                                frame.at(extension), line});
+    guest::report_assertion(c, {p.binding.entry(role) + check.at, pool + text.file, pool + text.format, pool + text.title,
+                                frame_base + check.name, frame_base + check.extension, check.line});
+}
+inline void report(Cpu& c, const Profile& p, const StackFrame& frame, Role role, std::size_t nth) {
+    report(c, p, frame.at(0), role, nth);
 }
 
 // `bl target` from the original's call site whose next instruction is `back`, made as the original's page makes it:
@@ -308,8 +493,31 @@ inline constexpr std::uint32_t
     league_construct = 0x1049e4f0, league_destroy = 0x1049e600, sort_standings = 0x1049eb30, set_up = 0x104a00a0,
     place_club = 0x104a60e0, free_standings = 0x104a6660, touch_clubs = 0x104aa3a0, preset_fixture = 0x104aab30,
     round_date = 0x104a9810, match_slot = 0x104a9890, draw_date = 0x104854f0, fixture_date = 0x10485570,
-    stage_construct = 0x104bc3c0, advance_round = 0x1047ef50, fate_text = 0x10450030, interpolated_share = 0x10476780;
+    stage_construct = 0x104bc3c0, advance_round = 0x1047ef50, fate_text = 0x10450030, interpolated_share = 0x10476780,
+    glue = 0x10781320,              // a virtual call (comp::virtual_call)
+    prize_total = 0x1049f540, prize_news = 0x1049f6d0, record_place = 0x104a47f0, base_daily = 0x104a1540,
+    read_file = 0x10775fe0, write_file = 0x10776360,   // fread, fwrite
+    seeding = 0x104b7e30,           // UEFA_SEEDING: a nation's European places (two bytes out)
+    head_to_head = 0x1049f030, qsort = 0x10768300, standing = 0x1049ea00,
+    move_in = 0x1049f780, move_out = 0x1049f8e0,  // (driver, club, record, 1): a club into / out of a division (inferred)
+    rank_clubs = 0x104635b0,        // COMP_UTIL: (clubs, count, wanted): the best `wanted` first (inferred)
+    exchange = 0x104a9210, limit_club_byte = 0x104aa240,
+    news_enabled = 0x102cdbf0, news_start = 0x102bdf90, news_field = 0x102cb4b0, news_file = 0x102cc140;
 }
+// A role's calls at the original's sites: the `nth` `bl target` of the role (Binding::sites).
+struct Calls {
+    Cpu& c;
+    const Profile& p;
+    Role role;
+    std::uint32_t at(std::uint32_t target, std::size_t nth = 0) const { return back(p, role, target, nth); }
+    std::uint32_t operator()(std::uint32_t target, std::size_t nth, std::initializer_list<std::uint32_t> arguments = {}) const {
+        return call(c, target, at(target, nth), arguments);
+    }
+    // The `nth` call through the pointer glue: the virtual `slot` of the first argument's object.
+    std::uint32_t virtual_call(std::uint32_t slot, std::size_t nth, std::initializer_list<std::uint32_t> arguments) const {
+        return comp::virtual_call(c, slot, at(callee::glue, nth), arguments);
+    }
+};
 // The base competition's success flag (cleared by every assertion).
 inline constexpr std::int32_t success_slot = comp::toc::success;
 

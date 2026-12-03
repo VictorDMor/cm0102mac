@@ -6,3 +6,4 @@
 // 0x10548210, the callback the seven preset_fixtures hand to 0x104aab30 (descriptor 0x108baeec), belongs to none of the 95 and is never listed.
 // Each block appends the #include of its league_engine_routines_<block>.inc below.
 #include "league_engine_routines_serie_c.inc"
+#include "league_engine_routines_serie_ab.inc"

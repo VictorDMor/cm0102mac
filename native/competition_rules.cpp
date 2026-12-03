@@ -80,6 +80,7 @@ constexpr std::array wired{RuleCompetition::english_leagues, RuleCompetition::cr
                            RuleCompetition::croatian_cup, RuleCompetition::croatian_super_cup,
                            // The league engine's Italian series read their Rules at each season setup
                            // (league_engine::season_rules). No timeline entry yet.
+                           RuleCompetition::italian_serie_a, RuleCompetition::italian_serie_b,
                            RuleCompetition::italian_serie_c1a, RuleCompetition::italian_serie_c1b,
                            RuleCompetition::italian_serie_c2a, RuleCompetition::italian_serie_c2b,
                            RuleCompetition::italian_serie_c2c};

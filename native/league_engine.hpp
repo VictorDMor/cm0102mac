@@ -18,8 +18,8 @@ namespace cm::aot::league_engine {
 using guest::Cpu;
 struct Profile;
 namespace italy {
-// The five Serie C divisions (league_engine_italy.cpp).
-extern const Profile serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c;
+// The seven Italian series (league_engine_italy.cpp).
+extern const Profile serie_a, serie_b, serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c;
 }
 
 // The constructor (called by SETUP 0x103526a0): the league object with `year` (a halfword) and the competition
@@ -50,6 +50,23 @@ void describe_fixture(Cpu&, const Profile&, std::uint32_t league, std::uint32_t 
 // Virtual +0x70: the three bytes of `club`'s statistics row (+0x76..+0x78), remapped for the playoff zones.
 void result_points(Cpu&, const Profile&, std::uint32_t league, std::uint32_t club, std::int8_t kind, std::uint32_t first,
                    std::uint32_t second, std::uint32_t third);
+// Virtual +0x1c: the base class's day (0x104a1540: `day` r4 and `flag` r5 pass through), then in a tie-break league
+// the check for clubs level on points across a zone boundary (TieBreaks): their order settled, and a tie-break stage
+// started (+0x2c 1, vt +0x30), or the check disarmed (vt +0x9c). Returns the base's result.
+std::uint32_t daily_update(Cpu&, const Profile&, std::uint32_t league, std::uint32_t day, std::uint32_t flag);
+// Virtual +0x28 / +0x2c: the league's own byte of the save (the tie count +0xec). Load returns 1.
+std::uint32_t load_extra(Cpu&, const Profile&, std::uint32_t league, std::uint32_t file);
+void save_extra(Cpu&, const Profile&, std::uint32_t league, std::uint32_t file);
+// Virtual +0xb8 of a season driver (Serie A): every level's move places (vt +0xac) and the exchanges between levels.
+void link_divisions(Cpu&, const Profile&, std::uint32_t league);
+// A season driver's exchange with a level the game does not play (Pyramid::unplayed, or with `optional_level`
+// present Pyramid::unplayed_optional: ITA_SER_A's 0x10543c10 and 0x10543e70).
+void exchange_with_unplayed(Cpu&, const Profile&, std::uint32_t league, bool optional_level);
+// A season driver's regional regrouping (Pyramid::groups with news, 0x10544430; Pyramid::groups_optional, 0x105445a0).
+void regroup(Cpu&, const Profile&, std::uint32_t league, bool optional_level);
+// The clubs level on `points` (a halfword): head-to-head first (0x1049f030), then sorted (qsort with the league's
+// order 2) and every row's slot byte renumbered.
+void sort_tied_clubs(Cpu&, const Profile&, std::uint32_t league, std::uint32_t points);
 // Virtual +0x94: the season's format (places, points, links) and its schedule. Returns 1.
 std::uint32_t configure(Cpu&, const Profile&, std::uint32_t league);
 // Virtual +0xac: the clubs' final places before the moves between divisions.

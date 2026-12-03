@@ -33,3 +33,21 @@
 0x10566500,  // serie_c2c club_event: vt +0x4c: no direct caller; the 3 glue sites loading slot 0x4c read none of r4-r10 after the call (engine/virtual_after.py)
 0x10566730,  // serie_c2c describe_fixture: vt +0x50: no direct caller; the 2 glue sites loading slot 0x50 read none of r4-r10 after the call (engine/virtual_after.py)
 0x105669c0,  // serie_c2c preset_fixtures: its only caller (construct) reads none after it (register_contract.py --after); no virtual slot
+0x105413d0,  // serie_a construct: only caller SETUP (0x103526a0) reads none of r4-r10 after it (register_contract.py --after)
+0x10542b00,  // serie_a collect_clubs: its two callers (construct, new_season) read only r3 after it (register_contract.py --after); no virtual slot
+0x105432a0,  // serie_a create_playoff_stages: its only caller (advance_stage, whose own return is compared) reads none after it (register_contract.py --after)
+0x10543780,  // serie_a club_event: vt +0x4c: no direct caller; the 3 glue sites loading slot 0x4c read none of r4-r10 after the call (engine/virtual_after.py)
+0x10543c10,  // serie_a rank_pass_1: its only caller (new_season) reads none after it (register_contract.py --after); no virtual slot
+0x10543e70,  // serie_a rank_pass_2: its only caller (new_season) reads none after it (register_contract.py --after); no virtual slot
+0x10544430,  // serie_a news_report: its only caller (new_season) reads none after it (register_contract.py --after); no virtual slot
+0x105445a0,  // serie_a sort_pass: its only caller (new_season) reads none after it (register_contract.py --after); no virtual slot
+0x10544b80,  // serie_a load_extra: vt +0x28: no direct caller; the 4 glue sites loading slot 0x28 read none of r4-r10 after the call (engine/virtual_after.py)
+0x10544bc0,  // serie_a save_extra: vt +0x2c: no direct caller; the 4 glue sites loading slot 0x2c read none of r4-r10 after the call (engine/virtual_after.py)
+0x10544bf0,  // serie_a preset_fixtures: its only caller (construct) reads none after it (register_contract.py --after); no virtual slot
+0x10548240,  // serie_b construct: only caller SETUP (0x103526a0) reads none of r4-r10 after it (register_contract.py --after)
+0x10549be0,  // serie_b collect_clubs: its two callers (construct, new_season) read only r3 after it (register_contract.py --after); no virtual slot
+0x1054a180,  // serie_b create_playoff_stages: its only caller (advance_stage, whose own return is compared) reads none after it (register_contract.py --after)
+0x1054a470,  // serie_b club_event: vt +0x4c: no direct caller; the 3 glue sites loading slot 0x4c read none of r4-r10 after the call (engine/virtual_after.py)
+0x1054ab60,  // serie_b load_extra: vt +0x28: no direct caller; the 4 glue sites loading slot 0x28 read none of r4-r10 after the call (engine/virtual_after.py)
+0x1054aba0,  // serie_b save_extra: vt +0x2c: no direct caller; the 4 glue sites loading slot 0x2c read none of r4-r10 after the call (engine/virtual_after.py)
+0x1054abd0,  // serie_b preset_fixtures: its only caller (construct) reads none after it (register_contract.py --after); no virtual slot

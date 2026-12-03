@@ -95,10 +95,12 @@ extern const Profile cm0102, cm0001_389, si_3968;
 namespace league_engine {
 struct Rules;
 namespace italy {
-extern const Rules serie_c1a_rules, serie_c1b_rules, serie_c2a_rules, serie_c2b_rules, serie_c2c_rules;
+extern const Rules serie_a_rules, serie_b_rules, serie_c1a_rules, serie_c1b_rules, serie_c2a_rules, serie_c2b_rules, serie_c2c_rules;
 }
 }
 struct ItalianLeagueRules {
+    const league_engine::Rules* serie_a = &league_engine::italy::serie_a_rules;
+    const league_engine::Rules* serie_b = &league_engine::italy::serie_b_rules;
     const league_engine::Rules* serie_c1a = &league_engine::italy::serie_c1a_rules;
     const league_engine::Rules* serie_c1b = &league_engine::italy::serie_c1b_rules;
     const league_engine::Rules* serie_c2a = &league_engine::italy::serie_c2a_rules;
@@ -164,6 +166,8 @@ enum class RuleCompetition {
     croatian_second,
     croatian_cup,
     croatian_super_cup,
+    italian_serie_a,
+    italian_serie_b,
     italian_serie_c1a,
     italian_serie_c1b,
     italian_serie_c2a,

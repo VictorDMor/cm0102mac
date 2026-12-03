@@ -42,7 +42,7 @@ constexpr PlayoffStage serie_c_playoffs[] = {
 namespace tie_break = league_base::table::tie_break;
 // configure (+0x94): two legs, 3 and 1 points, goal difference then goals scored; one club up and a four-club
 // playoff, one club down and the playout; seven named substitutes, three used.
-constexpr TableRules serie_c_table{2, 1, 3, 1, 2, {tie_break::goal_difference, tie_break::goals_scored, 0},
+constexpr TableRules serie_c_table{2, 1, 3, 1, 2, {tie_break::goal_difference, tie_break::goals_scored, 0, 0}, 3,
                                    1, 4, 4, 1, 7, 3, 0x40};
 // result_points (+0x70): the promotion playoff's places 2-5 and the playout's 14-17 (inferred).
 constexpr ResultMarks serie_c_marks{{{{2, 6}, {14, 18}}}, {14, 16}};
@@ -803,53 +803,480 @@ constexpr Pairing c2c_pairings[] = {
     {"PaternÚ", "Tricase"},
 };
 
-constexpr AssertionLines c_lines(std::array<std::uint16_t, 5> construct, std::array<std::uint16_t, 3> calendar,
-                                 std::uint16_t collect, std::array<std::uint16_t, 4> new_season, std::uint16_t advance,
-                                 std::array<std::uint16_t, 3> playoff, std::uint16_t preset_allocation,
-                                 std::uint16_t preset_count) {
-    return {construct, calendar, collect, new_season, advance, playoff, preset_allocation, preset_count};
-}
-constexpr std::array<std::uint16_t, 5> c1a_construct{0x49, 0x50, 0x5a, 0x63, 0x6a};
-constexpr std::array<std::uint16_t, 3> c1a_calendar{0xab, 0x155, 0x18f};
-constexpr std::array<std::uint16_t, 4> c1a_new_season{0x220, 0x227, 0x22d, 0x234};
-// The pools' texts: every Serie C pool starts with its 15-character file name.
+// ---- Serie A and B -------------------------------------------------------------------------------------------------
+
+// The televised rounds' match slots (0x104a9890: three signed bytes and a word); the other rounds have one, unscheduled.
+constexpr MatchSlot serie_a_tv_slots[] = {{6, 2, 2, 0}, {5, 2, 2, 0}, {-1, -1, -1, 0}};
+constexpr LeagueRound serie_a_calendar[] = {
+    {{28, 7, false, 6}, 1, serie_a_tv_slots}, {{9, 8, false, 6}, 1, serie_a_tv_slots},
+    {{16, 8, false, 6}, 1, serie_a_tv_slots}, {{23, 8, false, 6}, 1, serie_a_tv_slots},
+    {{30, 8, false, 6}, 1, serie_a_tv_slots}, {{10, 9, false, 6}, 1, serie_a_tv_slots},
+    {{14, 9, false, 6}, 1, serie_a_tv_slots}, {{21, 9, false, 6}, 1, serie_a_tv_slots},
+    {{28, 9, false, 6}, 1, serie_a_tv_slots}, {{4, 10, false, 6}, 1, serie_a_tv_slots},
+    {{18, 10, false, 6}, 1, serie_a_tv_slots}, {{25, 10, false, 6}, 1, serie_a_tv_slots},
+    {{2, 11, false, 6}, 1, serie_a_tv_slots}, {{9, 11, false, 6}, 1, serie_a_tv_slots},
+    {{16, 11, false, 6}, 1, serie_a_tv_slots}, {{6, 0, true, 2}, 2}, {{13, 0, true, 6}, 1, serie_a_tv_slots},
+    {{20, 0, true, 6}, 1, serie_a_tv_slots}, {{27, 0, true, 6}, 1, serie_a_tv_slots},
+    {{3, 1, true, 6}, 1, serie_a_tv_slots}, {{10, 1, true, 6}, 1, serie_a_tv_slots},
+    {{17, 1, true, 6}, 1, serie_a_tv_slots}, {{24, 1, true, 6}, 1, serie_a_tv_slots},
+    {{3, 2, true, 6}, 1, serie_a_tv_slots}, {{10, 2, true, 6}, 1, serie_a_tv_slots},
+    {{17, 2, true, 6}, 1, serie_a_tv_slots}, {{24, 2, true, 6}, 1, serie_a_tv_slots}, {{30, 2, true, 5}, 1},
+    {{7, 3, true, 6}, 1, serie_a_tv_slots}, {{14, 3, true, 6}, 1, serie_a_tv_slots}, {{21, 3, true, 6}, 1},
+    {{28, 3, true, 6}, 1}, {{5, 4, true, 6}, 1}, {{12, 4, true, 6}, 1},
+};
+// The club names of ITA_SER_A.CPP's string pool the preset fixtures pass (pool offsets).
+constexpr PooledName a_names[] = {
+    {"Bologna", 0x21}, {"Atalanta", 0x29}, {"Brescia", 0x32}, {"Milan", 0x3a}, {"Fiorentina", 0x40}, {"Chievo", 0x4b},
+    {"Inter", 0x52}, {"Perugia", 0x58}, {"Juventus", 0x60}, {"Venezia", 0x69}, {"Lazio", 0x71}, {"Piacenza", 0x77},
+    {"Lecce", 0x80}, {"Parma", 0x86}, {"Udinese", 0x8c}, {"Torino", 0x94}, {"Verona", 0x9b}, {"Roma", 0xa2},
+};
+// Serie A: the 2001/02 fixture list, 9 matches a round (zero-based months, as DATE.CPP takes them).
+constexpr PresetDate a_dates[] = {
+    {28, 7, 2001}, {9, 8, 2001}, {16, 8, 2001}, {23, 8, 2001}, {30, 8, 2001}, {10, 9, 2001}, {14, 9, 2001},
+    {21, 9, 2001}, {28, 9, 2001}, {4, 10, 2001}, {18, 10, 2001}, {25, 10, 2001}, {2, 11, 2001}, {9, 11, 2001},
+    {16, 11, 2001}, {6, 0, 2002}, {13, 0, 2002}, {20, 0, 2002}, {27, 0, 2002}, {3, 1, 2002}, {10, 1, 2002},
+    {17, 1, 2002}, {24, 1, 2002}, {3, 2, 2002}, {10, 2, 2002}, {17, 2, 2002}, {24, 2, 2002}, {30, 2, 2002},
+    {7, 3, 2002}, {14, 3, 2002}, {21, 3, 2002}, {28, 3, 2002}, {5, 4, 2002}, {12, 4, 2002},
+};
+constexpr Pairing a_pairings[] = {
+    // round 1: 28 Aug 2001
+    {"Bologna", "Atalanta"}, {"Brescia", "Milan"}, {"Fiorentina", "Chievo"}, {"Inter", "Perugia"},
+    {"Juventus", "Venezia"}, {"Lazio", "Piacenza"}, {"Lecce", "Parma"}, {"Udinese", "Torino"}, {"Verona", "Roma"},
+    // round 2: 9 Sep 2001
+    {"Atalanta", "Juventus"}, {"Chievo", "Bologna"}, {"Milan", "Fiorentina"}, {"Parma", "Inter"},
+    {"Perugia", "Lazio"}, {"Piacenza", "Lecce"}, {"Roma", "Udinese"}, {"Torino", "Brescia"}, {"Venezia", "Verona"},
+    // round 3: 16 Sep 2001
+    {"Bologna", "Parma"}, {"Brescia", "Lecce"}, {"Fiorentina", "Atalanta"}, {"Inter", "Venezia"},
+    {"Juventus", "Chievo"}, {"Lazio", "Torino"}, {"Piacenza", "Roma"}, {"Udinese", "Milan"}, {"Verona", "Perugia"},
+    // round 4: 23 Sep 2001
+    {"Atalanta", "Verona"}, {"Chievo", "Piacenza"}, {"Lecce", "Juventus"}, {"Milan", "Lazio"}, {"Parma", "Brescia"},
+    {"Perugia", "Udinese"}, {"Roma", "Fiorentina"}, {"Torino", "Inter"}, {"Venezia", "Bologna"},
+    // round 5: 30 Sep 2001
+    {"Brescia", "Atalanta"}, {"Fiorentina", "Venezia"}, {"Inter", "Bologna"}, {"Juventus", "Roma"},
+    {"Lazio", "Parma"}, {"Perugia", "Milan"}, {"Piacenza", "Torino"}, {"Udinese", "Chievo"}, {"Verona", "Lecce"},
+    // round 6: 10 Oct 2001
+    {"Atalanta", "Milan"}, {"Bologna", "Udinese"}, {"Chievo", "Lazio"}, {"Fiorentina", "Juventus"},
+    {"Inter", "Verona"}, {"Lecce", "Perugia"}, {"Roma", "Brescia"}, {"Torino", "Parma"}, {"Venezia", "Piacenza"},
+    // round 7: 14 Oct 2001
+    {"Brescia", "Chievo"}, {"Juventus", "Torino"}, {"Lazio", "Atalanta"}, {"Lecce", "Fiorentina"},
+    {"Milan", "Venezia"}, {"Parma", "Piacenza"}, {"Perugia", "Roma"}, {"Udinese", "Inter"}, {"Verona", "Bologna"},
+    // round 8: 21 Oct 2001
+    {"Atalanta", "Udinese"}, {"Bologna", "Juventus"}, {"Chievo", "Parma"}, {"Fiorentina", "Verona"},
+    {"Inter", "Milan"}, {"Piacenza", "Brescia"}, {"Roma", "Lecce"}, {"Torino", "Perugia"}, {"Venezia", "Lazio"},
+    // round 9: 28 Oct 2001
+    {"Brescia", "Venezia"}, {"Chievo", "Torino"}, {"Juventus", "Inter"}, {"Lecce", "Atalanta"}, {"Milan", "Bologna"},
+    {"Parma", "Verona"}, {"Perugia", "Piacenza"}, {"Roma", "Lazio"}, {"Udinese", "Fiorentina"},
+    // round 10: 4 Nov 2001
+    {"Atalanta", "Roma"}, {"Bologna", "Fiorentina"}, {"Inter", "Lecce"}, {"Lazio", "Brescia"}, {"Parma", "Perugia"},
+    {"Piacenza", "Udinese"}, {"Torino", "Milan"}, {"Venezia", "Chievo"}, {"Verona", "Juventus"},
+    // round 11: 18 Nov 2001
+    {"Atalanta", "Venezia"}, {"Fiorentina", "Torino"}, {"Juventus", "Parma"}, {"Lecce", "Bologna"},
+    {"Milan", "Piacenza"}, {"Perugia", "Brescia"}, {"Roma", "Inter"}, {"Udinese", "Lazio"}, {"Verona", "Chievo"},
+    // round 12: 25 Nov 2001
+    {"Bologna", "Roma"}, {"Brescia", "Udinese"}, {"Chievo", "Perugia"}, {"Inter", "Fiorentina"},
+    {"Lazio", "Juventus"}, {"Parma", "Milan"}, {"Piacenza", "Atalanta"}, {"Torino", "Verona"}, {"Venezia", "Lecce"},
+    // round 13: 2 Dec 2001
+    {"Atalanta", "Inter"}, {"Bologna", "Torino"}, {"Fiorentina", "Piacenza"}, {"Juventus", "Perugia"},
+    {"Lecce", "Lazio"}, {"Milan", "Chievo"}, {"Roma", "Venezia"}, {"Udinese", "Parma"}, {"Verona", "Brescia"},
+    // round 14: 9 Dec 2001
+    {"Brescia", "Inter"}, {"Chievo", "Lecce"}, {"Lazio", "Fiorentina"}, {"Milan", "Juventus"}, {"Parma", "Roma"},
+    {"Perugia", "Venezia"}, {"Piacenza", "Bologna"}, {"Torino", "Atalanta"}, {"Udinese", "Verona"},
+    // round 15: 16 Dec 2001
+    {"Atalanta", "Parma"}, {"Bologna", "Perugia"}, {"Fiorentina", "Brescia"}, {"Inter", "Chievo"},
+    {"Juventus", "Piacenza"}, {"Lecce", "Torino"}, {"Roma", "Milan"}, {"Venezia", "Udinese"}, {"Verona", "Lazio"},
+    // round 16: 6 Jan 2002
+    {"Brescia", "Juventus"}, {"Chievo", "Roma"}, {"Lazio", "Bologna"}, {"Milan", "Verona"}, {"Parma", "Fiorentina"},
+    {"Perugia", "Atalanta"}, {"Piacenza", "Inter"}, {"Torino", "Venezia"}, {"Udinese", "Lecce"},
+    // round 17: 13 Jan 2002
+    {"Atalanta", "Chievo"}, {"Bologna", "Brescia"}, {"Fiorentina", "Perugia"}, {"Inter", "Lazio"},
+    {"Juventus", "Udinese"}, {"Lecce", "Milan"}, {"Roma", "Torino"}, {"Venezia", "Parma"}, {"Verona", "Piacenza"},
+    // round 18: 20 Jan 2002
+    {"Atalanta", "Bologna"}, {"Milan", "Brescia"}, {"Chievo", "Fiorentina"}, {"Perugia", "Inter"},
+    {"Venezia", "Juventus"}, {"Piacenza", "Lazio"}, {"Parma", "Lecce"}, {"Torino", "Udinese"}, {"Roma", "Verona"},
+    // round 19: 27 Jan 2002
+    {"Juventus", "Atalanta"}, {"Bologna", "Chievo"}, {"Fiorentina", "Milan"}, {"Inter", "Parma"},
+    {"Lazio", "Perugia"}, {"Lecce", "Piacenza"}, {"Udinese", "Roma"}, {"Brescia", "Torino"}, {"Verona", "Venezia"},
+    // round 20: 3 Feb 2002
+    {"Parma", "Bologna"}, {"Lecce", "Brescia"}, {"Atalanta", "Fiorentina"}, {"Venezia", "Inter"},
+    {"Chievo", "Juventus"}, {"Torino", "Lazio"}, {"Roma", "Piacenza"}, {"Milan", "Udinese"}, {"Perugia", "Verona"},
+    // round 21: 10 Feb 2002
+    {"Verona", "Atalanta"}, {"Piacenza", "Chievo"}, {"Juventus", "Lecce"}, {"Lazio", "Milan"}, {"Brescia", "Parma"},
+    {"Udinese", "Perugia"}, {"Fiorentina", "Roma"}, {"Inter", "Torino"}, {"Bologna", "Venezia"},
+    // round 22: 17 Feb 2002
+    {"Atalanta", "Brescia"}, {"Venezia", "Fiorentina"}, {"Bologna", "Inter"}, {"Roma", "Juventus"},
+    {"Parma", "Lazio"}, {"Milan", "Perugia"}, {"Torino", "Piacenza"}, {"Chievo", "Udinese"}, {"Lecce", "Verona"},
+    // round 23: 24 Feb 2002
+    {"Milan", "Atalanta"}, {"Udinese", "Bologna"}, {"Lazio", "Chievo"}, {"Juventus", "Fiorentina"},
+    {"Verona", "Inter"}, {"Perugia", "Lecce"}, {"Brescia", "Roma"}, {"Parma", "Torino"}, {"Piacenza", "Venezia"},
+    // round 24: 3 Mar 2002
+    {"Chievo", "Brescia"}, {"Torino", "Juventus"}, {"Atalanta", "Lazio"}, {"Fiorentina", "Lecce"},
+    {"Venezia", "Milan"}, {"Piacenza", "Parma"}, {"Roma", "Perugia"}, {"Inter", "Udinese"}, {"Bologna", "Verona"},
+    // round 25: 10 Mar 2002
+    {"Udinese", "Atalanta"}, {"Juventus", "Bologna"}, {"Parma", "Chievo"}, {"Verona", "Fiorentina"},
+    {"Milan", "Inter"}, {"Brescia", "Piacenza"}, {"Lecce", "Roma"}, {"Perugia", "Torino"}, {"Lazio", "Venezia"},
+    // round 26: 17 Mar 2002
+    {"Venezia", "Brescia"}, {"Torino", "Chievo"}, {"Inter", "Juventus"}, {"Atalanta", "Lecce"}, {"Bologna", "Milan"},
+    {"Verona", "Parma"}, {"Piacenza", "Perugia"}, {"Lazio", "Roma"}, {"Fiorentina", "Udinese"},
+    // round 27: 24 Mar 2002
+    {"Roma", "Atalanta"}, {"Fiorentina", "Bologna"}, {"Lecce", "Inter"}, {"Brescia", "Lazio"}, {"Perugia", "Parma"},
+    {"Udinese", "Piacenza"}, {"Milan", "Torino"}, {"Chievo", "Venezia"}, {"Juventus", "Verona"},
+    // round 28: 30 Mar 2002
+    {"Venezia", "Atalanta"}, {"Torino", "Fiorentina"}, {"Parma", "Juventus"}, {"Bologna", "Lecce"},
+    {"Piacenza", "Milan"}, {"Brescia", "Perugia"}, {"Inter", "Roma"}, {"Lazio", "Udinese"}, {"Chievo", "Verona"},
+    // round 29: 7 Apr 2002
+    {"Roma", "Bologna"}, {"Udinese", "Brescia"}, {"Perugia", "Chievo"}, {"Fiorentina", "Inter"},
+    {"Juventus", "Lazio"}, {"Milan", "Parma"}, {"Atalanta", "Piacenza"}, {"Verona", "Torino"}, {"Lecce", "Venezia"},
+    // round 30: 14 Apr 2002
+    {"Inter", "Atalanta"}, {"Torino", "Bologna"}, {"Piacenza", "Fiorentina"}, {"Perugia", "Juventus"},
+    {"Lazio", "Lecce"}, {"Chievo", "Milan"}, {"Venezia", "Roma"}, {"Parma", "Udinese"}, {"Brescia", "Verona"},
+    // round 31: 21 Apr 2002
+    {"Inter", "Brescia"}, {"Lecce", "Chievo"}, {"Fiorentina", "Lazio"}, {"Juventus", "Milan"}, {"Roma", "Parma"},
+    {"Venezia", "Perugia"}, {"Bologna", "Piacenza"}, {"Atalanta", "Torino"}, {"Verona", "Udinese"},
+    // round 32: 28 Apr 2002
+    {"Parma", "Atalanta"}, {"Perugia", "Bologna"}, {"Brescia", "Fiorentina"}, {"Chievo", "Inter"},
+    {"Piacenza", "Juventus"}, {"Torino", "Lecce"}, {"Milan", "Roma"}, {"Udinese", "Venezia"}, {"Lazio", "Verona"},
+    // round 33: 5 May 2002
+    {"Juventus", "Brescia"}, {"Roma", "Chievo"}, {"Bologna", "Lazio"}, {"Verona", "Milan"}, {"Fiorentina", "Parma"},
+    {"Atalanta", "Perugia"}, {"Inter", "Piacenza"}, {"Venezia", "Torino"}, {"Lecce", "Udinese"},
+    // round 34: 12 May 2002
+    {"Chievo", "Atalanta"}, {"Brescia", "Bologna"}, {"Perugia", "Fiorentina"}, {"Lazio", "Inter"},
+    {"Udinese", "Juventus"}, {"Milan", "Lecce"}, {"Torino", "Roma"}, {"Parma", "Venezia"}, {"Piacenza", "Verona"},
+};
+// The televised rounds' match slots (0x104a9890: three signed bytes and a word); the other rounds have one, unscheduled.
+constexpr MatchSlot serie_b_tv_slots[] = {{4, 2, 2, 0}, {0, 2, 2, 0}, {-1, -1, -1, 0}};
+constexpr LeagueRound serie_b_calendar[] = {
+    {{29, 7, false, 6}, 1, serie_b_tv_slots}, {{5, 8, false, 6}, 1, serie_b_tv_slots},
+    {{12, 8, false, 6}, 1, serie_b_tv_slots}, {{19, 8, false, 6}, 1, serie_b_tv_slots},
+    {{26, 8, false, 6}, 1, serie_b_tv_slots}, {{3, 9, false, 6}, 1, serie_b_tv_slots},
+    {{10, 9, false, 6}, 1, serie_b_tv_slots}, {{17, 9, false, 6}, 1, serie_b_tv_slots},
+    {{24, 9, false, 6}, 1, serie_b_tv_slots}, {{31, 9, false, 6}, 1, serie_b_tv_slots},
+    {{7, 10, false, 6}, 1, serie_b_tv_slots}, {{14, 10, false, 6}, 1, serie_b_tv_slots},
+    {{21, 10, false, 6}, 1, serie_b_tv_slots}, {{28, 10, false, 6}, 1, serie_b_tv_slots},
+    {{5, 11, false, 6}, 1, serie_b_tv_slots}, {{12, 11, false, 6}, 1, serie_b_tv_slots},
+    {{19, 11, false, 6}, 1, serie_b_tv_slots}, {{6, 0, true, 3}, 2}, {{9, 0, true, 6}, 1, serie_b_tv_slots},
+    {{16, 0, true, 6}, 1, serie_b_tv_slots}, {{19, 0, true, 6}, 1}, {{23, 0, true, 6}, 1, serie_b_tv_slots},
+    {{30, 0, true, 6}, 1, serie_b_tv_slots}, {{6, 1, true, 6}, 1, serie_b_tv_slots},
+    {{13, 1, true, 6}, 1, serie_b_tv_slots}, {{20, 1, true, 6}, 1, serie_b_tv_slots},
+    {{27, 1, true, 6}, 1, serie_b_tv_slots}, {{5, 2, true, 6}, 1, serie_b_tv_slots},
+    {{12, 2, true, 6}, 1, serie_b_tv_slots}, {{19, 2, true, 6}, 1, serie_b_tv_slots},
+    {{26, 2, true, 6}, 1, serie_b_tv_slots}, {{2, 3, true, 6}, 1, serie_b_tv_slots},
+    {{9, 3, true, 6}, 1, serie_b_tv_slots}, {{16, 3, true, 6}, 1, serie_b_tv_slots},
+    {{23, 3, true, 6}, 1, serie_b_tv_slots}, {{30, 3, true, 6}, 1}, {{7, 4, true, 6}, 1}, {{14, 4, true, 6}, 1},
+};
+// The club names of ITA_SER_B.CPP's string pool the preset fixtures pass (pool offsets).
+constexpr PooledName b_names[] = {
+    {"Ancona", 0x21}, {"Reggina", 0x28}, {"Cagliari", 0x30}, {"Messina", 0x39}, {"Como", 0x41}, {"Crotone", 0x46},
+    {"Cosenza", 0x4e}, {"Cittadella", 0x56}, {"Empoli", 0x61}, {"Palermo", 0x68}, {"Genoa", 0x70}, {"Napoli", 0x76},
+    {"Modena", 0x7d}, {"Bari", 0x84}, {"Salernitana", 0x89}, {"Sampdoria", 0x95}, {"Ternana", 0x9f}, {"Siena", 0xa7},
+    {"Vicenza", 0xad}, {"Pistoiese", 0xb5},
+};
+// Serie B: the 2001/02 fixture list, 10 matches a round (zero-based months, as DATE.CPP takes them).
+constexpr PresetDate b_dates[] = {
+    {26, 7, 2001}, {2, 8, 2001}, {9, 8, 2001}, {16, 8, 2001}, {23, 8, 2001}, {30, 8, 2001}, {7, 9, 2001},
+    {10, 9, 2001}, {14, 9, 2001}, {28, 9, 2001}, {4, 10, 2001}, {11, 10, 2001}, {18, 10, 2001}, {25, 10, 2001},
+    {2, 11, 2001}, {9, 11, 2001}, {16, 11, 2001}, {23, 11, 2001}, {6, 0, 2002}, {13, 0, 2002}, {20, 0, 2002},
+    {3, 1, 2002}, {10, 1, 2002}, {17, 1, 2002}, {24, 1, 2002}, {3, 2, 2002}, {10, 2, 2002}, {17, 2, 2002},
+    {30, 2, 2002}, {7, 3, 2002}, {14, 3, 2002}, {21, 3, 2002}, {28, 3, 2002}, {5, 4, 2002}, {12, 4, 2002},
+    {19, 4, 2002}, {26, 4, 2002}, {2, 5, 2002},
+};
+constexpr Pairing b_pairings[] = {
+    // round 1: 26 Aug 2001
+    {"Ancona", "Reggina"}, {"Cagliari", "Messina"}, {"Como", "Crotone"}, {"Cosenza", "Cittadella"},
+    {"Empoli", "Palermo"}, {"Genoa", "Napoli"}, {"Modena", "Bari"}, {"Salernitana", "Sampdoria"},
+    {"Ternana", "Siena"}, {"Vicenza", "Pistoiese"},
+    // round 2: 2 Sep 2001
+    {"Bari", "Empoli"}, {"Cittadella", "Salernitana"}, {"Crotone", "Modena"}, {"Messina", "Ternana"},
+    {"Napoli", "Ancona"}, {"Palermo", "Cagliari"}, {"Pistoiese", "Genoa"}, {"Reggina", "Como"},
+    {"Sampdoria", "Cosenza"}, {"Siena", "Vicenza"},
+    // round 3: 9 Sep 2001
+    {"Ancona", "Siena"}, {"Cagliari", "Bari"}, {"Cosenza", "Ternana"}, {"Empoli", "Messina"}, {"Genoa", "Como"},
+    {"Modena", "Napoli"}, {"Palermo", "Pistoiese"}, {"Reggina", "Sampdoria"}, {"Salernitana", "Crotone"},
+    {"Vicenza", "Cittadella"},
+    // round 4: 16 Sep 2001
+    {"Bari", "Palermo"}, {"Cittadella", "Reggina"}, {"Como", "Salernitana"}, {"Crotone", "Cagliari"},
+    {"Messina", "Ancona"}, {"Napoli", "Vicenza"}, {"Pistoiese", "Cosenza"}, {"Sampdoria", "Empoli"},
+    {"Siena", "Genoa"}, {"Ternana", "Modena"},
+    // round 5: 23 Sep 2001
+    {"Ancona", "Crotone"}, {"Cagliari", "Sampdoria"}, {"Cosenza", "Como"}, {"Empoli", "Napoli"}, {"Genoa", "Messina"},
+    {"Modena", "Siena"}, {"Palermo", "Cittadella"}, {"Reggina", "Bari"}, {"Salernitana", "Pistoiese"},
+    {"Vicenza", "Ternana"},
+    // round 6: 30 Sep 2001
+    {"Bari", "Crotone"}, {"Cittadella", "Empoli"}, {"Como", "Ancona"}, {"Cosenza", "Reggina"}, {"Messina", "Vicenza"},
+    {"Napoli", "Cagliari"}, {"Pistoiese", "Modena"}, {"Sampdoria", "Palermo"}, {"Siena", "Salernitana"},
+    {"Ternana", "Genoa"},
+    // round 7: 7 Oct 2001
+    {"Ancona", "Genoa"}, {"Cagliari", "Siena"}, {"Crotone", "Cittadella"}, {"Empoli", "Pistoiese"},
+    {"Modena", "Como"}, {"Reggina", "Palermo"}, {"Salernitana", "Messina"}, {"Sampdoria", "Bari"},
+    {"Ternana", "Napoli"}, {"Vicenza", "Cosenza"},
+    // round 8: 10 Oct 2001
+    {"Ancona", "Sampdoria"}, {"Como", "Ternana"}, {"Cosenza", "Modena"}, {"Empoli", "Cagliari"},
+    {"Genoa", "Cittadella"}, {"Messina", "Siena"}, {"Napoli", "Salernitana"}, {"Palermo", "Crotone"},
+    {"Pistoiese", "Reggina"}, {"Vicenza", "Bari"},
+    // round 9: 14 Oct 2001
+    {"Bari", "Genoa"}, {"Cittadella", "Napoli"}, {"Crotone", "Vicenza"}, {"Messina", "Palermo"},
+    {"Modena", "Cagliari"}, {"Reggina", "Empoli"}, {"Salernitana", "Cosenza"}, {"Sampdoria", "Pistoiese"},
+    {"Siena", "Como"}, {"Ternana", "Ancona"},
+    // round 10: 28 Oct 2001
+    {"Ancona", "Cittadella"}, {"Cagliari", "Reggina"}, {"Como", "Messina"}, {"Cosenza", "Siena"},
+    {"Empoli", "Crotone"}, {"Genoa", "Salernitana"}, {"Napoli", "Sampdoria"}, {"Palermo", "Ternana"},
+    {"Pistoiese", "Bari"}, {"Vicenza", "Modena"},
+    // round 11: 4 Nov 2001
+    {"Bari", "Napoli"}, {"Cittadella", "Cagliari"}, {"Como", "Vicenza"}, {"Crotone", "Reggina"},
+    {"Genoa", "Sampdoria"}, {"Messina", "Cosenza"}, {"Modena", "Empoli"}, {"Salernitana", "Ancona"},
+    {"Siena", "Palermo"}, {"Ternana", "Pistoiese"},
+    // round 12: 11 Nov 2001
+    {"Bari", "Siena"}, {"Cagliari", "Ternana"}, {"Cosenza", "Genoa"}, {"Empoli", "Salernitana"},
+    {"Napoli", "Crotone"}, {"Palermo", "Modena"}, {"Pistoiese", "Como"}, {"Reggina", "Messina"},
+    {"Sampdoria", "Cittadella"}, {"Vicenza", "Ancona"},
+    // round 13: 18 Nov 2001
+    {"Ancona", "Cosenza"}, {"Cittadella", "Bari"}, {"Como", "Palermo"}, {"Crotone", "Sampdoria"},
+    {"Genoa", "Vicenza"}, {"Messina", "Napoli"}, {"Modena", "Reggina"}, {"Salernitana", "Cagliari"},
+    {"Siena", "Pistoiese"}, {"Ternana", "Empoli"},
+    // round 14: 25 Nov 2001
+    {"Bari", "Como"}, {"Cagliari", "Ancona"}, {"Cittadella", "Ternana"}, {"Crotone", "Cosenza"}, {"Empoli", "Siena"},
+    {"Palermo", "Genoa"}, {"Pistoiese", "Messina"}, {"Reggina", "Napoli"}, {"Salernitana", "Vicenza"},
+    {"Sampdoria", "Modena"},
+    // round 15: 2 Dec 2001
+    {"Ancona", "Pistoiese"}, {"Como", "Cagliari"}, {"Cosenza", "Bari"}, {"Genoa", "Crotone"},
+    {"Messina", "Sampdoria"}, {"Modena", "Cittadella"}, {"Napoli", "Palermo"}, {"Siena", "Reggina"},
+    {"Ternana", "Salernitana"}, {"Vicenza", "Empoli"},
+    // round 16: 9 Dec 2001
+    {"Bari", "Ancona"}, {"Cagliari", "Pistoiese"}, {"Cittadella", "Messina"}, {"Crotone", "Siena"},
+    {"Empoli", "Como"}, {"Modena", "Genoa"}, {"Napoli", "Cosenza"}, {"Palermo", "Vicenza"},
+    {"Reggina", "Salernitana"}, {"Sampdoria", "Ternana"},
+    // round 17: 16 Dec 2001
+    {"Ancona", "Modena"}, {"Como", "Sampdoria"}, {"Cosenza", "Cagliari"}, {"Genoa", "Empoli"}, {"Messina", "Bari"},
+    {"Pistoiese", "Napoli"}, {"Salernitana", "Palermo"}, {"Siena", "Cittadella"}, {"Ternana", "Crotone"},
+    {"Vicenza", "Reggina"},
+    // round 18: 23 Dec 2001
+    {"Bari", "Salernitana"}, {"Cagliari", "Genoa"}, {"Cittadella", "Como"}, {"Crotone", "Pistoiese"},
+    {"Empoli", "Ancona"}, {"Modena", "Messina"}, {"Napoli", "Siena"}, {"Palermo", "Cosenza"}, {"Reggina", "Ternana"},
+    {"Sampdoria", "Vicenza"},
+    // round 19: 6 Jan 2002
+    {"Ancona", "Palermo"}, {"Como", "Napoli"}, {"Cosenza", "Empoli"}, {"Genoa", "Reggina"}, {"Messina", "Crotone"},
+    {"Pistoiese", "Cittadella"}, {"Salernitana", "Modena"}, {"Siena", "Sampdoria"}, {"Ternana", "Bari"},
+    {"Vicenza", "Cagliari"},
+    // round 20: 13 Jan 2002
+    {"Reggina", "Ancona"}, {"Messina", "Cagliari"}, {"Crotone", "Como"}, {"Cittadella", "Cosenza"},
+    {"Palermo", "Empoli"}, {"Napoli", "Genoa"}, {"Bari", "Modena"}, {"Sampdoria", "Salernitana"},
+    {"Siena", "Ternana"}, {"Pistoiese", "Vicenza"},
+    // round 21: 20 Jan 2002
+    {"Empoli", "Bari"}, {"Salernitana", "Cittadella"}, {"Modena", "Crotone"}, {"Ternana", "Messina"},
+    {"Ancona", "Napoli"}, {"Cagliari", "Palermo"}, {"Genoa", "Pistoiese"}, {"Como", "Reggina"},
+    {"Cosenza", "Sampdoria"}, {"Vicenza", "Siena"},
+    // round 22: 3 Feb 2002
+    {"Siena", "Ancona"}, {"Bari", "Cagliari"}, {"Ternana", "Cosenza"}, {"Messina", "Empoli"}, {"Como", "Genoa"},
+    {"Napoli", "Modena"}, {"Pistoiese", "Palermo"}, {"Sampdoria", "Reggina"}, {"Crotone", "Salernitana"},
+    {"Cittadella", "Vicenza"},
+    // round 23: 10 Feb 2002
+    {"Palermo", "Bari"}, {"Reggina", "Cittadella"}, {"Salernitana", "Como"}, {"Cagliari", "Crotone"},
+    {"Ancona", "Messina"}, {"Vicenza", "Napoli"}, {"Cosenza", "Pistoiese"}, {"Empoli", "Sampdoria"},
+    {"Genoa", "Siena"}, {"Modena", "Ternana"},
+    // round 24: 17 Feb 2002
+    {"Crotone", "Ancona"}, {"Sampdoria", "Cagliari"}, {"Como", "Cosenza"}, {"Napoli", "Empoli"}, {"Messina", "Genoa"},
+    {"Siena", "Modena"}, {"Cittadella", "Palermo"}, {"Bari", "Reggina"}, {"Pistoiese", "Salernitana"},
+    {"Ternana", "Vicenza"},
+    // round 25: 24 Feb 2002
+    {"Crotone", "Bari"}, {"Empoli", "Cittadella"}, {"Ancona", "Como"}, {"Reggina", "Cosenza"}, {"Vicenza", "Messina"},
+    {"Cagliari", "Napoli"}, {"Modena", "Pistoiese"}, {"Palermo", "Sampdoria"}, {"Salernitana", "Siena"},
+    {"Genoa", "Ternana"},
+    // round 26: 3 Mar 2002
+    {"Genoa", "Ancona"}, {"Siena", "Cagliari"}, {"Cittadella", "Crotone"}, {"Pistoiese", "Empoli"},
+    {"Como", "Modena"}, {"Palermo", "Reggina"}, {"Messina", "Salernitana"}, {"Bari", "Sampdoria"},
+    {"Napoli", "Ternana"}, {"Cosenza", "Vicenza"},
+    // round 27: 10 Mar 2002
+    {"Sampdoria", "Ancona"}, {"Ternana", "Como"}, {"Modena", "Cosenza"}, {"Cagliari", "Empoli"},
+    {"Cittadella", "Genoa"}, {"Siena", "Messina"}, {"Salernitana", "Napoli"}, {"Crotone", "Palermo"},
+    {"Reggina", "Pistoiese"}, {"Bari", "Vicenza"},
+    // round 28: 17 Mar 2002
+    {"Genoa", "Bari"}, {"Napoli", "Cittadella"}, {"Vicenza", "Crotone"}, {"Palermo", "Messina"},
+    {"Cagliari", "Modena"}, {"Empoli", "Reggina"}, {"Cosenza", "Salernitana"}, {"Pistoiese", "Sampdoria"},
+    {"Como", "Siena"}, {"Ancona", "Ternana"},
+    // round 29: 30 Mar 2002
+    {"Cittadella", "Ancona"}, {"Reggina", "Cagliari"}, {"Messina", "Como"}, {"Siena", "Cosenza"},
+    {"Crotone", "Empoli"}, {"Salernitana", "Genoa"}, {"Sampdoria", "Napoli"}, {"Ternana", "Palermo"},
+    {"Bari", "Pistoiese"}, {"Modena", "Vicenza"},
+    // round 30: 7 Apr 2002
+    {"Napoli", "Bari"}, {"Cagliari", "Cittadella"}, {"Vicenza", "Como"}, {"Reggina", "Crotone"},
+    {"Sampdoria", "Genoa"}, {"Cosenza", "Messina"}, {"Empoli", "Modena"}, {"Ancona", "Salernitana"},
+    {"Palermo", "Siena"}, {"Pistoiese", "Ternana"},
+    // round 31: 14 Apr 2002
+    {"Siena", "Bari"}, {"Ternana", "Cagliari"}, {"Genoa", "Cosenza"}, {"Salernitana", "Empoli"},
+    {"Crotone", "Napoli"}, {"Modena", "Palermo"}, {"Como", "Pistoiese"}, {"Messina", "Reggina"},
+    {"Cittadella", "Sampdoria"}, {"Ancona", "Vicenza"},
+    // round 32: 21 Apr 2002
+    {"Cosenza", "Ancona"}, {"Bari", "Cittadella"}, {"Palermo", "Como"}, {"Sampdoria", "Crotone"},
+    {"Vicenza", "Genoa"}, {"Napoli", "Messina"}, {"Reggina", "Modena"}, {"Cagliari", "Salernitana"},
+    {"Pistoiese", "Siena"}, {"Empoli", "Ternana"},
+    // round 33: 28 Apr 2002
+    {"Como", "Bari"}, {"Ancona", "Cagliari"}, {"Ternana", "Cittadella"}, {"Cosenza", "Crotone"}, {"Siena", "Empoli"},
+    {"Genoa", "Palermo"}, {"Messina", "Pistoiese"}, {"Napoli", "Reggina"}, {"Vicenza", "Salernitana"},
+    {"Modena", "Sampdoria"},
+    // round 34: 5 May 2002
+    {"Pistoiese", "Ancona"}, {"Cagliari", "Como"}, {"Bari", "Cosenza"}, {"Crotone", "Genoa"},
+    {"Sampdoria", "Messina"}, {"Cittadella", "Modena"}, {"Palermo", "Napoli"}, {"Reggina", "Siena"},
+    {"Salernitana", "Ternana"}, {"Empoli", "Vicenza"},
+    // round 35: 12 May 2002
+    {"Ancona", "Bari"}, {"Pistoiese", "Cagliari"}, {"Messina", "Cittadella"}, {"Siena", "Crotone"},
+    {"Como", "Empoli"}, {"Genoa", "Modena"}, {"Cosenza", "Napoli"}, {"Vicenza", "Palermo"},
+    {"Salernitana", "Reggina"}, {"Ternana", "Sampdoria"},
+    // round 36: 19 May 2002
+    {"Modena", "Ancona"}, {"Sampdoria", "Como"}, {"Cagliari", "Cosenza"}, {"Empoli", "Genoa"}, {"Bari", "Messina"},
+    {"Napoli", "Pistoiese"}, {"Palermo", "Salernitana"}, {"Cittadella", "Siena"}, {"Crotone", "Ternana"},
+    {"Reggina", "Vicenza"},
+    // round 37: 26 May 2002
+    {"Salernitana", "Bari"}, {"Genoa", "Cagliari"}, {"Como", "Cittadella"}, {"Pistoiese", "Crotone"},
+    {"Ancona", "Empoli"}, {"Messina", "Modena"}, {"Siena", "Napoli"}, {"Cosenza", "Palermo"}, {"Ternana", "Reggina"},
+    {"Vicenza", "Sampdoria"},
+    // round 38: 2 Jun 2002
+    {"Palermo", "Ancona"}, {"Napoli", "Como"}, {"Empoli", "Cosenza"}, {"Reggina", "Genoa"}, {"Crotone", "Messina"},
+    {"Cittadella", "Pistoiese"}, {"Modena", "Salernitana"}, {"Sampdoria", "Siena"}, {"Bari", "Ternana"},
+    {"Cagliari", "Vicenza"},
+};
+
+// The tie-break play-off round (calendar stage 0), sized by the tie count; Serie A's a week earlier than B's.
+constexpr KnockoutRound serie_a_tie_round[] = {
+    {{13, 4, true, 0}, {19, 4, true, 6}, 1, 0, {0xa0, 0, 0, 0x200, 3, 5, 0, 0, 0, 0, 0, 2, 3, {0, 0, 0}, true}},
+};
+constexpr KnockoutRound serie_b_tie_round[] = {
+    {{15, 4, true, 0}, {21, 4, true, 6}, 1, 0, {0xa0, 0, 0, 0x200, 3, 5, 0, 0, 0, 0, 0, 2, 3, {0, 0, 0}, true}},
+};
+constexpr PlayoffStage serie_a_tie_stage[] = {{StagePurpose::tie_break, 0, serie_a_tie_round, {}, 0, 1, 0x14}};
+constexpr PlayoffStage serie_b_tie_stage[] = {{StagePurpose::tie_break, 0, serie_b_tie_round, {}, 0, 1, 0x14}};
+// The zones (the modules' TOC data -0x44e8/-0x44e4 and -0x44dc/-0x44d8): Serie A the champion's place alone (the
+// European places and the four relegation places are refilled each time); Serie B the champion, the two other promoted
+// places and the four relegated.
+constexpr std::uint8_t serie_a_zones[] = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+constexpr std::uint8_t serie_b_zones[] = {1, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3};
+constexpr TieBreaks serie_a_ties{serie_a_zones, true, 17, true, true, true};
+constexpr TieBreaks serie_b_ties{serie_b_zones, false, 17, false, false, false};
+// configure: two legs, 3 and 1 points, goal difference, goals scored, then code 4 (head-to-head: competition_overrides.hpp); Serie A four down, Serie B four up
+// and four down; seven named substitutes, three used.
+constexpr TableRules serie_a_table{2, 1, 3, 1, 2, {tie_break::goal_difference, tie_break::goals_scored, tie_break::position, 0},
+                                   4, 0, 0, 0, 4, 7, 3, 0x40, 2, 1};
+constexpr TableRules serie_b_table{2, 1, 3, 1, 2, {tie_break::goal_difference, tie_break::goals_scored, tie_break::position, 0},
+                                   4, 4, 0, 0, 4, 7, 3, 0x40, 2, 1};
+
+// The Italian pyramid Serie A drives. Levels: 0 A, 1 B, 2 C1A, 3 C1B, 4 C2A, 5 C2B, 6 C2C, 7 the amateur level below
+// (TOC cell -0x6774, never played). Serie C2 is the optional level: present when C2A has an object.
+constexpr std::uint8_t top_levels[] = {0, 1, 2, 3}, c1_levels[] = {2, 3}, c2_levels[] = {4, 5, 6}, lower_levels[] = {1, 2, 3};
+constexpr Exchange top_exchanges[] = {{0, 1, 1, 4, 4}, {1, 2, 1, 0xffffffffu, 0xffffffffu}, {1, 3, 1, 0xffffffffu, 0xffffffffu}};
+constexpr Exchange c2_exchanges[] = {
+    {2, 4, 1, 0xffffffffu, 0xffffffffu}, {3, 4, 0, 0xffffffffu, 0xffffffffu}, {2, 5, 1, 0xffffffffu, 0xffffffffu},
+    {3, 5, 0, 0xffffffffu, 0xffffffffu}, {2, 6, 1, 0xffffffffu, 0xffffffffu}, {3, 6, 0, 0xffffffffu, 0xffffffffu},
+};
+constexpr Pyramid italian_pyramid{
+    4, top_levels, c2_levels, top_exchanges, c2_exchanges,
+    // Without C2: six clubs of the C2 divisions up to C1A, C1's relegated down to C2A. With C2: nine Italian clubs of
+    // the amateur level up to C2A, C2's relegated down to it.
+    {{4, 5, 6}, 3, false, 2, 6, {2, 3, 0}, 2, 4},
+    {{7, 0, 0}, 1, true, 4, 9, {4, 5, 6}, 3, 7},
+    // C1 into C1B and C1A (with news), C2 into C2C, C2B and C2A, eighteen each by the regional order.
+    {{3, 2, 0}, 2, 18, true},
+    {{6, 5, 4}, 3, 18, false},
+    c1_levels, c2_levels, {1, 3, 0xfffffffdu, 1},
+    lower_levels, c2_levels,
+};
+constexpr std::int32_t italian_level_cells[] = {-0x7488, -0x675c, -0x6760, -0x6764, -0x6768, -0x676c, -0x6770, -0x6774};
+// rank_pass_1's and rank_pass_2's registers (their prologues and loops).
+constexpr HeldRegister cell(std::int32_t slot) { return {Held::cell, Held::cell, Held::cell, slot}; }
+constexpr HeldRegister all(Held held) { return {held, held, held}; }
+constexpr PassRegisters rank_pass_1_registers{0xa0, {{
+    {Held::cell, Held::index, Held::promoted, -0x7ba8}, cell(-0x44e0), all(Held::object), all(Held::lowest_1),
+    all(Held::lowest_0), {Held::found, Held::cursor, Held::rows}, all(Held::list), cell(-0x7bbc),
+    {Held::cell, Held::cell, Held::row, -0x6760}, cell(-0x6770), cell(-0x676c), cell(-0x6768), cell(-0x7b50),
+}}};
+constexpr PassRegisters rank_pass_2_registers{0xa0, {{
+    all(Held::object), all(Held::lowest_2), all(Held::lowest_1), all(Held::lowest_0),
+    {Held::found, Held::cursor, Held::rows}, all(Held::list), {Held::cell, Held::index, Held::row, -0x7a14},
+    cell(-0x6774), cell(-0x7bbc), cell(-0x6768), cell(-0x7b50), cell(-0x7ba8), cell(-0x44e0),
+}}};
+// news_report's and sort_pass's frames, buffers and r26-r31.
+constexpr RegroupRegisters news_report_registers{
+    0x1d0, 26, 0x11c, 0x38,
+    {GroupHeld::record, GroupHeld::index, GroupHeld::cursor, GroupHeld::group_0, GroupHeld::group_1, GroupHeld::cell},
+    -0x7bf0,
+    {RegroupRegisters::Left::records, RegroupRegisters::Left::club_count, RegroupRegisters::Left::found,
+     RegroupRegisters::Left::index}};
+constexpr RegroupRegisters sort_pass_registers{
+    0x120, 28, 0x38, 0,
+    {GroupHeld::caller, GroupHeld::caller, GroupHeld::group_0, GroupHeld::group_1, GroupHeld::group_2, GroupHeld::found},
+    0,
+    {RegroupRegisters::Left::records, RegroupRegisters::Left::club_count, RegroupRegisters::Left::index,
+     RegroupRegisters::Left::club}};
+constexpr PyramidBinding italian_levels{italian_level_cells, -0x7a14, -0x6130, rank_pass_1_registers, rank_pass_2_registers,
+                                        news_report_registers, sort_pass_registers};
+
+#include "league_engine_italy_sites.inc"
+
+// The pools' texts: every Serie C pool starts with its 15-character file name, Serie A's and B's with 13.
 constexpr PoolText pool_text(std::uint16_t preset_count) { return {0, 0x10, 0x1d, 0x23, 0x54, preset_count}; }
+constexpr PoolText pool_text_ab(std::uint16_t preset_count) { return {0, 0xe, 0x1b, 0, 0, preset_count}; }
 // The champion's cup (the cell of its competition id).
 constexpr std::int32_t champion_cup = -0x6ad4;
-// The C2 playoff routines lack the 17-instruction champion step before their first call.
-constexpr std::int32_t no_champion_step = -0x44;
+// r4-r9 after the Serie C playoff stages' calendars (the original's register allocation of the format stores).
+constexpr StageRegisters serie_c_stage_registers[] = {{0x802, 2, 5, 0x800, 0, 1}, {0x800, 2, 4, 5, 0x200, 0}};
+constexpr StageRegisters tie_stage_registers[] = {{3, twice_ties, 0x200, 0, natural, natural}};
 
 // Role order: construct, destroy, new_season, advance_stage, create_playoff_stages, stage_calendar, club_event,
-// describe_fixture, result_points, configure, prepare_moves, collect_clubs, preset_fixtures.
+// describe_fixture, result_points, configure, prepare_moves, collect_clubs, preset_fixtures, daily_update,
+// load_extra, save_extra, link_divisions, rank_pass_1, rank_pass_2, news_report, sort_pass, sort_clubs.
+constexpr Binding a_binding{
+    {0x105413d0, 0x10541720, 0x10542d70, 0x105431e0, 0x105432a0, 0x105417c0, 0x10543780, 0, 0, 0x10542c80, 0,
+     0x10542b00, 0x10544bf0, 0x10544710, 0x10544b80, 0x10544bc0, 0x10544120, 0x10543c10, 0x10543e70, 0x10544430,
+     0x105445a0, 0x10544a90},
+    -0x5fec, -0x44e0, -0x7488, {0}, {-0x675c}, 0, true, 0, false, pool_text_ab(0xa7), a_names, serie_a_sites, tie_stage_registers, false,
+    -0x44e8, -0x44e4, -0x7a48, {0x60, 28, 0x3c, 0x38, 0, 0, 0}, {0x100, 26, 0x88, 0x58, 0x9c, 0x5c, 0x5a}, {3, 2, 1, 0, 5},
+    {30, 14, 31, 13},
+    {{{Binding::Left::count_offset, Binding::Left::count_offset, Binding::Left::count_offset},
+      {Binding::Left::count, Binding::Left::count, Binding::Left::count},
+      {Binding::Left::one, Binding::Left::one, Binding::Left::one},
+      {Binding::Left::row_byte, Binding::Left::row_offset, Binding::Left::count, 0x27},
+      {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x28},
+      {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x2a},
+      {Binding::Left::row_half, Binding::Left::natural, Binding::Left::natural, 0x2c}}},
+    ConstructRegisters::one_zero, &italian_levels};
+constexpr Binding b_binding{
+    {0x10548240, 0x10548590, 0x10549e30, 0x1054a0c0, 0x1054a180, 0x10548630, 0x1054a470, 0, 0, 0x10549d40, 0,
+     0x10549be0, 0x1054abd0, 0x1054a8f0, 0x1054ab60, 0x1054aba0, 0, 0, 0, 0, 0, 0x1054aa70},
+    -0x5fe8, -0x44d4, -0x675c, {-0x7488}, {-0x6760}, 0, true, 0, false, pool_text_ab(0xbf), b_names, serie_b_sites, tie_stage_registers, false,
+    -0x44dc, -0x44d8, 0, {0x70, 26, 0x38, 0, 0, 0, 0}, {0x100, 26, 0x84, 0, 0x98, 0x5a, 0x58}, {4, 3, 2, 1, 0},
+    {31, 0, 0, 0},
+    {{{Binding::Left::count_offset, Binding::Left::count_offset, Binding::Left::count_offset},
+      {Binding::Left::event, Binding::Left::event, Binding::Left::event},
+      {Binding::Left::count, Binding::Left::count, Binding::Left::count},
+      {Binding::Left::one, Binding::Left::one, Binding::Left::one},
+      {Binding::Left::row_byte, Binding::Left::row_offset, Binding::Left::fixture, 0x26},
+      {Binding::Left::row_byte, Binding::Left::row_offset, Binding::Left::row_offset, 0x27},
+      {Binding::Left::row_half, Binding::Left::standings, Binding::Left::standings, 0x28}}},
+    ConstructRegisters::zero, nullptr};
 constexpr Binding c1a_binding{
     {0x1054eeb0, 0x1054f1f0, 0x10550340, 0x105505e0, 0x105506a0, 0x1054f2f0, 0x10550a40, 0x10550c70, 0x10550dd0,
      0x10550260, 0x10550f00, 0x10550110, 0x10550fd0},
-    -0x5fe4, -0x44d0, -0x6760, {-0x675c}, {-0x6764}, champion_cup, 0, 0xb4, true, -0x36e0, false, pool_text(0x10d), c1a_names,
-    c_lines(c1a_construct, c1a_calendar, 0x1bd, c1a_new_season, 0x250, {0x27c, 0x290, 0x2b3}, 0x3fd, 0x536)};
+    -0x5fe4, -0x44d0, -0x6760, {-0x675c}, {-0x6764}, champion_cup, true, -0x36e0, false, pool_text(0x10d), c1a_names,
+    serie_c1a_sites, serie_c_stage_registers, true};
 // C1B links on to C2A only when the nation has its fourth level (bit 4 of the nation's byte +0x120).
 constexpr Binding c1b_binding{
     {0x105545f0, 0x10554930, 0x10555aa0, 0x10555d40, 0x10555e00, 0x10554a30, 0x105561a0, 0x105563d0, 0x10556530,
      0x105559a0, 0x10556660, 0x10555850, 0x10556730},
-    -0x5fe0, -0x44cc, -0x6764, {-0x6760}, {-0x6768, 4}, champion_cup, 0, 0xd4, false, -0x36dc, true, pool_text(0x124), c1b_names,
-    c_lines({0x4a, 0x51, 0x5b, 0x64, 0x6b}, {0xac, 0x156, 0x190}, 0x1be, {0x224, 0x22b, 0x231, 0x238}, 0x255,
-            {0x281, 0x295, 0x2b8}, 0x404, 0x53d)};
+    -0x5fe0, -0x44cc, -0x6764, {-0x6760}, {-0x6768, 4}, champion_cup, false, -0x36dc, true, pool_text(0x124), c1b_names,
+    serie_c1b_sites, serie_c_stage_registers, true};
 constexpr Binding c2a_binding{
     {0x10559d50, 0x1055a090, 0x1055b1e0, 0x1055b480, 0x1055b540, 0x1055a190, 0x1055b8a0, 0x1055bad0, 0x1055bc30,
      0x1055b100, 0, 0x1055afb0, 0x1055bd60},
-    -0x5fdc, -0x44c8, -0x6768, {-0x6764}, {-0x676c}, 0, no_champion_step, 0xb4, true, -0x36d8, false, pool_text(0x132), c2a_names,
-    c_lines(c1a_construct, c1a_calendar, 0x1bd, c1a_new_season, 0x251, {0x276, 0x28a, 0x2ad}, 0x3ce, 0x508)};
+    -0x5fdc, -0x44c8, -0x6768, {-0x6764}, {-0x676c}, 0, true, -0x36d8, false, pool_text(0x132), c2a_names,
+    serie_c2a_sites, serie_c_stage_registers, true};
 constexpr Binding c2b_binding{
     {0x1055f380, 0x1055f6c0, 0x10560810, 0x10560ab0, 0x10560b70, 0x1055f7c0, 0x10560ed0, 0x10561100, 0x10561260,
      0x10560730, 0, 0x105605e0, 0x10561390},
-    -0x5fd8, -0x44c4, -0x676c, {-0x6768}, {-0x6770}, 0, no_champion_step, 0xb4, true, -0x36d4, false, pool_text(0x121), c2b_names,
-    c_lines(c1a_construct, c1a_calendar, 0x1bd, {0x226, 0x22d, 0x233, 0x23a}, 0x256, {0x27b, 0x28f, 0x2b2}, 0x3d3,
-            0x50d)};
+    -0x5fd8, -0x44c4, -0x676c, {-0x6768}, {-0x6770}, 0, true, -0x36d4, false, pool_text(0x121), c2b_names,
+    serie_c2b_sites, serie_c_stage_registers, true};
 // C2C is the last division: no next link.
 constexpr Binding c2c_binding{
     {0x105649b0, 0x10564cf0, 0x10565e40, 0x105660e0, 0x105661a0, 0x10564df0, 0x10566500, 0x10566730, 0x10566890,
      0x10565d60, 0, 0x10565c10, 0x105669c0},
-    -0x5fd4, -0x44c0, -0x6770, {-0x676c}, {0}, 0, no_champion_step, 0xb0, true, -0x36d0, false, pool_text(0x127), c2c_names,
-    c_lines(c1a_construct, c1a_calendar, 0x1bd, c1a_new_season, 0x250, {0x275, 0x289, 0x2ac}, 0x3cd, 0x507)};
+    -0x5fd4, -0x44c0, -0x6770, {-0x676c}, {0}, 0, true, -0x36d0, false, pool_text(0x127), c2c_names,
+    serie_c2c_sites, serie_c_stage_registers, true};
 
 // Every pairing names a club its binding's pool has.
 constexpr bool names_pooled(std::span<const Pairing> pairings, std::span<const PooledName> names) {
@@ -862,23 +1289,39 @@ constexpr bool names_pooled(std::span<const Pairing> pairings, std::span<const P
         if (!pooled(pairing.home) || !pooled(pairing.away)) return false;
     return true;
 }
-static_assert(names_pooled(c1a_pairings, c1a_names) && names_pooled(c1b_pairings, c1b_names) &&
-              names_pooled(c2a_pairings, c2a_names) && names_pooled(c2b_pairings, c2b_names) &&
-              names_pooled(c2c_pairings, c2c_names));
-static_assert(std::size(c1a_pairings) == 34 * 9 && std::size(c1b_pairings) == 34 * 9 &&
+static_assert(names_pooled(a_pairings, a_names));
+static_assert(names_pooled(b_pairings, b_names));
+static_assert(names_pooled(c1a_pairings, c1a_names));
+static_assert(names_pooled(c1b_pairings, c1b_names));
+static_assert(names_pooled(c2a_pairings, c2a_names));
+static_assert(names_pooled(c2b_pairings, c2b_names));
+static_assert(names_pooled(c2c_pairings, c2c_names));
+static_assert(std::size(a_pairings) == 34 * 9 && std::size(b_pairings) == 38 * 10 && std::size(c1a_pairings) == 34 * 9 && std::size(c1b_pairings) == 34 * 9 &&
               std::size(c2a_pairings) == 34 * 9 && std::size(c2b_pairings) == 34 * 9 &&
               std::size(c2c_pairings) == 34 * 9);
 }
 
+// Serie A: the season driver, its tie-break play-offs refilled from the European places; prizes 250,000 (news from
+// 5,000,000). Serie B: tie-break play-offs on its fixed zones; prizes 70,000.
+constexpr Rules serie_a_rules{18, serie_a_table, 0, serie_a_calendar, serie_a_tie_stage, {a_dates, a_pairings},
+                              ChampionCup::none, MovePlaces::table, serie_c_marks, PlayoffFormat::tie_breaks,
+                              &serie_a_ties, 250000, 5000000, &italian_pyramid};
+constexpr Rules serie_b_rules{20, serie_b_table, 0, serie_b_calendar, serie_b_tie_stage, {b_dates, b_pairings},
+                              ChampionCup::none, MovePlaces::table, serie_c_marks, PlayoffFormat::tie_breaks,
+                              &serie_b_ties, 70000, 0, nullptr};
 constexpr Rules serie_c1a_rules = serie_c({c1a_dates, c1a_pairings}, ChampionCup::enters, MovePlaces::promotion_playoff);
 constexpr Rules serie_c1b_rules = serie_c({c1b_dates, c1b_pairings}, ChampionCup::enters, MovePlaces::promotion_playoff);
 constexpr Rules serie_c2a_rules = serie_c({c2a_dates, c2a_pairings}, ChampionCup::none, MovePlaces::table);
 constexpr Rules serie_c2b_rules = serie_c({c2b_dates, c2b_pairings}, ChampionCup::none, MovePlaces::table);
 constexpr Rules serie_c2c_rules = serie_c({c2c_dates, c2c_pairings}, ChampionCup::none, MovePlaces::table);
 
-static_assert(valid(serie_c1a_rules) && valid(serie_c1b_rules) && valid(serie_c2a_rules) && valid(serie_c2b_rules) &&
+static_assert(valid(serie_a_rules) && valid(serie_b_rules) && valid(serie_c1a_rules) && valid(serie_c1b_rules) && valid(serie_c2a_rules) && valid(serie_c2b_rules) &&
               valid(serie_c2c_rules));
 
+constexpr Profile serie_a{a_binding, RuleCompetition::italian_serie_a, &serie_a_rules,
+                          [](const CompetitionRules& rules) { return rules.italy.serie_a; }};
+constexpr Profile serie_b{b_binding, RuleCompetition::italian_serie_b, &serie_b_rules,
+                          [](const CompetitionRules& rules) { return rules.italy.serie_b; }};
 constexpr Profile serie_c1a{c1a_binding, RuleCompetition::italian_serie_c1a, &serie_c1a_rules,
                             [](const CompetitionRules& rules) { return rules.italy.serie_c1a; }};
 constexpr Profile serie_c1b{c1b_binding, RuleCompetition::italian_serie_c1b, &serie_c1b_rules,
