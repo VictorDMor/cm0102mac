@@ -37,9 +37,9 @@ struct Cup {
     bool built = false;
 };
 struct World {
-    Cup cups[5] = {{"charity", &cup_engine::england::charity}, {"fa_trophy", &cup_engine::england::fa_trophy},
+    Cup cups[6] = {{"charity", &cup_engine::england::charity}, {"fa_trophy", &cup_engine::england::fa_trophy},
                    {"conference_cup", &cup_engine::england::fa_trophy}, {"league_cup", &cup_engine::england::league_cup},
-                   {"fa_cup", &cup_engine::england::fa_cup}};
+                   {"fa_cup", &cup_engine::england::fa_cup}, {"auto_cup", &cup_engine::england::auto_cup}};
     std::uint32_t year = 0;
 } world;
 
@@ -92,6 +92,9 @@ void prepare_world(State& s) {
     auto& fa_cup = world.cups[4];
     fa_cup.object = live_object(s, -0x611c);
     if (fa_cup.object) fa_cup.record = r32(s, fa_cup.object + 4);
+    auto& auto_cup = world.cups[5];
+    auto_cup.object = live_object(s, -0x612c);
+    if (auto_cup.object) auto_cup.record = r32(s, auto_cup.object + 4);
     const auto build = [&](Cup& cup, std::int32_t id_cell) {
         // The cell points at the competition's id word (SETUP: lwz r5,-0x6878(r2); lwz r0,0(r5)).
         const auto record = records + r32(s, toc(s, id_cell)) * 0x6c;
@@ -174,13 +177,173 @@ bool refusal_expected(State& s, std::uint32_t object) {
     return c.r(3) == 0 && c.u32(object + 0xa4) == 0;
 }
 
+// The Auto Windscreens Shield (drafts): its pool, sections and final, its stage roles. Its live object (the career's, mid-season) has
+// its second section's stage (stage 0); a case that needs the pool (freed after the set-up) gets one in the scratch area made of the
+// two sections' clubs, as the set-up left them.
+void auto_cup_cases(State& s, Emit& emit, std::uint32_t object, const std::vector<std::pair<unsigned, std::uint32_t>>& outs) {
+    using cup_engine::Role;
+    const auto& p = cup_engine::england::auto_cup;
+    const auto entry = [&](Role role) { return p.binding.entry(role); };
+    const std::string name = "auto_cup ";
+    const auto stage0 = r32(s, r32(s, object + 0xc));
+    const auto rows = r32(s, object + 0xa4);
+    const auto clubs = std::int16_t(s.memory.read<2>(object + 0x3e));
+    std::fprintf(stderr, "world: auto_cup stage 0 %08x rows %08x clubs %d last stage %d\n", stage0, rows, clubs, std::int32_t(r32(s, object + 0x30)));
+    const auto nation = r32(s, r32(s, object + 4) + 8);
+    const auto flags = std::uint32_t(s.memory.read<1>(nation + 0x120));
+    const auto flag = [&](bool set) { return w8(nation + 0x120, set ? flags | 4u : flags & ~4u); };
+    const auto self = std::vector<std::pair<unsigned, std::uint32_t>>{{3, object}};
+    // select_pool: the nation's flag either way; the allocation failing; the caller's r22 a Conference club (the came-down club's
+    // stand-in when none is found); fewer clubs; the levels' ids moved (flag clear: with the flag set an empty Conference never ends,
+    // in the original too); the reserved count; places moved.
+    const auto pool_entry = entry(Role::select_pool);
+    const auto table = r32(s, toc(s, -0x7be8)), total = r32(s, toc(s, -0x7b50));
+    std::uint32_t conference = 0, came_down = 0;
+    std::vector<std::uint32_t> conference_clubs;
+    for (std::uint32_t k = 0; k < total && k < 20000; ++k) {
+        const auto club = table + k * 0x248, at = r32(s, club + 0x30);
+        if (!at || r32(s, at) != r32(s, toc(s, -0x6874))) continue;
+        conference_clubs.push_back(club);
+        if (!conference) conference = club;
+        const auto before = r32(s, club + 0x34);
+        if (!came_down && before && r32(s, before) == r32(s, toc(s, -0x67ac))) came_down = club;
+    }
+    std::fprintf(stderr, "world: auto_cup Conference clubs %zu, came down %08x\n", conference_clubs.size(), came_down);
+    for (const bool set : {false, true}) {
+        const auto label = std::string(set ? " flag set" : " flag clear");
+        emit.add(pool_entry, {.registers = self, .memory = {flag(set)}}, name + "pool" + label);
+        emit.add(pool_entry, {.registers = {{3, object}, {22, conference}}, .memory = {flag(set)}}, name + "pool, r22 a Conference club" + label);
+        if (came_down)
+            emit.add(pool_entry, {.registers = self, .memory = {flag(set), w32(came_down + 0x34, 0)}}, name + "pool, no came-down club" + label);
+        emit.add(pool_entry, {.registers = self, .memory = {flag(set)}, .answers = {{new_block, 0}}}, name + "pool allocation fails" + label);
+        std::vector<ce::Write> places{flag(set)};
+        for (std::size_t k = 0; k < conference_clubs.size(); ++k) places.push_back(w8(conference_clubs[k] + 0x23c, k % 3 == 0 ? 0x7f : k % 3 == 1 ? 0xff : 9 + k));
+        emit.add(pool_entry, {.registers = self, .memory = places}, name + "pool, places moved" + label);
+    }
+    for (const std::uint32_t count : {0u, 1u, 40u, 400u})
+        emit.add(pool_entry, {.registers = self, .memory = {flag(false), w32(toc(s, -0x7b50), count)}}, name + "pool, club count " + num(count));
+    for (const std::int32_t cell : {-0x67a8, -0x67ac, -0x6874, -0x7a0c})
+        for (const std::uint32_t id : {0u, 0xffffffffu})
+            emit.add(pool_entry, {.registers = self, .memory = {flag(false), w32(program_toc + std::uint32_t(cell), out_base + 0x40), w32(out_base + 0x40, id)}},
+                     name + "pool, level cell " + num(std::uint32_t(cell)) + " id " + num(id));
+    // Both levels empty: the drawn list is read far past its end (into the original's saved registers above it).
+    emit.add(pool_entry, {.registers = self, .memory = {flag(false), w32(program_toc - 0x67a8, out_base + 0x40), w32(program_toc - 0x67ac, out_base + 0x40),
+                                                        w32(out_base + 0x40, 0)}},
+             name + "pool, both levels empty");
+    for (const std::uint32_t reserved : {0u, 1000u})
+        emit.add(pool_entry, {.registers = self, .memory = {flag(false), w32(r32(s, program_toc - 0x7b04), reserved)}}, name + "pool, reserved " + num(reserved));
+    emit.add(pool_entry, {.registers = self, .memory = {flag(false), w32(toc(s, -0x7a10), 0xffffffffu)}}, name + "pool, no nation (no outside clubs)");
+    if (!stage0 || !rows || clubs <= 0) return;
+    // The pool as the set-up left it: the first section's clubs (stage 0), then the cup's own.
+    const auto pool = out_base + 0x800;
+    std::vector<ce::Write> with_pool{w32(object + 0xb4, pool), w32(object + 0xb8, 56)};
+    const auto stage_rows = r32(s, stage0 + 0xa4);
+    for (std::int32_t k = 0; k < 28; ++k) {
+        with_pool.push_back(w32(pool + 4 * k, r32(s, stage_rows + 8 * k)));
+        with_pool.push_back(w32(pool + 0x70 + 4 * k, r32(s, rows + 8 * k)));
+    }
+    const auto plus = [](std::vector<ce::Write> a, std::initializer_list<ce::Write> b) { a.insert(a.end(), b); return a; };
+    // select_entrants (the cup's own section) and the sections' stage.
+    emit.add(entry(Role::select_entrants), {.registers = self, .memory = with_pool}, name + "section");
+    emit.add(entry(Role::select_entrants), {.registers = self, .memory = with_pool, .answers = {{new_block, 0}}}, name + "section allocation fails");
+    emit.add(entry(Role::create_sections), {.registers = self, .memory = with_pool}, name + "sections");
+    for (const unsigned nth : {1u, 2u})
+        emit.add(entry(Role::create_sections), {.registers = self, .memory = with_pool, .nth_answers = {{new_block, nth, 0}}}, name + "sections block " + num(nth) + " fails");
+    emit.add(entry(Role::create_sections), {.registers = self, .memory = with_pool, .answers = {{new_object, 0}}}, name + "sections stage allocation fails");
+    emit.add(entry(Role::create_sections), {.registers = self, .memory = plus(with_pool, {w8(object + 0x4b, 0x20), w16(object + 0x3e, 20)})}, name + "sections region 0x20, 20 clubs");
+    // The final: the section winners (state 1) found or not, the allocations failing; advance_stage into it and past the stages.
+    const auto winners = std::vector<ce::Write>{w8(rows + 8 * 3 + 5, 1), w8(stage_rows + 8 * 5 + 5, 1)};
+    emit.add(entry(Role::create_final), {.registers = self, .memory = winners}, name + "final");
+    emit.add(entry(Role::create_final), {.registers = self}, name + "final as the career has it");
+    for (const unsigned nth : {1u, 2u})
+        emit.add(entry(Role::create_final), {.registers = self, .memory = winners, .nth_answers = {{new_block, nth, 0}}}, name + "final block " + num(nth) + " fails");
+    emit.add(entry(Role::create_final), {.registers = self, .memory = winners, .answers = {{new_object, 0}}}, name + "final stage allocation fails");
+    for (const std::uint32_t last : {0xffffffffu, 0u, 1u, 2u})
+        for (const std::uint32_t count : {2u, 3u, 0u})
+            emit.add(entry(Role::advance_stage), {.registers = self, .memory = plus(winners, {w32(object + 0x30, last), w32(object + 0x2c, count)})},
+                     name + "advance from " + num(last) + " of " + num(count));
+    emit.add(entry(Role::advance_stage), {.registers = self, .memory = plus(winners, {w32(object + 0x30, 0)}), .nth_answers = {{new_block, 1, 0}}}, name + "advance, final block fails");
+    emit.add(entry(Role::record_final_places), {.registers = self, .memory = {w32(r32(s, object + 0xc) + 4, stage0)}}, name + "final places (stage 0 as the final)");
+    // stage_calendar: the final's allocation failing.
+    {
+        auto final_stage = outs;
+        final_stage[1].second = 1;
+        emit.add(entry(Role::stage_calendar), {.registers = final_stage, .answers = {{new_block, 0}}}, name + "stage 1 allocation fails");
+    }
+    // club_event: each event in the sections' rounds and the final, a fixture in the scratch area (its round +0x34 the first or the last).
+    const auto fixture = out_base + 0x900, club = r32(s, rows);
+    for (const std::uint32_t round : {0u, 3u})
+        for (const std::uint32_t event : {0xffffffffu, 0u, 1u, 2u, 3u})
+            for (const std::uint32_t stage : {0xffffffffu, 0u, 1u, 2u})
+                emit.add(entry(Role::club_event), {.registers = {{3, object}, {4, club}, {5, event}, {6, stage}, {7, out_base + 0x980}, {8, fixture}, {9, 0x77}},
+                                                   .memory = {w16(fixture + 0x30, 3), w16(fixture + 0x32, 5), w16(fixture + 0x34, round)}},
+                         name + "event " + num(event) + " stage " + num(stage) + " round " + num(round));
+    // club_event with a real fixture: the cup's own first fixture (its matches block's first row: +0x00 the competition id (the
+    // staff routines index the competition table with it), +0x14 its record,
+    // +0x1c and +0x20 the two clubs) when the career has one, else one made of the same real objects; r9 the played match's two
+    // 0x664-byte team blocks the staff routines add to (zeroed scratch). Each event that reaches a staff routine, in the sections'
+    // rounds (first and last round) and the final, for the home club and the away club.
+    {
+        const auto matches = r32(s, object + 0xac);
+        auto real = matches ? r32(s, matches) : 0;
+        const auto valid = [&](std::uint32_t f) {
+            return f && r32(s, f) == r32(s, r32(s, object + 4)) && r32(s, f + 0x14) == r32(s, object + 4) && r32(s, f + 0x1c) && r32(s, f + 0x20);
+        };
+        std::vector<ce::Write> made;
+        if (!valid(real)) {
+            real = out_base + 0xd00;
+            made = {w32(real, r32(s, r32(s, object + 4))), w32(real + 0x14, r32(s, object + 4)), w32(real + 0x1c, r32(s, rows)), w32(real + 0x20, r32(s, rows + 8)),
+                    w16(real + 0x30, 0x96), w16(real + 0x32, 0), w16(real + 0x34, 4)};
+        }
+        std::fprintf(stderr, "world: auto_cup fixture %08x (%s) home %08x away %08x\n", real, made.empty() ? "the career's" : "made of real objects",
+                     made.empty() ? r32(s, real + 0x1c) : r32(s, rows), made.empty() ? r32(s, real + 0x20) : r32(s, rows + 8));
+        const auto home = made.empty() ? r32(s, real + 0x1c) : r32(s, rows), away = made.empty() ? r32(s, real + 0x20) : r32(s, rows + 8);
+        const auto match = out_base + 0x1000;  // two 0x664-byte blocks, zero
+        for (const auto& [side, who] : {std::make_pair("home", home), std::make_pair("away", away)})
+            for (const auto& [event, stage] : {std::make_pair(1u, 1u), {2u, 1u}, {1u, 0u}, {0u, 0u}, {2u, 0u}, {0xffffffffu, 0u}, {0u, 0xffffffffu}})
+                for (const std::uint32_t round : {0u, 4u}) {
+                    if (stage == 1 && round) continue;
+                    auto memory = made;
+                    memory.push_back(w16(real + 0x34, stage == 1 ? r32(s, real + 0x34) >> 16 : round));
+                    emit.add(entry(Role::club_event), {.registers = {{3, object}, {4, who}, {5, event}, {6, stage}, {7, out_base + 0x980}, {8, real}, {9, match}},
+                                                       .memory = std::move(memory)},
+                             name + "real fixture " + side + " event " + num(event) + " stage " + num(stage) + " round " + num(round));
+                }
+    }
+    // describe_fixture: its stack bytes in a scratch stack (r1), the output a zeroed text; with the form set, r8 (the stage text's
+    // record) a scratch record whose words are the club.
+    const auto stack = ce::scratch_base + 0x3f0000, text_out = out_base + 0xa00;
+    const auto index = (club - table) / 0x248;
+    for (const auto& [kind, stage] : {std::make_pair(1u, 0u), {1u, 0xffffffffu}, {1u, 1u}, {0u, 0u}, {0xffffffffu, 0u}, {2u, 1u}})
+        for (const std::uint32_t form : {0u, 1u})
+            emit.add(entry(Role::describe_fixture), {.registers = {{1, stack}, {3, object}, {4, index}, {5, kind}, {6, stage}, {8, form ? out_base + 0xc00 : 0}, {9, 0x77}},
+                                                     .memory = [&] {
+                                                         std::vector<ce::Write> m{w8(stack + 0x3b, 0x55), w8(stack + 0x3f, form), w32(stack + 0x40, text_out),
+                                                                                  w32(text_out, 0), w32(text_out + 4, 0)};
+                                                         for (std::uint32_t at = 0; at < 0x40; at += 4) m.push_back(w32(out_base + 0xc00 + at, club));
+                                                         return m;
+                                                     }()},
+                     name + "describe kind " + num(kind) + " stage " + num(stage) + " form " + num(form));
+    // rank_teams: as the career has it; no statistics; the list failing; the winners' rating either way; one round.
+    emit.add(entry(Role::rank_teams), {.registers = self}, name + "rank");
+    emit.add(entry(Role::rank_teams), {.registers = self, .memory = {w32(object + 8, 0)}}, name + "rank, no statistics");
+    emit.add(entry(Role::rank_teams), {.registers = self, .answers = {{new_block, 0}}}, name + "rank, list fails");
+    emit.add(entry(Role::rank_teams), {.registers = self, .memory = {w16(object + 0x3c, 1)}}, name + "rank, one round");
+    // result_points: the kinds, places around the doubling's byte; the statistics row answered with a scratch record.
+    const auto stats_record = out_base + 0xb00;
+    for (const std::uint32_t kind : {0xffffffffu, 0u, 1u, 2u})
+        for (const std::uint32_t a : {0u, 1u, 2u, 0x7fu, 0x80u, 0xffu, 0x1234u})
+            emit.add(entry(Role::result_points), {.registers = {{3, object}, {4, index}, {5, kind}, {6, a}, {7, a + 1}, {8, 0x81}}, .answers = {{0x10459b50, stats_record}}},
+                     name + "result kind " + num(kind) + " places " + num(a));
+}
+
 void cases(State& s, std::vector<Case>& out) {
     Emit emit{out};
     using cup_engine::Role;
     const auto year = world.year;
     const auto today = toc(s, -0x7b80);
     const auto game_year = std::uint16_t(s.memory.read<2>(r32(s, toc(s, -0x7a48)) + 0x4b2));
-    for (unsigned n = 0; n < 5; ++n) {
+    for (unsigned n = 0; n < std::size(world.cups); ++n) {
         const auto& cup = world.cups[n];
         const auto& p = *cup.profile;
         const auto entry = [&](Role role) { return p.binding.entry(role); };
@@ -198,7 +361,10 @@ void cases(State& s, std::vector<Case>& out) {
                          name + "configure answers " + num(answer));
                 emit.add(entry(Role::construct), {.registers = make(year), .answers = {{fixture_tree, answer}}}, name + "fixture tree answers " + num(answer));
             }
-            for (const unsigned nth : {1u, 2u}) emit.add(entry(Role::construct), {.registers = make(year), .nth_answers = {{new_block, nth, 0}}}, name + "block " + num(nth) + " fails");
+            // (A cup with sections allocates four blocks: its stages, the pool, the rows, the calendar.)
+            for (const unsigned nth : {1u, 2u, 3u, 4u})
+                if (nth <= 2 || p.binding.sections)
+                    emit.add(entry(Role::construct), {.registers = make(year), .nth_answers = {{new_block, nth, 0}}}, name + "block " + num(nth) + " fails");
             emit.add(entry(Role::construct), {.registers = make(year), .answers = {{new_object, 0}}}, name + "statistics allocation fails");
             emit.add(entry(Role::construct), {.registers = make(year), .answers = {{zeroed_block, 0}}}, name + "zeroed rows fail");
         }
@@ -237,6 +403,11 @@ void cases(State& s, std::vector<Case>& out) {
         // configure: as it is, other years, the calendar's allocation failing.
         emit.add(entry(Role::configure), {.registers = {{3, object}}}, name + "live");
         emit.add(entry(Role::configure), {.registers = {{3, object}}, .answers = {{new_block, 0}}}, name + "allocation fails");
+        // A cup with sections: its own cases (below) for its entrants, which need its pool.
+        if (cup.profile == &cup_engine::england::auto_cup) {
+            auto_cup_cases(s, emit, object, outs);
+            continue;
+        }
         // select_entrants: as it is; the allocation failing; fewer clubs; the levels' ids moved (fewer or no clubs in a level).
         {
             Case item{.registers = {{3, object}}};
@@ -493,7 +664,7 @@ const bool registered = [] {
 }();
 
 bool family_code(std::uint32_t address) {
-    return address >= 0x104c1d00 && address < 0x104c7730;
+    return address >= 0x104bfd60 && address < 0x104c7730;
 }
 void print_case_counts(const std::vector<Case>& all) {
     std::map<std::uint32_t, unsigned> per_entry;
@@ -503,7 +674,7 @@ void print_case_counts(const std::vector<Case>& all) {
     for (const auto entry : cup_engine_entries()) {
         const auto count = per_entry.count(entry) ? per_entry[entry] : 0;
         for (const auto* p : {&cup_engine::england::charity, &cup_engine::england::fa_trophy, &cup_engine::england::league_cup,
-                              &cup_engine::england::fa_cup})
+                              &cup_engine::england::fa_cup, &cup_engine::england::auto_cup})
             for (std::size_t r = 0; r < cup_engine::role_count; ++r)
                 if (p->binding.entries[r] && p->binding.entries[r] == entry) per_role[cup_engine::role_name(cup_engine::Role(r))] += count;
         if (!count) {
@@ -540,10 +711,20 @@ constexpr std::uint32_t volatile_free[] = {
     // The FA Cup's load_extra (r4 the version test's `lis r4,4`): no direct caller (register_contract.py --after 0x104c6400), and
     // of the glue sites that load slot 0x28 none reads r4-r10 after the call (virtual_after.py 0x28: 4 sites).
     0x104c6400,
+    // The Auto Windscreens Shield. construct: its only caller, SETUP's 0x10351440, reads none (--after 0x104bfd60). select_entrants
+    // 0x104c0930: its only caller, construct's 0x104bfef8, reads r3-r10 only through the glue to vt +0x94, this class's configure
+    // 0x104c0e60 (e1: r3 and r8-r10 only through its own glue to vt +0x44, the class's stage_calendar 0x104c0280: 1f, r3-r7, which
+    // configure sets), and the assertion chain, whose arguments the caller sets. select_pool 0x104c0f00: both callers (0x104bfe90,
+    // 0x104c0b98) read only r3. create_sections 0x104c1380: its callers (0x104c0058, 0x104c0e1c) read r4-r10 only through delete[]
+    // 0x10775170 (01) and the glue to vt +0x9c (construct: the base CUP's 0x10479100, 01) or vt +0x64 (new_season: this class's
+    // rank_teams 0x104c19d0, 01). club_event and describe_fixture: no direct caller, and none of the glue sites loading slot 0x4c (3)
+    // or 0x50 (2) reads r4-r10 after the call (virtual_after.py).
+    0x104bfd60, 0x104c0930, 0x104c0f00, 0x104c1380, 0x104c1870, 0x104c0800,
 };
 // stage_calendar: of the 358 glue sites loading slot 0x44, one (0x10450fb0) reads r8-r10 after the call, none r4-r7
 // (.local/rewrites/ita_series/engine/virtual_after.py 0x44); it has no direct caller.
-constexpr ce::VolatileRead volatile_read[] = {{0x104c3650, 0x70}, {0x104c6cf0, 0x70}, {0x104c20d0, 0x70}, {0x104c4100, 0x70}};
+constexpr ce::VolatileRead volatile_read[] = {{0x104c3650, 0x70}, {0x104c6cf0, 0x70}, {0x104c20d0, 0x70}, {0x104c4100, 0x70},
+                                               {0x104c0280, 0x70}};
 int main(int argc, char** argv) {
     static const ce::Family family{
         .binary = "cm-cup-engine-checks",
@@ -551,7 +732,7 @@ int main(int argc, char** argv) {
         .env_prefix = "CM_CUP_ENGINE",
         .routines_file = "cup_engine_routines.inc",
         .family_code = family_code,
-        .routine_count = 34,
+        .routine_count = 49,
         .lists = cup_engine_lists,
         .code = cup_engine_code,
         .end_of = cup_engine_end,

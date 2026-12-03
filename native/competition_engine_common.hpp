@@ -110,6 +110,46 @@ private:
     int exceptions_;
 };
 
+// The non-volatile registers r`first`..r31 the original's prologue saves and its epilogue restores, put back as the caller had them
+// when the role returns (a role that sets them for its callees: their saved-register images reach memory a reader sees, as
+// describe_fixture's text links).
+class KeptRegisters {
+public:
+    KeptRegisters(Cpu& c, unsigned first) : c_(c), first_(first) {
+        for (unsigned n = first; n < 32; ++n) saved_[n - first] = c.r(n);
+    }
+    ~KeptRegisters() {
+        for (unsigned n = first_; n < 32; ++n) c_.set(n, saved_[n - first_]);
+    }
+    KeptRegisters(const KeptRegisters&) = delete;
+    KeptRegisters& operator=(const KeptRegisters&) = delete;
+
+private:
+    Cpu& c_;
+    unsigned first_;
+    std::array<std::uint32_t, 19> saved_{};
+};
+
+// A competition's next stage (+0x30, the league engine's playoffs and the cup engine's sections: one routine shape): past the last
+// stage (+0x2c less one) the assertion `report`, else the stage index (+0x30) moves on and, at stage `build_at`, `build` makes the
+// stages (the original's `bl`); otherwise the original's r4 (the stage count) and r5 (the index before) stay.
+template <class Report, class Build>
+void advance_stage(Cpu& c, std::uint32_t object, std::int32_t build_at, Report&& report, Build&& build) {
+    const auto count = c.u32(object + 0x2c);
+    const auto last = std::int32_t(c.u32(object + 0x30));
+    if (last >= std::int32_t(count - 1)) {
+        report();
+        return;
+    }
+    c.put32(object + 0x30, std::uint32_t(last) + 1);
+    if (std::int32_t(c.u32(object + 0x30)) == build_at) {
+        build();
+    } else {
+        c.set(4, count);
+        c.set(5, std::uint32_t(last));
+    }
+}
+
 // `bl target` from the original's call site whose next instruction is `back`, made as the original's page makes it:
 // the target's C++ owner in place when the generator calls that entry so (owner_in_place.hpp: LEAGUE.CPP, CUP.CPP,
 // CUP_STAGE.CPP, COMP.CPP, COMP_UTIL.CPP, delete[], the assert; an owner may decline, under a checker for one), else

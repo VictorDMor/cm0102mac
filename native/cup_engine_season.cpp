@@ -60,7 +60,10 @@ std::uint32_t empty_entrants(Cpu& c, const Calls& k, std::uint32_t object) {
 const char* role_name(Role role) {
     static constexpr const char* names[] = {"construct",  "destroy",    "new_season",  "stage_calendar", "configure",
                                             "select_entrants", "daily_update", "load_extra", "save_extra", "random",
-                                            "news_action", "dialog_draw", "dialog_answer"};
+                                            "news_action", "dialog_draw", "dialog_answer", "advance_stage",
+                                            "record_final_places", "club_event", "describe_fixture", "rank_teams",
+                                            "result_points", "select_pool", "create_sections", "create_final"};
+    static_assert(std::size(names) == role_count);
     return names[std::size_t(role)];
 }
 
@@ -78,6 +81,7 @@ const Rules& season_rules(Cpu& c, const Profile& p, std::uint32_t object) {
 }
 
 std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t year, std::uint32_t record) {
+    if (p.binding.sections) return construct_sections(c, p, object, year, record);
     const auto caller = c.sp();
     const auto entry_lr = c.lr();
     const auto frame = role_frame(c, p, Role::construct);
@@ -149,6 +153,7 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
 }
 
 std::uint32_t destroy(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t deleting) {
+    if (p.binding.sections) return destroy_sections(c, p, object, deleting);
     if (!object) return 0;
     const auto frame = role_frame(c, p, Role::destroy);
     const Calls k{c, p, Role::destroy};
@@ -161,6 +166,7 @@ std::uint32_t destroy(Cpu& c, const Profile& p, std::uint32_t object, std::uint3
 }
 
 void new_season(Cpu& c, const Profile& p, std::uint32_t object) {
+    if (p.binding.sections) return new_season_sections(c, p, object);
     const auto frame = role_frame(c, p, Role::new_season);
     const Calls k{c, p, Role::new_season};
     c.put8(object + cup::byte_49, 0);
@@ -269,25 +275,34 @@ std::uint32_t save_extra(Cpu& c, const Profile& p, std::uint32_t object, std::ui
 }
 std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std::int8_t stage, std::uint32_t count_out,
                              std::uint32_t code_out, std::uint32_t enabled_out) {
-    if (stage != -1) return 0;
+    if (stage != -1 && !p.binding.sections) return 0;  // only a cup with sections has other stages
+    const auto& rules = season_rules(c, p, object);
+    // Stage -1, the cup's own rounds, or one of its other stages (Rules::stages); any other has none.
+    const CupStage own{rules.code, rules.rounds, 0, 0};
+    if (stage != -1 && (stage < 0 || std::size_t(stage) >= rules.stages.size())) {
+        if (p.binding.stage_in_r8) c.set(8, sext8(std::uint8_t(stage)));  // the original's `extsb r8,r4`
+        return 0;
+    }
+    const auto& filed = stage == -1 ? own : rules.stages[std::size_t(stage)];
     const auto frame = role_frame(c, p, Role::stage_calendar);
     const Calls k{c, p, Role::stage_calendar};
-    const auto& rules = season_rules(c, p, object);
-    const auto rounds = std::uint32_t(rules.rounds.size());
+    const auto rounds = std::uint32_t(filed.rounds.size());
     if (enabled_out) c.put8(enabled_out, 0);
     c.put16(count_out, rounds);
-    c.put16(code_out, 0);
-    const auto schedule = k(callee::allocate_block, 0, {rounds * round_size});
+    c.put16(code_out, filed.code);
+    const auto schedule = k(callee::allocate_block, filed.allocation_site, {rounds * round_size});
     if (!schedule) {
-        report(c, p, frame, Role::stage_calendar, 0);
-        c.set(4, c.toc(toc::success));  // the original's `lwz r4,-0x7bac(r2)` to clear the flag
+        report(c, p, frame, Role::stage_calendar, filed.allocation_site);
+        if (p.binding.calendar_flag_in_r4) c.set(4, c.toc(toc::success));  // the original's `lwz r4,-0x7bac(r2)` to clear the flag
         return 0;
     }
     const auto year = [&] { return sext16(c.u16(object + competition::year)); };
     const bool at_exit = rules.sites == RuleSites::exit;
     for (std::uint32_t index = 0; index < rounds; ++index) {
-        const auto& [round, field_12, field_14, per_extra, per_club, withdrawn, has_withdrawn] = rules.rounds[index];
-        const auto back = [&](std::uint32_t target) { return at_exit ? p.binding.calendar_exit : k.at(target, index); };
+        const auto& [round, field_12, field_14, per_extra, per_club, withdrawn, has_withdrawn] = filed.rounds[index];
+        const auto back = [&](std::uint32_t target) {
+            return at_exit ? p.binding.calendar_exit : k.at(target, filed.first_date_site + index);
+        };
         competition_engine::call(c, callee::draw_date, back(callee::draw_date),
                                  {schedule, index, round.draw.day, round.draw.month, round.draw.next_year,
                                   sext8(std::uint8_t(round.draw.weekday)), year()});

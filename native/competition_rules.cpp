@@ -69,7 +69,7 @@ static_assert(conference_rules_match(cm0102) && conference_rules_match(si_3968) 
 constexpr bool cup_rules_match(const CompetitionRules& rules) {
     const auto& cups = rules.english_cups;
     return cups.charity == &cup_engine::england::charity_rules && cups.league_cup == &cup_engine::england::league_cup_rules &&
-           cups.fa_cup == &cup_engine::england::fa_cup_rules &&
+           cups.fa_cup == &cup_engine::england::fa_cup_rules && cups.auto_cup == &cup_engine::england::auto_cup_rules &&
            (cups.conference_cup == &cup_engine::england::conference_cup_389_rules) ==
                (rules.england.conference_cup == &english_rules::conference_cup_389) &&
            (cups.conference_cup != nullptr) == (rules.england.conference_cup != nullptr) &&
@@ -104,7 +104,7 @@ constexpr std::array wired{RuleCompetition::english_leagues, RuleCompetition::cr
                            // (cup_engine::season_rules). No timeline entry yet.
                            RuleCompetition::english_charity, RuleCompetition::fa_trophy,
                            RuleCompetition::conference_cup, RuleCompetition::english_league_cup,
-                           RuleCompetition::english_fa_cup};
+                           RuleCompetition::english_fa_cup, RuleCompetition::english_auto_cup};
 static_assert(std::ranges::all_of(timeline, [](const RuleChange& change) {
     return std::ranges::find(wired, change.competition) != wired.end();
 }), "a timeline entry names a competition nothing reads seasonally");

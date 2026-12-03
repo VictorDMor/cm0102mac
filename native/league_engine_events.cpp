@@ -10,20 +10,6 @@ const PlayoffStage* playoff_stage(const Rules& rules, std::int8_t stage) {
     return stage >= 0 && std::size_t(stage) < rules.stages.size() ? &rules.stages[std::size_t(stage)] : nullptr;
 }
 
-// The original's r28-r31 while describe_fixture's callees run, put back at its return (the caller's values).
-class KeptRegisters {
-public:
-    explicit KeptRegisters(Cpu& c) : c_(c), saved_{c.r(28), c.r(29), c.r(30), c.r(31)} {}
-    ~KeptRegisters() {
-        for (unsigned n = 0; n < saved_.size(); ++n) c_.set(28 + n, saved_[n]);
-    }
-    KeptRegisters(const KeptRegisters&) = delete;
-    KeptRegisters& operator=(const KeptRegisters&) = delete;
-
-private:
-    Cpu& c_;
-    std::array<std::uint32_t, 4> saved_;
-};
 }
 
 std::uint32_t club_event(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t club, std::int8_t event,
@@ -117,7 +103,7 @@ void describe_fixture(Cpu& c, const Profile& p, std::uint32_t object, std::uint3
     // 0xd0-byte row of its own stack into the text object, whose bytes past the name are what the earlier callees
     // (the formatter, 0x1074b830, COMP's text) left there, their saved registers among them (fidelity.md).
     const auto frame = role_frame(c, p, Role::describe_fixture);
-    const KeptRegisters kept(c);
+    const competition_engine::KeptRegisters kept(c, 28);
     const Calls k{c, p, Role::describe_fixture};
     const auto buffer = c.toc(toc::text), clubs_cell = c.toc(toc::clubs);
     const auto& allocation = p.binding.describe_registers;

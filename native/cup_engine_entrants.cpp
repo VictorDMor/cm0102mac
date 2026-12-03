@@ -400,6 +400,7 @@ bool moved_order(Selection& s, const EntryRule& rule) {
 }
 
 std::uint32_t select_entrants(Cpu& c, const Profile& p, std::uint32_t object, bool rollover) {
+    if (p.binding.sections) return select_section(c, p, object);
     const auto frame = role_frame(c, p, Role::select_entrants);
     const Calls k{c, p, Role::select_entrants};
     const auto& rules = season_rules(c, p, object);

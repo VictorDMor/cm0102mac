@@ -143,6 +143,41 @@ enum class EntryFailure : std::uint8_t { assertion, release };
 // the 00/01 rules inside the original's routines: their calls carry those return addresses).
 enum class RuleSites : std::uint8_t { listing, exit };
 
+// A stage of the cup besides its own rounds (stage -1): its code and rounds, and stage_calendar's sites it files from: its allocation
+// (and that allocation's assertion report) and its first round's date calls.
+struct CupStage {
+    std::uint16_t code;
+    std::span<const CupRound> rounds;
+    std::uint8_t allocation_site, first_date_site;
+};
+// A cup played in two sections and a final (the Auto Windscreens Shield, Binding::sections). Each season's `pool` clubs are collected
+// (select_pool, into the object's pool block), sorted (the binding's two orders: the whole pool, then each half), the first half made
+// the second section's stage (create_sections, stage 0) and the second half the cup's own entrants (select_entrants); the two
+// section winners play the final (create_final, stage 1, when advance_stage reaches `final_stage`).
+struct Sections {
+    std::uint16_t pool, section;
+    // Every club of `levels` in database order; then the first club of level `came_down_to` whose previous division is `came_down_from`.
+    std::array<std::uint8_t, 2> levels;
+    std::uint8_t came_down_to, came_down_from;
+    // The rest, while the nation record's +0x120 bit `ranked_flag` is clear: drawn (COMP_UTIL 0x104635b0) from up to `drawn_pool`
+    // clubs of level `came_down_to` (that club excepted), then of the nation's clubs in no level `outside_level` (before the table's
+    // reserved clubs; the level's clubs again among them, as the original); with the bit set, the clubs that stayed in level
+    // `came_down_to` by their place there, from `first_place` (that place and above first) on.
+    std::uint8_t ranked_flag, drawn_pool, outside_level;
+    std::int8_t first_place;
+    // construct's +0x4b (the second section stage's region) and the CUP_STAGE stack arguments of each stage (+0x38 type, +0x3c
+    // extra, +0x44 region; -1: the object's +0x4b).
+    std::uint8_t region;
+    struct StageArguments {
+        std::uint32_t type, extra;
+        std::int32_t region;
+    } section_stage, final_stage;
+    std::int32_t final_at;
+    // club_event: a section winner's honour, and the share (0x10476780) of a club out or through: (first, last, steps).
+    std::array<std::uint32_t, 3> winner_honour, share;
+    // rank_teams: the statistics places from `first_place_after` on, each round's losers `place_step` apart.
+    std::uint32_t first_place_after, place_step;
+};
 struct Rules {
     std::span<const CupRound> rounds;
     std::uint16_t entrants;
@@ -163,6 +198,10 @@ struct Rules {
     // Load policy: a career saved without this cup (a 00/01 career from before the Conference Cup) builds no object: construct
     // returns null when the England builder restores a career and the save held none.
     bool absent_from_old_saves = false;
+    // Stage -1's code (stage_calendar) and the cup's other stages (stage 0 on); a cup with sections (Binding::sections).
+    std::uint16_t code = 0;
+    std::span<const CupStage> stages{};
+    const Sections* sections = nullptr;
 };
 
 // ---- Binding ------------------------------------------------------------------------------------------------------------
@@ -181,13 +220,23 @@ struct ExtraByte {
 // What a failed set-up step is: a negative result (the Charity Shield) or zero (the FA Trophy).
 enum class SetupTest : std::uint8_t { negative, zero };
 inline constexpr std::int64_t leave = INT64_MIN;  // a register the binding does not set
+// Where a cup with sections keeps them in the shipped binary: the object's pool block and its size word, the stage region byte; the
+// TOC cells of the pool's two qsort descriptors and rank_teams', and of the count of reserved clubs at the club table's end (twice it
+// is left out of the random pool); the club's halfword that orders the two section winners; select_pool's frame offset of its drawn
+// list; describe_fixture's pool text.
+struct SectionsBinding {
+    std::uint32_t pool, pool_size, region;
+    std::int32_t pool_order, half_order, rank_order, reserved_cell;
+    std::uint32_t rating;
+    std::uint16_t list, winner_text;
+};
 struct Binding {
     std::array<std::uint32_t, role_count> entries;
     std::int32_t vtable_slot, pool_slot;
     AssertionText text;  // offsets of the file name, format and title in the pool
     const std::array<RoleSites, role_count>& sites;
     SetupTest setup_test;
-    std::array<std::int64_t, 5> start_registers;  // r5..r9 at construct's vt +0x20, as the original's stores leave them
+    std::array<std::int64_t, 6> start_registers;  // r5..r10 at construct's vt +0x20, as the original's stores leave them
     // r4..r10 as stage_calendar's last format stores leave them at return (the rest: the last date call's), for the listing's sites.
     std::array<std::int64_t, 7> calendar_registers;
     // The TOC cells of the pyramid levels 1..6 and of the competitions entry rules name.
@@ -211,6 +260,13 @@ struct Binding {
     std::uint32_t count_byte = 0, withdrawn_byte = 0, flag_byte = 0;
     // The TOC cell of the comparator descriptor EntrantSort::by_seed_then_tier sorts with (qsort 0x10768300).
     std::int32_t entrant_order_cell = 0;
+    // A cup with sections (Rules::sections): construct, destroy, new_season and select_entrants are the sections' (cup_engine_sections.cpp).
+    const SectionsBinding* sections = nullptr;
+    // stage_calendar's prologue sign-extends the stage into r8 (`extsb r8,r4`), which a stage the cup does not have leaves there.
+    bool stage_in_r8 = false;
+    // stage_calendar's assertion chain loads the success flag's cell into r4 to clear it (`lwz r4,-0x7bac(r2)`), which stays at
+    // return; false where the routine holds the cell in a saved register (the Auto Windscreens Shield's r29).
+    bool calendar_flag_in_r4 = true;
     std::uint32_t entry(Role role) const { return entries[std::size_t(role)]; }
 };
 
@@ -226,6 +282,11 @@ struct Profile {
 
 // The rules of the season the object is in (its year +0x40), for its record.
 const Rules& season_rules(Cpu&, const Profile&, std::uint32_t object);
+// The roles of a cup with sections where they differ from the others' (Binding::sections; cup_engine_sections.cpp).
+std::uint32_t construct_sections(Cpu&, const Profile&, std::uint32_t object, std::uint32_t year, std::uint32_t record);
+std::uint32_t destroy_sections(Cpu&, const Profile&, std::uint32_t object, std::uint32_t deleting);
+void new_season_sections(Cpu&, const Profile&, std::uint32_t object);
+std::uint32_t select_section(Cpu&, const Profile&, std::uint32_t object);
 
 namespace callee {
 inline constexpr std::uint32_t
@@ -235,7 +296,10 @@ inline constexpr std::uint32_t
     pick_clubs = 0x104635b0, draw_index = 0x10209d10, glue = comp::callee::pointer_glue, allocate_zeroed = 0x10775200,
     read_block = 0x10775fe0, write_block = 0x10776360, sort = 0x10768300, cup_daily = 0x10482ca0, file_version = 0x10775550,
     make_date = 0x107156f0, human_manager = 0x1014c2e0, news_init = 0x102bdf90, news_word = 0x102cb4b0, news_file = 0x102cc140,
-    draw_round = 0x1047ef50, reseed = 0x1077b770;
+    draw_round = 0x1047ef50, reseed = 0x1077b770, stage_construct = 0x104bc3c0, first_round = 0x1047e980, stats_row = 0x10459b50,
+    stats_place = 0x10457490, share = 0x10476780, staff_honour = 0x10384500, staff_final_defeat = 0x103846e0,
+    staff_final_won = 0x10383410, staff_final_lost = 0x10383b70, fate_text = 0x10450030, stage_fate_text = 0x10464d00,
+    format = 0x10727890, set_text = 0x1074b830, append_link = 0x1074bab0;
 }
 inline constexpr std::uint32_t statistics_size = 0x634, entry_size = 8, round_size = 0x78, club_size = 0x248;
 namespace toc {
@@ -243,7 +307,7 @@ inline constexpr std::int32_t clubs = -0x7be8, club_count = -0x7b50, records = -
 // The game's state (its word +0x4b2: the current year), which SetupPolicy::season_year_start compares the cup's year with.
 inline constexpr std::int32_t game = -0x7a48;
 inline constexpr std::uint32_t game_year = 0x4b2;
-inline constexpr std::int32_t nation_id = -0x7a10;  // the cup's nation's id (the held clubs' and the pool's)
+inline constexpr std::int32_t nation_id = -0x7a10, history = -0x7b48, text = -0x7bb8;  // the cup's nation's id (the held clubs' and the pool's)
 inline constexpr std::int32_t file = -0x7b74, managers = -0x7bf0, competitions = -0x7b44, nations = -0x7b98, rng_salt = -0x7b90,
                               rng_start = -0x7b8c, rng_end = -0x7b88, rng_cursor = -0x7b84;
 }

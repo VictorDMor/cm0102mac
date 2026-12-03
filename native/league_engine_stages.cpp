@@ -144,16 +144,10 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
 
 void advance_stage(Cpu& c, const Profile& p, std::uint32_t object) {
     const auto frame = role_frame(c, p, Role::advance_stage);
-    const auto count = c.u32(object + competition::word_2c);
-    const auto last = c.i32(object + competition::last_stage);
-    if (last >= std::int32_t(count - 1)) {
-        report(c, p, frame, Role::advance_stage, 0);
-        return;
-    }
-    c.put32(object + competition::last_stage, std::uint32_t(last) + 1);
-    // The table is over: the first advance builds every playoff stage at once (and moves last_stage past them).
-    if (c.i32(object + competition::last_stage) == 0) create_playoff_stages(c, p, object);
-    else c.set({{4, count}, {5, std::uint32_t(last)}});  // the original's r4 and r5 at its return
+    // The table is over: the first advance (stage 0) builds every playoff stage at once (and moves last_stage past them). The shape
+    // the cup engine's sections share (competition_engine::advance_stage).
+    competition_engine::advance_stage(
+        c, object, 0, [&] { report(c, p, frame, Role::advance_stage, 0); }, [&] { create_playoff_stages(c, p, object); });
 }
 
 void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {

@@ -1,9 +1,10 @@
 """The cup engine's inventory: the English cups ENG_CHARITY.CPP (0x104c3280..0x104c3d20), ENG_FA_TROPHY.CPP
-(0x104c6930..0x104c7730), ENG_CC_CUP.CPP (0x104c1d00..0x104c3280, the League Cup) and ENG_FA_CUP.CPP (0x104c3d20..0x104c6930; drafts), 34 routines, 5,718 instructions
-(.local/rewrites/eng_cups/design.md has the whole English family: 49 routines in five modules; the other two come in later blocks).
+(0x104c6930..0x104c7730), ENG_CC_CUP.CPP (0x104c1d00..0x104c3280, the League Cup), ENG_FA_CUP.CPP (0x104c3d20..0x104c6930) and
+ENG_AUTO_CUP.CPP (0x104bfd60..0x104c1d00, the Auto Windscreens Shield; drafts), 49 routines, 7,712 instructions: the whole English
+family (.local/rewrites/eng_cups/design.md).
 
 - Vtables (42 words each, 0xa8 bytes; the TOC word holds the vtable): CHARITY -0x6120 -> 0x108d8088, TROPHY -0x6118 -> 0x108d81d8,
-  CC -0x6124 -> 0x108d7fe0. The roles' slots: destroy +0x08, new_season +0x10, daily_update +0x1c, load_extra +0x28, save_extra
+  CC -0x6124 -> 0x108d7fe0, AUTO -0x612c -> 0x108d7f38. The roles' slots: destroy +0x08, new_season +0x10, daily_update +0x1c, load_extra +0x28, save_extra
   +0x2c, stage_calendar +0x44, configure +0x94. tools/test_cup_engine_audit.py decodes
   them from segment-1.bin and fails if a slot's target disagrees. The constructors are in no vtable: SETUP's England builder
   0x103510d0 calls them (0x1035147c the Charity Shield, 0x103514c8 the Trophy; the 00/01 Conference Cup's hook calls the Trophy's
@@ -23,11 +24,13 @@ from tactics_audit import digest, routine_records
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = {"CHARITY": (0x104c3280, 0x104c3d20, -0x6120, 0x108d8088), "TROPHY": (0x104c6930, 0x104c7730, -0x6118, 0x108d81d8),
-           "CC": (0x104c1d00, 0x104c3280, -0x6124, 0x108d7fe0), "FA": (0x104c3d20, 0x104c6930, -0x611c, 0x108d8130)}
+           "CC": (0x104c1d00, 0x104c3280, -0x6124, 0x108d7fe0), "FA": (0x104c3d20, 0x104c6930, -0x611c, 0x108d8130),
+           "AUTO": (0x104bfd60, 0x104c1d00, -0x612c, 0x108d7f38)}
 VTABLE_WORDS = 42
 VTABLE_SLOTS = {"destroy": 0x08, "new_season": 0x10, "daily_update": 0x1c, "load_extra": 0x28, "save_extra": 0x2c,
-                "stage_calendar": 0x44, "configure": 0x94}
-PROFILE = {"CHARITY": "charity", "TROPHY": "fa_trophy", "CC": "league_cup", "FA": "fa_cup"}
+                "stage_calendar": 0x44, "configure": 0x94, "advance_stage": 0x30, "record_final_places": 0x38, "club_event": 0x4c,
+                "describe_fixture": 0x50, "rank_teams": 0x64, "result_points": 0x70}
+PROFILE = {"CHARITY": "charity", "TROPHY": "fa_trophy", "CC": "league_cup", "FA": "fa_cup", "AUTO": "auto_cup"}
 ROUTINES_WITH_ROLES = (
     (0x104c3280, 0x104c3554, "construct"), (0x104c3560, 0x104c364c, "destroy"), (0x104c3650, 0x104c37d4, "stage_calendar"),
     (0x104c37e0, 0x104c3a64, "select_entrants"), (0x104c3a70, 0x104c3cc0, "new_season"), (0x104c3cc0, 0x104c3d1c, "configure"),
@@ -41,6 +44,11 @@ ROUTINES_WITH_ROLES = (
     (0x104c6020, 0x104c607c, "configure"), (0x104c6080, 0x104c63fc, "daily_update"), (0x104c6400, 0x104c649c, "load_extra"),
     (0x104c64a0, 0x104c6510, "save_extra"), (0x104c6510, 0x104c659c, "news_action"), (0x104c65a0, 0x104c67a0, "dialog_draw"),
     (0x104c67a0, 0x104c6930, "dialog_answer"),
+    (0x104bfd60, 0x104c011c, "construct"), (0x104c0120, 0x104c027c, "destroy"), (0x104c0280, 0x104c07fc, "stage_calendar"),
+    (0x104c0800, 0x104c0924, "describe_fixture"), (0x104c0930, 0x104c0a50, "select_entrants"), (0x104c0a50, 0x104c0e60, "new_season"),
+    (0x104c0e60, 0x104c0ebc, "configure"), (0x104c0ec0, 0x104c0ef4, "record_final_places"), (0x104c0f00, 0x104c1378, "select_pool"),
+    (0x104c1380, 0x104c155c, "create_sections"), (0x104c1560, 0x104c161c, "advance_stage"), (0x104c1620, 0x104c1864, "create_final"),
+    (0x104c1870, 0x104c19c4, "club_event"), (0x104c19d0, 0x104c1c68, "rank_teams"), (0x104c1c70, 0x104c1d00, "result_points"),
 )
 ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_ROLES)
 ROLE = {entry: role for entry, _, role in ROUTINES_WITH_ROLES}
@@ -49,8 +57,11 @@ ENTRIES = tuple(END)
 # Words inside routines the export leaves out: the compiler's alignment `ori r0,r0,0` after an unconditional branch (new_season's;
 # the League Cup's daily_update and its select_entrants' five loops).
 UNREACHABLE = frozenset((0x104c3ae4, 0x104c74f4, 0x104c277c, 0x104c2aa0, 0x104c2b38, 0x104c2c38, 0x104c2d38, 0x104c2e14, 0x104c2f64,
-                         0x104c4bb4, 0x104c4c64, 0x104c4d74, 0x104c4e34, 0x104c4ed4, 0x104c5328, 0x104c5458, 0x104c5e44, 0x104c622c))
-CONSTRUCTOR_CALLS = {0x104c3280: 0x1035147c, 0x104c6930: 0x103514c8, 0x104c1d00: 0x10351400, 0x104c3d20: 0x103513c0}
+                         0x104c4bb4, 0x104c4c64, 0x104c4d74, 0x104c4e34, 0x104c4ed4, 0x104c5328, 0x104c5458, 0x104c5e44, 0x104c622c,
+                         # ENG_AUTO_CUP.CPP: destroy's and new_season's stage loops, select_pool's five loops, create_final's two.
+                         0x104c01c4, 0x104c0b28, 0x104c1048, 0x104c10e0, 0x104c11c0, 0x104c12cc, 0x104c16b0, 0x104c1728))
+CONSTRUCTOR_CALLS = {0x104c3280: 0x1035147c, 0x104c6930: 0x103514c8, 0x104c1d00: 0x10351400, 0x104c3d20: 0x103513c0,
+                     0x104bfd60: 0x10351440}
 
 
 def module_of(entry):
@@ -84,7 +95,7 @@ def rewritten(path=INCLUDES, drafts=False):
 
 CUP_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 # The modules whose every entry the generator requires routed.
-COMPLETE = frozenset({"CHARITY", "TROPHY", "CC", "FA"})
+COMPLETE = frozenset({"CHARITY", "TROPHY", "CC", "FA", "AUTO"})
 
 
 def require_cup_engine_index(db, path=INCLUDES):

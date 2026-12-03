@@ -2879,6 +2879,12 @@ Conference, 6 and below for leagues added later), not the shipped leagues' table
   the club world championship holds (the 1999 withdrawal of a single English club is dated Rules data, with its notice and
   dialog). 0x104c5850 is COMP_UTIL's 0x10463000 word for word but for its constants slot: `comp_util::pooled_draw` takes a
   `PooledCopy` descriptor. Per-byte extra save data (`ExtraByte`) with a save-version gate (+0xb4 reads as 3 up to 0x3e001).
+- ENG_AUTO_CUP (the Auto Windscreens Shield, 15) completed the English cups: a "cup with sections" policy
+  (`cup_engine_sections.cpp`: section stages drawn from a club pool, a final built at stage 1, club_event,
+  describe_fixture, rank_teams, result_points, record_final_places). advance_stage (the same 47-instruction shape) and
+  the kept-registers helper now live in `competition_engine_common` and serve both engines. select_pool writes the
+  original's r17-r31 save image above the drawn list: the list is read past its end when fewer clubs are listed than taken.
+  The final's club_event is checked with fixtures made from the cup's real objects (staff records run for real).
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

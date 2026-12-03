@@ -42,6 +42,15 @@ constexpr std::array<RoleSites, role_count> charity_sites{{
     {{}, {}, 0},  // news_action: none
     {{}, {}, 0},  // dialog_draw: none
     {{}, {}, 0},  // dialog_answer: none
+    {{}, {}, 0},  // advance_stage: none
+    {{}, {}, 0},  // record_final_places: none
+    {{}, {}, 0},  // club_event: none
+    {{}, {}, 0},  // describe_fixture: none
+    {{}, {}, 0},  // rank_teams: none
+    {{}, {}, 0},  // result_points: none
+    {{}, {}, 0},  // select_pool: none
+    {{}, {}, 0},  // create_sections: none
+    {{}, {}, 0},  // create_final: none
 }};
 constexpr Site fa_trophy_construct_calls[] = {
     {0x104533a0, 0x238}, {0x10478f20, 0x30}, {0x104c7150, 0xd8}, {0x10773520, 0x228}, {0x10781320, 0xbc},
@@ -86,6 +95,15 @@ constexpr std::array<RoleSites, role_count> fa_trophy_sites{{
     {{}, {}, 0},  // news_action: none
     {{}, {}, 0},  // dialog_draw: none
     {{}, {}, 0},  // dialog_answer: none
+    {{}, {}, 0},  // advance_stage: none
+    {{}, {}, 0},  // record_final_places: none
+    {{}, {}, 0},  // club_event: none
+    {{}, {}, 0},  // describe_fixture: none
+    {{}, {}, 0},  // rank_teams: none
+    {{}, {}, 0},  // result_points: none
+    {{}, {}, 0},  // select_pool: none
+    {{}, {}, 0},  // create_sections: none
+    {{}, {}, 0},  // create_final: none
 }};
 constexpr Site league_cup_construct_calls[] = {
     {0x104533a0, 0x254}, {0x10478f20, 0x30}, {0x10773520, 0x244}, {0x10775200, 0xe8}, {0x10781320, 0xb8},
@@ -143,6 +161,15 @@ constexpr std::array<RoleSites, role_count> league_cup_sites{{
     {{}, {}, 0},  // news_action: none
     {{}, {}, 0},  // dialog_draw: none
     {{}, {}, 0},  // dialog_answer: none
+    {{}, {}, 0},  // advance_stage: none
+    {{}, {}, 0},  // record_final_places: none
+    {{}, {}, 0},  // club_event: none
+    {{}, {}, 0},  // describe_fixture: none
+    {{}, {}, 0},  // rank_teams: none
+    {{}, {}, 0},  // result_points: none
+    {{}, {}, 0},  // select_pool: none
+    {{}, {}, 0},  // create_sections: none
+    {{}, {}, 0},  // create_final: none
 }};
 constexpr Site fa_cup_construct_calls[] = {
     {0x104533a0, 0x26c}, {0x10478f20, 0x30}, {0x10773520, 0x25c}, {0x10775200, 0x100}, {0x10781320, 0xb0},
@@ -224,4 +251,109 @@ constexpr std::array<RoleSites, role_count> fa_cup_sites{{
     {fa_cup_news_action_calls, fa_cup_news_action_checks, 0x50},  // news_action
     {fa_cup_dialog_draw_calls, fa_cup_dialog_draw_checks, 0x70},  // dialog_draw
     {fa_cup_dialog_answer_calls, fa_cup_dialog_answer_checks, 0x50},  // dialog_answer
+    {{}, {}, 0},  // advance_stage: none
+    {{}, {}, 0},  // record_final_places: none
+    {{}, {}, 0},  // club_event: none
+    {{}, {}, 0},  // describe_fixture: none
+    {{}, {}, 0},  // rank_teams: none
+    {{}, {}, 0},  // result_points: none
+    {{}, {}, 0},  // select_pool: none
+    {{}, {}, 0},  // create_sections: none
+    {{}, {}, 0},  // create_final: none
+}};
+constexpr Site auto_cup_construct_calls[] = {
+    {0x104533a0, 0x288}, {0x10478f20, 0x30}, {0x104c0930, 0x19c}, {0x104c0f00, 0x134}, {0x104c1380, 0x2fc},
+    {0x10773520, 0x278}, {0x10775130, 0x100}, {0x10775170, 0x310}, {0x10781320, 0xd4}, {0x10781320, 0x20c},
+    {0x10781320, 0x32c}, {0x10781320, 0x3a0},
+};
+constexpr Check auto_cup_construct_checks[] = {{0x150, 0xe0, 0x58, 0x52}, {0x1b8, 0xc0, 0x50, 0x59}, {0x22c, 0xa0, 0x48, 0x60}, {0x2b4, 0x80, 0x40, 0x68}, {0x34c, 0x60, 0x38, 0x78}, };
+constexpr Site auto_cup_destroy_calls[] = {
+    {0x104536c0, 0x10c}, {0x10478f70, 0x128}, {0x107735a0, 0x138}, {0x10775170, 0x40}, {0x10775170, 0x50},
+    {0x10775170, 0x7c}, {0x10775170, 0x98}, {0x10775170, 0xf0}, {0x10775170, 0x11c}, {0x10781320, 0xc8},
+};
+constexpr Check auto_cup_destroy_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_new_season_calls[] = {
+    {0x104564a0, 0x130}, {0x104c0f00, 0x14c}, {0x104c1380, 0x3d0}, {0x10775130, 0x1c4}, {0x10775170, 0x38},
+    {0x10775170, 0x50}, {0x10775170, 0x68}, {0x10775170, 0xa0}, {0x10775170, 0xc4}, {0x10775170, 0x3e0},
+    {0x10781320, 0xfc}, {0x10781320, 0x2f8}, {0x10781320, 0x368}, {0x10781320, 0x3f8},
+};
+constexpr Check auto_cup_new_season_checks[] = {{0x168, 0xe0, 0x58, 0x1ee}, {0x1e4, 0x60, 0x38, 0x19f}, {0x2a8, 0xc0, 0x50, 0x1f8}, {0x318, 0xa0, 0x48, 0x1ff}, {0x388, 0x80, 0x40, 0x206}, };
+constexpr Site auto_cup_stage_calendar_calls[] = {
+    {0x104854f0, 0xf0}, {0x104854f0, 0x198}, {0x104854f0, 0x244}, {0x104854f0, 0x2ec}, {0x104854f0, 0x394},
+    {0x104854f0, 0x4d4}, {0x10485570, 0x11c}, {0x10485570, 0x1c4}, {0x10485570, 0x270}, {0x10485570, 0x318},
+    {0x10485570, 0x3c0}, {0x10485570, 0x500}, {0x10775130, 0x74}, {0x10775130, 0x458},
+};
+constexpr Check auto_cup_stage_calendar_checks[] = {{0x90, 0x70, 0x48, 0xca}, {0x474, 0x50, 0x40, 0x13d}, };
+constexpr Site auto_cup_configure_calls[] = {
+    {0x10781320, 0x3c},
+};
+constexpr Check auto_cup_configure_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_select_entrants_calls[] = {
+    {0x10775130, 0x38},
+};
+constexpr Check auto_cup_select_entrants_checks[] = {{0x58, 0x40, 0x38, 0x19f}, };
+constexpr Site auto_cup_advance_stage_calls[] = {
+    {0x104c1620, 0xa4},
+};
+constexpr Check auto_cup_advance_stage_checks[] = {{0x44, 0x40, 0x38, 0x314}, };
+constexpr Site auto_cup_record_final_places_calls[] = {
+    {0x10781320, 0x20},
+};
+constexpr Check auto_cup_record_final_places_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_club_event_calls[] = {
+    {0x10383410, 0x114}, {0x10383b70, 0x130}, {0x10384500, 0xc4}, {0x10384500, 0xe8}, {0x103846e0, 0x78},
+    {0x10476780, 0x5c}, {0x10476780, 0x98},
+};
+constexpr Check auto_cup_club_event_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_describe_fixture_calls[] = {
+    {0x10450030, 0x110}, {0x10464d00, 0x50}, {0x10727890, 0xb8}, {0x1074b830, 0xc4}, {0x1074bab0, 0xdc},
+    {0x1074bab0, 0xf0},
+};
+constexpr Check auto_cup_describe_fixture_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_rank_teams_calls[] = {
+    {0x10457490, 0x198}, {0x10457490, 0x1b0}, {0x10457490, 0x1c0}, {0x10457490, 0x1d8}, {0x10457490, 0x23c},
+    {0x10768300, 0x154}, {0x10768300, 0x16c}, {0x10775130, 0x90}, {0x10775170, 0x284},
+};
+constexpr Check auto_cup_rank_teams_checks[] = {{0x44, 0x68, 0x40, 0x3bb}, {0xac, 0x48, 0x38, 0x3c3}, };
+constexpr Site auto_cup_result_points_calls[] = {
+    {0x10459b50, 0x34},
+};
+constexpr Check auto_cup_result_points_checks[] = {{0, 0, 0, 0}};
+constexpr Site auto_cup_select_pool_calls[] = {
+    {0x104635b0, 0x3c0}, {0x10768300, 0x418}, {0x10768300, 0x438}, {0x10768300, 0x460}, {0x10775130, 0x5c},
+};
+constexpr Check auto_cup_select_pool_checks[] = {{0x80, 0x40, 0x38, 0x24c}, };
+constexpr Site auto_cup_create_sections_calls[] = {
+    {0x104bc3c0, 0x144}, {0x10773520, 0xec}, {0x10775130, 0x2c}, {0x10775170, 0x154}, {0x10775170, 0x15c},
+    {0x10781320, 0xd8},
+};
+constexpr Check auto_cup_create_sections_checks[] = {{0x48, 0x8c, 0x64, 0x2e9}, {0x180, 0x6c, 0x5c, 0x300}, };
+constexpr Site auto_cup_create_final_calls[] = {
+    {0x1047e980, 0x228}, {0x104bc3c0, 0x1ac}, {0x10773520, 0x154}, {0x10775130, 0x28}, {0x10775170, 0x1bc},
+    {0x10775170, 0x230}, {0x10781320, 0x140},
+};
+constexpr Check auto_cup_create_final_checks[] = {{0x44, 0x8c, 0x64, 0x337}, {0x1e0, 0x6c, 0x5c, 0x35a}, };
+constexpr std::array<RoleSites, role_count> auto_cup_sites{{
+    {auto_cup_construct_calls, auto_cup_construct_checks, 0x120},  // construct
+    {auto_cup_destroy_calls, auto_cup_destroy_checks, 0x50},  // destroy
+    {auto_cup_new_season_calls, auto_cup_new_season_checks, 0x120},  // new_season
+    {auto_cup_stage_calendar_calls, auto_cup_stage_calendar_checks, 0xb0},  // stage_calendar
+    {auto_cup_configure_calls, auto_cup_configure_checks, 0x40},  // configure
+    {auto_cup_select_entrants_calls, auto_cup_select_entrants_checks, 0x70},  // select_entrants
+    {{}, {}, 0},  // daily_update: none
+    {{}, {}, 0},  // load_extra: none
+    {{}, {}, 0},  // save_extra: none
+    {{}, {}, 0},  // random: none
+    {{}, {}, 0},  // news_action: none
+    {{}, {}, 0},  // dialog_draw: none
+    {{}, {}, 0},  // dialog_answer: none
+    {auto_cup_advance_stage_calls, auto_cup_advance_stage_checks, 0x70},  // advance_stage
+    {auto_cup_record_final_places_calls, auto_cup_record_final_places_checks, 0x40},  // record_final_places
+    {auto_cup_club_event_calls, auto_cup_club_event_checks, 0x50},  // club_event
+    {auto_cup_describe_fixture_calls, auto_cup_describe_fixture_checks, 0x60},  // describe_fixture
+    {auto_cup_rank_teams_calls, auto_cup_rank_teams_checks, 0xb0},  // rank_teams
+    {auto_cup_result_points_calls, auto_cup_result_points_checks, 0x50},  // result_points
+    {auto_cup_select_pool_calls, auto_cup_select_pool_checks, 0x120},  // select_pool
+    {auto_cup_create_sections_calls, auto_cup_create_sections_checks, 0xd0},  // create_sections
+    {auto_cup_create_final_calls, auto_cup_create_final_checks, 0xd0},  // create_final
 }};

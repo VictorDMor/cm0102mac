@@ -16,7 +16,7 @@ The seven Italian series run on `native/league_engine*` in production (95 routin
 - [x] Cups block 1b (2026-12-03): cup engine core, ENG_CHARITY and ENG_FA_TROPHY (with the 00/01 Conference Cup) in production. ~294k tokens (estimate 120k).
 - [x] Cups block 2 (2026-12-03): ENG_CC_CUP (League Cup) in production. ~217k tokens (estimate 75k).
 - [x] Cups block 3 (2026-12-03): ENG_FA_CUP in production. ~210k tokens (estimate ~450k).
-- [ ] Auto Windscreens Shield (15 routines, 1,994 instructions) next; Victor approved it 2026-12-03.
+- [x] Cups block 4 (2026-12-03): ENG_AUTO_CUP in production; all five English cups (49 routines, 7,712 instructions) on the cup engine. ~270k tokens. English cups in all: ~1.3M tokens (design 140k, shared base 151k, pilot 294k, League Cup 217k, FA Cup 210k, Auto 270k).
 - [ ] Run comp_util_equivalence where world/season-day exists: the FA Cup block changed comp_util::pooled_draw (a routine-copy descriptor; the default path is identical by construction, --production 35/35 on multi-week); its checker could not run here.
 - Future (Victor, 2026-12-03): the division below the Conference as a playable league in the 01/02 and 02/03 bases (a profile with authored Rules; plugs into the Conference feeder exchange policy).
 - [x] Rules-on regression test that survives the old modules: `--verify-rewrite` (tests `league_engine_english_rules`, `_389`).

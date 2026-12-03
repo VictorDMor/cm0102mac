@@ -25,8 +25,18 @@ enum class Role : std::uint8_t {
     news_action,      // NEWS.CPP's action (the FA Cup's 1999 withdrawal item): opens the dialog
     dialog_draw,      // the dialog's draw handler
     dialog_answer,    // the dialog's answer handler
+    // A cup with sections (the Auto Windscreens Shield, Binding::sections): its stage roles, as the league engine's playoff stages'.
+    advance_stage,        // +0x30
+    record_final_places,  // +0x38
+    club_event,           // +0x4c
+    describe_fixture,     // +0x50
+    rank_teams,           // +0x64
+    result_points,        // +0x70
+    select_pool,          // direct: construct and new_season (the two sections' clubs)
+    create_sections,      // direct: construct and new_season (the second section's stage)
+    create_final,         // direct: advance_stage (the final's stage)
 };
-inline constexpr std::size_t role_count = 13;
+inline constexpr std::size_t role_count = 22;
 const char* role_name(Role);
 
 struct Profile;
@@ -56,9 +66,28 @@ void news_action(Cpu&, const Profile&, std::uint32_t first, std::uint32_t second
 void dialog_draw(Cpu&, const Profile&, std::uint32_t dialog);
 std::uint32_t dialog_answer(Cpu&, const Profile&, std::uint32_t button);
 
+// A cup with sections (Binding::sections): the clubs of both sections (+0xb4, 1 when complete, else 0), the stage of the second
+// section from them, the final's stage from the two section winners; +0x30 moves the cup to its next stage (the final at the
+// rules' stage, shared with the league engine); +0x38 the final's places (the final stage's vt +0x38); +0x4c a club's outcome in the
+// staff records; +0x50 a club's fate text (the stack bytes as league_engine::describe_fixture's); +0x64 the statistics' places of
+// both sections; +0x70 the three bytes of a club's statistics row.
+std::uint32_t select_pool(Cpu&, const Profile&, std::uint32_t object);
+void create_sections(Cpu&, const Profile&, std::uint32_t object);
+void create_final(Cpu&, const Profile&, std::uint32_t object);
+void advance_stage(Cpu&, const Profile&, std::uint32_t object);
+void record_final_places(Cpu&, const Profile&, std::uint32_t object);
+std::uint32_t club_event(Cpu&, const Profile&, std::uint32_t object, std::uint32_t club, std::int8_t event, std::int8_t stage,
+                         std::uint32_t fixture, std::uint32_t r9);
+void describe_fixture(Cpu&, const Profile&, std::uint32_t object, std::uint32_t club, std::uint32_t kind, std::uint32_t stage,
+                      std::uint32_t mode, std::uint32_t pass, std::uint8_t stack_byte, std::uint8_t form, std::uint32_t output);
+void rank_teams(Cpu&, const Profile&, std::uint32_t object);
+void result_points(Cpu&, const Profile&, std::uint32_t object, std::uint32_t club, std::int8_t kind, std::uint32_t first,
+                   std::uint32_t second, std::uint32_t third);
+
 namespace england {
 // ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (whose class also runs the 00/01 Conference Cup: its rules, by the object's record);
 // ENG_CC_CUP.CPP (the League Cup); ENG_FA_CUP.CPP (the FA Cup).
-extern const Profile charity, fa_trophy, league_cup, fa_cup;
+// ENG_AUTO_CUP.CPP (the Auto Windscreens Shield: two sections and a final).
+extern const Profile charity, fa_trophy, league_cup, fa_cup, auto_cup;
 }
 }

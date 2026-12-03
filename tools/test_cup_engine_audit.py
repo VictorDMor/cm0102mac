@@ -29,9 +29,13 @@ DIGESTS = {
     0x104c5850: "c0ab4aecd59bb821", 0x104c5dd0: "be822b43a568213c", 0x104c6020: "cbbce1b724525b1d", 0x104c6080: "941ee8cbdbbdcc3a",
     0x104c6400: "91b8abbb6d4d2eea", 0x104c64a0: "83c9ac8ddccb4cba", 0x104c6510: "ee0c136491402071", 0x104c65a0: "54870ecdb1188abf",
     0x104c67a0: "91e83f91f05d079e",
+    0x104bfd60: "c682a818bfc27a3c", 0x104c0120: "93605494d35aa7fa", 0x104c0280: "c9ce432dc851e79a", 0x104c0800: "4ae777a03a00ba4a",
+    0x104c0930: "103b4ee5d3f62138", 0x104c0a50: "1624641166d44b92", 0x104c0e60: "062b9082cf323567", 0x104c0ec0: "1cb19b5f32969ad0",
+    0x104c0f00: "1a817e533720797e", 0x104c1380: "b98b6fd55176aa96", 0x104c1560: "9af2a4385991ae5f", 0x104c1620: "689d63df06be9a25",
+    0x104c1870: "afa1de483bc8b792", 0x104c19d0: "dc8d9dea7bf02131", 0x104c1c70: "7bc744b8b3b253d5",
 }
 # The routed modules (the rest are drafts).
-ROUTED = frozenset({"CHARITY", "TROPHY", "CC", "FA"})
+ROUTED = frozenset({"CHARITY", "TROPHY", "CC", "FA", "AUTO"})
 
 
 def export_db():
@@ -43,7 +47,7 @@ def export_db():
 
 class CupEngineAudit(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual(len(audit.ROUTINES), 34)
+        self.assertEqual(len(audit.ROUTINES), 49)
         self.assertEqual(set(DIGESTS), set(audit.ENTRIES))
         with closing(export_db()) as db:
             total = 0
@@ -53,7 +57,7 @@ class CupEngineAudit(unittest.TestCase):
                 self.assertEqual(digest(records), DIGESTS[entry], hex(entry))
                 self.assertIn(records[-1]["assembly"], ("blr",), hex(entry))
                 total += len(records)
-            self.assertEqual(total, 5718)
+            self.assertEqual(total, 7712)
             # Each module's routines tile its span (the zero words of the padding aside).
             for key, (first, last, *_) in audit.MODULES.items():
                 entries = sorted(e for e in audit.ENTRIES if audit.module_of(e) == key)
@@ -76,7 +80,8 @@ class CupEngineAudit(unittest.TestCase):
     def test_callers(self):
         with closing(export_db()) as db:
             calls = {}
-            for (body,) in db.execute("SELECT body FROM instructions WHERE body LIKE '%\"bl 0x104c%'"):
+            # (0x104bf...: the Auto Windscreens Shield's constructor.)
+            for (body,) in db.execute("SELECT body FROM instructions WHERE body LIKE '%\"bl 0x104c%' OR body LIKE '%\"bl 0x104bf%'"):
                 text = __import__("json").loads(body)
                 target = int(text["assembly"].split()[-1], 16)
                 calls.setdefault(target, set()).add(text["address"])
@@ -85,11 +90,17 @@ class CupEngineAudit(unittest.TestCase):
             for entry in audit.ENTRIES:
                 if audit.ROLE[entry] == "select_entrants":
                     callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
-                    expected = {"daily_update"} if audit.module_of(entry) in ("CC", "FA") else {"construct", "new_season"}
+                    # The Auto Windscreens Shield's new_season inlines it.
+                    expected = ({"daily_update"} if audit.module_of(entry) in ("CC", "FA")
+                                else {"construct"} if audit.module_of(entry) == "AUTO" else {"construct", "new_season"})
                     self.assertEqual({audit.ROLE[e] for e in callers}, expected, hex(entry))
                 elif audit.ROLE[entry] == "random":
                     callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
                     self.assertEqual({audit.ROLE[e] for e in callers}, {"select_entrants", "random"}, hex(entry))
+                elif audit.ROLE[entry] in ("select_pool", "create_sections", "create_final"):
+                    callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
+                    expected = {"advance_stage"} if audit.ROLE[entry] == "create_final" else {"construct", "new_season"}
+                    self.assertEqual({audit.ROLE[e] for e in callers}, expected, hex(entry))
                 elif audit.ROLE[entry] != "construct":
                     self.assertNotIn(entry, calls, hex(entry))
 
@@ -99,7 +110,8 @@ class CupEngineAudit(unittest.TestCase):
         with closing(export_db()) as db, unittest.mock.patch.object(league_engine_audit, "END", audit.END):
             shapes = {e: league_engine_audit.shape_key(routine_records(db, e, x)) for e, x in audit.ROUTINES}
         # destroy one shape in all three; new_season in the two set up at construction (the League Cup's waits for its daily).
-        for role, modules in (("destroy", set(audit.MODULES)), ("new_season", {"CHARITY", "TROPHY"})):
+        # (The Auto Windscreens Shield's destroy also frees its stages and pool: its own.)
+        for role, modules in (("destroy", set(audit.MODULES) - {"AUTO"}), ("new_season", {"CHARITY", "TROPHY"})):
             found = {shapes[e] for e in audit.ENTRIES if audit.ROLE[e] == role and audit.module_of(e) in modules}
             self.assertEqual(len(found), 1, role)
 
