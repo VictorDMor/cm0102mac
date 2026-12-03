@@ -13,7 +13,9 @@ The seven Italian series run on `native/league_engine*` in production (95 routin
 - [x] England block 4 (2026-12-03): ENG_PRM on the engine, in production; old eng_prm deleted. All 48 English league routines on the engine (COMPLETE includes "england"). ~150k tokens. Installed.
 - [ ] English cups (Victor agreed 2026-12-03): design done (`.local/rewrites/eng_cups/design.md`): 49 routines, 7,712 instructions; a separate cup engine sharing the league engine's machinery; entry rules by pyramid level (a league added below the Conference joins by data). Blocks: 1 Charity Shield + FA Trophy + core (running), 2 League Cup, 3 FA Cup, 4 Auto Windscreens. Estimate 450-750k tokens in all; decide after block 1 is measured. ITA_CUP derives from the league class: it belongs to the league engine.
 - [x] Cups block 1a (2026-12-03): the shared machinery moved to `competition_engine_common` / `competition_engine_checks` (league results identical). ~147k tokens, more than planned.
-- [x] Cups block 1b (2026-12-03): cup engine core, ENG_CHARITY and ENG_FA_TROPHY (with the 00/01 Conference Cup) in production. ~294k tokens (estimate 120k). Next: block 2 League Cup, 3 FA Cup, 4 Auto Windscreens.
+- [x] Cups block 1b (2026-12-03): cup engine core, ENG_CHARITY and ENG_FA_TROPHY (with the 00/01 Conference Cup) in production. ~294k tokens (estimate 120k).
+- [x] Cups block 2 (2026-12-03): ENG_CC_CUP (League Cup) in production. ~217k tokens (estimate 75k).
+- [ ] Victor to decide on the FA Cup (13 routines, 2,802 instructions) and the Auto Windscreens Shield (15, 1,994): at the measured ~160 tokens/instruction, ~750k together.
 - Future (Victor, 2026-12-03): the division below the Conference as a playable league in the 01/02 and 02/03 bases (a profile with authored Rules; plugs into the Conference feeder exchange policy).
 - [x] Rules-on regression test that survives the old modules: `--verify-rewrite` (tests `league_engine_english_rules`, `_389`).
 - [ ] Later candidates: Germany (26 routines, 3,924 of 7,840 instructions still generated), Brazil national (44, 5,935 of 7,851), Brazil regional (83, 5,732 of 11,619). Estimate 1.7-2.8M tokens for all four families.

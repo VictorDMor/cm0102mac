@@ -7,6 +7,7 @@
 #include "competition_engine_common.hpp"
 #include "season_competition_rules.hpp"
 #include <array>
+#include <optional>
 #include <span>
 
 namespace cm::aot::cup_engine {
@@ -22,11 +23,13 @@ using competition_engine::StackFrame;
 
 // A knockout round as stage_calendar writes it (a 0x78-byte row, cup_base_detail.hpp's Round): the draw date (0x104854f0), the
 // fixture date with its kind and stacked word (0x10485570), the format fields, and the +0x12 halfword (the second leg's rules;
-// `no_field_12` where the cup's code leaves it unwritten).
+// `no_field_12` where the cup's code leaves it unwritten); `per_extra`: what each club the binding's extra byte counts (the League
+// Cup's European entrants, who join later) adds to +0x1a, +0x1c, +0x1e and +0x20 (the format holds the value for none).
 inline constexpr std::int32_t no_field_12 = -1;
 struct CupRound {
     competition_engine::KnockoutRound round;
     std::int32_t field_12;
+    std::array<std::int8_t, 4> per_extra;
 };
 // A round of today's CupRoundRules (season_competition_rules.hpp) as the cup engine's: the mapping
 // apply_cm0001_conference_cup_rounds writes (eng_conference_cup.cpp).
@@ -39,7 +42,7 @@ constexpr CupRound cup_round(const CupRoundRules& r, unsigned index) {
                        std::uint16_t(r.ties), std::uint16_t(r.direct_entrants), std::uint16_t(r.first_direct_entrant), 0,
                        std::uint8_t(r.leg_rule), std::uint8_t(r.days_between_legs), {0, r.field_70, 0}};
     return {{day(r.main_date), day(r.second_date), std::uint8_t(r.second_date_mode), 0, format},
-            std::int32_t(std::uint16_t(r.second_leg_rules))};
+            std::int32_t(std::uint16_t(r.second_leg_rules)), {}};
 }
 
 // The pyramid levels of the cup's nation (1 the top division ... 6 the lower division); the Binding maps them to TOC cells.
@@ -57,7 +60,13 @@ struct EntryRule {
         // `take` (the RNG): the non-league qualifiers.
         random_outside,
         // The clubs of `level` in database order until the entrants are complete; complete or not decides the result (1 or 0).
+        // With `defer_european`, a club in a European competition (+0x14 != -1) is left to `deferred_european`; with a nonzero
+        // `seed_by_previous[n]`, a club whose previous division (+0x34) was level n + 1 is seeded that base minus its previous
+        // place (+0x23c; the first seeded level that matches), the others 0.
         division,
+        // The clubs of levels 1..`level` in a European competition (+0x14 != -1), in database order until the entrants are
+        // complete, seeded `seed`, each counted in the binding's extra byte, which is capped at `cap` when the entrants are complete.
+        deferred_european,
         // Up to `pool` clubs of `level` and the cup's nation, sorted by rank (CM00/01's sort), the first tenth shuffled by pairs
         // of draws (0x10209d10), the first `take` entered; fewer than `take` fails; on a new season, fewer than `need` clubs at
         // `need_level` fails before drawing.
@@ -70,7 +79,23 @@ struct EntryRule {
     std::int8_t place = 0, same_place = -1;
     std::uint8_t level = 0, from_below = 0, from_above = 0, need_level = 0;
     std::uint16_t pool = 0, take = 0, need = 0;
+    bool defer_european = false;
+    std::array<std::uint8_t, level_count> seed_by_previous{};
+    std::uint8_t seed = 0, cap = 0;
 };
+// The entrant rows' order once the rules have run: as appended, or sorted by their seed byte (the game's comparator, the binding's
+// `entrant_order_cell`) and then each row's byte the club's tier (`tier[n]` for a club of level n + 1, the first nonzero that
+// matches, else `other_tier`).
+enum class EntrantSort : std::uint8_t { appended, by_seed_then_tier };
+struct EntrantOrder {
+    EntrantSort sort = EntrantSort::appended;
+    std::array<std::uint8_t, level_count> tier{};
+    std::uint8_t other_tier = 0;
+};
+// When a season's entrants, rounds and fixture tree are set up: by construct and new_season (`at_construct`), or by the daily on
+// the first morning of the season's year (`season_year_start`: construct and new_season then only allocate the entrant rows, the
+// object's +0x45 marks the season set up, and the ranking (vt +0x64) waits for the daily too).
+enum class SetupPolicy : std::uint8_t { at_construct, season_year_start };
 
 // Which result a failed entry rule's caller sees: the assertion's 0 (or the allocation's -1), or, for the 00/01 rules, the
 // entrants released and -1 on a new season (which tests for a negative) else 0.
@@ -85,8 +110,10 @@ struct Rules {
     std::span<const EntryRule> entry;
     EntryFailure failure = EntryFailure::assertion;
     RuleSites sites = RuleSites::listing;
-    std::uint32_t prize;              // configure's +0x28
-    std::uint8_t bench, substitutes;  // construct's +0x46 / +0x47
+    EntrantOrder order{};
+    SetupPolicy setup = SetupPolicy::at_construct;
+    std::uint32_t prize;                              // configure's +0x28
+    std::optional<std::uint8_t> bench, substitutes;  // construct's +0x46 / +0x47 (none: the base CUP's)
     // Load policy: a career saved without this cup (a 00/01 career from before the Conference Cup) builds no object: construct
     // returns null when the England builder restores a career and the save held none.
     bool absent_from_old_saves = false;
@@ -114,6 +141,11 @@ struct Binding {
     std::int32_t alternate_record_cell, record_count_cell;
     std::uint32_t exit;  // the select_entrants epilogue (RuleSites::exit) and the stage_calendar one
     std::uint32_t calendar_exit;
+    // The bytes the cup adds to the base CUP's object (0: none), which load_extra/save_extra read and write: the League Cup's +0xb4,
+    // its European entrants (EntryRule::deferred_european), one byte.
+    std::uint32_t extra = 0, extra_size = 0;
+    // The TOC cell of the comparator descriptor EntrantSort::by_seed_then_tier sorts with (qsort 0x10768300).
+    std::int32_t entrant_order_cell = 0;
     std::uint32_t entry(Role role) const { return entries[std::size_t(role)]; }
 };
 
@@ -135,11 +167,15 @@ inline constexpr std::uint32_t
     cup_construct = 0x10478f20, cup_destroy = 0x10478f70, allocate_object = 0x10773520, free_object = 0x107735a0,
     allocate_block = 0x10775130, free_block = 0x10775170, stats_construct = 0x104533a0, stats_destroy = 0x104536c0,
     stats_reset = 0x104564a0, draw_date = 0x104854f0, fixture_date = 0x10485570, placed_club = 0x10463a90,
-    pick_clubs = 0x104635b0, draw_index = 0x10209d10, glue = comp::callee::pointer_glue;
+    pick_clubs = 0x104635b0, draw_index = 0x10209d10, glue = comp::callee::pointer_glue, allocate_zeroed = 0x10775200,
+    read_block = 0x10775fe0, write_block = 0x10776360, sort = 0x10768300, cup_daily = 0x10482ca0;
 }
 inline constexpr std::uint32_t statistics_size = 0x634, entry_size = 8, round_size = 0x78, club_size = 0x248;
 namespace toc {
 inline constexpr std::int32_t clubs = -0x7be8, club_count = -0x7b50, records = -0x7bbc, success = -0x7bac;
+// The game's state (its word +0x4b2: the current year), which SetupPolicy::season_year_start compares the cup's year with.
+inline constexpr std::int32_t game = -0x7a48;
+inline constexpr std::uint32_t game_year = 0x4b2;
 }
 
 struct Calls {

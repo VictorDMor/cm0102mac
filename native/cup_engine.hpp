@@ -17,9 +17,12 @@ enum class Role : std::uint8_t {
     new_season,       // +0x10
     stage_calendar,   // +0x44
     configure,        // +0x94
-    select_entrants,  // direct: construct and new_season
+    select_entrants,  // direct: construct and new_season, or the daily set-up
+    daily_update,     // +0x1c
+    load_extra,       // +0x28
+    save_extra,       // +0x2c
 };
-inline constexpr std::size_t role_count = 6;
+inline constexpr std::size_t role_count = 9;
 const char* role_name(Role);
 
 struct Profile;
@@ -36,9 +39,17 @@ std::uint32_t configure(Cpu&, const Profile&, std::uint32_t object);
 // The entrant rows (+0xa4) by the season's entry rules: 1 when complete, 0 or -1 as the rules' failures say. `rollover` is true
 // when new_season asks (the caller's return address), which some failure policies return -1 for.
 std::uint32_t select_entrants(Cpu&, const Profile&, std::uint32_t object, bool rollover);
+// (object, date, phase byte): a cup set up on its season year's first morning (SetupPolicy::season_year_start) does so, then the
+// base CUP's daily (0x10482ca0), whose result it returns; 0 when a set-up step fails.
+std::uint32_t daily_update(Cpu&, const Profile&, std::uint32_t object, std::uint32_t date, std::uint32_t phase);
+// (object, file): the bytes the cup adds to the base CUP's record (Binding::extra), read (1 when read whole, else 0 after the
+// assertion) or written (the write's result).
+std::uint32_t load_extra(Cpu&, const Profile&, std::uint32_t object, std::uint32_t file);
+std::uint32_t save_extra(Cpu&, const Profile&, std::uint32_t object, std::uint32_t file);
 
 namespace england {
-// ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (whose class also runs the 00/01 Conference Cup: its rules, by the object's record).
-extern const Profile charity, fa_trophy;
+// ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (whose class also runs the 00/01 Conference Cup: its rules, by the object's record);
+// ENG_CC_CUP.CPP (the League Cup).
+extern const Profile charity, fa_trophy, league_cup;
 }
 }

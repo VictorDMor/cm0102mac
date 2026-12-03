@@ -2868,6 +2868,10 @@ Conference, 6 and below for leagues added later), not the shipped leagues' table
   and reloads it, so answering only its nth call left each side reloading r2 from different leftover stack.
 - Not reached: loading a career saved before the Conference Cup existed (`absent_from_old_saves`); the Trophy's r9 at its
   constructor's first virtual call (no `li r9` in the listing; the trace found no difference).
+- ENG_CC_CUP (the League Cup, 9) joined the same day: roles daily_update and load/save_extra (one byte each way), the
+  entrants' `deferred_european` rule (clubs in Europe enter later, seed 0x78, counted at +0xb4, at most 12) and rounds 1-3
+  of the calendar sized by that count (`CupRound::per_extra`). Its load/save are checked with the file calls answered,
+  not against real files.
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

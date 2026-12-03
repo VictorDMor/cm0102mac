@@ -35,6 +35,9 @@ constexpr std::array<RoleSites, role_count> charity_sites{{
     {charity_stage_calendar_calls, charity_stage_calendar_checks, 0x80},  // stage_calendar
     {charity_configure_calls, charity_configure_checks, 0x40},  // configure
     {charity_select_entrants_calls, charity_select_entrants_checks, 0xf0},  // select_entrants
+    {{}, {}, 0},  // daily_update: none
+    {{}, {}, 0},  // load_extra: none
+    {{}, {}, 0},  // save_extra: none
 }};
 constexpr Site fa_trophy_construct_calls[] = {
     {0x104533a0, 0x238}, {0x10478f20, 0x30}, {0x104c7150, 0xd8}, {0x10773520, 0x228}, {0x10781320, 0xbc},
@@ -72,4 +75,60 @@ constexpr std::array<RoleSites, role_count> fa_trophy_sites{{
     {fa_trophy_stage_calendar_calls, fa_trophy_stage_calendar_checks, 0x80},  // stage_calendar
     {fa_trophy_configure_calls, fa_trophy_configure_checks, 0x40},  // configure
     {fa_trophy_select_entrants_calls, fa_trophy_select_entrants_checks, 0x230},  // select_entrants
+    {{}, {}, 0},  // daily_update: none
+    {{}, {}, 0},  // load_extra: none
+    {{}, {}, 0},  // save_extra: none
+}};
+constexpr Site league_cup_construct_calls[] = {
+    {0x104533a0, 0x254}, {0x10478f20, 0x30}, {0x10773520, 0x244}, {0x10775200, 0xe8}, {0x10781320, 0xb8},
+    {0x10781320, 0x164}, {0x10781320, 0x1d8},
+};
+constexpr Check league_cup_construct_checks[] = {{0x114, 0xb8, 0x50, 0x50}, {0x184, 0x98, 0x48, 0x57}, {0x1f8, 0x78, 0x40, 0x5e}, {0x280, 0x58, 0x38, 0x65}, };
+constexpr Site league_cup_destroy_calls[] = {
+    {0x104536c0, 0xac}, {0x10478f70, 0xb8}, {0x107735a0, 0xc8}, {0x10775170, 0x40}, {0x10775170, 0x50},
+    {0x10775170, 0x7c}, {0x10775170, 0x98},
+};
+constexpr Check league_cup_destroy_checks[] = {{0, 0, 0, 0}};
+constexpr Site league_cup_new_season_calls[] = {
+    {0x104564a0, 0xcc}, {0x10775170, 0x38}, {0x10775170, 0x50}, {0x10775170, 0x8c}, {0x10775170, 0xb0},
+    {0x10775200, 0xf4}, {0x10781320, 0x168}, {0x10781320, 0x1d8},
+};
+constexpr Check league_cup_new_season_checks[] = {{0x118, 0x90, 0x48, 0x2ad}, {0x188, 0x70, 0x40, 0x2b4}, {0x1f8, 0x50, 0x38, 0x2bb}, };
+constexpr Site league_cup_stage_calendar_calls[] = {
+    {0x104854f0, 0xdc}, {0x104854f0, 0x1ac}, {0x104854f0, 0x28c}, {0x104854f0, 0x350}, {0x104854f0, 0x400},
+    {0x104854f0, 0x4ac}, {0x104854f0, 0x560}, {0x10485570, 0x108}, {0x10485570, 0x1d8}, {0x10485570, 0x2b8},
+    {0x10485570, 0x37c}, {0x10485570, 0x42c}, {0x10485570, 0x4d8}, {0x10485570, 0x58c}, {0x10775130, 0x5c},
+};
+constexpr Check league_cup_stage_calendar_checks[] = {{0x78, 0x48, 0x40, 0xa2}, };
+constexpr Site league_cup_configure_calls[] = {
+    {0x10781320, 0x3c},
+};
+constexpr Check league_cup_configure_checks[] = {{0, 0, 0, 0}};
+constexpr Site league_cup_select_entrants_calls[] = {
+    {0x10768300, 0x4c8}, {0x10775130, 0x54},
+};
+constexpr Check league_cup_select_entrants_checks[] = {{0x74, 0x40, 0x38, 0x18f}, };
+constexpr Site league_cup_daily_update_calls[] = {
+    {0x10482ca0, 0x23c}, {0x104c2940, 0xd0}, {0x10775170, 0x64}, {0x10775170, 0x74}, {0x10775170, 0xa4},
+    {0x10775170, 0xc0}, {0x10781320, 0x140}, {0x10781320, 0x1b4}, {0x10781320, 0x228},
+};
+constexpr Check league_cup_daily_update_checks[] = {{0xec, 0x90, 0x48, 0x161}, {0x160, 0x70, 0x40, 0x168}, {0x1d4, 0x50, 0x38, 0x16f}, };
+constexpr Site league_cup_load_extra_calls[] = {
+    {0x10775fe0, 0x30},
+};
+constexpr Check league_cup_load_extra_checks[] = {{0x4c, 0x40, 0x38, 0x2e4}, };
+constexpr Site league_cup_save_extra_calls[] = {
+    {0x10776360, 0x20},
+};
+constexpr Check league_cup_save_extra_checks[] = {{0, 0, 0, 0}};
+constexpr std::array<RoleSites, role_count> league_cup_sites{{
+    {league_cup_construct_calls, league_cup_construct_checks, 0xf0},  // construct
+    {league_cup_destroy_calls, league_cup_destroy_checks, 0x50},  // destroy
+    {league_cup_new_season_calls, league_cup_new_season_checks, 0xd0},  // new_season
+    {league_cup_stage_calendar_calls, league_cup_stage_calendar_checks, 0x80},  // stage_calendar
+    {league_cup_configure_calls, league_cup_configure_checks, 0x40},  // configure
+    {league_cup_select_entrants_calls, league_cup_select_entrants_checks, 0x90},  // select_entrants
+    {league_cup_daily_update_calls, league_cup_daily_update_checks, 0xd0},  // daily_update
+    {league_cup_load_extra_calls, league_cup_load_extra_checks, 0x70},  // load_extra
+    {league_cup_save_extra_calls, league_cup_save_extra_checks, 0x40},  // save_extra
 }};

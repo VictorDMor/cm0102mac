@@ -22,7 +22,12 @@ DIGESTS = {
     0x104c3280: "1097e040a84fffb7", 0x104c3560: "f51a64354da3f3d1", 0x104c3650: "f63b1af3df6fc040", 0x104c37e0: "c946cdbd37c022ea",
     0x104c3a70: "925719a74e9cb3d2", 0x104c3cc0: "b9f7e8e01d53f125", 0x104c6930: "d61b93ff559eb4f3", 0x104c6c00: "a24de1a65884e1a0",
     0x104c6cf0: "fc9411dbd4a3ce43", 0x104c7150: "9bea90fd3e4f32df", 0x104c7480: "748df733738ed40f", 0x104c76d0: "867f51234ce9a906",
+    0x104c1d00: "f8b23a1f15c60ca5", 0x104c1fe0: "f20dc8f7cd8f1271", 0x104c20d0: "64eed13d73ddf9e1", 0x104c26f0: "f48bddeb93b44e7c",
+    0x104c2940: "b08e733d53d751da", 0x104c2ef0: "d9f05a1dab88b8e4", 0x104c3140: "84d0528a59bf2f7c", 0x104c31a0: "e182b140daed7275",
+    0x104c3250: "05e97f944a66d9c1",
 }
+# The routed modules (the rest are drafts).
+ROUTED = frozenset({"CHARITY", "TROPHY", "CC"})
 
 
 def export_db():
@@ -34,7 +39,7 @@ def export_db():
 
 class CupEngineAudit(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual(len(audit.ROUTINES), 12)
+        self.assertEqual(len(audit.ROUTINES), 21)
         self.assertEqual(set(DIGESTS), set(audit.ENTRIES))
         with closing(export_db()) as db:
             total = 0
@@ -44,7 +49,7 @@ class CupEngineAudit(unittest.TestCase):
                 self.assertEqual(digest(records), DIGESTS[entry], hex(entry))
                 self.assertIn(records[-1]["assembly"], ("blr",), hex(entry))
                 total += len(records)
-            self.assertEqual(total, 1560)
+            self.assertEqual(total, 2916)
             # Each module's routines tile its span (the zero words of the padding aside).
             for key, (first, last, *_) in audit.MODULES.items():
                 entries = sorted(e for e in audit.ENTRIES if audit.module_of(e) == key)
@@ -76,7 +81,8 @@ class CupEngineAudit(unittest.TestCase):
             for entry in audit.ENTRIES:
                 if audit.ROLE[entry] == "select_entrants":
                     callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
-                    self.assertEqual({audit.ROLE[e] for e in callers}, {"construct", "new_season"}, hex(entry))
+                    expected = {"daily_update"} if audit.module_of(entry) == "CC" else {"construct", "new_season"}
+                    self.assertEqual({audit.ROLE[e] for e in callers}, expected, hex(entry))
                 elif audit.ROLE[entry] != "construct":
                     self.assertNotIn(entry, calls, hex(entry))
 
@@ -85,16 +91,17 @@ class CupEngineAudit(unittest.TestCase):
         # (shape_key names a family's own callees by the family's ends: the cup engine's here)
         with closing(export_db()) as db, unittest.mock.patch.object(league_engine_audit, "END", audit.END):
             shapes = {e: league_engine_audit.shape_key(routine_records(db, e, x)) for e, x in audit.ROUTINES}
-        for role in ("destroy", "new_season"):
-            pair = [shapes[e] for e in audit.ENTRIES if audit.ROLE[e] == role]
-            self.assertEqual(pair[0], pair[1], role)
+        # destroy one shape in all three; new_season in the two set up at construction (the League Cup's waits for its daily).
+        for role, modules in (("destroy", set(audit.MODULES)), ("new_season", {"CHARITY", "TROPHY"})):
+            found = {shapes[e] for e in audit.ENTRIES if audit.ROLE[e] == role and audit.module_of(e) in modules}
+            self.assertEqual(len(found), 1, role)
 
     def test_routine_lines(self):
         listed = audit.rewritten(drafts=True)
         self.assertEqual([(e, x) for e, x, _ in listed], sorted(audit.ROUTINES))
         self.assertEqual({e: d for e, _, d in listed}, DIGESTS)
-        self.assertEqual(audit.rewritten(), listed)  # every listed routine is routed
-        self.assertEqual(audit.COMPLETE, frozenset(audit.MODULES))
+        self.assertEqual(audit.rewritten(), [r for r in listed if audit.module_of(r[0]) in ROUTED])  # drafts: the others
+        self.assertEqual(audit.COMPLETE, ROUTED)
         self.assertEqual(set(audit.CUP_ENGINE_HOOKED), set(audit.ENTRIES))
         text = audit.routine_lines()
         for entry in audit.ENTRIES:
