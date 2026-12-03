@@ -4737,8 +4737,11 @@ endif()
 file(GLOB CM_LEAGUE_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/league_engine*.cpp")
 list(FILTER CM_LEAGUE_ENGINE_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_LEAGUE_ENGINE_SOURCES})
+# The machinery the competition engines share: the sites helpers (in the app) and the checker harness (checkers only: it
+# has no main of its own, each family's checker passes its descriptor to run_checks).
+target_sources(cm_aot PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/competition_engine_common.cpp")
 file(GLOB CM_LEAGUE_ENGINE_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/league_engine_checks*.cpp")
-add_executable(cm-league-engine-checks ${CM_LEAGUE_ENGINE_CHECK_SOURCES})
+add_executable(cm-league-engine-checks ${CM_LEAGUE_ENGINE_CHECK_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/competition_engine_checks.cpp")
 target_link_libraries(cm-league-engine-checks PRIVATE cm_aot)
 target_compile_options(cm-league-engine-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")

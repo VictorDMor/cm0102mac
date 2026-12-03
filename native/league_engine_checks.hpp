@@ -4,6 +4,7 @@
 // the C++ in forked children from a real state (a career with --world), then the same call with
 // mutated inputs (values the original actually read), and compares all the game can observe.
 // Pointers and states come from the real game, never fabricated.
+#include "competition_engine_checks.hpp"
 #include "aot_runtime.hpp"
 #include "guest_abi.hpp"
 #include <cstdio>
@@ -25,53 +26,16 @@ inline constexpr bool family_code(std::uint32_t address) {
 }
 // The routines of the families (tools/league_engine_audit.py ALL_ROUTINES): 95 Italian, 48 English.
 inline constexpr std::size_t module_routines = 143;
-// A mapped area outside the game's memory for rows a case builds (stage rows, a scratch file's buffers, handles).
-inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0x400000;
-struct Write { unsigned size; std::uint32_t address, value; };
-struct Case {
-    std::uint32_t entry = 0;
-    std::vector<std::pair<unsigned, std::uint32_t>> registers;  // r3...
-    std::vector<Write> memory;                                  // applied to both sides, undone afterwards
-    std::optional<double> f1;
-    std::string label = {};
-    // Another module's routines answered on both sides (entry, r3) when dispatched, with no
-    // body run: for paths that depend on what the snapshot can't produce. An entry listed several times
-    // answers its successive calls in the order listed (the last repeats).
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {};
-    // Memory written on both sides each time a routine the checked one calls is dispatched, before
-    // it runs (or is answered): for outcomes that need a record to change in the middle of a call,
-    // which no starting state produces. The comparison is of the two bodies from that same event.
-    // The routine must reach the dispatcher on both sides (not a routine under check, a leaf run in
-    // place or a tactics owner); with --call-trace a poke that fires on one side more than on the
-    // other is a finding, and the ones that fire on neither are counted (pokes_unfired).
-    struct Poke { std::uint32_t entry; std::vector<Write> writes; };
-    std::vector<Poke> pokes = {};
-    // The run ends as the game's exit would (ApplicationExit, what the original does at 0x1076f7d0) when `entry` is dispatched for the nth time (1-based), on
-    // both sides: for a loop the original never leaves (the game driver). The case's expectation (`verify`) runs on the state at that moment, and the comparison
-    // is of the memory written up to it (and the imports seen), not of the registers.
-    std::vector<std::pair<std::uint32_t, unsigned>> exits = {};
-    // An expectation checked on the final state of both runs (not of the mutated ones): false is a failure of the whole check. For what
-    // the two runs can agree on and still get wrong (the bytes of a file against an independent serialization, a round trip).
-    std::function<bool(State&)> verify = nullptr;
-    // Start with FPSCR cleared (the snapshot's has the sticky inexact bit set, which hides a missing inexact result).
-    bool clear_fpscr = false;
-    // When nonzero, each answered call of the pointer-call glue 0x10781320 writes r12 (the descriptor the caller loaded from the object's vtable) at glue_log + 4 * the
-    // call's ordinal, on both sides: the answer carries no r12 otherwise, so a call through the wrong vtable slot would be invisible.
-    std::uint32_t glue_log = 0;
-    // Entries of this unit the case answers although the checker checks them: allowed only for a routine both sides reach through
-    // the dispatcher (the game driver's cases answer 0x1011c330, which the C++ driver calls with c.call and the original's page in
-    // place, declining to the dispatcher): the answer then applies to both sides alike.
-    std::vector<std::uint32_t> answered_checked = {};
-    // An answer for one call only: the `nth` dispatch (from 1) of `entry` in a run is answered with `answer` and the others run. For a
-    // failure at a later call of the same routine (the second allocation of a constructor). Like `answers`, it reaches only calls both
-    // sides make through the dispatcher.
-    struct NthAnswer { std::uint32_t entry; unsigned nth; std::uint32_t answer; };
-    std::vector<NthAnswer> nth_answers = {};
-    // Runs in each compared child (and in the child that finds the reads to mutate) before the routine under test, on both sides alike: brings the
-    // world to a state the career does not hold by running original routines (original_call below): the season's set-up, a stage advanced. It restores
-    // the registers it was given; its memory effects stay. Sees the case's `memory` writes.
-    std::function<void(State&)> setup = nullptr;
-};
+// The shared harness' types (competition_engine_checks.hpp), under the names the case files use.
+using competition_engine_checks::Case;
+using competition_engine_checks::Write;
+using competition_engine_checks::append;
+using competition_engine_checks::hex;
+using competition_engine_checks::scratch_base;
+using competition_engine_checks::scratch_size;
+using competition_engine_checks::w16;
+using competition_engine_checks::w32;
+using competition_engine_checks::w8;
 // For Case::setup: runs the original body of `entry` with r3... = arguments from the current state, restores the registers and returns r3.
 std::uint32_t original_call(State& s, std::uint32_t entry, std::initializer_list<std::uint32_t> arguments);
 // The leagues, in the audit's order (tools/league_engine_audit.py MODULES, then ENGLISH_MODULES).
@@ -153,16 +117,6 @@ struct Scenario {
     std::uint32_t sp() const { return std::uint32_t(s.r<4>(guest::reg::gpr(1))); }
     const SeriesObject& series(Series which) const { return world().series[which]; }
 };
-// Writes for a case's memory, and a label's hex.
-inline Write w8(std::uint32_t at, std::uint32_t value) { return {1, at, value & 0xff}; }
-inline Write w16(std::uint32_t at, std::uint32_t value) { return {2, at, value & 0xffff}; }
-inline Write w32(std::uint32_t at, std::uint32_t value) { return {4, at, value}; }
-inline void append(std::vector<Write>& to, const std::vector<Write>& more) { to.insert(to.end(), more.begin(), more.end()); }
-inline std::string hex(std::uint32_t value) {
-    char text[16];
-    std::snprintf(text, sizeof text, "%x", value);
-    return text;
-}
 using CaseList = std::function<void(const Scenario&, std::vector<Case>&)>;
 struct CaseBlock {
     CaseBlock(const char* name, CaseList list);

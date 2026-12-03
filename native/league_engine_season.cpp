@@ -64,13 +64,7 @@ std::uint32_t pooled_name(Cpu& c, const Profile& p, std::string_view name) {
 }
 
 std::uint32_t back(const Profile& p, Role role, std::uint32_t target, std::size_t nth) {
-    const auto calls = p.binding.sites[std::size_t(role)].calls;
-    const auto first = std::ranges::lower_bound(calls, target, {}, &Site::target);
-    if (first == calls.end() || first->target != target)
-        throw std::logic_error("league engine: a call the original's routine does not make");
-    const auto last = std::ranges::upper_bound(first, calls.end(), target, {}, &Site::target);
-    const auto at = first + std::ptrdiff_t(std::min<std::size_t>(nth, std::size_t(last - first) - 1));
-    return p.binding.entry(role) + at->back;
+    return competition_engine::site_back(p.binding.sites[std::size_t(role)], p.binding.entry(role), target, nth);
 }
 
 std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t year, std::uint32_t record) {

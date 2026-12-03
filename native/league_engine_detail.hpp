@@ -12,6 +12,7 @@
 //    through `season_rules`, i.e. competition_rules(state, competition, season) with the league object's own year:
 //    with the historical rules off (or no timeline entry) that is the profile's original data.
 #include "league_engine.hpp"
+#include "competition_engine_common.hpp"
 #include "league_base_detail.hpp"
 #include "owner_in_place.hpp"
 #include "season_competition_rules.hpp"
@@ -23,18 +24,20 @@
 
 namespace cm::aot::league_engine {
 using guest::Cpu;
+// The machinery shared with the cup engine (competition_engine_common.hpp), under the names the league engine has always used.
+using competition_engine::Check;
+using competition_engine::Day;
+using competition_engine::KnockoutRound;
+using competition_engine::RoleSites;
+using competition_engine::RoundFormat;
+using competition_engine::Site;
+using competition_engine::StackFrame;
+using competition_engine::call;
 namespace competition = comp::competition;
 namespace league = league_base::league;
 
 // ---- Rules -------------------------------------------------------------------------------------------------------
 
-// A calendar day as DATE.CPP takes it: day of month, zero-based month, whether it falls in the season's second year,
-// and the weekday rule (0x107156f0's argument: the weekday the date moves to).
-struct Day {
-    std::uint8_t day, month;
-    bool next_year;
-    std::int8_t weekday;  // passed sign-extended (-1: none, the English December rounds)
-};
 // A match slot of a league round (0x104a9890): three signed bytes and a word. The original's rounds all have one,
 // unscheduled.
 struct MatchSlot {
@@ -49,25 +52,6 @@ struct LeagueRound {
     Day date;
     std::uint8_t kind;
     std::span<const MatchSlot> slots = unscheduled;
-};
-// The format fields of a knockout round row (0x78 bytes, cup_base_detail.hpp's Round; european_cup_calendar.cpp
-// `format_round` writes the same fields). Names are CUP.CPP's where it has one. With `sized_by_ties` the entrants,
-// ties and field_1e come from the league's tie count (+0xec, a signed byte, read for each): twice, once, twice.
-struct RoundFormat {
-    std::uint16_t label, index, field_0c, flags, field_10;
-    std::uint8_t byte_18;
-    std::uint16_t entrants, ties, field_1e, field_20;
-    std::uint8_t byte_22, leg_rule, byte_24;
-    std::array<std::uint32_t, 3> prizes;
-    bool sized_by_ties = false;
-};
-// A knockout round of a playoff stage: the draw date (0x104854f0), the fixture date with its kind and word
-// (0x10485570), then the format.
-struct KnockoutRound {
-    Day draw, fixture;
-    std::uint8_t fixture_kind;
-    std::uint32_t fixture_tail;
-    RoundFormat format;
 };
 // What a playoff stage decides. It picks the club_event outcome, the fate texts and the move places.
 enum class StagePurpose : std::uint8_t {
@@ -377,22 +361,6 @@ struct PooledName {
     std::string_view name;
     std::uint16_t offset;
 };
-// The original's call sites of one role (league_engine_italy_sites.inc, from the listing): each `bl` with the
-// offset of its return address from the routine's entry, sorted by target then address; and its assertion reports
-// (the offset of the `bl 0x10739890`, or of the assert 0x107755c0's `bl`, the frame offsets of the two buffers and
-// the source line) in listing order.
-struct Site {
-    std::uint32_t target;
-    std::uint16_t back;
-};
-struct Check {
-    std::uint16_t at, name, extension, line;
-};
-struct RoleSites {
-    std::span<const Site> calls;
-    std::span<const Check> checks;
-    std::uint16_t frame;  // the routine's frame size (`stwu`): the assertion buffers and stack arguments sit in it
-};
 // The original's r4 and r5 at a tie-break league's configure call in construct (its register allocation).
 enum class ConstructRegisters : std::uint8_t { fixed_stages, one_zero, zero };
 // The frame of a tie-break routine: its zone table and tie list are guest stack the routine reads back (a mutated
@@ -586,38 +554,6 @@ std::uint32_t back(const Profile&, Role, std::uint32_t target, std::size_t nth =
 
 // ---- The guest stack ----------------------------------------------------------------------------------------------
 
-// The guest stack a native role still needs: room below the caller's stack pointer for the buffers and stack
-// arguments its callees read through the stack pointer, the size of the original's frame (so that the assertion
-// buffers and the arguments sit where the original's do). Nothing is saved in it: stack bytes are free under the
-// per-reader contract except where a reader is named (describe_fixture). It writes the back chain, as `stwu` does,
-// and puts the stack pointer and the link register back when the role returns (not while an exception unwinds, as
-// guest::Frame).
-class StackFrame {
-public:
-    StackFrame(Cpu& c, std::uint32_t size)
-        : c_(c), caller_(c.sp()), size_(size), lr_(c.lr()), exceptions_(std::uncaught_exceptions()) {
-        // The link register in the caller's save word, as the original's prologue (`stw r0,8(r1)`): the same value,
-        // and the production proof's sign that the C++ ran before a still-generated callee (league_engine_checks.cpp).
-        c.put32(caller_ + 8, lr_);
-        c.put32(caller_ - size, caller_);
-        c.set(1, caller_ - size);
-    }
-    ~StackFrame() {
-        if (std::uncaught_exceptions() != exceptions_) return;
-        c_.set(1, caller_);
-        c_.set_lr(lr_);
-    }
-    StackFrame(const StackFrame&) = delete;
-    StackFrame& operator=(const StackFrame&) = delete;
-    // An address in the frame, as the original's `offset(r1)`.
-    std::uint32_t at(std::uint32_t offset) const { return caller_ - size_ + offset; }
-
-private:
-    Cpu& c_;
-    std::uint32_t caller_, size_, lr_;
-    int exceptions_;
-};
-
 // The role's frame, the size of the original's (Binding::sites).
 inline StackFrame role_frame(Cpu& c, const Profile& p, Role role) {
     return StackFrame(c, p.binding.sites[std::size_t(role)].frame);
@@ -625,31 +561,13 @@ inline StackFrame role_frame(Cpu& c, const Profile& p, Role role) {
 // The original's assertion report `nth` of `role` (its site, its buffers in this frame, its line), with the
 // module's pool. It clears the success flag.
 inline void report(Cpu& c, const Profile& p, std::uint32_t frame_base, Role role, std::size_t nth) {
-    const auto& check = p.binding.sites[std::size_t(role)].checks[nth];
     const auto pool = c.toc(p.binding.pool_slot);
     const auto& text = p.binding.text;
-    guest::report_assertion(c, {p.binding.entry(role) + check.at, pool + text.file, pool + text.format, pool + text.title,
-                                frame_base + check.name, frame_base + check.extension, check.line});
+    competition_engine::report_check(c, p.binding.sites[std::size_t(role)], p.binding.entry(role), nth,
+                                     {pool + text.file, pool + text.format, pool + text.title}, frame_base);
 }
 inline void report(Cpu& c, const Profile& p, const StackFrame& frame, Role role, std::size_t nth) {
     report(c, p, frame.at(0), role, nth);
-}
-
-// `bl target` from the original's call site whose next instruction is `back`, made as the original's page makes it:
-// the target's C++ owner in place when the generator calls that entry so (owner_in_place.hpp: LEAGUE.CPP, CUP.CPP,
-// CUP_STAGE.CPP, COMP.CPP, COMP_UTIL.CPP, delete[], the assert; an owner may decline, under a checker for one), else
-// through the dispatcher. The callee's r3.
-inline std::uint32_t call(Cpu& c, std::uint32_t target, std::uint32_t back, std::initializer_list<std::uint32_t> arguments = {}) {
-    unsigned n = 3;
-    for (const auto argument : arguments) c.set(n++, argument);
-    c.link(back);
-    c.s.pc = target;
-    if (!run_owner_in_place(c.s, target)) {
-        c.call(target, back);
-        return c.r(3);
-    }
-    if (c.s.pc != back) run_until(c.s, back);
-    return c.r(3);
 }
 
 // TOC slots and routines every profile shares.
