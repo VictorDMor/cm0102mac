@@ -21,6 +21,10 @@ namespace italy {
 // The seven Italian series (league_engine_italy.cpp).
 extern const Profile serie_a, serie_b, serie_c1a, serie_c1b, serie_c2a, serie_c2b, serie_c2c;
 }
+namespace england {
+// The English leagues (league_engine_england.cpp): ENG_SECOND.CPP and ENG_THIRD.CPP so far.
+extern const Profile second_division, third_division;
+}
 
 // The constructor (called by SETUP 0x103526a0): the league object with `year` (a halfword) and the competition
 // record. Builds the first season unless the league is read from the save. Returns the object.
@@ -39,9 +43,10 @@ void create_playoff_stages(Cpu&, const Profile&, std::uint32_t league);
 std::uint32_t stage_calendar(Cpu&, const Profile&, std::uint32_t league, std::int8_t stage, std::uint32_t count_out,
                              std::uint32_t code_out, std::uint32_t enabled_out);
 // Virtual +0x4c: what the league records of a club's outcome `event` in stage `stage` (-1 the table): the staff
-// records and the standings row's mark. `fixture` is the deciding match (r8). Returns 0.
+// records and the standings row's mark. `output` is r7 (the English leagues set its byte for a promoted club), `fixture`
+// the deciding match (r8). Returns 0.
 std::uint32_t club_event(Cpu&, const Profile&, std::uint32_t league, std::uint32_t club, std::int8_t event,
-                         std::int8_t stage, std::uint32_t fixture);
+                         std::int8_t stage, std::uint32_t output, std::uint32_t fixture);
 // Virtual +0x50: a club's fate text into `output`. `club` is the club's index. The playoff outcomes have the league's
 // own wording; the rest is COMP.CPP's 0x10450030 with `mode` (r8), `pass` (r9) and the caller's stack bytes.
 // `kind` and `stage` are the raw r5 and r6 words (COMP.CPP's text takes r5 whole).

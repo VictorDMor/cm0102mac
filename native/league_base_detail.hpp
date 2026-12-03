@@ -52,7 +52,7 @@ inline constexpr std::uint32_t source_file = 0x00,     // "LEAGUE.CPP"
                                team_points = 0x5a;     // "team_points" (0x104aa620)
 }
 
-// The league object (0xec bytes: eng_third_detail.hpp). The constructor 0x1049e4f0 sets the base competition's
+// The league object (0xec bytes). The constructor 0x1049e4f0 sets the base competition's
 // kind (+0x43) to 2 and writes the fields below; derived leagues set the rest when they configure a season.
 namespace league {
 inline constexpr std::uint32_t

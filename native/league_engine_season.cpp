@@ -13,6 +13,7 @@ constexpr std::uint32_t stage_count = competition::word_2c;
 constexpr std::uint32_t schedule_count = 0xa6;  // halfword: the rounds of league::schedule (stage_calendar writes it)
 constexpr std::uint32_t tie_count = 0xec;       // signed byte of the tie-break leagues: the tie matches (load/save_extra)
 constexpr std::uint32_t prize = 0x28;           // the season's prize pool (competition::word_28)
+constexpr std::uint32_t ground_capacity = 0xe2, ground_seats = 0xe4;  // halfwords (Rules::ground_capacity)
 
 // A link of configure: the id in the slot's cell, or -1.
 std::uint32_t linked(Cpu& c, std::uint32_t object, const Link& link) {
@@ -36,8 +37,12 @@ void delete_stages(const Calls& k, std::uint32_t object, std::size_t site) {
 }
 }
 
+CompetitionRules season_rule_set(Cpu& c, const Profile& p, std::uint32_t object) {
+    return competition_rules(c.s, p.competition, c.i16(object + competition::year));
+}
+
 const Rules& season_rules(Cpu& c, const Profile& p, std::uint32_t object) {
-    const auto resolved = competition_rules(c.s, p.competition, c.i16(object + competition::year));
+    const auto resolved = season_rule_set(c, p, object);
     const Rules* rules = p.select ? p.select(resolved) : nullptr;
     return rules ? *rules : *p.original;
 }
@@ -65,10 +70,18 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
     c.put32(object + competition::vtable, c.toc(p.binding.vtable_slot));
     c.put16(object + competition::year, year);
     c.put32(object + competition::record, record);
-    c.put8(object + competition::ruling_body, 0x11);
+    c.put8(object + competition::ruling_body, p.binding.ruling_body);
+    if (const auto& start = season_rules(c, p, object); start.ground_capacity || start.ground_seats) {
+        c.put16(object + ground_capacity, start.ground_capacity);
+        c.put16(object + ground_seats, start.ground_seats);
+    }
     // Virtual +0x20 (0x104a6850): a league the save holds is read, not built. The roles' virtual calls on the league go
-    // through the pointer glue as the original's (a check answers them there).
-    c.set(5, c.toc(p.binding.vtable_slot));  // the original's r5 at the call: the vtable it stored
+    // through the pointer glue as the original's (a check answers them there). r5-r7 as the original leaves them there.
+    for (unsigned n = 0; n < 3; ++n) {
+        const auto value = p.binding.start_registers[n];
+        if (value == start_vtable) c.set(5 + n, c.toc(p.binding.vtable_slot));
+        else if (value != start_caller) c.set(5 + n, std::uint32_t(value));
+    }
     if (k.virtual_call(0x20, 0, {object, 1}) != 0) return object;
 
     c.put8(object + competition::owner, 0xff);
@@ -100,7 +113,8 @@ std::uint32_t construct(Cpu& c, const Profile& p, std::uint32_t object, std::uin
         report(c, p, frame, Role::construct, 1);
         return object;
     }
-    preset_fixtures(c, p, object);
+    // A league with no preset fixtures has no routine for them (the English leagues).
+    if (!season_rules(c, p, object).presets.dates.empty()) preset_fixtures(c, p, object);
     if (k(callee::set_up, 0, {object}) == 0) {
         report(c, p, frame, Role::construct, 2);
         return object;
@@ -135,8 +149,13 @@ std::uint32_t destroy(Cpu& c, const Profile& p, std::uint32_t object, std::uint3
     // A tie-break league leaves its stage (and its array) alone, as the original.
     if (season_rules(c, p, object).playoff_format == PlayoffFormat::fixed_places) {
         delete_stages(k, object, 0);
-        // The stages array goes, its field stays (the object is going too).
-        k(callee::free_block, 1, {c.u32(object + competition::stages)});
+        // The stages array goes; its field stays (the object is going too), or, where the binding says so, the array goes only
+        // when there is one and the field is cleared.
+        if (!p.binding.stages_cleared) k(callee::free_block, 1, {c.u32(object + competition::stages)});
+        else if (const auto stages = c.u32(object + competition::stages)) {
+            k(callee::free_block, 1, {stages});
+            c.put32(object + competition::stages, 0);
+        }
     }
     if (const auto stats = c.u32(object + competition::stats)) k(callee::stats_destroy, 0, {stats, 1});
     k(callee::league_destroy, 0, {object, 0});
@@ -201,18 +220,34 @@ void new_season(Cpu& c, const Profile& p, std::uint32_t object) {
 std::uint32_t configure(Cpu& c, const Profile& p, std::uint32_t object) {
     const auto frame = role_frame(c, p, Role::configure);
     const auto& table = season_rules(c, p, object).table;
+    // The promotion places the registry decides for this season (EnglandRules::promotion, resolved as english_rules::new_season).
+    const auto promotion = season_rule_set(c, p, object).england.promotion;
     c.put16(object + competition::rounds, table.legs);
     c.put8(object + competition::type, table.type);
     c.put8(object + league::win_points, table.win_points);
     c.put8(object + league::draw_points, table.draw_points);
     c.put8(object + league::byte_c6, table.byte_c6);
-    c.put16(object + league::half_a8, 0);
-    c.put16(object + league::half_de, 0);
+    if (table.clears_a8_de) {
+        c.put16(object + league::half_a8, 0);
+        c.put16(object + league::half_de, 0);
+    }
     for (std::uint32_t n = 0; n < table.tie_break_count; ++n) c.put8(object + league::tie_breaks + n, table.tie_breaks[n]);
     c.put8(object + league::automatic_promotion, table.automatic_promotion);
     c.put8(object + league::playoff_clubs, table.playoff_clubs);
     c.put8(object + league::byte_c2, table.byte_c2);
     c.put8(object + league::relegation, table.relegation);
+    for (std::uint32_t n = 0; n < table.promotion_source.size(); ++n) {
+        std::uint32_t value = 0;
+        switch (table.promotion_source[n]) {
+        case PromotionField::shipped: continue;
+        case PromotionField::automatic: value = promotion.automatic; break;
+        case PromotionField::playoff_clubs: value = promotion.playoff_clubs; break;
+        case PromotionField::premier_relegated: value = promotion.premier_relegated; break;
+        case PromotionField::conference_promoted: value = promotion.conference_promoted; break;
+        case PromotionField::third_relegated: value = promotion.third_relegated; break;
+        }
+        c.put8(object + league::automatic_promotion + n, value);
+    }
     c.put32(object + competition::parent, linked(c, object, p.binding.parent));
     c.put32(object + competition::next, linked(c, object, p.binding.next));
     c.put8(object + competition::bench, table.bench);
@@ -221,7 +256,7 @@ std::uint32_t configure(Cpu& c, const Profile& p, std::uint32_t object) {
     c.put16(object + league::flags, c.u16(object + league::flags) | table.flags);
     if (table.byte_e6 >= 0) c.put8(object + league::byte_e6, std::uint32_t(table.byte_e6));
     if (p.binding.configure_link_registers)
-        c.set({{8, c.u32(object + competition::next)}, {9, c.u32(object + competition::parent)}, {10, 4}});
+        c.set({{8, c.u32(object + competition::next)}, {9, c.u32(object + competition::parent)}, {10, p.binding.configure_r10}});
     // Virtual +0x44: the calendar of the table.
     c.put32(object + league::schedule,
             Calls{c, p, Role::configure}.virtual_call(
@@ -257,7 +292,13 @@ std::uint32_t collect_clubs(Cpu& c, const Profile& p, std::uint32_t object) {
         // The season's prize pool and, where the league files it, the prize news (the season's prizes are set: +0xe1).
         c.put32(object + prize, k(callee::prize_total, 0, {object, rules.prize_pool}));
         c.put8(object + league::byte_e1, 1);
-        if (rules.prize_news) k(callee::prize_news, 0, {object, rules.prize_news, 0});
+        if (const auto* dated = rules.dated_news) {
+            // By the game's date: the year of the date at TOC -0x7b80, a halfword, compared unsigned.
+            const bool later = c.u16(c.toc(toc::date) + 2) > dated->after_year;
+            k(callee::prize_news, later ? 0 : 1, {object, later ? dated->later : dated->earlier, 0});
+        } else if (rules.prize_news) {
+            k(callee::prize_news, 0, {object, rules.prize_news, 0});
+        }
     }
     return 1;
 }

@@ -1,4 +1,5 @@
-"""The league engine's inventory: the seven Italian series ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP.
+"""The league engine's inventory: the seven Italian series ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP and the English leagues (ENG_SECOND.CPP and
+ENG_THIRD.CPP so far: ENGLISH_ROUTINES_WITH_ROLES below). What follows describes the Italian family.
 
 95 routines at 0x105413d0..0x10569fdc, 41,507 instructions, 44 distinct shapes (copies differ only in immediates, TOC slots and the
 callee of a family helper). The modules are contiguous in the code, in this order, after HOL_PRM.CPP and before JAP_J1.CPP. Each is
@@ -126,6 +127,59 @@ ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_ROLES)
 ROLE = {entry: role for entry, _, role in ROUTINES_WITH_ROLES}
 END = dict(ROUTINES)
 ENTRIES = tuple(entry for entry, _ in ROUTINES)
+
+# ---- The English leagues (ENG_SECOND.CPP, ENG_THIRD.CPP; .local/rewrites/eng_leagues/design.md) ------------------------------------
+# Two modules after ENG_PRM.CPP (whose last routine ends at 0x1052c9c8) and before FRA_FIRST.CPP (0x10531c70): 22 routines, 5,241
+# instructions. Their vtables (47 words, TOC word -0x601c SECOND, -0x6018 THIRD) are decoded by tools/test_league_engine_audit.py like
+# the Italian ones. The constructors are SETUP's direct calls (0x10351334 SECOND, 0x10351370 THIRD); collect_clubs and
+# create_playoff_stages are each called from their module only. Each calendar has one 7-way jump table (the December blocks: SECOND
+# 0x108da860, THIRD 0x108da938), interior targets and not entries. SECOND's result_points 0x1052f190 is named only by its descriptor (the
+# 2026-12-02 inventory left it unowned).
+ENGLISH_MODULES = (
+    ("SECOND", "ENG_SECOND.CPP", "english_second", 0x108da87c, 0x108b5a74, -0x4514),
+    ("THIRD", "ENG_THIRD.CPP", "english_third", 0x108da954, 0x108b5a78, -0x450c),
+)
+ENGLISH_SPAN = (0x1052c9d0, 0x10531c70)
+ENGLISH_ROUTINES_WITH_ROLES = (
+    # ENG_SECOND.CPP
+    (0x1052c9d0, 0x1052ccfc, 'construct'), (0x1052cd00, 0x1052ce04, 'destroy'), (0x1052ce10, 0x1052e770, 'stage_calendar'),
+    (0x1052e770, 0x1052e908, 'collect_clubs'), (0x1052e910, 0x1052e9dc, 'configure'), (0x1052e9e0, 0x1052ec78, 'new_season'),
+    (0x1052ec80, 0x1052ed3c, 'advance_stage'), (0x1052ed40, 0x1052ef24, 'create_playoff_stages'),
+    (0x1052ef30, 0x1052f0ac, 'club_event'), (0x1052f0b0, 0x1052f188, 'describe_fixture'), (0x1052f190, 0x1052f2f4, 'result_points'),
+    # ENG_THIRD.CPP
+    (0x1052f300, 0x1052f644, 'construct'), (0x1052f650, 0x1052f754, 'destroy'), (0x1052f760, 0x105310c0, 'stage_calendar'),
+    (0x105310c0, 0x10531258, 'collect_clubs'), (0x10531260, 0x10531348, 'configure'), (0x10531350, 0x105315e8, 'new_season'),
+    (0x105315f0, 0x105316ac, 'advance_stage'), (0x105316b0, 0x10531894, 'create_playoff_stages'),
+    (0x105318a0, 0x10531a1c, 'club_event'), (0x10531a20, 0x10531af8, 'describe_fixture'), (0x10531b00, 0x10531c64, 'result_points'),
+)
+ENGLISH_ROUTINES = tuple((entry, end) for entry, end, _ in ENGLISH_ROUTINES_WITH_ROLES)
+ENGLISH_ENTRIES = tuple(entry for entry, _ in ENGLISH_ROUTINES)
+# Alignment words the export leaves out inside the English routines (as UNREACHABLE for Italy).
+ENGLISH_UNREACHABLE = frozenset((0x1052cd5c, 0x1052ea48, 0x1052f030, 0x1052f6ac, 0x105313b8, 0x105319a0))
+# Entries another C++ owner still holds while the engine's lines are drafts (none: ENG_THIRD.CPP's old module was deleted when the
+# engine took its entries, 2026-12-03). An entry has one owner, so the generator does not hook these.
+OWNED_ELSEWHERE = frozenset()
+
+
+def english_module_of(entry):
+    """The key of the English module an address lies in ("SECOND", "THIRD"), or None."""
+    if not ENGLISH_SPAN[0] <= entry < ENGLISH_SPAN[1]:
+        return None
+    return "SECOND" if entry < 0x1052f300 else "THIRD"
+
+
+# The families the engine runs: their entries, and the ones whose every entry the generator requires routed.
+FAMILIES = {"italy": ENTRIES, "england": ENGLISH_ENTRIES}
+FAMILY_NAMES = {"italy": "The Italian series", "england": "The English leagues"}
+ALL_ROUTINES = ROUTINES + ENGLISH_ROUTINES
+ALL_END = dict(ALL_ROUTINES)
+ALL_ROLE = {**{entry: role for entry, _, role in ROUTINES_WITH_ROLES},
+            **{entry: role for entry, _, role in ENGLISH_ROUTINES_WITH_ROLES}}
+
+
+def family_of(entry):
+    """The family ("italy", "england") an entry belongs to."""
+    return "england" if entry in ENGLISH_ENTRIES else "italy"
 MODULE_KEYS = tuple(key for key, *_ in MODULES)
 _FIRSTS = (0x105413d0, 0x10548240, 0x1054eeb0, 0x105545f0, 0x10559d50, 0x1055f380, 0x105649b0)
 
@@ -140,6 +194,8 @@ def module_of(entry):
 PROFILE = {key: profile for key, _, profile, *_ in MODULES}
 # The profile (C++ name) of each entry and the entries of each (module, role).
 PROFILE_OF = {entry: PROFILE[module_of(entry)] for entry in ENTRIES}
+ALL_PROFILE_OF = {**PROFILE_OF, **{entry: {key: name for key, _, name, *_ in ENGLISH_MODULES}[english_module_of(entry)]
+                                   for entry in ENGLISH_ENTRIES}}
 BY_ROLE = {}
 for _entry, _role in ROLE.items():
     BY_ROLE.setdefault((module_of(_entry), _role), []).append(_entry)
@@ -154,6 +210,7 @@ UNREACHABLE = frozenset((
     0x10564d4c, 0x10565ea8, 0x10566600, 0x10566660,
 ))
 UNREACHABLE_WORD = 0x60000000
+ALL_UNREACHABLE = UNREACHABLE | ENGLISH_UNREACHABLE
 
 
 def vtable_slots(segment, base, vtable):
@@ -232,34 +289,39 @@ def rewritten(path=INCLUDES, drafts=False):
     found = sorted((int(entry, 16), int(end, 16), digest) for stage, entry, end, _, digest in
                    ROUTINE.findall(routine_lines(path)) if drafts or stage == "ROUTINE")
     for entry, end, _ in found:
-        if END.get(entry) != end:
-            raise ValueError(f"league_engine_routines.inc: {entry:x}-{end:x} is not a routine of the Italian series")
+        if ALL_END.get(entry) != end:
+            raise ValueError(f"league_engine_routines.inc: {entry:x}-{end:x} is not a routine of the league engine's families")
     if len({entry for entry, _, _ in found}) != len(found):
-        raise ValueError("An Italian series routine is listed twice")
+        raise ValueError("A league engine routine is listed twice")
     return found
 
 
 # The entries the generator hooks: the ones league_engine_routines*.inc lists (an unlisted entry keeps its generated body and
 # carries no hook; a draft declines outside a checker).
-LEAGUE_ENGINE_ENTRIES = ENTRIES
-LEAGUE_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
-# Whether the generator requires every entry routed (LEAGUE_ENGINE_ROUTINE).
-COMPLETE = True
+LEAGUE_ENGINE_ENTRIES = ENTRIES + ENGLISH_ENTRIES
+# (an entry another owner still holds is not hooked here: OWNED_ELSEWHERE)
+LEAGUE_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True) if entry not in OWNED_ELSEWHERE)
+# The families whose every entry the generator requires routed (LEAGUE_ENGINE_ROUTINE).
+COMPLETE = frozenset({"italy"})
 
 
 def require_league_engine_index(db, path=INCLUDES, complete=None):
     """Every listed routine's original instructions are still the ones its C++ follows."""
-    complete = COMPLETE if complete is None else complete
+    complete = (COMPLETE if complete is None else frozenset(FAMILIES) if complete is True else frozenset() if complete is False
+                else frozenset(complete))
     registered = rewritten(path, drafts=True)
-    if complete and tuple(entry for entry, _, _ in rewritten(path)) != ENTRIES:
-        raise ValueError(f"The Italian series require all {len(ENTRIES)} entries routed")
+    routed = {entry for entry, _, _ in rewritten(path)}
+    for family in (name for name in FAMILIES if name in complete):
+        if not set(FAMILIES[family]) <= routed:
+            raise ValueError(f"{FAMILY_NAMES[family]} require all {len(FAMILIES[family])} entries routed")
     for entry, end, expected in registered:
+        name = "English league" if family_of(entry) == "england" else "Italian series"
         body = routine_records(db, entry, end)
-        if [r["address"] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:
-            raise ValueError(f"Missing Italian series instructions at {entry:x}")
+        if [r["address"] for r in body] != [a for a in range(entry, end, 4) if a not in ALL_UNREACHABLE]:
+            raise ValueError(f"Missing {name} instructions at {entry:x}")
         actual = digest(body)
         if actual != expected:
-            raise ValueError(f"Italian series routine {entry:x} changed in the export (digest {actual}, "
+            raise ValueError(f"{name} routine {entry:x} changed in the export (digest {actual}, "
                              f"league_engine_routines.inc pins {expected})")
 
 
@@ -270,23 +332,24 @@ def league_engine_hook(address):
 def require_league_engine_hooks(page, instructions, code):
     """Each hooked entry on the page carries the hook once, before its first step; an unhooked entry carries none."""
     addresses = {r["address"] for r in instructions}
-    for entry, _ in ROUTINES:
-        if entry >> 12 != page or entry not in addresses:
+    for entry, _ in ALL_ROUTINES:
+        # An entry another owner holds carries that owner's hook (its own audit checks it).
+        if entry >> 12 != page or entry not in addresses or entry in OWNED_ELSEWHERE:
             continue
         hook, step = league_engine_hook(entry), f"s.step(0x{entry:x});"
         fragment = code.split(f"i_{entry:x}:", 1)[-1].split(f"i_{entry + 4:x}:", 1)[0]
         if entry not in LEAGUE_ENGINE_HOOKED:
             if hook in code:
-                raise ValueError(f"Unexpected Italian series hook at {entry:x}")
+                raise ValueError(f"Unexpected league engine hook at {entry:x}")
             continue
         if code.count(hook) != 1 or hook not in fragment or step not in fragment or fragment.index(hook) > fragment.index(step):
-            raise ValueError(f"Missing or misplaced Italian series hook at {entry:x}")
+            raise ValueError(f"Missing or misplaced league engine hook at {entry:x}")
 
 
 def role_table():
     """The lines of native/league_engine_checks_roles.inc: one `{series, Role::role, entry, end},` per routine (the checker's
     case lists look entries up by series and role; tools/test_league_engine_audit.py keeps the file equal to this output)."""
-    return "".join(f"{{{PROFILE_OF[entry]}, Role::{ROLE[entry]}, 0x{entry:x}, 0x{end:x}}},\n" for entry, end in ROUTINES)
+    return "".join(f"{{{ALL_PROFILE_OF[entry]}, Role::{ALL_ROLE[entry]}, 0x{entry:x}, 0x{end:x}}},\n" for entry, end in ALL_ROUTINES)
 
 
 def main():
@@ -304,7 +367,7 @@ def main():
         print(role_table(), end="")
         return
     if args.list_entries:
-        for entry, _ in ROUTINES:
+        for entry, _ in ALL_ROUTINES:
             print(f"0x{entry:x}")
         return
     if not (args.export / "instructions.sqlite").is_file():
@@ -314,13 +377,13 @@ def main():
     done = {entry for entry, _, _ in rewritten()}
     drafted = {entry for entry, _, _ in rewritten(drafts=True)} - done
     total = 0
-    for entry, end in ROUTINES:
+    for entry, end in ALL_ROUTINES:
         if wanted and entry not in wanted:
             continue
         records = routine_records(db, entry, end)
         total += len(records)
         stage = " (C++)" if entry in done else " (draft)" if entry in drafted else ""
-        print(f"0x{entry:x} 0x{end:x} {digest(records)} {len(records):5} {PROFILE_OF[entry]} {ROLE[entry]}{stage}")
+        print(f"0x{entry:x} 0x{end:x} {digest(records)} {len(records):5} {ALL_PROFILE_OF[entry]} {ALL_ROLE[entry]}{stage}")
     print(f"{total} instructions")
 
 

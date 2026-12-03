@@ -4499,42 +4499,6 @@ if(CM_ENG_FIRST_COVERAGE)
     target_link_options(cm-eng-first-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_FIRST_PROFILE}")
 endif()
 
-# ENG_THIRD.CPP: handwritten English Third Division implementation.
-file(GLOB CM_ENG_THIRD_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/eng_third*.cpp")
-list(FILTER CM_ENG_THIRD_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
-target_sources(cm_aot PRIVATE ${CM_ENG_THIRD_SOURCES})
-add_executable(cm-eng-third-checks eng_third_checks.cpp)
-target_link_libraries(cm-eng-third-checks PRIVATE cm_aot)
-target_compile_options(cm-eng-third-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
-if(EXISTS "${CM_ORACLE_DIR}/program.json")
-    set(CM_ENG_THIRD_REFERENCE "${CMAKE_CURRENT_BINARY_DIR}/eng_third_reference.cpp")
-    add_custom_command(OUTPUT "${CM_ENG_THIRD_REFERENCE}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/make_eng_third_reference.py"
-            "${CM_ORACLE_DIR}" "${CM_ENG_THIRD_REFERENCE}"
-        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/make_eng_third_reference.py"
-            "${CMAKE_SOURCE_DIR}/../tools/eng_third_audit.py"
-            "${CMAKE_SOURCE_DIR}/eng_third_routines.inc"
-            "${CMAKE_SOURCE_DIR}/../tools/compile_recomp.py"
-            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
-        VERBATIM)
-    target_sources(cm-eng-third-checks PRIVATE "${CM_ENG_THIRD_REFERENCE}")
-    add_test(NAME eng_third_equivalence COMMAND cm-eng-third-checks "${CM_ORACLE_DIR}")
-    add_test(NAME eng_third_original_override COMMAND "${CMAKE_COMMAND}" -E env CM_ENG_THIRD_ORIGINAL=1
-        $<TARGET_FILE:cm-eng-third-checks> "${CM_ORACLE_DIR}" --original-routing)
-    set_tests_properties(eng_third_equivalence eng_third_original_override PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
-    add_test(NAME eng_third_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_eng_third_audit.py")
-endif()
-option(CM_ENG_THIRD_COVERAGE "Instrument ENG_THIRD.CPP checker only" OFF)
-if(CM_ENG_THIRD_COVERAGE)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/eng-third-coverage")
-    set(CM_ENG_THIRD_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/eng-third-coverage/check-%p.profraw")
-    target_sources(cm-eng-third-checks PRIVATE ${CM_ENG_THIRD_SOURCES})
-    target_compile_options(cm-eng-third-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_THIRD_PROFILE}" -fcoverage-mapping)
-    target_compile_definitions(cm-eng-third-checks PRIVATE CM_ENG_THIRD_COVERAGE=1
-        CM_ENG_THIRD_PROFILE_DIR="${CMAKE_CURRENT_BINARY_DIR}/eng-third-coverage")
-    target_link_options(cm-eng-third-checks PRIVATE "-fprofile-instr-generate=${CM_ENG_THIRD_PROFILE}")
-endif()
-
 # The sort family (qsort4x.c, qsort8x.c, the byte sort and their entry) in C++.
 file(GLOB CM_QSORT4X_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/qsort4x*.cpp")
 list(FILTER CM_QSORT4X_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
@@ -4864,8 +4828,8 @@ if(CM_GAME_UNIT_COVERAGE)
     target_link_options(cm-game-unit-checks PRIVATE "-fprofile-instr-generate=${CM_GAME_UNIT_PROFILE}" -fsanitize=undefined)
 endif()
 
-# The league engine (tools/league_engine_audit.py): one engine for the Italian series ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP, a
-# profile per series. The module is not complete: the production test names no --require-all until every entry is routed (COMPLETE).
+# The league engine (tools/league_engine_audit.py): one engine for the Italian series ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP and the
+# English leagues (ENG_SECOND.CPP, ENG_THIRD.CPP), a profile per league. The module is not complete: the production test names no --require-all until every entry is routed (COMPLETE).
 # The inputs are the 26-country career (multi-week), whose world holds Serie A, B, C1/A and C1/B; the checker builds the three C2
 # series on fresh objects with the original constructors.
 file(GLOB CM_LEAGUE_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/league_engine*.cpp")
@@ -4880,7 +4844,10 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
 endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
     set(CM_LEAGUE_ENGINE_INPUTS --world "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    # Against the original, under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with
+    # its generated body.
     add_test(NAME league_engine_equivalence COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --mutate 4 --call-trace)
+    set_tests_properties(league_engine_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
     add_test(NAME league_engine_production COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --production)
 endif()
 option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)

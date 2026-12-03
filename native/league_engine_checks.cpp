@@ -362,7 +362,7 @@ bool trace_probe(State& s) {
     // draw 0x10119e90's) is a branch across a page of the generated body, which a C++ body takes without the dispatcher:
     // no call.
     const bool inside = league_engine_code(s.pc) && !league_engine_lists(s.pc);
-    if (!setup_running && !inside && back > module_start && back <= module_end && traced_calls->size() < trace_limit) {
+    if (!setup_running && !inside && family_code(back - 4) && traced_calls->size() < trace_limit) {
         const auto word = std::uint32_t(s.memory.read<4>(back - 4));
         const auto offset = std::int32_t(word << 6) >> 6 & ~3;
         TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}, {}};

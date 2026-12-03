@@ -39,9 +39,13 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
     // `lha` of the season: the dates' year shift, sign-extended.
     const auto year = [&] { return sext16(c.u16(object + competition::year)); };
 
+    // A league with December rounds (DecemberRounds) checks the December day between its allocation and its stages' reports.
+    const std::size_t stage_checks = rules.december ? 2 : 1;
     if (stage == -1) {
         if (enabled_out) c.put8(enabled_out, 1);
-        const auto rounds = std::uint32_t(rules.calendar.size());
+        const auto* december = rules.december;
+        const auto rounds = std::uint32_t(rules.calendar.size() + (december ? december->variants[0].rounds.size() +
+                                                                                   december->closing.rounds.size() : 0));
         c.put16(count_out, rounds);
         c.put16(code_out, rules.league_code);
         const auto schedule = k(callee::allocate_block, 0, {rounds * league::round_row});
@@ -49,20 +53,39 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
             report(c, p, frame, Role::stage_calendar, 0);
             return 0;
         }
-        std::size_t slots = 0;  // the match-slot calls so far (the sites are in calendar order)
-        for (std::uint32_t index = 0; index < rounds; ++index) {
-            const auto& round = rules.calendar[index];
-            // 0x104a9810's ninth argument (the round's word +0x48) is on the stack.
-            c.put32(frame.at(0x38), 0);
-            k(callee::round_date, index,
-              {schedule, index, round.date.day, round.date.month, round.date.next_year, round.date.weekday, round.kind,
-               year()});
-            for (std::uint32_t slot = 0; slot < round.slots.size(); ++slot) {
-                const auto& s = round.slots[slot];
-                k(callee::match_slot, slots++,
-                  {schedule, index, slot, sext16(std::uint16_t(s.first)), sext8(std::uint8_t(s.second)),
-                   sext8(std::uint8_t(s.third)), s.tail});
+        // A part's rounds from its own call sites (the sites are in calendar order within a part).
+        const auto file = [&](const CalendarPart& part) {
+            std::size_t slots = part.slot_site;
+            for (std::uint32_t n = 0; n < part.rounds.size(); ++n) {
+                const auto& round = part.rounds[n];
+                const std::uint32_t index = part.first_round + n;
+                // 0x104a9810's ninth argument (the round's word +0x48) is on the stack.
+                c.put32(frame.at(0x38), 0);
+                k(callee::round_date, part.date_site + n,
+                  {schedule, index, round.date.day, round.date.month, round.date.next_year,
+                   sext8(std::uint8_t(round.date.weekday)), round.kind, year()});
+                for (std::uint32_t slot = 0; slot < round.slots.size(); ++slot) {
+                    const auto& s = round.slots[slot];
+                    k(callee::match_slot, slots++,
+                      {schedule, index, slot, sext16(std::uint16_t(s.first)), sext8(std::uint8_t(s.second)),
+                       sext8(std::uint8_t(s.third)), s.tail});
+                }
             }
+        };
+        file({rules.calendar, 0, 0, 0});
+        if (december) {
+            // The day of the pivot round counted from 1 December of the season's year (the year `lhz`, r7 -1), 16-bit as the
+            // original's `extsh`, and its distance from the first variant's day compared unsigned.
+            const auto date = k(callee::make_date, 0, {frame.at(0x40), 1, 11, c.u16(object + competition::year), 0xffffffffu});
+            const auto day = std::int16_t(std::uint16_t(c.u16(schedule + december->pivot * league::round_row) - c.u16(date) + 1));
+            const auto variant = std::uint32_t(std::int32_t(day)) - std::uint32_t(std::int32_t(december->first));
+            if (variant < december->variants.size()) {
+                file(december->variants[variant]);
+            } else {
+                report(c, p, frame, Role::stage_calendar, 1);
+                file(december->fallback);
+            }
+            file(december->closing);
         }
         return schedule;
     }
@@ -80,17 +103,19 @@ std::uint32_t stage_calendar(Cpu& c, const Profile& p, std::uint32_t object, std
     c.put16(code_out, playoff.code);
     const auto schedule = k(callee::allocate_block, std::size_t(stage) + 1, {rounds * knockout_row});
     if (!schedule) {
-        report(c, p, frame, Role::stage_calendar, std::size_t(stage) + 1);
+        report(c, p, frame, Role::stage_calendar, std::size_t(stage) + stage_checks);
         return 0;
     }
     for (std::uint32_t index = 0; index < rounds; ++index) {
         const auto& round = playoff.rounds[index];
         k(callee::draw_date, earlier + index,
-          {schedule, index, round.draw.day, round.draw.month, round.draw.next_year, round.draw.weekday, year()});
+          {schedule, index, round.draw.day, round.draw.month, round.draw.next_year, sext8(std::uint8_t(round.draw.weekday)),
+           year()});
         // 0x10485570's last argument (the round's word) is on the stack.
         c.put32(frame.at(0x38), round.fixture_tail);
         k(callee::fixture_date, earlier + index,
-          {schedule, index, round.fixture.day, round.fixture.month, round.fixture.next_year, round.fixture.weekday,
+          {schedule, index, round.fixture.day, round.fixture.month, round.fixture.next_year,
+           sext8(std::uint8_t(round.fixture.weekday)),
            round.fixture_kind, year()});
         format_round(c, object, schedule + index * knockout_row, round.format);
     }
@@ -139,7 +164,8 @@ void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
     }
     // The stages' clubs (four words, reused by every stage) and, in the frame, each stage's count (+0x5a), code
     // (+0x58) and seed bytes (+0x5c).
-    const auto clubs = k(callee::allocate_block, 0, {0x10});
+    const auto clubs = k(callee::allocate_block, 0,
+                         {rules.clubs_per_playoff_club ? sext8(c.u8(object + league::playoff_clubs)) * 4 : 0x10});
     if (!clubs) {
         report(c, p, frame, Role::create_playoff_stages, 0);
         return;
@@ -169,12 +195,12 @@ void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
             // extra rounds, the region, no custom draw, not numbered, no identifier, the seeds.
             c.put32(frame.at(0x38), stage.type);
             c.put32(frame.at(0x3c), stage.extra);
-            c.put32(frame.at(0x40), sext16(c.u16(code)));
+            c.put32(frame.at(0x40), stage.code_argument < 0 ? sext16(c.u16(code)) : std::uint32_t(stage.code_argument));
             c.put32(frame.at(0x44), stage.region);
             c.put32(frame.at(0x48), 0);
             c.put32(frame.at(0x4c), 0);
             c.put32(frame.at(0x50), 0);
-            c.put32(frame.at(0x54), seeds);
+            c.put32(frame.at(0x54), stage.seeds_argument ? seeds : 0);
             // The entrant count is the table's playoff byte (+0xc1) for every stage, the playout too.
             k(callee::stage_construct, index,
               {created, object, sext8(c.u8(object + league::playoff_clubs)), clubs, sext16(c.u16(count)),
@@ -198,6 +224,6 @@ void create_playoff_stages(Cpu& c, const Profile& p, std::uint32_t object) {
         k(callee::advance_round, index, {created_stage, 0});
         if (!last) k(callee::free_block, 0, {schedule});
     }
-    c.put32(object + competition::last_stage, std::uint32_t(stages) - 1);
+    if (p.binding.playoffs_set_last_stage) c.put32(object + competition::last_stage, std::uint32_t(stages) - 1);
 }
 }

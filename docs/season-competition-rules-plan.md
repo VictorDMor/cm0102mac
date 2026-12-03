@@ -442,7 +442,7 @@ season setup.
 
 First inventory for the advanced competition editor (TASKS.md), read from the
 rewritten English and Brazilian state league setups (`eng_prm_lifecycle.cpp`,
-`eng_first`, `eng_third`, `eng_conf`, `bra_reg_*`). “Value” means the setup
+`eng_first`, `eng_third` (now the league engine's English profiles), `eng_conf`, `bra_reg_*`). “Value” means the setup
 stores a number in the competition record and shared engine code reads it
 later; “structure” means code or tables shaped around the number.
 

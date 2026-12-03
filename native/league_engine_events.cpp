@@ -27,7 +27,7 @@ private:
 }
 
 std::uint32_t club_event(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t club, std::int8_t event,
-                         std::int8_t stage, std::uint32_t fixture) {
+                         std::int8_t stage, std::uint32_t output, std::uint32_t fixture) {
     const auto& rules = season_rules(c, p, object);
     if (rules.playoff_format == PlayoffFormat::tie_breaks) return tie_break_event(c, p, object, club, event, stage, fixture);
     const auto frame = role_frame(c, p, Role::club_event);  // the link register and the callees' linkage words
@@ -39,9 +39,35 @@ std::uint32_t club_event(Cpu& c, const Profile& p, std::uint32_t object, std::ui
         switch (event) {
         case 5: k(callee::staff_title, 0, {history(), club, record()}); break;
         case 0: k(callee::staff_promotion, 0, {history(), club, record(), 100}); break;
-        case 1: k(callee::staff_honour, 0, {history(), club, record(), 0xa0, 0x82, 0x28}); break;
+        case 1: {
+            const auto& h = rules.table_honour;
+            k(callee::staff_honour, 0, {history(), club, record(), h[0], h[1], h[2]});
+            break;
+        }
         case 3: k(callee::staff_relegation, 0, {history(), club, record()}); break;
         default: break;
+        }
+        return 0;
+    }
+    if (rules.playoff_events == PlayoffEvents::english) {
+        // Whatever the stage: the club's row (the walk goes on past a club through a round).
+        for (std::int32_t row = 0; row < c.i16(object + competition::club_count); ++row) {
+            const auto at = std::uint32_t(row) * league::standing_row;
+            if (c.u32(c.u32(object + league::standings) + at) != club) continue;
+            const auto mark = [&](std::uint8_t value) { c.put8(c.u32(object + league::standings) + at + standing_mark, value); };
+            if (event == 1) {
+                k(callee::staff_promotion, 1, {history(), club, record(), 0x32});
+                mark(0);
+                c.put8(output, 1);
+                return 0;
+            }
+            if (event == 0) {
+                const auto& h = rules.playoff_honour;
+                k(callee::staff_honour, 1, {history(), club, record(), h[0], h[1], h[2]});
+            } else if (event == -1 || event == 2) {
+                mark(0xfe);
+                return 0;
+            }
         }
         return 0;
     }
@@ -94,7 +120,14 @@ void describe_fixture(Cpu& c, const Profile& p, std::uint32_t object, std::uint3
     const KeptRegisters kept(c);
     const Calls k{c, p, Role::describe_fixture};
     const auto buffer = c.toc(toc::text), clubs_cell = c.toc(toc::clubs);
-    c.set({{29, output}, {30, buffer}, {31, clubs_cell}, {11, form}, {12, stack_byte}});
+    const auto& allocation = p.binding.describe_registers;
+    for (unsigned n = 0; n < 3; ++n) {
+        using Held = Binding::DescribeHeld;
+        const auto held = allocation.held[n];
+        c.set(29 + n, held == Held::output ? output : held == Held::buffer ? buffer : clubs_cell);
+    }
+    c.set(allocation.form_register, form);
+    c.set(allocation.byte_register, stack_byte);
 
     // The playoff outcomes with the league's own wording: the text's pool offset and the wording (1 the promotion's,
     // 2 the relegation's: the order of their formatter, 0x1074b830 and 0x1074bab0 sites).
@@ -125,7 +158,7 @@ void describe_fixture(Cpu& c, const Profile& p, std::uint32_t object, std::uint3
     const auto row = club * club::size;  // `mulli`: 32-bit
     c.set(28, row);
     const auto pool = c.toc(p.binding.pool_slot);
-    c.set(10, pool);
+    if (allocation.pool_in_r10) c.set(10, pool);
     const auto gender = comp::sext8(c.u8(c.u32(clubs_cell) + row + club::name_gender));
     const auto site = wording - 1;
     k(callee::format, site, {buffer, pool + text, gender, gender, c.u32(clubs_cell) + row + club::name});
@@ -148,18 +181,26 @@ void result_points(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t
     if (kind == -1) {
         if (const auto* band = band_of(second)) second = band->first;
         if (const auto* band = band_of(third)) third = band->end - 1u;
+    } else if (kind == 0 && marks.playoff == PlayoffMarks::offset) {
+        // Places first..last of the stage become the table's (compared as the low bytes, signed as the original's `cmpwi`).
+        const auto moved = [&](std::uint32_t& value) {
+            if ((value & 0xff) >= marks.first && (value & 0xff) <= marks.last) value = (value & 0xff) + marks.offset;
+        };
+        moved(first);
+        moved(second);
+        moved(third);
     } else if (kind == 0) {
         ++first;
         ++second;
         ++third;
-    } else if (kind == 1) {
+    } else if (kind == 1 && marks.playoff == PlayoffMarks::serie_c) {
         if ((second & 0xff) == 2) second = marks.promoted[1];
         else if ((second & 0xff) == 1) second = marks.promoted[0];
     }
     c.put8(row + 0x76, first);
     c.put8(row + 0x77, second);
     c.put8(row + 0x78, third);
-    c.set(4, comp::sext8(std::uint8_t(kind)));  // the original's r4 at return: the kind, `extsb`
+    if (p.binding.result_r4_kind) c.set(4, comp::sext8(std::uint8_t(kind)));  // the original's r4 at return: the kind, `extsb`
 }
 
 void prepare_moves(Cpu& c, const Profile& p, std::uint32_t object) {

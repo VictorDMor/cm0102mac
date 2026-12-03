@@ -19,7 +19,7 @@ const std::vector<RoleRow> rows = {
 // SETUP's TOC slots: the competition table (cell), its count (cell), the records (cell) and, per series, the word holding the next
 // record id of that series (A, B, C1A, C1B, C2A, C2B, C2C).
 constexpr std::int32_t competitions_slot = -0x7b5c, count_slot = -0x7b60, records_slot = -0x7bbc;
-constexpr std::int32_t id_slots[series_count] = {-0x7488, -0x675c, -0x6760, -0x6764, -0x6768, -0x676c, -0x6770};
+constexpr const auto& id_slots = id_slot;
 constexpr std::uint32_t new_object = 0x10773520;
 // The last dispatches (target, return address) while the world is built: printed when a constructor fails, to show where.
 std::pair<std::uint32_t, std::uint32_t> recent[24];

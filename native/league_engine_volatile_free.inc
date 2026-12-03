@@ -51,3 +51,13 @@
 0x1054ab60,  // serie_b load_extra: vt +0x28: no direct caller; the 4 glue sites loading slot 0x28 read none of r4-r10 after the call (engine/virtual_after.py)
 0x1054aba0,  // serie_b save_extra: vt +0x2c: no direct caller; the 4 glue sites loading slot 0x2c read none of r4-r10 after the call (engine/virtual_after.py)
 0x1054abd0,  // serie_b preset_fixtures: its only caller (construct) reads none after it (register_contract.py --after); no virtual slot
+0x1052c9d0,  // english_second construct: only caller SETUP (0x103512f8) reads none of r4-r10 after it (register_contract.py --after)
+0x1052e770,  // english_second collect_clubs: its two callers (construct 0x1052cb14, new_season 0x1052eb0c) read only r3 after it (register_contract.py --after); no virtual slot
+0x1052ed40,  // english_second create_playoff_stages: its only caller (advance_stage 0x1052ed20, whose own return is compared) reads none after it (register_contract.py --after)
+0x1052ef30,  // english_second club_event: vt +0x4c: no direct caller; the 3 glue sites loading slot 0x4c read none of r4-r10 after the call (ita_series/engine/virtual_after.py)
+0x1052f0b0,  // english_second describe_fixture: vt +0x50: no direct caller; the 2 glue sites loading slot 0x50 read none of r4-r10 after the call (virtual_after.py)
+0x1052f300,  // english_third construct: only caller SETUP (0x10351334) reads none of r4-r10 after it (register_contract.py --after)
+0x105310c0,  // english_third collect_clubs: its two callers (construct 0x1052f45c, new_season 0x1053147c) read only r3 after it (register_contract.py --after); no virtual slot
+0x105316b0,  // english_third create_playoff_stages: its only caller (advance_stage 0x10531690, whose own return is compared) reads none after it (register_contract.py --after)
+0x105318a0,  // english_third club_event: vt +0x4c: as english_second's (virtual_after.py)
+0x10531a20,  // english_third describe_fixture: vt +0x50: as english_second's (virtual_after.py)

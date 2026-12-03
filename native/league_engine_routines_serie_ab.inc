@@ -9,7 +9,7 @@ LEAGUE_ENGINE_ROUTINE(0x10542c80, 0x10542d64, R3, "5491523f2ec3f318", [](Cpu& c)
 LEAGUE_ENGINE_ROUTINE(0x10542d70, 0x105431d8, NONE, "acc8a3063103048a", [](Cpu& c) { league_engine::new_season(c, league_engine::italy::serie_a, c.r(3)); })  // +0x10
 LEAGUE_ENGINE_ROUTINE(0x105431e0, 0x1054329c, NONE, "40c2e940e6d7d183", [](Cpu& c) { league_engine::advance_stage(c, league_engine::italy::serie_a, c.r(3)); })  // +0x30
 LEAGUE_ENGINE_ROUTINE(0x105432a0, 0x10543774, NONE, "6c6d1fc208989ea0", [](Cpu& c) { league_engine::create_playoff_stages(c, league_engine::italy::serie_a, c.r(3)); })
-LEAGUE_ENGINE_ROUTINE(0x10543780, 0x10543c10, R3, "107a8c85c73d0626", [](Cpu& c) { c.set(3, league_engine::club_event(c, league_engine::italy::serie_a, c.r(3), c.r(4), std::int8_t(c.r(5)), std::int8_t(c.r(6)), c.r(8))); })  // +0x4c
+LEAGUE_ENGINE_ROUTINE(0x10543780, 0x10543c10, R3, "107a8c85c73d0626", [](Cpu& c) { c.set(3, league_engine::club_event(c, league_engine::italy::serie_a, c.r(3), c.r(4), std::int8_t(c.r(5)), std::int8_t(c.r(6)), c.r(7), c.r(8))); })  // +0x4c
 LEAGUE_ENGINE_ROUTINE(0x10543c10, 0x10543e68, NONE, "d5e776ac38f85468", [](Cpu& c) { league_engine::exchange_with_unplayed(c, league_engine::italy::serie_a, c.r(3), false); })
 LEAGUE_ENGINE_ROUTINE(0x10543e70, 0x10544120, NONE, "d194905d0f7904f6", [](Cpu& c) { league_engine::exchange_with_unplayed(c, league_engine::italy::serie_a, c.r(3), true); })
 LEAGUE_ENGINE_ROUTINE(0x10544120, 0x10544424, NONE, "ee94e5ab4fd495ca", [](Cpu& c) { league_engine::link_divisions(c, league_engine::italy::serie_a, c.r(3)); })  // +0xb8
@@ -29,7 +29,7 @@ LEAGUE_ENGINE_ROUTINE(0x10549d40, 0x10549e28, R3, "fa7498c29c6584e1", [](Cpu& c)
 LEAGUE_ENGINE_ROUTINE(0x10549e30, 0x1054a0bc, NONE, "59424201e72a500d", [](Cpu& c) { league_engine::new_season(c, league_engine::italy::serie_b, c.r(3)); })  // +0x10
 LEAGUE_ENGINE_ROUTINE(0x1054a0c0, 0x1054a17c, NONE, "76348a2b042a93fc", [](Cpu& c) { league_engine::advance_stage(c, league_engine::italy::serie_b, c.r(3)); })  // +0x30
 LEAGUE_ENGINE_ROUTINE(0x1054a180, 0x1054a46c, NONE, "a44987cda57e4f30", [](Cpu& c) { league_engine::create_playoff_stages(c, league_engine::italy::serie_b, c.r(3)); })
-LEAGUE_ENGINE_ROUTINE(0x1054a470, 0x1054a8e4, R3, "9975245ca53e127e", [](Cpu& c) { c.set(3, league_engine::club_event(c, league_engine::italy::serie_b, c.r(3), c.r(4), std::int8_t(c.r(5)), std::int8_t(c.r(6)), c.r(8))); })  // +0x4c
+LEAGUE_ENGINE_ROUTINE(0x1054a470, 0x1054a8e4, R3, "9975245ca53e127e", [](Cpu& c) { c.set(3, league_engine::club_event(c, league_engine::italy::serie_b, c.r(3), c.r(4), std::int8_t(c.r(5)), std::int8_t(c.r(6)), c.r(7), c.r(8))); })  // +0x4c
 LEAGUE_ENGINE_ROUTINE(0x1054a8f0, 0x1054aa6c, R3, "2a7af5fad2a09d8c", [](Cpu& c) { c.set(3, league_engine::daily_update(c, league_engine::italy::serie_b, c.r(3), c.r(4), c.r(5))); })  // +0x1c
 LEAGUE_ENGINE_ROUTINE(0x1054aa70, 0x1054ab54, NONE, "d3cfdfe158f06d82", [](Cpu& c) { league_engine::sort_tied_clubs(c, league_engine::italy::serie_b, c.r(3), c.r(4)); })
 LEAGUE_ENGINE_ROUTINE(0x1054ab60, 0x1054ab94, R3, "8b3307ad229bd113", [](Cpu& c) { c.set(3, league_engine::load_extra(c, league_engine::italy::serie_b, c.r(3), c.r(4))); })  // +0x28

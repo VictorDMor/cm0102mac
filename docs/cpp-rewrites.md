@@ -2832,7 +2832,7 @@ file's run of function descriptors, the class vtable 0x108cf608 and the contigui
 - `season-day` reaches 3 entries and `same-save-continue` 14; the nation-awards `original-save` the writer. No capture
   reaches the loader, the tree or three of the four draws.
 
-## The league engine: the Italian series (tools/league_engine_audit.py)
+## The league engine: the Italian series and the English leagues (tools/league_engine_audit.py)
 
 95 routines of ITA_SER_A/B/C1A/C1B/C2A/C2B/C2C.CPP (41,507 instructions, 44 distinct shapes) run on one native engine,
 `native/league_engine*`, all in production. One algorithm per vtable role, parameterized by a Profile = Binding (what
@@ -2856,6 +2856,15 @@ timelines empty). A new league family or season joins with data; where it differ
   the exchanges keep C1 at 36); A/B's new_season frees the tie-break stage array but not its objects.
 - No capture reaches the family (census 2026-12-02); evidence is the checker on multi-week (live A, B, C1A, C1B; C2A/B/C
   built with the original constructors).
+- England (2026-12-03): ENG_SECOND (11 routines, with result_points 0x1052f190, reached only through the vtable) and
+  ENG_THIRD (11; its imitation-era module `eng_third_*` deleted) run as profiles in `league_engine_england.cpp`. Their
+  promotion places are `EnglishLeagueRules`, resolved as `english_rules::new_season` does (`RuleCompetition::english_leagues`;
+  `CM_ENGLISH_RULES_ORIGINAL` keeps the shipped preset). In the cm0102 edition the current preset (three clubs between
+  the Third and the Conference) applies whether Regras realistas is on or off, as before the move: the English leagues
+  have no timeline entry. New policies: `DecemberRounds` (a 7-way date pick of the December fixtures), the
+  `PromotionField` overlay in configure, `DatedPrizeNews`, `PlayoffEvents::english`, `PlayoffMarks::offset`. Rules-on
+  cases were compared with the old C++ before it was deleted; since then only the rules-off comparison with the original
+  is a test (the generated Third writes the shipped byte).
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

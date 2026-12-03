@@ -134,6 +134,25 @@ ASSERT_LINES = {
 }
 
 ENTRIES = tuple(a for a, _, _, _ in CONTRACTS)
+# The English leagues (ENG_SECOND.CPP, ENG_THIRD.CPP): entry, end, instructions, digest; their drafts; the vtables (TOC word address,
+# vtable) and their slots' entries; the alignment words the export leaves out.
+ENGLISH_CONTRACTS = (
+    (0x1052c9d0, 0x1052ccfc, 203, '15dbd625605d847f'), (0x1052cd00, 0x1052ce04, 64, 'f62e2495ea81c021'),
+    (0x1052ce10, 0x1052e770, 1624, 'd856d93b3cf12dfe'), (0x1052e770, 0x1052e908, 102, 'a0a5756c5935ff9d'),
+    (0x1052e910, 0x1052e9dc, 51, '71d022424b1bb7c9'), (0x1052e9e0, 0x1052ec78, 165, 'c226bfc8f59c7871'),
+    (0x1052ec80, 0x1052ed3c, 47, '7f8bc23e208251ef'), (0x1052ed40, 0x1052ef24, 121, 'd3973a6672264ffa'),
+    (0x1052ef30, 0x1052f0ac, 94, '5c9779c62695ffa8'), (0x1052f0b0, 0x1052f188, 54, 'f2d1df4e088e6dbd'),
+    (0x1052f190, 0x1052f2f4, 89, '60555c77f06fd530'), (0x1052f300, 0x1052f644, 209, 'a8c63e8addf799b4'),
+    (0x1052f650, 0x1052f754, 64, '0126d545c56fecab'), (0x1052f760, 0x105310c0, 1624, 'b36cd10c90bea512'),
+    (0x105310c0, 0x10531258, 102, '63cf3f523e0144e9'), (0x10531260, 0x10531348, 58, 'd08f89da96aa0f99'),
+    (0x10531350, 0x105315e8, 165, '81ca51f2da250274'), (0x105315f0, 0x105316ac, 47, '46bd8fe8dab3fef1'),
+    (0x105316b0, 0x10531894, 121, '041ae66148bb7087'), (0x105318a0, 0x10531a1c, 94, 'a34fa1b6963d59bb'),
+    (0x10531a20, 0x10531af8, 54, '077a2511e4cc4c0f'), (0x10531b00, 0x10531c64, 89, 'ee167cae11e43c7e'),
+)
+ENGLISH_ENTRIES = tuple(a for a, _, _, _ in ENGLISH_CONTRACTS)
+ENGLISH_ROUTED = set(ENGLISH_ENTRIES)
+ENGLISH_DRAFTS = set()
+ENGLISH_VTABLES = {'SECOND': (0x108b5a74, 0x108da87c), 'THIRD': (0x108b5a78, 0x108da954)}
 # Calls from outside the span: SETUP.CPP's seven `bl` of the constructors.
 INCOMING = {0x10352848: 0x105413d0, 0x10352884: 0x10548240, 0x103528c0: 0x1054eeb0, 0x103528fc: 0x105545f0,
             0x1035294c: 0x10559d50, 0x10352988: 0x1055f380, 0x103529c4: 0x105649b0}
@@ -255,7 +274,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
         self.assertEqual(audit.MODULE, (0x105413d0, 0x10569fdc))
         self.assertEqual(audit.ROUTINES, tuple((a, b) for a, b, _, _ in CONTRACTS))
         self.assertEqual(audit.ENTRIES, ENTRIES)
-        self.assertEqual(audit.LEAGUE_ENGINE_ENTRIES, ENTRIES)
+        self.assertEqual(audit.LEAGUE_ENGINE_ENTRIES, ENTRIES + ENGLISH_ENTRIES)
         self.assertEqual(len(ENTRIES), 95)
         self.assertEqual(sum(count for _, _, count, _ in CONTRACTS), 41507)
         self.assertEqual(sum(1 for r in self.records if audit.MODULE[0] <= r['address'] < audit.MODULE[1]
@@ -486,12 +505,17 @@ class LeagueEngineAuditTests(unittest.TestCase):
         from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
         self.assertTrue(audit.COMPLETE)
         listed = audit.rewritten(drafts=True)
-        pinned = {a: (b, d) for a, b, _, d in CONTRACTS}
+        pinned = {a: (b, d) for a, b, _, d in CONTRACTS + ENGLISH_CONTRACTS}
         for entry, end, expected in listed:
             self.assertEqual(pinned[entry], (end, expected))
-        self.assertEqual({entry for entry, _, _ in listed}, ROUTED | DRAFTS)
-        self.assertEqual({entry for entry, _, _ in audit.rewritten()}, ROUTED)
-        self.assertEqual(set(audit.LEAGUE_ENGINE_HOOKED), ROUTED | DRAFTS)
+        self.assertEqual({entry for entry, _, _ in listed}, ROUTED | DRAFTS | ENGLISH_ROUTED | ENGLISH_DRAFTS)
+        self.assertEqual({entry for entry, _, _ in audit.rewritten()}, ROUTED | ENGLISH_ROUTED)
+        # ENG_THIRD.CPP's old module is gone: every English entry is the engine's.
+        self.assertEqual(audit.OWNED_ELSEWHERE, frozenset())
+        self.assertEqual(set(audit.LEAGUE_ENGINE_HOOKED), ROUTED | DRAFTS | ENGLISH_ROUTED | ENGLISH_DRAFTS)
+        for entry in ENGLISH_ENTRIES:
+            owners = [owner for at, owner in OWNER_REPLACEMENTS if at == entry]
+            self.assertEqual(owners, [audit.OWNER], hex(entry))
         for entry in ENTRIES + (audit.PRESET_CALLBACK[0],):
             owners = [owner for at, owner in OWNER_REPLACEMENTS if at == entry]
             self.assertEqual(owners, [audit.OWNER] if entry in ROUTED | DRAFTS else [], hex(entry))
@@ -529,6 +553,43 @@ class LeagueEngineAuditTests(unittest.TestCase):
                 for broken in (normal.replace(hook, ''), normal.replace(hook, hook + '\n' + hook), moved):
                     with self.assertRaisesRegex(ValueError, 'Missing or misplaced'):
                         audit.require_league_engine_hooks(page, part, broken)
+
+    def test_the_english_leagues_entries_digests_vtables_and_hooks(self):
+        self.assertEqual(audit.ENGLISH_ROUTINES, tuple((a, b) for a, b, _, _ in ENGLISH_CONTRACTS))
+        self.assertEqual(sum(count for _, _, count, _ in ENGLISH_CONTRACTS), 5241)
+        with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
+            for start, end, count, expected in ENGLISH_CONTRACTS:
+                body = routine_records(db, start, end)
+                self.assertEqual(len(body), count, hex(start))
+                self.assertEqual(digest(body), expected, hex(start))
+                self.assertEqual([r['address'] for r in body], [a for a in range(start, end, 4) if a not in audit.ENGLISH_UNREACHABLE])
+            # Every instruction of the span is one of the 22 routines' (the rest is padding).
+            span = routine_records(db, *audit.ENGLISH_SPAN)
+        self.assertEqual(len(span), 5241)
+        # The two vtables, decoded from the export: every slot that names a routine of the span is the role's.
+        with open(EXPORT / 'segment-1.bin', 'rb') as f:
+            segment = f.read()
+        for key, (word_address, vtable) in ENGLISH_VTABLES.items():
+            self.assertEqual(self.word(word_address), vtable, key)
+            slots = audit.vtable_slots(segment, DATA_BASE, vtable)
+            own = {slot: target for slot, target in slots.items() if target and audit.ENGLISH_SPAN[0] <= target < audit.ENGLISH_SPAN[1]}
+            expected = {audit.VTABLE_SLOTS[role]: entry for entry, _, role in audit.ENGLISH_ROUTINES_WITH_ROLES
+                        if audit.english_module_of(entry) == key and audit.VTABLE_SLOTS.get(role) is not None}
+            self.assertEqual(own, expected, key)
+        with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
+            audit.require_league_engine_index(db)
+            # Every English entry so far (the Second and the Third) is routed: required complete, the family passes.
+            audit.require_league_engine_index(db, complete={'england'})
+        # The Second's and the Third's pages carry the engine's hooks.
+        from compile_recomp import generate_page
+        selected = set(self.by_address)
+        for page in sorted({entry >> 12 for entry in ENGLISH_ENTRIES}):
+            with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
+                part = routine_records(db, page << 12, (page + 1) << 12)
+            normal = generate_page(page, part, selected, userops=self.program['userops'])
+            audit.require_league_engine_hooks(page, part, normal)
+            for entry in [e for e in ENGLISH_ENTRIES if e >> 12 == page]:
+                self.assertEqual(normal.count(audit.league_engine_hook(entry)), 1, hex(entry))
 
     def test_missing_export_stale_digest_and_bad_lines_are_failures(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -579,7 +640,8 @@ class LeagueEngineAuditTests(unittest.TestCase):
     def test_the_checkers_role_table_is_the_audits(self):
         table = (ROOT / 'native/league_engine_checks_roles.inc').read_text()
         self.assertEqual(table, audit.role_table())
-        self.assertEqual(len(table.splitlines()), 95)
+        self.assertEqual(len(table.splitlines()), 95 + 22)
+        self.assertIn('{english_second, Role::result_points, 0x1052f190, 0x1052f2f4},', table)
         self.assertIn('{serie_c2c, Role::preset_fixtures, 0x105669c0, 0x10569fdc},', table)
 
     def test_the_audit_lists_its_entries_and_refuses_without_the_export(self):
@@ -587,7 +649,7 @@ class LeagueEngineAuditTests(unittest.TestCase):
         import sys
         listed = subprocess.run([sys.executable, str(ROOT / 'tools/league_engine_audit.py'), '--entries'], capture_output=True,
                                 text=True, check=True).stdout.split()
-        self.assertEqual([int(e, 16) for e in listed], list(ENTRIES))
+        self.assertEqual([int(e, 16) for e in listed], list(ENTRIES + ENGLISH_ENTRIES))
         with tempfile.TemporaryDirectory() as directory:
             run = subprocess.run([sys.executable, str(ROOT / 'tools/league_engine_audit.py'), '--export', directory],
                                  capture_output=True, text=True)

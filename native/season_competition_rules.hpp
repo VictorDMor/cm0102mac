@@ -108,6 +108,15 @@ struct ItalianLeagueRules {
     const league_engine::Rules* serie_c2c = &league_engine::italy::serie_c2c_rules;
 };
 
+// The league engine's rules of the English leagues it runs (league_engine_detail.hpp, data in league_engine_england.cpp). The
+// promotion places a season takes stay EnglandRules::promotion's (the engine reads them as english_rules::new_season does).
+namespace league_engine::england {
+extern const Rules second_division_rules, third_division_rules;
+}
+struct EnglishLeagueRules {
+    const league_engine::Rules* second_division = &league_engine::england::second_division_rules;
+    const league_engine::Rules* third_division = &league_engine::england::third_division_rules;
+};
 enum class CroatianSecondFormat { regional_groups, national_table };
 enum class CroatianFirstFormat { single_table_16, split_table_12 };
 enum class CroatianSuperCupFormat { absent, golden_goal, extra_time };
@@ -127,6 +136,7 @@ struct CompetitionRules {
     const croatia_cup::Profile* croatian_cup = &croatia_cup::cm0102;
     CroatianSuperCupFormat croatian_super_cup = CroatianSuperCupFormat::absent;
     ItalianLeagueRules italy;
+    EnglishLeagueRules english_leagues;
 };
 inline constexpr CompetitionRules global_rules{};
 

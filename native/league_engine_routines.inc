@@ -7,3 +7,4 @@
 // Each block appends the #include of its league_engine_routines_<block>.inc below.
 #include "league_engine_routines_serie_c.inc"
 #include "league_engine_routines_serie_ab.inc"
+#include "league_engine_routines_england.inc"
