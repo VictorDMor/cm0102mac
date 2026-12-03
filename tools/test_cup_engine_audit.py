@@ -25,9 +25,13 @@ DIGESTS = {
     0x104c1d00: "f8b23a1f15c60ca5", 0x104c1fe0: "f20dc8f7cd8f1271", 0x104c20d0: "64eed13d73ddf9e1", 0x104c26f0: "f48bddeb93b44e7c",
     0x104c2940: "b08e733d53d751da", 0x104c2ef0: "d9f05a1dab88b8e4", 0x104c3140: "84d0528a59bf2f7c", 0x104c31a0: "e182b140daed7275",
     0x104c3250: "05e97f944a66d9c1",
+    0x104c3d20: "03ff7434c6a47d02", 0x104c4010: "9b45e6ba257e40cb", 0x104c4100: "3f17fead1d5157b1", 0x104c4930: "adcc8dc791b79de3",
+    0x104c5850: "c0ab4aecd59bb821", 0x104c5dd0: "be822b43a568213c", 0x104c6020: "cbbce1b724525b1d", 0x104c6080: "941ee8cbdbbdcc3a",
+    0x104c6400: "91b8abbb6d4d2eea", 0x104c64a0: "83c9ac8ddccb4cba", 0x104c6510: "ee0c136491402071", 0x104c65a0: "54870ecdb1188abf",
+    0x104c67a0: "91e83f91f05d079e",
 }
 # The routed modules (the rest are drafts).
-ROUTED = frozenset({"CHARITY", "TROPHY", "CC"})
+ROUTED = frozenset({"CHARITY", "TROPHY", "CC", "FA"})
 
 
 def export_db():
@@ -39,7 +43,7 @@ def export_db():
 
 class CupEngineAudit(unittest.TestCase):
     def test_inventory(self):
-        self.assertEqual(len(audit.ROUTINES), 21)
+        self.assertEqual(len(audit.ROUTINES), 34)
         self.assertEqual(set(DIGESTS), set(audit.ENTRIES))
         with closing(export_db()) as db:
             total = 0
@@ -49,7 +53,7 @@ class CupEngineAudit(unittest.TestCase):
                 self.assertEqual(digest(records), DIGESTS[entry], hex(entry))
                 self.assertIn(records[-1]["assembly"], ("blr",), hex(entry))
                 total += len(records)
-            self.assertEqual(total, 2916)
+            self.assertEqual(total, 5718)
             # Each module's routines tile its span (the zero words of the padding aside).
             for key, (first, last, *_) in audit.MODULES.items():
                 entries = sorted(e for e in audit.ENTRIES if audit.module_of(e) == key)
@@ -81,8 +85,11 @@ class CupEngineAudit(unittest.TestCase):
             for entry in audit.ENTRIES:
                 if audit.ROLE[entry] == "select_entrants":
                     callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
-                    expected = {"daily_update"} if audit.module_of(entry) == "CC" else {"construct", "new_season"}
+                    expected = {"daily_update"} if audit.module_of(entry) in ("CC", "FA") else {"construct", "new_season"}
                     self.assertEqual({audit.ROLE[e] for e in callers}, expected, hex(entry))
+                elif audit.ROLE[entry] == "random":
+                    callers = {next(e for e in audit.ENTRIES if e <= a < audit.END[e]) for a in calls.get(entry, ())}
+                    self.assertEqual({audit.ROLE[e] for e in callers}, {"select_entrants", "random"}, hex(entry))
                 elif audit.ROLE[entry] != "construct":
                     self.assertNotIn(entry, calls, hex(entry))
 

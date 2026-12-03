@@ -38,6 +38,10 @@ constexpr std::array<RoleSites, role_count> charity_sites{{
     {{}, {}, 0},  // daily_update: none
     {{}, {}, 0},  // load_extra: none
     {{}, {}, 0},  // save_extra: none
+    {{}, {}, 0},  // random: none
+    {{}, {}, 0},  // news_action: none
+    {{}, {}, 0},  // dialog_draw: none
+    {{}, {}, 0},  // dialog_answer: none
 }};
 constexpr Site fa_trophy_construct_calls[] = {
     {0x104533a0, 0x238}, {0x10478f20, 0x30}, {0x104c7150, 0xd8}, {0x10773520, 0x228}, {0x10781320, 0xbc},
@@ -78,6 +82,10 @@ constexpr std::array<RoleSites, role_count> fa_trophy_sites{{
     {{}, {}, 0},  // daily_update: none
     {{}, {}, 0},  // load_extra: none
     {{}, {}, 0},  // save_extra: none
+    {{}, {}, 0},  // random: none
+    {{}, {}, 0},  // news_action: none
+    {{}, {}, 0},  // dialog_draw: none
+    {{}, {}, 0},  // dialog_answer: none
 }};
 constexpr Site league_cup_construct_calls[] = {
     {0x104533a0, 0x254}, {0x10478f20, 0x30}, {0x10773520, 0x244}, {0x10775200, 0xe8}, {0x10781320, 0xb8},
@@ -131,4 +139,89 @@ constexpr std::array<RoleSites, role_count> league_cup_sites{{
     {league_cup_daily_update_calls, league_cup_daily_update_checks, 0xd0},  // daily_update
     {league_cup_load_extra_calls, league_cup_load_extra_checks, 0x70},  // load_extra
     {league_cup_save_extra_calls, league_cup_save_extra_checks, 0x40},  // save_extra
+    {{}, {}, 0},  // random: none
+    {{}, {}, 0},  // news_action: none
+    {{}, {}, 0},  // dialog_draw: none
+    {{}, {}, 0},  // dialog_answer: none
+}};
+constexpr Site fa_cup_construct_calls[] = {
+    {0x104533a0, 0x26c}, {0x10478f20, 0x30}, {0x10773520, 0x25c}, {0x10775200, 0x100}, {0x10781320, 0xb0},
+    {0x10781320, 0x17c}, {0x10781320, 0x1f0},
+};
+constexpr Check fa_cup_construct_checks[] = {{0x12c, 0xb8, 0x50, 0x63}, {0x19c, 0x98, 0x48, 0x6a}, {0x210, 0x78, 0x40, 0x71}, {0x298, 0x58, 0x38, 0x79}, };
+constexpr Site fa_cup_destroy_calls[] = {
+    {0x104536c0, 0xac}, {0x10478f70, 0xb8}, {0x107735a0, 0xc8}, {0x10775170, 0x40}, {0x10775170, 0x50},
+    {0x10775170, 0x7c}, {0x10775170, 0x98},
+};
+constexpr Check fa_cup_destroy_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_new_season_calls[] = {
+    {0x104564a0, 0xcc}, {0x10775170, 0x38}, {0x10775170, 0x50}, {0x10775170, 0x8c}, {0x10775170, 0xb0},
+    {0x10775200, 0xfc}, {0x10781320, 0x170}, {0x10781320, 0x1e0},
+};
+constexpr Check fa_cup_new_season_checks[] = {{0x120, 0x90, 0x48, 0x372}, {0x190, 0x70, 0x40, 0x379}, {0x200, 0x50, 0x38, 0x380}, };
+constexpr Site fa_cup_stage_calendar_calls[] = {
+    {0x104854f0, 0xd0}, {0x104854f0, 0x184}, {0x104854f0, 0x23c}, {0x104854f0, 0x348}, {0x104854f0, 0x468},
+    {0x104854f0, 0x534}, {0x104854f0, 0x608}, {0x104854f0, 0x6c0}, {0x104854f0, 0x778}, {0x10485570, 0xfc},
+    {0x10485570, 0x1b0}, {0x10485570, 0x268}, {0x10485570, 0x374}, {0x10485570, 0x494}, {0x10485570, 0x560},
+    {0x10485570, 0x634}, {0x10485570, 0x6ec}, {0x10485570, 0x7a4}, {0x10775130, 0x50},
+};
+constexpr Check fa_cup_stage_calendar_checks[] = {{0x6c, 0x48, 0x40, 0xb6}, };
+constexpr Site fa_cup_configure_calls[] = {
+    {0x10781320, 0x3c},
+};
+constexpr Check fa_cup_configure_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_select_entrants_calls[] = {
+    {0x104635b0, 0x9d8}, {0x10463a90, 0x2f8}, {0x10463a90, 0x31c}, {0x104c5850, 0x7c8}, {0x104c5850, 0x928},
+    {0x10775130, 0x1dc}, {0x10775170, 0x184}, {0x1077b770, 0x6fc}, {0x1077b770, 0x85c}, {0x1077b770, 0xd24},
+    {0x1077b770, 0xd74}, {0x10781320, 0x10c},
+};
+constexpr Check fa_cup_select_entrants_checks[] = {{0x1fc, 0x4c, 0x3c, 0x1d2}, };
+constexpr Site fa_cup_daily_update_calls[] = {
+    {0x1014c2e0, 0xd4}, {0x102bdf90, 0xec}, {0x102cb4b0, 0xfc}, {0x102cc140, 0x11c}, {0x1047ef50, 0x358},
+    {0x10482ca0, 0x368}, {0x104c4930, 0x1f0}, {0x107156f0, 0x5c}, {0x107156f0, 0x134}, {0x10775170, 0x184},
+    {0x10775170, 0x194}, {0x10775170, 0x1c4}, {0x10775170, 0x1e0}, {0x10781320, 0x260}, {0x10781320, 0x2d4},
+    {0x10781320, 0x348},
+};
+constexpr Check fa_cup_daily_update_checks[] = {{0x20c, 0xb0, 0x68, 0x3d6}, {0x280, 0x90, 0x60, 0x3dd}, {0x2f4, 0x70, 0x58, 0x3e4}, };
+constexpr Site fa_cup_load_extra_calls[] = {
+    {0x10775550, 0x50}, {0x10775fe0, 0x30}, {0x10775fe0, 0x44}, {0x10775fe0, 0x74},
+};
+constexpr Check fa_cup_load_extra_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_save_extra_calls[] = {
+    {0x10776360, 0x30}, {0x10776360, 0x44}, {0x10776360, 0x58},
+};
+constexpr Check fa_cup_save_extra_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_random_calls[] = {
+    {0x104c5850, 0x3e0}, {0x1077b770, 0x54}, {0x1077b770, 0x140}, {0x1077b770, 0x22c}, {0x1077b770, 0x318},
+};
+constexpr Check fa_cup_random_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_news_action_calls[] = {
+    {0x1073e4b0, 0x40}, {0x1073f1e0, 0x5c}, {0x1073f1e0, 0x70},
+};
+constexpr Check fa_cup_news_action_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_dialog_draw_calls[] = {
+    {0x100c7bc0, 0x70}, {0x102a1070, 0x60}, {0x10713260, 0x54}, {0x107198c0, 0x150}, {0x10727890, 0x90},
+    {0x10727890, 0xb8}, {0x10727890, 0x160}, {0x10727890, 0x1ac}, {0x10744250, 0x84}, {0x107442f0, 0x9c},
+    {0x107444e0, 0x1a0}, {0x107444e0, 0x1ec}, {0x1074a350, 0x104},
+};
+constexpr Check fa_cup_dialog_draw_checks[] = {{0, 0, 0, 0}};
+constexpr Site fa_cup_dialog_answer_calls[] = {
+    {0x102a54b0, 0x14c}, {0x102a83a0, 0x160}, {0x102cd0c0, 0xd8}, {0x102cd0c0, 0x13c}, {0x1073ef70, 0x34},
+    {0x1073ef70, 0x48},
+};
+constexpr Check fa_cup_dialog_answer_checks[] = {{0, 0, 0, 0}};
+constexpr std::array<RoleSites, role_count> fa_cup_sites{{
+    {fa_cup_construct_calls, fa_cup_construct_checks, 0xf0},  // construct
+    {fa_cup_destroy_calls, fa_cup_destroy_checks, 0x50},  // destroy
+    {fa_cup_new_season_calls, fa_cup_new_season_checks, 0xd0},  // new_season
+    {fa_cup_stage_calendar_calls, fa_cup_stage_calendar_checks, 0x80},  // stage_calendar
+    {fa_cup_configure_calls, fa_cup_configure_checks, 0x40},  // configure
+    {fa_cup_select_entrants_calls, fa_cup_select_entrants_checks, 0x5e0},  // select_entrants
+    {fa_cup_daily_update_calls, fa_cup_daily_update_checks, 0x1e0},  // daily_update
+    {fa_cup_load_extra_calls, fa_cup_load_extra_checks, 0x40},  // load_extra
+    {fa_cup_save_extra_calls, fa_cup_save_extra_checks, 0x40},  // save_extra
+    {fa_cup_random_calls, fa_cup_random_checks, 0x80},  // random
+    {fa_cup_news_action_calls, fa_cup_news_action_checks, 0x50},  // news_action
+    {fa_cup_dialog_draw_calls, fa_cup_dialog_draw_checks, 0x70},  // dialog_draw
+    {fa_cup_dialog_answer_calls, fa_cup_dialog_answer_checks, 0x50},  // dialog_answer
 }};

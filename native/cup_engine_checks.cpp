@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <tuple>
 #include <stdexcept>
 
 using namespace cm::aot;
@@ -36,8 +37,9 @@ struct Cup {
     bool built = false;
 };
 struct World {
-    Cup cups[4] = {{"charity", &cup_engine::england::charity}, {"fa_trophy", &cup_engine::england::fa_trophy},
-                   {"conference_cup", &cup_engine::england::fa_trophy}, {"league_cup", &cup_engine::england::league_cup}};
+    Cup cups[5] = {{"charity", &cup_engine::england::charity}, {"fa_trophy", &cup_engine::england::fa_trophy},
+                   {"conference_cup", &cup_engine::england::fa_trophy}, {"league_cup", &cup_engine::england::league_cup},
+                   {"fa_cup", &cup_engine::england::fa_cup}};
     std::uint32_t year = 0;
 } world;
 
@@ -87,6 +89,9 @@ void prepare_world(State& s) {
     auto& league_cup = world.cups[3];
     league_cup.object = live_object(s, -0x6124);
     if (league_cup.object) league_cup.record = r32(s, league_cup.object + 4);
+    auto& fa_cup = world.cups[4];
+    fa_cup.object = live_object(s, -0x611c);
+    if (fa_cup.object) fa_cup.record = r32(s, fa_cup.object + 4);
     const auto build = [&](Cup& cup, std::int32_t id_cell) {
         // The cell points at the competition's id word (SETUP: lwz r5,-0x6878(r2); lwz r0,0(r5)).
         const auto record = records + r32(s, toc(s, id_cell)) * 0x6c;
@@ -175,7 +180,7 @@ void cases(State& s, std::vector<Case>& out) {
     const auto year = world.year;
     const auto today = toc(s, -0x7b80);
     const auto game_year = std::uint16_t(s.memory.read<2>(r32(s, toc(s, -0x7a48)) + 0x4b2));
-    for (unsigned n = 0; n < 4; ++n) {
+    for (unsigned n = 0; n < 5; ++n) {
         const auto& cup = world.cups[n];
         const auto& p = *cup.profile;
         const auto entry = [&](Role role) { return p.binding.entry(role); };
@@ -262,6 +267,162 @@ void cases(State& s, std::vector<Case>& out) {
             }
             emit.add(entry(Role::select_entrants), {.registers = {{3, object}}, .memory = memory}, name + "clubs with no division");
         }
+        // The FA Cup: its daily on its dates (3 September's set-up, the 1999 notice), its entrants' groups (finalists, held clubs,
+        // the 1999 withdrawal, short lists), its calendar's counts, its extras, Random(n) and the withdrawal dialog.
+        if (cup.profile == &cup_engine::england::fa_cup) {
+            const auto daily = entry(Role::daily_update), select = entry(Role::select_entrants);
+            const auto given = out_base + 0x200;
+            const auto date = [&](std::uint32_t d, std::uint32_t m, std::uint32_t y) {
+                const auto made = call_guest(s, 0x107156f0, {out_base + 0x300, d, m, y, 0xffffffffu}, false);
+                return std::vector<ce::Write>{w16(given, s.memory.read<2>(made)), w16(given + 2, s.memory.read<2>(made + 2))};
+            };
+            const auto with = [](std::vector<ce::Write> a, std::initializer_list<ce::Write> b) { a.insert(a.end(), b); return a; };
+            const std::uint32_t y = std::uint16_t(s.memory.read<2>(object + 0x40));
+            for (const std::uint32_t phase : {0u, 1u})
+                emit.add(daily, {.registers = {{3, object}, {4, today}, {5, phase}}}, name + "daily live phase " + num(phase));
+            const auto setup = with(date(3, 9, y), {w8(object + 0x45, 0)});
+            const auto regs = std::vector<std::pair<unsigned, std::uint32_t>>{{3, object}, {4, given}, {5, 1}};
+            emit.add(daily, {.registers = regs, .memory = setup}, name + "daily 3 Sep set-up");
+            emit.add(daily, {.registers = {{3, object}, {4, given}, {5, 0}}, .memory = setup}, name + "daily 3 Sep phase 0");
+            emit.add(daily, {.registers = regs, .memory = with(date(3, 9, y), {w8(object + 0x45, 1)})}, name + "daily 3 Sep set up already");
+            emit.add(daily, {.registers = regs, .memory = setup, .nth_answers = {{new_block, 1, 0}}}, name + "daily 3 Sep rows fail");
+            emit.add(daily, {.registers = regs, .memory = setup, .answers = {{entry(Role::configure), 0xffffffffu}}, .answered_checked = {entry(Role::configure)}},
+                     name + "daily 3 Sep configure fails");
+            emit.add(daily, {.registers = regs, .memory = setup, .answers = {{fixture_tree, 0xffffffffu}}}, name + "daily 3 Sep fixture tree fails");
+            emit.add(daily, {.registers = regs, .memory = with(date(2, 9, y), {w8(object + 0x45, 0)})}, name + "daily 2 Sep");
+            emit.add(daily, {.registers = regs, .memory = with(date(3, 9, 1999), {w8(object + 0x45, 0), w16(object + 0x40, 1999)})}, name + "daily 3 Sep 1999 set-up");
+            for (const std::uint32_t flag : {0u, 1u, 2u})
+                for (const std::uint32_t human : {0u, 1u})
+                    emit.add(daily, {.registers = regs, .memory = with(date(1, 9, 1999), {w8(object + 0x45, 0), w8(object + 0xb4, flag)}),
+                                     .answers = {{0x1014c2e0, human}}},
+                             name + "daily 1 Sep 1999 flag " + num(flag) + " human " + num(human));
+            // select_entrants: the seasons the rules date, the nation's flag, the finalists' groups, the held clubs.
+            const auto nation = r32(s, r32(s, object + 4) + 8);
+            const auto flagged = std::uint32_t(s.memory.read<1>(nation + 0x120)) | 4u;
+            const auto clubs = r32(s, toc(s, -0x7be8)), total = r32(s, toc(s, -0x7b50));
+            std::uint32_t conference = 0, premier = 0, outside = 0, third = 0;
+            for (std::uint32_t k = 0; k < total && k < 20000; ++k) {
+                const auto club = clubs + k * 0x248, at = r32(s, club + 0x30);
+                if (!at) continue;
+                const auto id = r32(s, at);
+                if (!conference && id == r32(s, toc(s, -0x6874))) conference = club;
+                if (!premier && id == r32(s, toc(s, -0x67a0))) premier = club;
+                if (!third && id == r32(s, toc(s, -0x67ac))) third = club;
+                bool listed = false;
+                for (const std::int32_t cell : {-0x67a0, -0x67a4, -0x67a8, -0x67ac, -0x6874, -0x7a0c}) listed = listed || id == r32(s, toc(s, cell));
+                if (!outside && !listed && r32(s, club + 0x2c) == r32(s, toc(s, -0x7b98)) + r32(s, toc(s, -0x7a10)) * 0x128) outside = club;
+            }
+            std::fprintf(stderr, "world: fa_cup clubs conference %08x premier %08x third %08x outside %08x\n", conference, premier, third, outside);
+            emit.add(select, {.registers = {{3, object}}, .memory = {w16(object + 0x40, 1999)}}, name + "entrants 1999");
+            emit.add(select, {.registers = {{3, object}}, .memory = {w16(object + 0x40, 1999), w8(object + 0xb4, 2)}}, name + "entrants 1999 kept in");
+            emit.add(select, {.registers = {{3, object}}, .memory = {w16(object + 0x40, 2001)}}, name + "entrants 2001");
+            emit.add(select, {.registers = {{3, object}}, .memory = {w8(nation + 0x120, flagged)}}, name + "entrants nation flag");
+            for (const auto& [label, a, b] : std::initializer_list<std::tuple<const char*, std::uint32_t, std::uint32_t>>{
+                     {"Conference and outside", conference, outside}, {"outside and Conference", outside, conference},
+                     {"both outside", outside, outside}, {"both Conference", conference, conference},
+                     {"league clubs", premier, third}, {"none", 0, 0}, {"winner only", outside, 0}})
+                emit.add(select, {.registers = {{3, object}}, .memory = {w8(nation + 0x120, flagged)}, .answers = {{placed_club, a}, {placed_club, b}}},
+                         name + "finalists " + label);
+            emit.add(select, {.registers = {{3, object}}, .memory = {w32(clubs + 0x30, r32(s, conference + 0x30))}}, name + "first club in the Conference");
+            // The held clubs: the defaults the TOC names (a Premier League and a Third Division club), and the held competition this season.
+            const auto defaults = toc(s, -0x4654);
+            emit.add(select, {.registers = {{3, object}}, .memory = {w32(defaults, premier), w32(defaults + 4, third)}}, name + "held defaults");
+            emit.add(select, {.registers = {{3, object}}, .memory = {w32(toc(s, -0x7a10), 0xffffffffu)}}, name + "no nation (no pool)");
+            {
+                const auto table = toc(s, -0x7b44);
+                const auto id = r32(s, toc(s, -0x6960));
+                std::uint32_t held = 0;
+                for (std::uint32_t k = 0; k < r32(s, table + 0xa4) && k < 4096; ++k)
+                    if (const auto e = r32(s, r32(s, table + 0xa8) + k * 4); e && r32(s, r32(s, e + 4)) == id) { held = e; break; }
+                std::fprintf(stderr, "world: fa_cup held competition %08x\n", held);
+                // The held competition's English clubs: its own vt +0x60 (COMP 0x10451d10) runs for real on the held object made a
+                // one-stage cup (+0x30 last stage -1, +0x43 not 2) whose entrant rows (+0xa4, eight bytes, +0x3e of them) are a scratch
+                // list of clubs; it lists the distinct clubs, select_entrants keeps the English ones (at most two).
+                if (held) {
+                    const auto list = out_base + 0x600;
+                    std::uint32_t foreign = 0;
+                    for (std::uint32_t k = 0; k < total && k < 20000 && !foreign; ++k)
+                        if (const auto club = clubs + k * 0x248, its = r32(s, club + 0x2c); its && r32(s, its + 0x68) != r32(s, toc(s, -0x7a10))) foreign = club;
+                    std::fprintf(stderr, "world: fa_cup held foreign club %08x\n", foreign);
+                    const auto held_case = [&](const std::string& label, std::uint32_t entry_at, std::vector<std::uint32_t> listed, std::uint32_t,
+                                               std::vector<ce::Write> memory, std::vector<std::pair<unsigned, std::uint32_t>> registers,
+                                               std::vector<std::pair<std::uint32_t, std::uint32_t>> answers) {
+                        for (std::size_t n = 0; n < listed.size(); ++n) memory.push_back(w32(list + 8 * n, listed[n]));
+                        std::uint32_t season = s.memory.read<2>(object + 0x40);
+                        for (const auto& w : memory) if (w.address == object + 0x40 && w.size == 2) season = w.value;
+                        for (const auto& w : {w16(held + 0x40, season), w32(held + 0x30, 0xffffffffu), w8(held + 0x43, 1), w32(held + 0xa4, list),
+                                              w16(held + 0x3e, std::uint32_t(listed.size()))})
+                            memory.push_back(w);
+                        // The held count and withdrawn byte the rules give (checked by --verify-rewrite): English clubs listed, at most two,
+                        // or the 1999 withdrawal of a single one unless kept in.
+                        std::uint32_t english = 0;
+                        for (const auto club : listed) english += club != foreign;
+                        english = std::min(english, 2u);
+                        bool kept = false;
+                        for (const auto& w : memory) kept = kept || (w.address == object + 0xb4 && w.value == 2);
+                        const bool withdrawn = season == 1999 && english == 1 && !kept;
+                        const auto fa = object;
+                        Case item{.registers = std::move(registers), .memory = std::move(memory), .answers = std::move(answers)};
+                        item.verify = [fa, english, withdrawn](State& st) {
+                            guest::Cpu c(st);
+                            return c.u8(fa + 0xb5) == (withdrawn ? 0 : english) && c.u8(fa + 0xb6) == (withdrawn ? 1 : 0);
+                        };
+                        emit.add(entry_at, std::move(item), name + label);
+                    };
+                    const auto sp = 0u;
+                    const auto direct = std::vector<std::pair<unsigned, std::uint32_t>>{{3, object}};
+                    held_case("held 1 English", select, {premier}, sp, {}, direct, {});
+                    held_case("held 2 English", select, {premier, conference}, sp, {}, direct, {});
+                    held_case("held 3 English", select, {premier, third, outside}, sp, {}, direct, {});
+                    held_case("held 1 English, 1 foreign", select, {foreign, premier}, sp, {}, direct, {});
+                    held_case("held English finalist", select, {conference, premier}, sp, {w8(nation + 0x120, flagged)}, direct,
+                              {{placed_club, conference}, {placed_club, outside}});
+                    for (const std::uint32_t flag : {0u, 2u}) {
+                        held_case("held 1 English 1999 flag " + num(flag), select, {premier}, sp, {w16(object + 0x40, 1999), w8(object + 0xb4, flag)}, direct, {});
+                        held_case("held 2 English 1999 flag " + num(flag), select, {premier, third}, sp, {w16(object + 0x40, 1999), w8(object + 0xb4, flag)}, direct, {});
+                    }
+                    held_case("daily 3 Sep set-up, held 2 English", daily, {premier, third}, sp - 0x1e0, setup, regs, {});
+                    held_case("daily 3 Sep 1999 set-up, held 1 English", daily, {premier}, sp - 0x1e0,
+                              with(date(3, 9, 1999), {w8(object + 0x45, 0), w16(object + 0x40, 1999)}), regs, {});
+                }
+                if (held)
+                    for (const std::uint32_t hy : {y, 1999u})
+                        emit.add(select, {.registers = {{3, object}}, .memory = {w16(held + 0x40, hy), w16(object + 0x40, hy)}}, name + "held competition this season " + num(hy));
+            }
+            for (const std::uint32_t count : {0u, 1u, 2u})
+                for (const std::uint32_t out : {0u, 1u})
+                    emit.add(entry(Role::stage_calendar), {.registers = outs, .memory = {w8(object + 0xb5, count), w8(object + 0xb6, out)}},
+                             name + "stage -1, held " + num(count) + " withdrawn " + num(out));
+            emit.add(entry(Role::stage_calendar), {.registers = outs, .memory = {w16(object + 0x3e, 151)}}, name + "stage -1, 151 clubs");
+            for (const std::uint32_t answer : {1u, 0u})
+                for (const std::uint32_t version : {0x3e001u, 0x3e002u, 0xfffc1fffu})  // the save version word (abs() is taken)
+                    emit.add(entry(Role::load_extra), {.registers = {{3, object}, {4, out_base + 0x100}}, .memory = {w32(toc(s, -0x7b74), version)},
+                                                       .answers = {{read_block, answer}, {read_block, answer}, {read_block, answer}}},
+                             name + "load reads " + num(answer) + " version " + num(version));
+            for (const std::uint32_t answer : {1u, 0u})
+                emit.add(entry(Role::save_extra), {.registers = {{3, object}, {4, out_base + 0x100}}, .answers = {{write_block, answer}, {write_block, answer}, {write_block, answer}}}, name + "save writes " + num(answer));
+            for (const std::uint32_t bound : {0u, 1u, 24u, 0xfffffffbu, 0xffffffffu, 0x7fffu, 0x10000u, 0x12345u, 0xffff0000u, 0x7fffffffu})
+                emit.add(entry(Role::random), {.registers = {{3, bound}}}, name + "random " + num(bound));
+            // The pool's cursor at its end: the next draw refills the salt through the generator.
+            const auto at_end = w32(toc(s, -0x7b84), r32(s, toc(s, -0x7b88)));
+            for (const std::uint32_t bound : {24u, 0x12345u})
+                emit.add(entry(Role::random), {.registers = {{3, bound}}, .memory = {at_end}}, name + "random refill " + num(bound));
+            emit.add(select, {.registers = {{3, object}}, .memory = {at_end}}, name + "entrants, the pool refilled");
+            for (const std::uint32_t opened : {0u, 1u})
+                emit.add(entry(Role::news_action), {.registers = {{3, out_base + 0x400}, {4, out_base + 0x500}}, .answers = {{0x1073e4b0, opened}, {0x1073f1e0, 0}}},
+                         name + "news action opened " + num(opened));
+            emit.add(entry(Role::dialog_draw), {.registers = {{3, 0}}}, name + "dialog draw");
+            // The same with the screen manager's calls answered (the headless world has no screen: the first one faults).
+            emit.add(entry(Role::dialog_draw), {.registers = {{3, 0}}, .answers = {{0x10713260, 0}, {0x102a1070, 0}, {0x100c7bc0, 0}, {0x10744250, 0},
+                                                {0x10727890, 0}, {0x107442f0, 0}, {0x1074a350, 0}, {0x107198c0, 0x1234}, {0x107444e0, 0}}},
+                     name + "dialog draw, screen answered");
+            const auto screens = toc(s, -0x7bb0);
+            for (const std::uint32_t chosen : {0u, 1u, 2u})
+                for (const std::uint32_t handled : {0u, 5u})
+                    emit.add(entry(Role::dialog_answer), {.registers = {{3, 0xffffffffu}}, .memory = {w16(screens + 0x260000 - 0x7e62, chosen)},
+                                                          .answers = {{0x102cd0c0, 0}, {0x102a54b0, handled}, {0x102a83a0, 3}}},
+                             name + "dialog answer " + num(chosen) + " handled " + num(handled));
+        }
         // The League Cup: its daily on the set-up morning (the year the game's, +0x45 clear, the phase byte set) and on others; its
         // extra byte (the European entrants) through the calendar, select_entrants and load/save; its other levels and seeds.
         if (cup.profile == &cup_engine::england::league_cup) {
@@ -332,7 +493,7 @@ const bool registered = [] {
 }();
 
 bool family_code(std::uint32_t address) {
-    return (address >= 0x104c1d00 && address < 0x104c3d20) || (address >= 0x104c6930 && address < 0x104c7730);
+    return address >= 0x104c1d00 && address < 0x104c7730;
 }
 void print_case_counts(const std::vector<Case>& all) {
     std::map<std::uint32_t, unsigned> per_entry;
@@ -341,7 +502,8 @@ void print_case_counts(const std::vector<Case>& all) {
     unsigned without = 0;
     for (const auto entry : cup_engine_entries()) {
         const auto count = per_entry.count(entry) ? per_entry[entry] : 0;
-        for (const auto* p : {&cup_engine::england::charity, &cup_engine::england::fa_trophy, &cup_engine::england::league_cup})
+        for (const auto* p : {&cup_engine::england::charity, &cup_engine::england::fa_trophy, &cup_engine::england::league_cup,
+                              &cup_engine::england::fa_cup})
             for (std::size_t r = 0; r < cup_engine::role_count; ++r)
                 if (p->binding.entries[r] && p->binding.entries[r] == entry) per_role[cup_engine::role_name(cup_engine::Role(r))] += count;
         if (!count) {
@@ -370,10 +532,18 @@ constexpr std::uint32_t volatile_free[] = {
     // glue to vt +0x44, the class's stage_calendar 0x104c20d0: 1f, r3-r7, which configure sets), and the assertion chain, whose
     // arguments the caller sets (--after 0x104c2940: r3-r10, all of them this way).
     0x104c2940,
+    // The FA Cup's construct (its only caller, SETUP's 0x103513c0, reads none: --after 0x104c3d20), its select_entrants (as the
+    // League Cup's: its only caller, the daily's 0x104c626c, reads r3-r10 only through the glue to vt +0x94, this class's
+    // configure 0x104c6020, e1, whose glue to vt +0x44 reaches 0x104c4100, 1f, r3-r7, which configure sets; and the assertion
+    // chain) and its Random(n) (its three callers, 0x104c50f4, 0x104c5254 and itself at 0x104c5c2c, read only r3).
+    0x104c3d20, 0x104c4930, 0x104c5850,
+    // The FA Cup's load_extra (r4 the version test's `lis r4,4`): no direct caller (register_contract.py --after 0x104c6400), and
+    // of the glue sites that load slot 0x28 none reads r4-r10 after the call (virtual_after.py 0x28: 4 sites).
+    0x104c6400,
 };
 // stage_calendar: of the 358 glue sites loading slot 0x44, one (0x10450fb0) reads r8-r10 after the call, none r4-r7
 // (.local/rewrites/ita_series/engine/virtual_after.py 0x44); it has no direct caller.
-constexpr ce::VolatileRead volatile_read[] = {{0x104c3650, 0x70}, {0x104c6cf0, 0x70}, {0x104c20d0, 0x70}};
+constexpr ce::VolatileRead volatile_read[] = {{0x104c3650, 0x70}, {0x104c6cf0, 0x70}, {0x104c20d0, 0x70}, {0x104c4100, 0x70}};
 int main(int argc, char** argv) {
     static const ce::Family family{
         .binary = "cm-cup-engine-checks",
@@ -381,7 +551,7 @@ int main(int argc, char** argv) {
         .env_prefix = "CM_CUP_ENGINE",
         .routines_file = "cup_engine_routines.inc",
         .family_code = family_code,
-        .routine_count = 21,
+        .routine_count = 34,
         .lists = cup_engine_lists,
         .code = cup_engine_code,
         .end_of = cup_engine_end,

@@ -2872,6 +2872,13 @@ Conference, 6 and below for leagues added later), not the shipped leagues' table
   entrants' `deferred_european` rule (clubs in Europe enter later, seed 0x78, counted at +0xb4, at most 12) and rounds 1-3
   of the calendar sized by that count (`CupRound::per_extra`). Its load/save are checked with the file calls answered,
   not against real files.
+- ENG_FA_CUP (13) joined next: a dated set-up policy (3 September; a failed step returns 1 and the daily draws round 0),
+  38 non-league qualifiers (37 or 36 when the FA Trophy's finalists are among them), the FA Trophy's winner and runner-up
+  only with the nation record's flag bit 4 or in 2001 (otherwise the original's search never advances and takes the club
+  table's first club if it is in the Conference), 60 swaps among the last 24 rows, then the Premier League and the clubs
+  the club world championship holds (the 1999 withdrawal of a single English club is dated Rules data, with its notice and
+  dialog). 0x104c5850 is COMP_UTIL's 0x10463000 word for word but for its constants slot: `comp_util::pooled_draw` takes a
+  `PooledCopy` descriptor. Per-byte extra save data (`ExtraByte`) with a save-version gate (+0xb4 reads as 3 up to 0x3e001).
 
 ## fog_of_war.cpp: what each human manager knows of every person
 

@@ -1,4 +1,4 @@
-// The English cups ENG_CHARITY.CPP, ENG_FA_TROPHY.CPP and ENG_CC_CUP.CPP: the cup engine with their profiles (cup_engine_england.cpp). All routed:
+// The English cups ENG_CHARITY.CPP, ENG_FA_TROPHY.CPP, ENG_CC_CUP.CPP and ENG_FA_CUP.CPP: the cup engine with their profiles (cup_engine_england.cpp). All routed:
 // they run in production (the generated pages' 00/01 hooks stay only as the checker's reference for the 00/01 rules). The comment after an entry is its vtable slot or caller.
 // ENG_CHARITY.CPP
 CUP_ENGINE_ROUTINE(0x104c3280, 0x104c3554, R3, "1097e040a84fffb7", [](Cpu& c) { c.set(3, cup_engine::construct(c, cup_engine::england::charity, c.r(3), c.r(4), c.r(5))); })  // SETUP
@@ -24,3 +24,17 @@ CUP_ENGINE_ROUTINE(0x104c2ef0, 0x104c3138, NONE, "d9f05a1dab88b8e4", [](Cpu& c) 
 CUP_ENGINE_ROUTINE(0x104c3140, 0x104c319c, R3, "84d0528a59bf2f7c", [](Cpu& c) { c.set(3, cup_engine::configure(c, cup_engine::england::league_cup, c.r(3))); })  // +0x94
 CUP_ENGINE_ROUTINE(0x104c31a0, 0x104c3250, R3, "e182b140daed7275", [](Cpu& c) { c.set(3, cup_engine::load_extra(c, cup_engine::england::league_cup, c.r(3), c.r(4))); })  // +0x28
 CUP_ENGINE_ROUTINE(0x104c3250, 0x104c3280, R3, "05e97f944a66d9c1", [](Cpu& c) { c.set(3, cup_engine::save_extra(c, cup_engine::england::league_cup, c.r(3), c.r(4))); })  // +0x2c
+// ENG_FA_CUP.CPP (the FA Cup)
+CUP_ENGINE_ROUTINE(0x104c3d20, 0x104c400c, R3, "03ff7434c6a47d02", [](Cpu& c) { c.set(3, cup_engine::construct(c, cup_engine::england::fa_cup, c.r(3), c.r(4), c.r(5))); })  // SETUP
+CUP_ENGINE_ROUTINE(0x104c4010, 0x104c40fc, R3, "9b45e6ba257e40cb", [](Cpu& c) { c.set(3, cup_engine::destroy(c, cup_engine::england::fa_cup, c.r(3), c.r(4))); })  // +0x08
+CUP_ENGINE_ROUTINE(0x104c4100, 0x104c4930, R3, "3f17fead1d5157b1", [](Cpu& c) { c.set(3, cup_engine::stage_calendar(c, cup_engine::england::fa_cup, c.r(3), std::int8_t(c.r(4)), c.r(5), c.r(6), c.r(7))); })  // +0x44
+CUP_ENGINE_ROUTINE(0x104c4930, 0x104c584c, R3, "adcc8dc791b79de3", [](Cpu& c) { c.set(3, cup_engine::select_entrants(c, cup_engine::england::fa_cup, c.r(3), false)); })  // direct: daily_update
+CUP_ENGINE_ROUTINE(0x104c5850, 0x104c5dc8, R3, "c0ab4aecd59bb821", [](Cpu& c) { c.set(3, std::uint32_t(cup_engine::random(c, cup_engine::england::fa_cup, std::int32_t(c.r(3))))); })  // direct: select_entrants, itself
+CUP_ENGINE_ROUTINE(0x104c5dd0, 0x104c6020, NONE, "be822b43a568213c", [](Cpu& c) { cup_engine::new_season(c, cup_engine::england::fa_cup, c.r(3)); })  // +0x10
+CUP_ENGINE_ROUTINE(0x104c6020, 0x104c607c, R3, "cbbce1b724525b1d", [](Cpu& c) { c.set(3, cup_engine::configure(c, cup_engine::england::fa_cup, c.r(3))); })  // +0x94
+CUP_ENGINE_ROUTINE(0x104c6080, 0x104c63fc, R3, "941ee8cbdbbdcc3a", [](Cpu& c) { c.set(3, cup_engine::daily_update(c, cup_engine::england::fa_cup, c.r(3), c.r(4), c.r(5))); })  // +0x1c
+CUP_ENGINE_ROUTINE(0x104c6400, 0x104c649c, R3, "91b8abbb6d4d2eea", [](Cpu& c) { c.set(3, cup_engine::load_extra(c, cup_engine::england::fa_cup, c.r(3), c.r(4))); })  // +0x28
+CUP_ENGINE_ROUTINE(0x104c64a0, 0x104c6510, R3, "83c9ac8ddccb4cba", [](Cpu& c) { c.set(3, cup_engine::save_extra(c, cup_engine::england::fa_cup, c.r(3), c.r(4))); })  // +0x2c
+CUP_ENGINE_ROUTINE(0x104c6510, 0x104c659c, NONE, "ee0c136491402071", [](Cpu& c) { cup_engine::news_action(c, cup_engine::england::fa_cup, c.r(3), c.r(4)); })  // NEWS.CPP's action (descriptor TOC -0x636c)
+CUP_ENGINE_ROUTINE(0x104c65a0, 0x104c67a0, NONE, "54870ecdb1188abf", [](Cpu& c) { cup_engine::dialog_draw(c, cup_engine::england::fa_cup, c.r(3)); })  // the dialog's draw handler (TOC -0x465c)
+CUP_ENGINE_ROUTINE(0x104c67a0, 0x104c6930, R3, "91e83f91f05d079e", [](Cpu& c) { c.set(3, cup_engine::dialog_answer(c, cup_engine::england::fa_cup, c.r(3))); })  // the dialog's answer handler (TOC -0x4660)

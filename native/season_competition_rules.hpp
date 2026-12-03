@@ -126,7 +126,7 @@ struct EnglishLeagueRules {
 namespace cup_engine {
 struct Rules;
 namespace england {
-extern const Rules charity_rules, fa_trophy_rules, fa_trophy_389_rules, conference_cup_389_rules, league_cup_rules;
+extern const Rules charity_rules, fa_trophy_rules, fa_trophy_389_rules, conference_cup_389_rules, league_cup_rules, fa_cup_rules;
 }
 }
 struct EnglishCupRules {
@@ -136,6 +136,8 @@ struct EnglishCupRules {
     const cup_engine::Rules* conference_cup = nullptr;
     // The League Cup (ENG_CC_CUP.CPP; a draft: not in competition_rules.cpp's `wired` until it routes).
     const cup_engine::Rules* league_cup = &cup_engine::england::league_cup_rules;
+    // The FA Cup (ENG_FA_CUP.CPP; a draft: not in competition_rules.cpp's `wired` until it routes).
+    const cup_engine::Rules* fa_cup = &cup_engine::england::fa_cup_rules;
 };
 enum class CroatianSecondFormat { regional_groups, national_table };
 enum class CroatianFirstFormat { single_table_16, split_table_12 };
@@ -194,6 +196,7 @@ enum class RuleCompetition {
     conference_cup,
     english_charity,
     english_league_cup,
+    english_fa_cup,
     brazilian_serie_b,
     inter_american_cup,
     croatian_second,

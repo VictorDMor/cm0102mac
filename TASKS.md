@@ -15,7 +15,9 @@ The seven Italian series run on `native/league_engine*` in production (95 routin
 - [x] Cups block 1a (2026-12-03): the shared machinery moved to `competition_engine_common` / `competition_engine_checks` (league results identical). ~147k tokens, more than planned.
 - [x] Cups block 1b (2026-12-03): cup engine core, ENG_CHARITY and ENG_FA_TROPHY (with the 00/01 Conference Cup) in production. ~294k tokens (estimate 120k).
 - [x] Cups block 2 (2026-12-03): ENG_CC_CUP (League Cup) in production. ~217k tokens (estimate 75k).
-- [ ] Victor to decide on the FA Cup (13 routines, 2,802 instructions) and the Auto Windscreens Shield (15, 1,994): at the measured ~160 tokens/instruction, ~750k together.
+- [x] Cups block 3 (2026-12-03): ENG_FA_CUP in production. ~210k tokens (estimate ~450k).
+- [ ] Auto Windscreens Shield (15 routines, 1,994 instructions) next; Victor approved it 2026-12-03.
+- [ ] Run comp_util_equivalence where world/season-day exists: the FA Cup block changed comp_util::pooled_draw (a routine-copy descriptor; the default path is identical by construction, --production 35/35 on multi-week); its checker could not run here.
 - Future (Victor, 2026-12-03): the division below the Conference as a playable league in the 01/02 and 02/03 bases (a profile with authored Rules; plugs into the Conference feeder exchange policy).
 - [x] Rules-on regression test that survives the old modules: `--verify-rewrite` (tests `league_engine_english_rules`, `_389`).
 - [ ] Later candidates: Germany (26 routines, 3,924 of 7,840 instructions still generated), Brazil national (44, 5,935 of 7,851), Brazil regional (83, 5,732 of 11,619). Estimate 1.7-2.8M tokens for all four families.

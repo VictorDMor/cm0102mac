@@ -1,5 +1,5 @@
 """The cup engine's inventory: the English cups ENG_CHARITY.CPP (0x104c3280..0x104c3d20), ENG_FA_TROPHY.CPP
-(0x104c6930..0x104c7730) and ENG_CC_CUP.CPP (0x104c1d00..0x104c3280, the League Cup; drafts), 21 routines, 2,916 instructions
+(0x104c6930..0x104c7730), ENG_CC_CUP.CPP (0x104c1d00..0x104c3280, the League Cup) and ENG_FA_CUP.CPP (0x104c3d20..0x104c6930; drafts), 34 routines, 5,718 instructions
 (.local/rewrites/eng_cups/design.md has the whole English family: 49 routines in five modules; the other two come in later blocks).
 
 - Vtables (42 words each, 0xa8 bytes; the TOC word holds the vtable): CHARITY -0x6120 -> 0x108d8088, TROPHY -0x6118 -> 0x108d81d8,
@@ -23,11 +23,11 @@ from tactics_audit import digest, routine_records
 
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = {"CHARITY": (0x104c3280, 0x104c3d20, -0x6120, 0x108d8088), "TROPHY": (0x104c6930, 0x104c7730, -0x6118, 0x108d81d8),
-           "CC": (0x104c1d00, 0x104c3280, -0x6124, 0x108d7fe0)}
+           "CC": (0x104c1d00, 0x104c3280, -0x6124, 0x108d7fe0), "FA": (0x104c3d20, 0x104c6930, -0x611c, 0x108d8130)}
 VTABLE_WORDS = 42
 VTABLE_SLOTS = {"destroy": 0x08, "new_season": 0x10, "daily_update": 0x1c, "load_extra": 0x28, "save_extra": 0x2c,
                 "stage_calendar": 0x44, "configure": 0x94}
-PROFILE = {"CHARITY": "charity", "TROPHY": "fa_trophy", "CC": "league_cup"}
+PROFILE = {"CHARITY": "charity", "TROPHY": "fa_trophy", "CC": "league_cup", "FA": "fa_cup"}
 ROUTINES_WITH_ROLES = (
     (0x104c3280, 0x104c3554, "construct"), (0x104c3560, 0x104c364c, "destroy"), (0x104c3650, 0x104c37d4, "stage_calendar"),
     (0x104c37e0, 0x104c3a64, "select_entrants"), (0x104c3a70, 0x104c3cc0, "new_season"), (0x104c3cc0, 0x104c3d1c, "configure"),
@@ -36,6 +36,11 @@ ROUTINES_WITH_ROLES = (
     (0x104c1d00, 0x104c1fd4, "construct"), (0x104c1fe0, 0x104c20cc, "destroy"), (0x104c20d0, 0x104c26e4, "stage_calendar"),
     (0x104c26f0, 0x104c2940, "daily_update"), (0x104c2940, 0x104c2ee4, "select_entrants"), (0x104c2ef0, 0x104c3138, "new_season"),
     (0x104c3140, 0x104c319c, "configure"), (0x104c31a0, 0x104c3250, "load_extra"), (0x104c3250, 0x104c3280, "save_extra"),
+    (0x104c3d20, 0x104c400c, "construct"), (0x104c4010, 0x104c40fc, "destroy"), (0x104c4100, 0x104c4930, "stage_calendar"),
+    (0x104c4930, 0x104c584c, "select_entrants"), (0x104c5850, 0x104c5dc8, "random"), (0x104c5dd0, 0x104c6020, "new_season"),
+    (0x104c6020, 0x104c607c, "configure"), (0x104c6080, 0x104c63fc, "daily_update"), (0x104c6400, 0x104c649c, "load_extra"),
+    (0x104c64a0, 0x104c6510, "save_extra"), (0x104c6510, 0x104c659c, "news_action"), (0x104c65a0, 0x104c67a0, "dialog_draw"),
+    (0x104c67a0, 0x104c6930, "dialog_answer"),
 )
 ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_ROLES)
 ROLE = {entry: role for entry, _, role in ROUTINES_WITH_ROLES}
@@ -43,8 +48,9 @@ END = dict(ROUTINES)
 ENTRIES = tuple(END)
 # Words inside routines the export leaves out: the compiler's alignment `ori r0,r0,0` after an unconditional branch (new_season's;
 # the League Cup's daily_update and its select_entrants' five loops).
-UNREACHABLE = frozenset((0x104c3ae4, 0x104c74f4, 0x104c277c, 0x104c2aa0, 0x104c2b38, 0x104c2c38, 0x104c2d38, 0x104c2e14, 0x104c2f64))
-CONSTRUCTOR_CALLS = {0x104c3280: 0x1035147c, 0x104c6930: 0x103514c8, 0x104c1d00: 0x10351400}
+UNREACHABLE = frozenset((0x104c3ae4, 0x104c74f4, 0x104c277c, 0x104c2aa0, 0x104c2b38, 0x104c2c38, 0x104c2d38, 0x104c2e14, 0x104c2f64,
+                         0x104c4bb4, 0x104c4c64, 0x104c4d74, 0x104c4e34, 0x104c4ed4, 0x104c5328, 0x104c5458, 0x104c5e44, 0x104c622c))
+CONSTRUCTOR_CALLS = {0x104c3280: 0x1035147c, 0x104c6930: 0x103514c8, 0x104c1d00: 0x10351400, 0x104c3d20: 0x103513c0}
 
 
 def module_of(entry):
@@ -78,7 +84,7 @@ def rewritten(path=INCLUDES, drafts=False):
 
 CUP_ENGINE_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 # The modules whose every entry the generator requires routed.
-COMPLETE = frozenset({"CHARITY", "TROPHY", "CC"})
+COMPLETE = frozenset({"CHARITY", "TROPHY", "CC", "FA"})
 
 
 def require_cup_engine_index(db, path=INCLUDES):

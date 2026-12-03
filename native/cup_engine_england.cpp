@@ -43,6 +43,33 @@ constexpr EntryRule league_cup_entry[] = {
     {.kind = Kind::division, .level = 1, .defer_european = true, .seed_by_previous = {0x78, 0x64}},
     {.kind = Kind::deferred_european, .level = 4, .seed = 0x78, .cap = 12},
 };
+// The FA Cup (ENG_FA_CUP.CPP; the listing settles the design's open points): 38 non-league qualifiers drawn from up to 300
+// English clubs in no level (0x104c49a0's byte 0x26, the pool cap 0x12c at 0x104c4ce4), 22 Conference clubs (0x16), then the FA
+// Trophy's winner and runner-up (TOC -0x6878, places 0 and 1: 0x104c4c24/0x104c4c48) when the nation's record has flag 4
+// (0x104c4b88) or in 2001 (0x104c4b94; else the club table's first club if in the Conference), each taking a place of its group
+// (0x104c4e8c: 37; 0x104c4da8: 21); the Third, Second and First Divisions (then 60 swaps among the last 24 rows, 0x104c5620),
+// the Premier League; the club world championship's English clubs (TOC -0x6960) enter last. 1999: a single such club withdraws
+// unless its manager kept it in (the flag byte 2), the field one short (0x104c4ab4..0x104c4aec, 0x104c5808); the notice on
+// 1 Sep 1999 to the human manager of the club at TOC -0x7310 (0x104c60d8..0x104c6198). Set up on 3 September (0x104c61b0).
+constexpr EntryRule fa_cup_entry[] = {
+    {.kind = Kind::qualifiers, .competition = Competition::fa_trophy, .level = 5, .from_below = 6, .pool = 300, .take = 38,
+     .take_level = 22},
+    {.kind = Kind::division, .level = 4, .exclude_finalists = true, .exclude_held = true},
+    {.kind = Kind::division, .level = 3, .exclude_held = true},
+    {.kind = Kind::division, .level = 2, .exclude_held = true},
+    {.kind = Kind::shuffle_tail, .pool = 24, .swaps = 60},
+    {.kind = Kind::division, .level = 1, .exclude_held = true},
+    {.kind = Kind::held_entrants},
+};
+constexpr HeldEntrants fa_cup_held{.competition_cell = -0x6960, .defaults_cell = -0x4654, .most = 2, .withdrawal_season = 1999, .stays = 2};
+constexpr DatedNews fa_cup_news{.day = 1, .month = 9, .year = 1999, .club_cell = -0x7310, .kind = 0x28};
+using Init = ExtraByte::Init;
+// The League Cup's European count (cleared before the save is read, read whole or the assertion); the FA Cup's held count,
+// withdrawn byte and 1999 flag (set only on a fresh cup; the flag cleared each season and absent from saves up to version 0x3e001,
+// where it reads 3).
+constexpr ExtraByte league_cup_extras[] = {{Init::before_load, 0xb4, 0, false, 0, 0}};
+constexpr ExtraByte fa_cup_extras[] = {
+    {Init::fresh, 0xb5, 0, false, 0, 0}, {Init::fresh, 0xb6, 1, false, 0, 0}, {Init::fresh, 0xb4, 0, true, 0x3e001, 3}};
 constexpr auto conference_cup_389_rounds = [] {
     std::array<CupRound, english_rules::conference_cup_389.rounds.size()> rounds{};
     for (unsigned n = 0; n < rounds.size(); ++n) rounds[n] = cup_round(english_rules::conference_cup_389.rounds[n], n);
@@ -50,6 +77,7 @@ constexpr auto conference_cup_389_rounds = [] {
 }();
 
 const Rules* charity_select(const CompetitionRules& rules, bool) { return rules.english_cups.charity; }
+const Rules* fa_cup_select(const CompetitionRules& rules, bool) { return rules.english_cups.fa_cup; }
 const Rules* league_cup_select(const CompetitionRules& rules, bool) { return rules.english_cups.league_cup; }
 const Rules* fa_trophy_select(const CompetitionRules& rules, bool alternate) {
     return alternate && rules.english_cups.conference_cup ? rules.english_cups.conference_cup : rules.english_cups.fa_trophy;
@@ -69,8 +97,11 @@ const Rules conference_cup_389_rules{.rounds = conference_cup_389_rounds, .entra
 const Rules league_cup_rules{.rounds = league_cup_rounds, .entrants = 92, .entry = league_cup_entry,
                              .order = {.sort = EntrantSort::by_seed_then_tier, .tier = {1, 2}, .other_tier = 3},
                              .setup = SetupPolicy::season_year_start, .prize = 1000000};
+const Rules fa_cup_rules{.rounds = fa_cup_rounds, .entrants = 152, .entry = fa_cup_entry, .setup = SetupPolicy::dated,
+                         .setup_day = {3, 9, false, -1}, .setup_failure = 1, .draw_first_round = true, .news = &fa_cup_news,
+                         .held = &fa_cup_held, .finalists_season = 2001, .finalists_flag = 4, .prize = 2000000};
 const Profile charity{
-    .binding = {.entries = {0x104c3280, 0x104c3560, 0x104c3a70, 0x104c3650, 0x104c3cc0, 0x104c37e0, 0, 0, 0},
+    .binding = {.entries = {0x104c3280, 0x104c3560, 0x104c3a70, 0x104c3650, 0x104c3cc0, 0x104c37e0, 0, 0, 0, 0, 0, 0, 0},
                 .vtable_slot = -0x6120, .pool_slot = -0x4664, .text = {0, 0x10, 0x1d}, .sites = charity_sites,
                 .setup_test = SetupTest::negative, .start_registers = {5, 7, 1, -1, 0},
                 .calendar_registers = {6, 1, 0, leave, leave, leave, leave}, .level_cells = english_levels,
@@ -78,7 +109,7 @@ const Profile charity{
                 .calendar_exit = 0},
     .competition = RuleCompetition::english_charity, .select = charity_select, .original = &charity_rules};
 const Profile fa_trophy{
-    .binding = {.entries = {0x104c6930, 0x104c6c00, 0x104c7480, 0x104c6cf0, 0x104c76d0, 0x104c7150, 0, 0, 0},
+    .binding = {.entries = {0x104c6930, 0x104c6c00, 0x104c7480, 0x104c6cf0, 0x104c76d0, 0x104c7150, 0, 0, 0, 0, 0, 0, 0},
                 .vtable_slot = -0x6118, .pool_slot = -0x464c, .text = {0, 0x12, 0x1f}, .sites = fa_trophy_sites,
                 .setup_test = SetupTest::zero, .start_registers = {3, 1, -1, 0, leave},
                 .calendar_registers = {3, 1, 2, 6, 0, leave, leave}, .level_cells = english_levels,
@@ -86,12 +117,24 @@ const Profile fa_trophy{
                 .exit = 0x104c746c, .calendar_exit = 0x104c712c},
     .competition = RuleCompetition::fa_trophy, .select = fa_trophy_select, .original = &fa_trophy_rules};
 const Profile league_cup{
-    .binding = {.entries = {0x104c1d00, 0x104c1fe0, 0x104c2ef0, 0x104c20d0, 0x104c3140, 0x104c2940, 0x104c26f0, 0x104c31a0, 0x104c3250},
+    .binding = {.entries = {0x104c1d00, 0x104c1fe0, 0x104c2ef0, 0x104c20d0, 0x104c3140, 0x104c2940, 0x104c26f0, 0x104c31a0, 0x104c3250, 0, 0, 0, 0},
                 .vtable_slot = -0x6124, .pool_slot = -0x4668, .text = {0, 0xf, 0x1c}, .sites = league_cup_sites,
                 .setup_test = SetupTest::negative, .start_registers = {1, -1, 0, leave, leave},
                 .calendar_registers = {1, 2, 3, 0, 6, leave, leave}, .level_cells = english_levels,
                 .fa_cup_cell = fa_cup_cell, .alternate_record_cell = 0, .record_count_cell = record_count_cell, .exit = 0,
-                .calendar_exit = 0, .extra = 0xb4, .extra_size = 1, .entrant_order_cell = -0x6128},
+                .calendar_exit = 0, .extras = league_cup_extras, .extras_checked = true, .count_byte = 0xb4,
+                .entrant_order_cell = -0x6128},
     .competition = RuleCompetition::english_league_cup, .select = league_cup_select, .original = &league_cup_rules};
+const Profile fa_cup{
+    .binding = {.entries = {0x104c3d20, 0x104c4010, 0x104c5dd0, 0x104c4100, 0x104c6020, 0x104c4930, 0x104c6080, 0x104c6400, 0x104c64a0,
+                            0x104c5850, 0x104c6510, 0x104c65a0, 0x104c67a0},
+                .vtable_slot = -0x611c, .pool_slot = -0x4650, .text = {0, 0xf, 0x1c}, .sites = fa_cup_sites,
+                .setup_test = SetupTest::negative, .start_registers = {1, -1, 0, leave, leave},
+                .calendar_registers = {0x1e8480, 1, 2, 6, 3, 0, leave}, .level_cells = english_levels, .fa_cup_cell = fa_cup_cell,
+                .fa_trophy_cell = -0x6878, .random_constants = -0x4658, .alternate_record_cell = 0,
+                .record_count_cell = record_count_cell, .exit = 0, .calendar_exit = 0, .extras = fa_cup_extras, .count_byte = 0xb5,
+                .withdrawn_byte = 0xb6, .flag_byte = 0xb4,
+                .reloaded_format_roles = 1u << unsigned(Role::select_entrants)},
+    .competition = RuleCompetition::english_fa_cup, .select = fa_cup_select, .original = &fa_cup_rules};
 }
 }

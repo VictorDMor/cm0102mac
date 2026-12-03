@@ -47,8 +47,9 @@ double biased(std::int32_t value) {
 }
 std::int32_t divide_by_ten(std::int32_t value) { return value / 10; }
 
-// One draw below `bound` (0x10463000's result). `back` is the generator call's return address.
-std::int32_t pooled_random(Cpu& c, std::int32_t bound, std::uint32_t back) {
+// One draw below `bound` (0x10463000's result). `back` is the generator call's return address; `copy` the routine (0x10463000, or
+// another module's copy of it: the same code at the same offsets, its own constants cell).
+std::int32_t pooled_random(Cpu& c, std::int32_t bound, std::uint32_t back, const PooledCopy& copy = comp_util_random) {
     if (bound == 0) return 0;
     const Pool pool(c);
     pool.advance(back);
@@ -59,7 +60,7 @@ std::int32_t pooled_random(Cpu& c, std::int32_t bound, std::uint32_t back) {
         return bound > 0 ? rest : std::int32_t(0u - std::uint32_t(rest));
     }
     // The scaled form: the sums' quotient and remainder by 65535, and the bound's tenfold (wrapping) over 65535.
-    const auto constants = c.toc(toc::constants);
+    const auto constants = c.toc(copy.constants);
     Fpu fp(c);
     c.set_f(2, c.f64(constants + constant::signed_bias));
     c.set_f(1, fp.fsub(biased(bound), c.f(2)));
@@ -73,7 +74,7 @@ std::int32_t pooled_random(Cpu& c, std::int32_t bound, std::uint32_t back) {
     const auto converted = fp.fctiwz(0, c.f(0));
     const auto scaled = std::int32_t(std::uint32_t(converted));
     // The second draw (0 without drawing when the smaller bound is 0), a tenth of it rounded, added and capped.
-    const auto second = pooled_random(c, smaller, 0x10463140);
+    const auto second = pooled_random(c, smaller, copy.entry + 0x140, copy);
     std::int32_t result = std::int32_t(std::uint32_t(scaled) + std::uint32_t(divide_by_ten(std::int32_t(std::uint32_t(second) + 5u))));
     const auto top = std::int32_t(std::uint32_t(bound) - 1u);
     if (result > top) result = top;
@@ -136,8 +137,10 @@ void shuffle_front(Cpu& c, std::uint32_t array, std::uint32_t count_register, st
     }
 }
 
-std::int32_t pooled_draw(Cpu& c, std::int32_t bound) {
-    Frame frame(c, 0x10463000, 0x80, {.first_gpr = 20});
-    return pooled_random(c, bound, 0x10463054);
+std::int32_t pooled_draw(Cpu& c, std::int32_t bound) { return pooled_draw(c, bound, comp_util_random); }
+
+std::int32_t pooled_draw(Cpu& c, std::int32_t bound, const PooledCopy& copy) {
+    Frame frame(c, copy.entry, 0x80, {.first_gpr = 20});
+    return pooled_random(c, bound, copy.entry + 0x54, copy);
 }
 }

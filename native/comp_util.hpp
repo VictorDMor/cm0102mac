@@ -128,6 +128,14 @@ std::int32_t compare_history_rows(Cpu&, std::uint32_t first, std::uint32_t secon
 // bounds of 0x10000 or more in magnitude (a scaled draw plus a second, smaller one). Leaves only r3 (no caller
 // reads another register).
 std::int32_t pooled_draw(Cpu&, std::int32_t bound);
+// The same draw run by another module's copy of 0x10463000 (the same code at the same offsets from `entry`, its doubles at the
+// TOC slot `constants`): the FA Cup's 0x104c5850.
+struct PooledCopy {
+    std::uint32_t entry;
+    std::int32_t constants;
+};
+inline constexpr PooledCopy comp_util_random{0x10463000, -0x47e0};
+std::int32_t pooled_draw(Cpu&, std::int32_t bound, const PooledCopy&);
 // 0x10462cd0: shuffles `count` (a signed halfword in the register) words at `array` by 3 * count random swaps,
 // each of two draws below count. Counts from 10923 on never end (the original's halfword counter wraps).
 // Leaves r3..r5 as the last swap did and r7..r10 as the callee left them (callers read r7..r10).

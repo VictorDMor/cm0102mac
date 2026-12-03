@@ -21,8 +21,12 @@ enum class Role : std::uint8_t {
     daily_update,     // +0x1c
     load_extra,       // +0x28
     save_extra,       // +0x2c
+    random,           // direct: the FA Cup's copy of the game's Random(n), from select_entrants' scaled draws
+    news_action,      // NEWS.CPP's action (the FA Cup's 1999 withdrawal item): opens the dialog
+    dialog_draw,      // the dialog's draw handler
+    dialog_answer,    // the dialog's answer handler
 };
-inline constexpr std::size_t role_count = 9;
+inline constexpr std::size_t role_count = 13;
 const char* role_name(Role);
 
 struct Profile;
@@ -46,10 +50,15 @@ std::uint32_t daily_update(Cpu&, const Profile&, std::uint32_t object, std::uint
 // assertion) or written (the write's result).
 std::uint32_t load_extra(Cpu&, const Profile&, std::uint32_t object, std::uint32_t file);
 std::uint32_t save_extra(Cpu&, const Profile&, std::uint32_t object, std::uint32_t file);
+// The FA Cup's: Random(n) (the game's pooled draw, as COMP_UTIL 0x10463000 with this module's constants), and its screen tier.
+std::int32_t random(Cpu&, const Profile&, std::int32_t bound);
+void news_action(Cpu&, const Profile&, std::uint32_t first, std::uint32_t second);
+void dialog_draw(Cpu&, const Profile&, std::uint32_t dialog);
+std::uint32_t dialog_answer(Cpu&, const Profile&, std::uint32_t button);
 
 namespace england {
 // ENG_CHARITY.CPP and ENG_FA_TROPHY.CPP (whose class also runs the 00/01 Conference Cup: its rules, by the object's record);
-// ENG_CC_CUP.CPP (the League Cup).
-extern const Profile charity, fa_trophy, league_cup;
+// ENG_CC_CUP.CPP (the League Cup); ENG_FA_CUP.CPP (the FA Cup).
+extern const Profile charity, fa_trophy, league_cup, fa_cup;
 }
 }
