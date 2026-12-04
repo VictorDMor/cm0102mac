@@ -2,19 +2,23 @@
 """The leftover-stack contract as a table: who reads stale stack, and who left it.
 
   stack_contract.py build [--jobs N] [--captures DIR ...] [--reattribute]
+  stack_contract.py effects [--capture DIR] [--jobs N] [--sites PC ...]
   stack_contract.py module MODULE.CPP
 
 The original reads stack bytes it never wrote, and a rewrite must leave the
 bytes that a known reader reads (CLAUDE.md, per-reader contract). `build` runs
-`cm-world-replay CAPTURE 1 --timing --stack-audit-all` on every capture (or the
-ones named), in parallel, and writes .local/stack-contract/contract.json and
-report.md. `module` then answers, without another audit: which of the module's
+`cm-world-replay CAPTURE 1 --timing --relax --stack-audit-all` on every capture
+(or the ones named), in parallel, and writes .local/stack-contract/contract.json
+and report.md. --relax compares only the order of imports, so ref-week audits its
+whole week with its background matches (2026-12-04), past the screen where strict
+inputs stop it. `module` then answers, without another audit: which of the module's
 routines leave bytes that some reader reads, and which leftovers the module
 itself reads. Rebuild after recording captures.
 
 A capture whose replay fails or times out contributes nothing and is listed.
 The table covers what the captures reach: a reader none of them reaches is
-missing, and the match replays have no audit.
+missing. Background matches are in it (ref-week plays a week of them); the
+match the human watches, with its screens, is not.
 
 Attribution. The audit names a site by the PC the state held at the access.
 In generated code that is the start of the straight-line run, so the access
@@ -28,14 +32,20 @@ listing settles which. Routine bounds and owners come from the newest
 tools/game_inventory.py output, so its module attribution limits apply.
 `build --reattribute` redoes this from the stored audits after a new inventory.
 
-Effects. If .local/stack-contract/effects.json exists ({"0x...": "differs"}),
-each reader shows that note. The file from 2026-11-09 records, per reader,
-whether the day or week end state changed when that reader alone read zero.
+Effects. `effects` replays one capture (ref-week by default) with --relax once
+per reader site, with only that site's stale reads scrambled to noise
+(CM_STACK_SCRAMBLE_PCS), and compares the import digest and the memory outside
+the stacks with a run that scrambles nothing: "none", "memory" (the end state
+differs, imports do not), "imports" (what some import observed differs), "stops"
+(the replay fails, as when the RNG draws differ) or "not reached". It writes
+.local/stack-contract/effects.json, which `build` and `module` show per reader.
+"none" means only that this capture shows no effect.
 """
 import argparse
 import bisect
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -114,7 +124,8 @@ class Routines:
 
 
 def audit(capture, timeout):
-    status, output = replay_sweep.replay(replay_sweep.REPLAY, capture, ("--timing", "--stack-audit-all"), timeout=timeout)
+    status, output = replay_sweep.replay(replay_sweep.REPLAY, capture, ("--timing", "--relax", "--stack-audit-all"),
+                                         timeout=timeout)
     if status is None:
         return "TIMEOUT", []
     if status != 0:
@@ -236,7 +247,7 @@ def module(arguments):
             for reader, writers in sorted(readers.items()):
                 site = sites[reader]
                 where = " ".join(pc + ("" if role == "run" else "(called)") for pc, role in sorted(writers.items()))
-                effect = f", zero test: {site['effect']}" if site["effect"] else ""
+                effect = f", effect: {site['effect']}" if site["effect"] else ""
                 place = f"{site['module']} routine {site['entry']}" if site["entry"] else site["module"]
                 print(f"    {reader} in {place}{effect}; written at {where}")
         for site, role in entry["reads"]:
@@ -250,10 +261,57 @@ def module(arguments):
                 where = f"in routine {site['entry']}, after its call to {site['callee_module']} {site['callee']}"
             else:
                 where = f"in routine {site['entry']}"
-            effect = f"; zero test: {site['effect']}" if site["effect"] else ""
+            effect = f"; effect: {site['effect']}" if site["effect"] else ""
             left = ", ".join(f"{module} {count}" for module, count in sorted(origin.items(), key=lambda item: -item[1])[:6])
             print(f"  reader {site['pc']} {where}: {site['reads']} stale reads at sp+ {offsets}{effect}")
             print(f"    left by: {left}")
+
+
+def scrambled(capture, low, high, timeout):
+    """(status, import digest, outside digest, stale bytes scrambled) of a relaxed run scrambling reads at [low, high)."""
+    environment = {**os.environ, "CM_STACK_SCRAMBLE_PCS": f"{low:x}-{high:x}"}
+    status, output = replay_sweep.replay(replay_sweep.REPLAY, capture, ("--relax", "--scramble-stack", "12345", "--state-digest"),
+                                         environment=environment, timeout=timeout)
+    found = lambda pattern: (lambda match: match[1] if match else None)(re.search(pattern, output, re.M))
+    count = found(r"^scrambled (\d+) stale stack bytes")
+    return status, found(r"^relaxed import digest: (\w+)$"), found(r"^state digest outside the stacks: (\w+)$"), \
+        int(count) if count else None
+
+
+def effects(arguments):
+    path = OUTPUT / "contract.json"
+    if not path.exists():
+        sys.exit("No table yet: run tools/stack_contract.py build")
+    capture = Path(arguments.capture).resolve()
+    pcs = [int(pc, 16) for pc in arguments.sites] or [int(site["pc"], 16) for site in json.loads(path.read_text())["sites"]]
+    with ThreadPoolExecutor(arguments.jobs) as pool:
+        # An empty range scrambles nothing but takes the audit's observed paths, as every other run does.
+        base = pool.submit(scrambled, capture, 1, 2, arguments.timeout)
+        runs = list(pool.map(lambda pc: scrambled(capture, pc, pc + 1, arguments.timeout), pcs))
+        base = base.result()
+    if base[0] != 0 or not base[1] or not base[2]:
+        sys.exit(f"The unscrambled run of {capture} did not complete")
+    effects_file = OUTPUT / "effects.json"
+    found = json.loads(effects_file.read_text()) if effects_file.exists() else {}
+    name = str(capture.relative_to(ROOT)) if capture.is_relative_to(ROOT) else str(capture)
+    for pc, (status, imports, outside, count) in zip(pcs, runs):
+        if status is None or status != 0 or not imports or not outside:
+            verdict = "stops" if status is not None else "timeout"
+        elif not count:
+            verdict = "not reached"
+        elif imports != base[1]:
+            verdict = "imports"
+        elif outside != base[2]:
+            verdict = "memory"
+        else:
+            verdict = "none"
+        found[f"0x{pc:08x}"] = f"{verdict} ({name}, noise)"
+    effects_file.write_text(json.dumps(found, indent=1, sort_keys=True) + "\n")
+    tally = {}
+    for verdict in found.values():
+        tally[verdict.split(" (")[0]] = tally.get(verdict.split(" (")[0], 0) + 1
+    print(f"{len(pcs)} sites on {name}: " + ", ".join(f"{key} {count}" for key, count in sorted(tally.items())))
+    print(f"Wrote {effects_file.relative_to(ROOT)}; run `build --reattribute` to show it in the table")
 
 
 def main():
@@ -264,9 +322,14 @@ def main():
     builder.add_argument("--timeout", type=float, default=900)
     builder.add_argument("--captures", nargs="*", default=[])
     builder.add_argument("--reattribute", action="store_true", help="reuse the stored audits; only map PCs to routines again")
+    effect = commands.add_parser("effects")
+    effect.add_argument("--capture", default=str(ROOT / ".local/benchmarks/world/ref-week"))
+    effect.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
+    effect.add_argument("--timeout", type=float, default=1800)
+    effect.add_argument("--sites", nargs="*", default=[])
     commands.add_parser("module").add_argument("name")
     arguments = parser.parse_args()
-    (build if arguments.command == "build" else module)(arguments)
+    {"build": build, "effects": effects, "module": module}[arguments.command](arguments)
 
 
 if __name__ == "__main__":

@@ -36,7 +36,9 @@
 //   --scramble-stack <seed>
 //                     with --stack-audit: overwrite every freed frame with
 //                     pseudo-random bytes, and list every end-state byte that
-//                     differs instead of stopping at the first
+//                     differs instead of stopping at the first (CM_STACK_SCRAMBLE_*
+//                     in stack_audit.hpp choose the reads; --write-expected also
+//                     saves the scrambled end state)
 //   --check-routines <first> [<every>]
 //                     run the C++ tactics, MAIN.CPP, PLAYER_STATS.CPP and
 //                     SHORTLIST_MANAGER.CPP routines (tactics_routines.inc,
@@ -652,6 +654,8 @@ int replay_main(int argc, char** argv) {
                     }
                 }
                 std::cerr << differing << " live bytes differ, in " << by_allocation.size() << " allocations or places\n";
+                // Saved too when asked, to compare the bytes past the first of each allocation.
+                if (write_expected) save_runtime_snapshot(*state, *write_expected);
             } else if (write_expected) {
                 save_runtime_snapshot(*state, *write_expected);
                 std::cerr << "Wrote " << write_expected->string() << '\n';

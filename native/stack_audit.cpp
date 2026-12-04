@@ -86,11 +86,28 @@ struct StackAudit::Impl final : MemoryObserver {
             for (auto address = std::uint64_t(start); address < high; ++address) stale[address - stack_low] = 0;
             return;
         }
+        // CM_STACK_SCRAMBLE_WRITERS=lo-hi,lo-hi,... scrambles only bytes whose last writer's PC is in one of
+        // the ranges: do the leftovers of that code matter to anyone?
+        static const std::vector<std::pair<std::uint32_t, std::uint32_t>> writers = [] {
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> result;
+            const char* v = std::getenv("CM_STACK_SCRAMBLE_WRITERS");
+            while (v && *v) {
+                char* end = nullptr;
+                const auto lo = std::uint32_t(std::strtoul(v, &end, 16));
+                const auto hi = std::uint32_t(std::strtoul(end + 1, &end, 16));
+                result.emplace_back(lo, hi);
+                v = *end ? end + 1 : end;
+            }
+            return result;
+        }();
+        const auto written_by_selected = [&](std::uint32_t pc) {
+            return writers.empty() || std::ranges::any_of(writers, [pc](auto range) { return pc >= range.first && pc < range.second; });
+        };
         if (scramble) {
             // Different leftovers: each stale byte the game reads becomes noise
             // (before the read takes it), and stays that noise until written.
             for (auto address = std::uint64_t(start); address < high; ++address)
-                if (stale[address - stack_low]) {
+                if (stale[address - stack_low] && written_by_selected(writer[address - stack_low])) {
                     scramble ^= scramble << 13; scramble ^= scramble >> 7; scramble ^= scramble << 17;
                     const auto fill = zero ? std::uint8_t(0) : std::uint8_t(scramble);
                     if (s.memory.copy_out(std::uint32_t(address), 1)[0] != fill) ++changed;

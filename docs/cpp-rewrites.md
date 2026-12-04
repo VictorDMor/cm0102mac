@@ -208,6 +208,25 @@ refuse the rest. The checkers log every point and what the observer reads there 
 canvas (`CM_GUI_CANVAS=WxH`; `graph_carbon_adaptive` runs the whole comparison on 1280x800). `python3 tools/host_observed.py scan INVENTORY.json`
 lists the host points inside every owned routine and the owned routines that call host-observed entries.
 
+## The match engine's leftover-stack contract (2026-12-04)
+
+ref-week plays a week of background matches, so its audit (`tools/stack_contract.py build`, relaxed since 2026-12-04)
+covers the match engine as the world runs it; the match a human watches, with its screens, has no capture. Two
+measurements on ref-week, each against a run that scrambles nothing (which gives the C++ end state exactly):
+- **What the engine leaves.** `CM_STACK_SCRAMBLE_WRITERS` set to MATCH_ENG, MATCH_MAN and MATCH_PL turns every stale
+  byte they left into noise as it is read (1.7 million reads): the RNG draws and every import's inputs stay the same,
+  and the end state differs in 135 bytes of five 64 KB pool blocks: struct padding and fields never set, copied from
+  the stack into records with dates, and one stack address kept in a record. Two seeds agree.
+- **Which readers matter** (`stack_contract.py effects`, each of 139 sites scrambled alone): of 116 sites ref-week
+  reaches, 88 change nothing, 24 change only memory and 4 change the RNG. None of the 4 reads bytes the match engine
+  left: three are MATCH_ENG sites (0x101de39c, 0x101debac, 0x101dee8c, after its call to 0x10289560) reading what
+  QSORT4X left at sp+688, and one is GAME.CPP (0x1011cdfc) reading CUP and DATE bytes. The engine's own bytes reach
+  eight memory-only readers: the import bridge (0x10bf7bbc, BlockMoveData), MAIN's 0x10776940/0x10776a40, SHORTLIST
+  0x10369e54, CONTRACT_MANAGER 0x1008198c, STAFF_CONTRACTS 0x103750e4, GUI_UTILS 0x1074acd4 and 0x105c5134.
+So a match-engine rewrite owes the per-reader contract: call 0x10289560's sort at the original stack pointer where
+those three sites read, and leave the bytes `stack_contract.py module MATCH_*.CPP` lists for the eight memory readers
+(or show their bytes are padding nothing reads). The rest of its frames is free on this evidence.
+
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
 
 `MAIN.CPP` (44 routines, `tools/main_program_audit.py`, `native/main_program_*`)
