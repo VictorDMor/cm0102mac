@@ -48,8 +48,12 @@ first), 4 the match object as native data (measured in pairs).
     `weather.cfg` is read from `.local/benchmarks/world/weather.cfg` (a copy of the installed game's Data/weather.cfg, via CM_WEATHER_CFG).
   - [ ] Typed calls from the C++ callers of MATCH_OFFICIAL/MATCH_STATS/WEATHER (they still go through the dispatcher; their checkers
     answer these targets by address, so each caller's checker changes with it).
-  - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so
-    MATCH_OFFICIAL.CPP is complete.
+    The three discipline routines' callers are `match_eng_contact_forward.cpp` (`c.call` at 0x101f5170, 0x101f51d0, 0x101f5220; its checker
+    `match_eng_contact_checks.cpp` answers 0x10221e00 and 0x1021bec0 by address) and the debugger's `match_debugger_cards.cpp` (`invoke`).
+  - [x] Block 8 (2026-12-04): the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++
+    (`match_official_discipline.cpp`, `match_readers_checks_discipline.cpp`; `disc_bec0`, `disc_1e00`, `disc_3100` snapshots at each entry's
+    first ref-week dispatch). MATCH_OFFICIAL.CPP complete, 10/10 routed; the generator skips match_discipline's hooks at them
+    (`MATCH_OFFICIAL_TAKEOVERS`). Only 71 calls in ref-week (25, 44, 2): the checker's cases carry the coverage.
   - multi-week relaxed faults at 0x8 after ~1.4 s (the same point the 2026-12-03 inventory saw; not a regression).
 
 ## League engine (Italian series done 2026-12-03)
@@ -1515,7 +1519,7 @@ Steps:
 
 - [ ] **media.cpp, what's left (2026-11-02):** all 75 entries run in C++ and are installed. Stopped at Victor's request to save weekly usage. Coverage without mutations: 13,379/13,425 lines, 7,652/7,718 branch outcomes. To reach "complete": match those 66 outcomes against the 61 proofs and mappings in `.local/rewrites/media/ledger.json`, give each remaining one a case or a proof, and run all 75 together at `--mutate 8 --call-trace --argument-masks` (the last such run predates the final cleanup). `.local/rewrites/media/cov_all.sh` reruns coverage; `tools/call_arguments.py 0x10646d90 0x106a8a50` remakes the masks.
 
-- [ ] **Older match families after MATCH_ENG.CPP (found 2026-11-01):** the builder sources of the 19 families whose 79 entries left production at the takeover still build for checks but no page calls them, so they are candidates for deletion. Five family tests were retired with entries remaining outside the module (`spatial_role`, `marking_pressure`, `pitch_distance`, `ball_contact`, `match_discipline`): those entries get checks when their modules are reconstructed.
+- [ ] **Older match families after MATCH_ENG.CPP (found 2026-11-01):** the builder sources of the 19 families whose 79 entries left production at the takeover still build for checks but no page calls them, so they are candidates for deletion. Five family tests were retired with entries remaining outside the module (`spatial_role`, `marking_pressure`, `pitch_distance`, `ball_contact`, `match_discipline`): those entries get checks when their modules are reconstructed. (2026-12-04: `match_discipline`'s three big routines are now MATCH_OFFICIAL.CPP's C++ and its three facades are MATCH_ENG's, so the family is only a specification; `ball_contact_facades.cpp` and `tools/test_ball_contact_audit.py` still use its builder facades, so delete the two families together.)
 
 - [x] **SIPRINT.CPP complete C++23 reconstruction (2026-10-30):** all four completion dimensions closed: 9/9 audited entries, complete handwritten implementations, default production routing and verified delivery. Private per-entry ledger: `.local/rewrites/siprint/ledger.json`.
   - [x] Close 634 indexed instructions, source/TOC/neighbors, 8 incoming calls, 2 direct owned calls, the destructor transition vector, 12 zero padding words and one unreachable alignment NOP. Ten structural tests and seven retained engine-initialization audit tests pass.

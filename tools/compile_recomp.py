@@ -424,7 +424,7 @@ OWNER_REPLACEMENTS = (tuple((entry, module) for entry, module in SEMANTIC_REPLAC
                             and entry not in MATCH_PL_ENTRIES and entry not in CASH_ENTRIES
                             and entry not in SIPRINT_ENTRIES and entry not in AWOL_ENTRIES and entry not in DATABASE_ENTRIES
                             and entry not in MATCH_MAN_ENTRIES and entry not in MANAGER_MANAGER_ENTRIES
-                            and entry not in DISCIPLINE_ENTRIES
+                            and entry not in DISCIPLINE_ENTRIES and entry not in MATCH_OFFICIAL_HOOKED
                             and entry not in MATCH_ENG_ENTRIES and entry not in TRANSFER_MANAGER_ENTRIES
                             and entry not in STAFF_CONTRACTS_ENTRIES) +
                       tuple((entry, "staff_contracts_adapter") for entry in STAFF_CONTRACTS_ENTRIES) +
@@ -517,6 +517,8 @@ DISPLAY_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if ent
 CONTRACT_MANAGER_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in CONTRACT_MANAGER_ENTRIES)
 MATCH_PL_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in MATCH_PL_ENTRIES)
 MATCH_ENG_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in MATCH_ENG_ENTRIES)
+# MATCH_OFFICIAL.CPP takes the three discipline routines (0x1021bec0, 0x10221e00, 0x10223100) over from match_discipline's builder owners.
+MATCH_OFFICIAL_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in MATCH_OFFICIAL_HOOKED)
 SIPRINT_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in SIPRINT_ENTRIES)
 DATABASE_TAKEOVERS = frozenset(entry for entry, _ in SEMANTIC_REPLACEMENTS if entry in DATABASE_ENTRIES)
 # MATCH_MAN.CPP takes 0x1020e8f0 over from actor_construction's builder.
@@ -1718,6 +1720,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                        not contract_terms_hooks and not native_leaf_lowering else {})
     staff_forwards = (staff_score_forwarded_loads(instructions)
                       if page == 0x101af and local_temporaries and not native_leaf_lowering else {})
+    official_takeovers = MATCH_OFFICIAL_TAKEOVERS if match_official_hooks else frozenset()
     taken_over = ((TACTICS_TAKEOVERS if tactics_hooks else frozenset()) |
                   (MAIN_PROGRAM_TAKEOVERS if main_program_hooks else frozenset()) |
                   (PLAYER_STATS_TAKEOVERS if player_stats_hooks else frozenset()) |
@@ -1727,6 +1730,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   (DISPLAY_TAKEOVERS if display_hooks else frozenset()) |
                   (MATCH_PL_TAKEOVERS if match_pl_hooks else frozenset()) |
                   (MATCH_ENG_TAKEOVERS if match_eng_hooks else frozenset()) |
+                  official_takeovers |
                   (CASH_TAKEOVERS if cash_hooks else frozenset()) |
                   (AWOL_TAKEOVERS if awol_hooks else frozenset()) |
                   (frozenset(STAFF_CONTRACTS_ENTRIES) if staff_contracts_hooks else frozenset()) |
@@ -1939,7 +1943,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "ball_action_adapter.hpp"')
     if ball_contact_hooks and page_addresses & set(BALL_CONTACT_ENTRIES):
         code.insert(1, '#include "ball_contact_adapter.hpp"')
-    if match_discipline_hooks and page_addresses & set(MATCH_DISCIPLINE_ENTRIES):
+    if match_discipline_hooks and page_addresses & (set(MATCH_DISCIPLINE_ENTRIES) - official_takeovers):
         code.insert(1, '#include "match_discipline_adapter.hpp"')
     if player_movement_hooks and page_addresses & set(PLAYER_MOVEMENT_ENTRIES):
         code.insert(1, '#include "player_movement_adapter.hpp"')
@@ -2672,7 +2676,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(ball_action_hook(a))
         if ball_contact_hooks and a in BALL_CONTACT_ENTRIES:
             code.append(ball_contact_hook(a))
-        if match_discipline_hooks and a in MATCH_DISCIPLINE_ENTRIES:
+        if match_discipline_hooks and a in MATCH_DISCIPLINE_ENTRIES and a not in official_takeovers:
             code.append(match_discipline_hook(a))
         if player_movement_hooks and a in PLAYER_MOVEMENT_ENTRIES:
             code.append(player_movement_hook(a))

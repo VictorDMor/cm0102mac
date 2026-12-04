@@ -1,5 +1,5 @@
-// cm-match-readers-checks: the match readers' C++ (MATCH_OFFICIAL.CPP here, MATCH_STATS.CPP in match_readers_checks_stats.cpp; WEATHER.CPP joins
-// in a later block)
+// cm-match-readers-checks: the match readers' C++ (MATCH_OFFICIAL.CPP here and, for its discipline routines 0x1021bec0, 0x10221e00 and 0x10223100,
+// in match_readers_checks_discipline.cpp; MATCH_STATS.CPP in match_readers_checks_stats.cpp; WEATHER.CPP in match_readers_checks_weather*.cpp)
 // against their generated bodies, on the common harness (competition_engine_checks.hpp), compared under the native contract.
 // The world is a runtime snapshot taken inside a real replay with `cm-world-replay CAPTURE --relax --snapshot-at 0xENTRY#N FILE`
 // (the files under .local/benchmarks/world/match-states/): at the referee constructor's first dispatch (`setup`, ref-week) or at a
@@ -785,7 +785,7 @@ void cases(State& s, std::vector<Case>& out) {
         emit.referee = referee;
         foul_cases(s, emit, Foul{referee, r32(s, referee), r32(s, referee + 4), reg(s, 4), reg(s, 5)});
     }
-    else if (s.pc != 0x1029e9e0 && s.pc != 0x1029f920 && s.pc != 0x10433da0 && s.pc != 0x10433080) std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
+    else if (s.pc != 0x1029e9e0 && s.pc != 0x1029f920 && s.pc != 0x10433da0 && s.pc != 0x10433080 && s.pc != 0x1021bec0 && s.pc != 0x10221e00 && s.pc != 0x10223100) std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
 }
 const bool registered = [] {
     registry.blocks.emplace_back("match official", cases);
@@ -833,7 +833,7 @@ void print_case_counts(const std::vector<Case>& all) {
 // MATCH_STATS' entry after a match, the store, the record build and the comparator: their callers (the match day, the store and the sort) read
 // only r3 (tools/register_contract.py --after: the store's callers read none; the sort reads r3 after its comparator).
 // The index's load (its one caller, the constructor, reads r3 only) and save (its caller reads nothing).
-constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80,
+constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021bec0, 0x1021c260, 0x10221e00, 0x10222290, 0x10223100, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80,
                                            0x102a07b0, 0x102a0bd0,
                                            // WEATHER: the zone value (its callers are 0x10433410's own, which read r3) and the postponement decision (its callers read r3).
                                            0x104339b0, 0x10433da0,
@@ -867,6 +867,8 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021fbe4, 0x1021b2a0}, {0x1021ff18, 0x1021b2a0}, {0x10220128, 0x10239d10}, {0x1022025c, 0x1021b2a0}, {0x10220648, 0x1021b2a0},
     {0x10220978, 0x1021b2a0}, {0x10220ca8, 0x1021b2a0}, {0x1022103c, 0x1021b2a0}, {0x102210d0, 0x10289560}, {0x1022154c, 0x1021b2a0},
     {0x102219e4, 0x1021b2a0}, {0x10221d58, 0x101ee530}, {0x10221da0, 0x102865a0}, {0x10221db0, 0x10286650}, {0x10221dd4, 0x10286650},
+    // The discipline routines: the position test, the side and the goal area (the single actor's and the contact's strict branches).
+    {0x1021bf5c, 0x101e3d50}, {0x1021c018, 0x10283690}, {0x1021c024, 0x10239d10}, {0x10221fb0, 0x10283690}, {0x10221fbc, 0x10239d10},
     // MATCH_STATS: the entry after a match calls the record build and the store, the store calls the bucket.
     {0x1029eacc, 0x1029f920}, {0x1029eb08, 0x1029eec0}, {0x1029f174, 0x1029f320},
     // The constructor calls the index's load.
@@ -886,7 +888,7 @@ int main(int argc, char** argv) {
         .env_prefix = "CM_MATCH_READERS",
         .routines_file = "match_official_routines.inc, match_stats_routines.inc and weather_routines.inc",
         .family_code = family_code,
-        .routine_count = 35,
+        .routine_count = 38,
         .lists = lists_any,
         .code = code_any,
         .end_of = end_of_any,
@@ -905,6 +907,7 @@ int main(int argc, char** argv) {
         .print_case_counts = print_case_counts,
     };
     const int code = ce::run_checks(argc, argv, family);
+    cm::aot::match_readers_checks::print_discipline_outcomes();
     cm::aot::match_readers_checks::print_stats_outcomes();
     cm::aot::match_readers_checks::print_index_outcomes();
     cm::aot::match_readers_checks::print_weather_outcomes();

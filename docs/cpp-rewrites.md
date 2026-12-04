@@ -227,7 +227,7 @@ So a match-engine rewrite owes the per-reader contract: call 0x10289560's sort a
 those three sites read, and leave the bytes `stack_contract.py module MATCH_*.CPP` lists for the eight memory readers
 (or show their bytes are padding nothing reads). The rest of its frames is free on this evidence.
 
-## MATCH_OFFICIAL.CPP: the referee (2026-12-04, in progress)
+## MATCH_OFFICIAL.CPP: the referee (2026-12-04, blocks 1-3 and 8: complete, 10 of 10)
 
 The referee object sits at match+0xe030: {match, competition, strictness halfword at +8}. Its routines draw from the pooled
 generator inline (cursor +2, refill and new salt past the pool's end, sample + salt modulo the bound, sign of the bound);
@@ -251,6 +251,44 @@ the draw is the sum negated (`oriented_remainder`). Cases 43 and 12 answer 7, th
 a constant, can't reach the scaled arm (0x10000 and more); the gate draws and the hurt draw can (NaN, 10000/0.1) and run both
 arms. The only unreachable branch is a null match after the entry's own check. Stack contract: no reader of this routine's
 bytes in the ref-week audit, so the frame is the original's size (callees fall where the original's do) and every local is native.
+
+### MATCH_OFFICIAL.CPP, the discipline routines (2026-12-04, block 8: the module's last three, 10 of 10)
+
+`native/match_official_discipline.cpp` replaces the builder transcriptions of the older `match_discipline` family, which production never ran (its
+family is in `GENERATED_FASTER_FAMILIES`); the generator skips that family's hooks at these entries (`MATCH_OFFICIAL_TAKEOVERS`, like the other
+takeovers) and the family's builder code, audit and checker stay as the specification they were. After the foul judgement has found a foul the
+game asks the referee: 0x1021bec0 for a foul by one actor alone, 0x10221e00 for a foul in a contact (an incident of 7 is a team foul; an actor
+off the pitch gets the off-pitch effect), 0x10223100 for the response to a card. Each branches on a strict path (a draw below 3000: above 475/375
+a red, up to 50 a red unless the actor stands outside the goal area of his side, else a booking) and a regular path (draws below 15 and 5 or 6
+against the caller's `chance`: a red for a flat 1000, a booking whose cost scales with the match clock, or 25 off the discipline halfword); they
+write the incident cell (2 first yellow, 3 second yellow, 4/5/6 red, 9 none), the effect single at the out pointer, the actor's reason bytes
+(+0x25, +0x26) and discipline halfword (+0x36), and the team's foul counters.
+
+What the equivalence needed beyond the listing:
+- **0x10221e00 reads a byte of its caller's parameter area** (`lbz r25,0xbb(r1)`, the ninth argument, caller sp + 0x3b): the hook reads it and
+  passes it in. It sets the actor's flag byte (+0x16) only on its flagged regular red.
+- **0x10223100 returns its live-in r28** as the reason byte for an incident kind outside 1..6 (the original never sets r28 there:
+  `register_contract.py` lists r28 as the one register it reads); the hook passes r28 in and the checker runs kinds 0, 7, 0x80, 0xff, 0x101,
+  0x102 with several r28 values. Callers pass 1..6.
+- **No scaled arm.** Each of the three `divw` draws (below the actor's foul count, the competition's signed byte, and 3 * the actor's cards + 5) also
+  has the unit's scaled arm for bounds of 0x10000 and more in magnitude; a byte, a signed byte and 3x + 5 (-379..386) are all inside, so it is not
+  written. The test of 3x + 5 for 0 is dropped (3x + 5 is 0 for no signed byte; the branch was the one the coverage build showed unreached).
+- The compiler's multiplications by a magic number for the modulo by 15, 5, 3000, 6 and the clock / 11 equal C++'s `%` and `/` for every int32
+  (exhaustive run); the three `divw` are in `quotient_free_divisions` and follow `oriented_remainder`.
+- Stack contract: `stack_contract.py module MATCH_OFFICIAL.CPP` still names only 0x10222290; the frames are the originals' (0x80 with r21..r31, 0x80
+  with r19..r31, 0x90 with r17..r31) so the callees fall where the original's do, the conversion words are native, and ref-week's complete stack
+  audit with the rewrite is identical to the original's line for line except the attribution of the offside call's eight bytes (written at 0x10222290
+  with the rewrite, at its second instruction in the generated run: the frame is stored whole).
+- The three facades that call them (0x101f5110, 0x101f5180, 0x101f51e0) are MATCH_ENG's C++; they and the generated callers call the new
+  routines in place or through the dispatcher.
+
+Checks: `cm-match-readers-checks` on `disc_bec0`, `disc_1e00` and `disc_3100` (the first dispatch of each in ref-week; `match_readers_checks_discipline.cpp`):
+9,151, 9,271 and 6,965 cases (every gate, the strict thresholds against the goal-area test and the position table, the regular draws against the
+chance, the booking's clock and the table's singles and bias at their extremes, the response over kinds, tiers, fouls, cards, flag and r28, the
+pool refilled before each draw, extreme salts, random worlds, the call as the game made it), mutated runs, the call trace with argument masks (every
+refill site of the three is traced), `--production`, `--corrupt`; ref-week relaxed `--check-routines` on every call (25, 44 and 2: 0 differences,
+`--check-routines-corrupted` caught; all ten entries of the unit together, 19,643 calls, 0 differences; paired original/C++ ref-week run MATCH); the coverage build shows 100% of lines and every branch of the file but the dropped test of 3x + 5 (measured
+before the test was dropped); 29 deliberate wrong rewrites (thresholds, moduli, reasons, signs, float precision, the r28 leftover, the flag byte...) were each caught by the checker.
 
 ## MATCH_STATS.CPP: the match record (2026-12-04, block 4 of the match readers)
 

@@ -2,15 +2,16 @@
 // MATCH_OFFICIAL.CPP (tools/match_official_audit.py): the referee object a match carries at match + 0xe030,
 // {match, competition, strictness: a halfword at +8}, built by the match set-up (MATCH_ENG 0x101d1730 and
 // 0x101d25a4), consulted by the contact code (foul or advantage) and destroyed with the match.
-// Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. The three
-// match_discipline owners (0x1021bec0, 0x10221e00, 0x10223100) are not in this header.
+// Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. All ten routines of the unit
+// are here; the three discipline routines (0x1021bec0, 0x10221e00, 0x10223100) took over from the older match_discipline builder owners.
 // Dependencies still generated, called through the dispatcher: the generator's refill 0x1077b770 and the delete 0x107735a0.
 #include "guest_abi.hpp"
 #include <array>
 
 namespace cm::aot::match_official {
 using guest::Cpu;
-inline constexpr std::array<std::uint32_t, 7> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860, 0x1021c260, 0x10222290};
+inline constexpr std::array<std::uint32_t, 10> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860, 0x1021bec0, 0x1021c260,
+                                                       0x10221e00, 0x10222290, 0x10223100};
 
 // 0x1021b010: clears the referee's two words (match, competition). Frameless; leaves r0 = 0 (no reader).
 void clear(Cpu&, std::uint32_t referee);
@@ -43,4 +44,23 @@ std::uint32_t offside_call(Cpu&, std::uint32_t referee, std::uint32_t side, std:
 // Leaves only r3.
 std::uint32_t foul_judgement(Cpu&, std::uint32_t referee, std::uint32_t actor, std::uint32_t target, std::uint32_t contact,
                              std::uint32_t passed, std::uint32_t kind_out, std::uint32_t harm_out, std::uint32_t hurt_out);
+// 0x1021bec0: the referee's answer to a foul by one actor alone. `incident` is the byte cell the foul judgement left (1: a foul to
+// punish); the routine counts the foul for the actor's side and himself, then (an incident of 1, the match not stopped) draws: `special`
+// (a signed byte, else the position test 0x101e3d50) selects the strict branch (a draw below 3000: above 475 a red, up to 50 a red unless
+// the actor stands outside his own goal area, else a booking), the other branch compares `chance` (a signed byte) with draws below 15
+// and 5 (a red for the flat cost, a booking, or 25 off the actor's discipline halfword). Writes the incident (2, 3, 4 or 6), the effect
+// single at `severity_out`, the reason byte of a card and the discipline halfword. Returns nothing.
+void single_actor_penalty(Cpu&, std::uint32_t referee, std::uint32_t actor, std::uint32_t incident, std::uint32_t reason, std::uint32_t chance,
+                          std::uint32_t special, std::uint32_t severity_out);
+// 0x10221e00: the same for a foul in a contact of `actor` against `victim` (an incident of 7 is a team foul; an actor off the pitch gets
+// the off-pitch effect). `flag` is the low byte of the ninth argument, which the original reads from its caller's parameter area at
+// caller sp + 0x3b; the hook passes it. Incidents written: 2, 3, 4 or 5.
+void contact_penalty(Cpu&, std::uint32_t referee, std::uint32_t actor, std::uint32_t victim, std::uint32_t incident, std::uint32_t reason,
+                     std::uint32_t chance, std::uint32_t special, std::uint32_t severity_out, std::uint32_t flag);
+// 0x10223100: the referee's response to an incident of `kind` (1..6) against `actor`: a chance from the actor's fouls, the competition's
+// tier and the kind, then a direct red (kind other than 1), a warning (a booked actor), a booking or a second yellow. `leftover_code` is
+// r28 at entry: the original keeps it as the reason byte for a kind outside 1..6 without setting it. Writes the incident (2, 3, 4 or 9),
+// the card reason bytes and the discipline halfword.
+void referee_response(Cpu&, std::uint32_t referee, std::uint32_t actor, std::uint32_t incident, std::uint32_t kind, std::uint32_t flag,
+                      std::uint32_t leftover_code);
 }

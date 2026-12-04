@@ -1,4 +1,10 @@
-"""Pinned complete foul/card outcomes and match facades boundaries."""
+"""Pinned complete foul/card outcomes and match facades boundaries.
+
+The family's builder code is a specification only: production runs the generated bodies (GENERATED_FASTER_FAMILIES) or, for the facades, MATCH_ENG's C++.
+Since block 8 (2026-12-04) its three routines 0x1021bec0, 0x10221e00 and 0x10223100 are MATCH_OFFICIAL.CPP's C++ (tools/match_official_audit.py owns them;
+compile_recomp.MATCH_OFFICIAL_TAKEOVERS skips this family's hooks at those entries). The pins below stay as the builder code's reference
+(cm-match-discipline-checks, make_match_discipline_reference.py; the binary is built on request, not by `tools/dev.sh build`); delete the family
+with the other retired ones (TASKS.md, "Older match families after MATCH_ENG.CPP")."""
 import hashlib
 import json
 

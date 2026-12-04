@@ -73,9 +73,10 @@ class MatchOfficialAudit(unittest.TestCase):
         owned = [e for e in audit.ENTRIES if audit.OWNER[e] == "match_official"]
         self.assertEqual([(e, x) for e, x, _ in listed], sorted((e, audit.END[e]) for e in owned))
         self.assertEqual({e: d for e, _, d in listed}, {e: DIGESTS[e] for e in owned})
-        self.assertEqual(audit.rewritten(), listed)  # all seven routed
+        self.assertEqual(audit.rewritten(), listed)  # all ten routed
         self.assertEqual(set(audit.MATCH_OFFICIAL_HOOKED), set(owned))
         self.assertEqual(audit.REQUIRED, set(owned))
+        self.assertEqual(set(owned), set(audit.ENTRIES))  # the module is complete: every entry is this unit's C++
 
     def test_hooks(self):
         with closing(export_db()) as db:
@@ -84,9 +85,12 @@ class MatchOfficialAudit(unittest.TestCase):
         audit.require_match_official_hooks(0x1021b, [{"address": 0x1021b860}], code)
         with self.assertRaises(ValueError):
             audit.require_match_official_hooks(0x1021b, [{"address": 0x1021b860}], "i_1021b860: s.step(0x1021b860); i_1021b864:")
-        # An entry of another owner on the page carries no hook.
-        with self.assertRaises(ValueError):
-            audit.require_match_official_hooks(0x1021b, [{"address": 0x1021bec0}], "i_1021bec0: " + audit.match_official_hook(0x1021bec0) + " s.step(0x1021bec0): i_1021bec4:")
+        # An entry the page does not hold carries no requirement; a hook before the step is required for each of the ten.
+        for entry in audit.ENTRIES:
+            hooked = "i_%x: " % entry + audit.match_official_hook(entry) + " s.step(0x%x); i_%x:" % (entry, entry + 4)
+            audit.require_match_official_hooks(entry >> 12, [{"address": entry}], hooked)
+            with self.assertRaises(ValueError):
+                audit.require_match_official_hooks(entry >> 12, [{"address": entry}], "i_%x: s.step(0x%x); i_%x:" % (entry, entry, entry + 4))
 
 
 if __name__ == "__main__":

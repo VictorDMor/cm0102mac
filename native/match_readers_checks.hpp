@@ -12,6 +12,8 @@ ce::CaseRegistry& registry();
 // MATCH_OFFICIAL's use 0..299, MATCH_STATS' 300..511, WEATHER's 512..1023.
 void count_outcome(unsigned index);
 unsigned outcome_count(unsigned index);
+// MATCH_OFFICIAL's discipline routines' outcome tables (match_readers_checks_discipline.cpp).
+void print_discipline_outcomes();
 // MATCH_STATS.CPP's outcome table, printed after the run (the record's and the store lifecycle's).
 void print_stats_outcomes();
 void print_index_outcomes();

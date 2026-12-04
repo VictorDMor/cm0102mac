@@ -4833,10 +4833,10 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
 endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
    AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
-    # Which of r3-r10 each call in the unit's referee entries and the offside call (0x1021b010..0x10223100), MATCH_STATS.CPP's (0x1029e610..0x102a1064) and WEATHER.CPP's (0x10432540..0x10435878) reads: the call trace compares them.
+    # Which of r3-r10 each call in MATCH_OFFICIAL.CPP's routines (0x1021b010..0x10223894), MATCH_STATS.CPP's (0x1029e610..0x102a1064) and WEATHER.CPP's (0x10432540..0x10435878) reads: the call trace compares them.
     set(CM_MATCH_READERS_MASKS "${CMAKE_CURRENT_BINARY_DIR}/match_readers_masks.txt")
     add_custom_command(OUTPUT "${CM_MATCH_READERS_MASKS}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223100 --also 0x1029e610 0x102a1064 --also 0x10432540 0x10435878 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223894 --also 0x1029e610 0x102a1064 --also 0x10432540 0x10435878 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
         DEPENDS "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" VERBATIM)
     add_custom_target(cm-match-readers-masks DEPENDS "${CM_MATCH_READERS_MASKS}")
     add_dependencies(cm-match-readers-checks cm-match-readers-masks)
@@ -4847,7 +4847,7 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/foul.snapshot")
         list(APPEND CM_MATCH_READERS_STATES foul)
     endif()
-    foreach(state stats_after stats_build weather_postpone weather_drift)
+    foreach(state disc_bec0 disc_1e00 disc_3100 stats_after stats_build weather_postpone weather_drift)
         if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/${state}.snapshot")
             list(APPEND CM_MATCH_READERS_STATES ${state})
         endif()
