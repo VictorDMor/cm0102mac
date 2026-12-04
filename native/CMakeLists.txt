@@ -4801,6 +4801,43 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     set_tests_properties(cup_engine_equivalence_389 cup_engine_rules_389 PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
     add_test(NAME cup_engine_production COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --production)
 endif()
+# MATCH_OFFICIAL.CPP's referee object (tools/match_official_audit.py), routed; cm-match-readers-checks is the family the match readers
+# (MATCH_OFFICIAL, later MATCH_STATS and WEATHER) share, on the competition engines' harness. Its worlds are runtime snapshots written by
+# `cm-world-replay CAPTURE --relax --snapshot-at 0xENTRY#N FILE` under world/match-states/ (setup.snapshot at 0x1021b020#1, play.snapshot at
+# a 0x1021b860 call); the tests run where those files exist.
+file(GLOB CM_MATCH_OFFICIAL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_official*.cpp")
+list(FILTER CM_MATCH_OFFICIAL_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+target_sources(cm_aot PRIVATE ${CM_MATCH_OFFICIAL_SOURCES})
+file(GLOB CM_MATCH_READERS_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_readers_checks*.cpp")
+add_executable(cm-match-readers-checks ${CM_MATCH_READERS_CHECK_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/competition_engine_checks.cpp")
+target_link_libraries(cm-match-readers-checks PRIVATE cm_aot)
+target_compile_options(cm-match-readers-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/program.json")
+    add_test(NAME match_official_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_official_audit.py")
+endif()
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
+   AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    # Which of r3-r10 each routine of the unit's referee entries (0x1021b010..0x1021bec0) calls reads: the call trace compares them.
+    set(CM_MATCH_READERS_MASKS "${CMAKE_CURRENT_BINARY_DIR}/match_readers_masks.txt")
+    add_custom_command(OUTPUT "${CM_MATCH_READERS_MASKS}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x1021bec0 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
+        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" VERBATIM)
+    add_custom_target(cm-match-readers-masks DEPENDS "${CM_MATCH_READERS_MASKS}")
+    add_dependencies(cm-match-readers-checks cm-match-readers-masks)
+    foreach(state setup play)
+        set(CM_MATCH_READERS_WORLD --world "${CM_BENCHMARK_DIR}/world/match-states/${state}.snapshot")
+        add_test(NAME match_readers_equivalence_${state}
+                 COMMAND cm-match-readers-checks ${CM_MATCH_READERS_WORLD} --mutate 8 --mutated-calls 4 --call-trace --argument-masks "${CM_MATCH_READERS_MASKS}")
+        add_test(NAME match_readers_production_${state} COMMAND cm-match-readers-checks ${CM_MATCH_READERS_WORLD} --production)
+        # The negative control (exit 0 when the deliberately wrong rewrite is caught).
+        add_test(NAME match_readers_control_${state} COMMAND cm-match-readers-checks ${CM_MATCH_READERS_WORLD} --corrupt)
+    endforeach()
+    # The trace control: the destructor's call of delete, with its argument spoiled, must be a finding (the wrong order and count kinds
+    # need two traced sites in one call, which these entries do not have: the control's own exit code is not asked).
+    add_test(NAME match_readers_trace_control_setup COMMAND cm-match-readers-checks --world "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
+             --corrupt-trace --argument-masks "${CM_MATCH_READERS_MASKS}")
+    set_tests_properties(match_readers_trace_control_setup PROPERTIES PASS_REGULAR_EXPRESSION "call 0x1021b840 -> 0x107735a0 r3")
+endif()
 option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)
 if(CM_LEAGUE_ENGINE_COVERAGE)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/league-engine-coverage")

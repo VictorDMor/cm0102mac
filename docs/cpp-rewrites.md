@@ -227,6 +227,16 @@ So a match-engine rewrite owes the per-reader contract: call 0x10289560's sort a
 those three sites read, and leave the bytes `stack_contract.py module MATCH_*.CPP` lists for the eight memory readers
 (or show their bytes are padding nothing reads). The rest of its frames is free on this evidence.
 
+## MATCH_OFFICIAL.CPP: the referee (2026-12-04, in progress)
+
+The referee object sits at match+0xe030: {match, competition, strictness halfword at +8}. Its routines draw from the pooled
+generator inline (cursor +2, refill and new salt past the pool's end, sample + salt modulo the bound, sign of the bound);
+0x1021b2a0 is an instruction-for-instruction copy of COMP_UTIL's Random (`comp_util::pooled_draw` with its own TOC constants).
+In 0x1021b860 a zero first bound (competition bias -15) draws nothing and lowers strictness by 250; the bounds stay within
+-113..142 and 1..255, so the original's scaled arm for bounds of 0x10000 and more is unreachable there. Checks:
+`cm-match-readers-checks` on states cut from ref-week (`cm-world-replay --snapshot-at 0xENTRY#N FILE`) and every reached call
+compared under `cm-world-replay --relax --check-routines`.
+
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
 
 `MAIN.CPP` (44 routines, `tools/main_program_audit.py`, `native/main_program_*`)
