@@ -5,9 +5,8 @@
   MATCH_MAN.CPP ends there) to 0x10223894 (MATCH_PL.CPP's 0x102238a0 follows). No vtable, jump table (but 0x1021c260's 98-word table at
   TOC -0x526c), tail call or interior entry.
 - Owners: the referee object's routines (the clear and the ordinary constructor, the unit's Random, the destructor, the foul or
-  advantage decision and the offside call 0x10222290) are C++ in native/match_official_routines.inc (MATCH_OFFICIAL_ROUTINE routes, MATCH_OFFICIAL_DRAFT only runs in
-  the check tools); the three discipline routines 0x1021bec0, 0x10221e00 and 0x10223100 are match_discipline's builder owners;
-  0x1021c260 (the foul judgement) still runs generated.
+  advantage decision, the foul judgement 0x1021c260 and the offside call 0x10222290) are C++ in native/match_official_routines.inc (MATCH_OFFICIAL_ROUTINE routes, MATCH_OFFICIAL_DRAFT only runs in
+  the check tools); the three discipline routines 0x1021bec0, 0x10221e00 and 0x10223100 are match_discipline's builder owners.
 - The generator hooks exactly the listed entries (MATCH_OFFICIAL_HOOKED).
 """
 import re
@@ -21,7 +20,7 @@ MODULE = (0x1021b010, 0x10223894)
 ROUTINES_WITH_OWNER = (
     (0x1021b010, 0x1021b020, "match_official"), (0x1021b020, 0x1021b29c, "match_official"), (0x1021b2a0, 0x1021b818, "match_official"),
     (0x1021b820, 0x1021b85c, "match_official"), (0x1021b860, 0x1021beb4, "match_official"),
-    (0x1021bec0, 0x1021c254, "match_discipline"), (0x1021c260, 0x10221e00, "generated"), (0x10221e00, 0x10222290, "match_discipline"),
+    (0x1021bec0, 0x1021c254, "match_discipline"), (0x1021c260, 0x10221e00, "match_official"), (0x10221e00, 0x10222290, "match_discipline"),
     (0x10222290, 0x10223100, "match_official"), (0x10223100, 0x10223894, "match_discipline"),
 )
 ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_OWNER)
@@ -48,15 +47,15 @@ def rewritten(path=INCLUDES, drafts=False):
 
 
 MATCH_OFFICIAL_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
-# The entries the generator requires routed (the referee object's five and the offside call).
+# The entries the generator requires routed (the referee object's five, the foul judgement and the offside call).
 REQUIRED = frozenset(entry for entry, owner in OWNER.items() if owner == "match_official")
 
 
 def require_match_official_index(db, path=INCLUDES):
-    """Every listed routine's original instructions are still the ones its C++ follows, and the six are routed."""
+    """Every listed routine's original instructions are still the ones its C++ follows, and the seven are routed."""
     routed = {entry for entry, _, _ in rewritten(path)}
     if not REQUIRED <= routed:
-        raise ValueError("MATCH_OFFICIAL requires the referee object's five entries and the offside call routed")
+        raise ValueError("MATCH_OFFICIAL requires the referee object's five entries, the foul judgement and the offside call routed")
     for entry, end, expected in rewritten(path, drafts=True):
         body = routine_records(db, entry, end)
         if [r["address"] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:

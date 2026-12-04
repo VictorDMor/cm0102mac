@@ -4804,7 +4804,8 @@ endif()
 # MATCH_OFFICIAL.CPP's referee object (tools/match_official_audit.py), routed; cm-match-readers-checks is the family the match readers
 # (MATCH_OFFICIAL, later MATCH_STATS and WEATHER) share, on the competition engines' harness. Its worlds are runtime snapshots written by
 # `cm-world-replay CAPTURE --relax --snapshot-at 0xENTRY#N FILE` under world/match-states/ (setup.snapshot at 0x1021b020#1, play.snapshot at
-# a 0x1021b860 call, offside.snapshot at 0x10222290#300, the offside call's real rows); the tests run where those files exist.
+# a 0x1021b860 call, offside.snapshot at 0x10222290#300, the offside call's real rows, foul.snapshot at 0x1021c260#300, the foul judgement's real
+# call); the tests run where those files exist.
 file(GLOB CM_MATCH_OFFICIAL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_official*.cpp")
 list(FILTER CM_MATCH_OFFICIAL_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_OFFICIAL_SOURCES})
@@ -4828,6 +4829,9 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/offside.snapshot")
         list(APPEND CM_MATCH_READERS_STATES offside)
     endif()
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/foul.snapshot")
+        list(APPEND CM_MATCH_READERS_STATES foul)
+    endif()
     foreach(state ${CM_MATCH_READERS_STATES})
         set(CM_MATCH_READERS_WORLD --world "${CM_BENCHMARK_DIR}/world/match-states/${state}.snapshot")
         add_test(NAME match_readers_equivalence_${state}
@@ -4841,6 +4845,22 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     add_test(NAME match_readers_trace_control_setup COMMAND cm-match-readers-checks --world "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
              --corrupt-trace --argument-masks "${CM_MATCH_READERS_MASKS}")
     set_tests_properties(match_readers_trace_control_setup PROPERTIES PASS_REGULAR_EXPRESSION "call 0x1021b840 -> 0x107735a0 r3")
+endif()
+# Coverage of MATCH_OFFICIAL.CPP's C++ in its checker: configure with -DCM_MATCH_READERS_COVERAGE=ON, run cm-match-readers-checks on the
+# snapshots (the profiles land in match-readers-coverage/), read them with llvm-profdata merge and llvm-cov show; then configure it OFF.
+option(CM_MATCH_READERS_COVERAGE "Instrument the match readers' checker only" OFF)
+if(CM_MATCH_READERS_COVERAGE)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/match-readers-coverage")
+    set(CM_MATCH_READERS_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/match-readers-coverage/check-%m.profraw")
+    add_library(cm_match_readers_coverage OBJECT ${CM_MATCH_OFFICIAL_SOURCES})
+    target_link_libraries(cm_match_readers_coverage PRIVATE cm_aot)
+    # Undefined behaviour the guest's wrapping arithmetic must never turn into: reported, not fatal.
+    target_compile_options(cm_match_readers_coverage PRIVATE "-fprofile-instr-generate=${CM_MATCH_READERS_PROFILE}" -fcoverage-mapping -ffp-contract=off
+        -fsanitize=signed-integer-overflow,shift,integer-divide-by-zero,float-cast-overflow)
+    target_compile_definitions(cm_match_readers_coverage PRIVATE CM_MATCH_READERS_COVERAGE=1)
+    target_sources(cm-match-readers-checks PRIVATE $<TARGET_OBJECTS:cm_match_readers_coverage>)
+    target_compile_definitions(cm-match-readers-checks PRIVATE CM_MATCH_READERS_COVERAGE=1)
+    target_link_options(cm-match-readers-checks PRIVATE "-fprofile-instr-generate=${CM_MATCH_READERS_PROFILE}" -fsanitize=undefined)
 endif()
 option(CM_LEAGUE_ENGINE_COVERAGE "Instrument the league engine checker only" OFF)
 if(CM_LEAGUE_ENGINE_COVERAGE)

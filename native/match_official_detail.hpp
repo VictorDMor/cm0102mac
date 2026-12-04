@@ -1,6 +1,7 @@
 #pragma once
 // MATCH_OFFICIAL.CPP: what the unit's C++ files share. The pooled generator as the unit's routines inline it.
 #include "guest_abi.hpp"
+#include <bit>
 
 namespace cm::aot::match_official::detail {
 using guest::Cpu;
@@ -37,4 +38,19 @@ struct Pool {
         return bound > 0 ? rest : std::int32_t(0u - std::uint32_t(rest));
     }
 };
+
+// The double the original builds on its frame from a signed integer: the high word 0x43300000 beside the integer with its sign bit
+// flipped (the bias, the unit's table entry 0x08, is subtracted by the caller).
+inline double biased(std::int32_t value) {
+    return std::bit_cast<double>((std::uint64_t(0x43300000u) << 32) | (std::uint32_t(value) ^ 0x80000000u));
+}
+inline std::int32_t low_word(std::uint64_t bits) { return std::int32_t(std::uint32_t(bits)); }
+// divw, mullw and subf as the generated pages lower them, then the sign of the bound last. A zero divisor does not trap on the PowerPC and the
+// generator proves the quotient is only multiplied by the same divisor (tools/compile_recomp.py quotient_free_divisions), so the remainder
+// is the dividend itself; INT_MIN / -1 wraps.
+inline std::int32_t oriented_remainder(std::int32_t sum, std::int32_t bound) {
+    const auto quotient = bound == 0 ? 0 : std::int32_t(std::uint32_t(std::int64_t(sum) / bound));
+    const auto rest = std::int32_t(std::uint32_t(sum) - std::uint32_t(quotient) * std::uint32_t(bound));
+    return bound > 0 ? rest : std::int32_t(0u - std::uint32_t(rest));
+}
 }

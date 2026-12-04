@@ -14,12 +14,14 @@
 #include "match_eng_team_b.hpp"
 #include "match_pl.hpp"
 #include <bit>
-#include <stdexcept>
 
 namespace cm::aot::match_official {
 namespace {
 using guest::Fpu;
 using guest::Frame;
+using detail::biased;
+using detail::low_word;
+using detail::oriented_remainder;
 using detail::Pool;
 
 namespace field {
@@ -38,20 +40,6 @@ namespace toc {
 inline constexpr std::int32_t strings = -0x5270, constants = -0x5264, message_buffer = -0x7ba8, success_flag = -0x7bac;
 }
 constexpr std::uint32_t pitch_distance = 0x1022e760, power = 0x10780fc0, exit_game = 0x1076f7d0;
-
-// The double the original builds on its frame from a signed integer: the high word 0x43300000 beside the integer with its sign bit
-// flipped (the bias is subtracted by the caller).
-double biased(std::int32_t value) {
-    return std::bit_cast<double>((std::uint64_t(0x43300000u) << 32) | (std::uint32_t(value) ^ 0x80000000u));
-}
-std::int32_t low_word(std::uint64_t bits) { return std::int32_t(std::uint32_t(bits)); }
-// divw as the generated pages lower it (a zero divisor faults; INT_MIN / -1 wraps), then mullw and subf, the sign of the bound last.
-std::int32_t oriented_remainder(std::int32_t sum, std::int32_t bound) {
-    if (bound == 0) throw std::runtime_error("Signed division by zero in translated code");
-    const auto quotient = std::int32_t(std::uint32_t(std::int64_t(sum) / bound));
-    const auto rest = std::int32_t(std::uint32_t(sum) - std::uint32_t(quotient) * std::uint32_t(bound));
-    return bound > 0 ? rest : std::int32_t(0u - std::uint32_t(rest));
-}
 
 // One call of the routine: the registers it holds in the original are the parameters and the pool's cells.
 struct Offside {

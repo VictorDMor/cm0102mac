@@ -9,6 +9,7 @@
 #include "competition_engine_checks.hpp"
 #include "match_official_adapter.hpp"
 #include "routine_check.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 #include <iostream>
@@ -50,7 +51,7 @@ void prepare_world(State& s) {
 // Outcome classes the cases reach, counted in memory the forked runs share (both sides count: a class is reached when its count is
 // above 0): the constructor's seven strictness values, and the decision's (result, strictness change, kind) combinations.
 unsigned* outcomes = [] {
-    void* shared = ::mmap(nullptr, 128 * sizeof(unsigned), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    void* shared = ::mmap(nullptr, 512 * sizeof(unsigned), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
     if (shared == MAP_FAILED) throw std::runtime_error("mmap");
     return static_cast<unsigned*>(shared);
 }();
@@ -527,11 +528,252 @@ void offside_cases(State& s, Emit& emit) {
     }
 }
 
+
+// ---- 0x1021c260, the foul judgement ------------------------------------------------------------------------------------------
+// The call's objects: the referee (and its match and competition), the actor and target players, and the three bytes it writes (in
+// the harness's scratch area, which both sides map). Outcome classes (indexes into `outcomes`): 100 + 2 * body + (result != 0) for
+// the 19 case bodies (`foul_bodies`, 19 = the default), 140 + the strictness change class (-250, +200, +175, +25, none, other), 150 + 0/1/2
+// for the answers 0, 1, 7.
+constexpr unsigned outcome_foul = 100, outcome_strictness = 140, outcome_answer = 150;
+constexpr std::int8_t foul_bodies[] = {42, 43, 44, 45, 46, 47, 95, 96, 97, 48, 49, 50, 35, 12, 36, 21, 41, 1, 19};
+unsigned foul_body_index(std::uint32_t contact) {
+    const auto kind = std::int8_t(contact);
+    const auto at = [&](std::int8_t value) { return unsigned(std::find(std::begin(foul_bodies), std::end(foul_bodies), value) - std::begin(foul_bodies)); };
+    if (kind == 56) return at(21);
+    if (kind == 33 || kind == 34) return at(19);
+    return at(kind);  // 19 for no body (the default)
+}
+struct Foul {
+    std::uint32_t referee, match, competition, actor, target;
+    std::uint32_t kind_out = guest_scratch + 0x100, harm_out = guest_scratch + 0x104, hurt_out = guest_scratch + 0x108;
+    static constexpr std::uint32_t guest_scratch = ce::scratch_base;
+};
+std::function<bool(State&)> foul_outcome(const Foul& f, std::uint32_t contact, std::uint32_t before_strictness) {
+    return [f, contact, before_strictness](State& s) {
+        const auto result = guest::Cpu(s).r(3);
+        const auto change = std::int32_t(std::int16_t(std::uint16_t(s.memory.read<2>(f.referee + 8)) - before_strictness));
+        const unsigned klass = change == -250 ? 0 : change == 200 ? 1 : change == 175 ? 2 : change == 25 ? 3 : change == 0 ? 4 : 5;
+        const unsigned answer = result == 0 ? 0 : result == 1 ? 1 : result == 7 ? 2 : 3;
+        count_outcome(outcome_foul + 2 * foul_body_index(contact) + (result != 0));
+        count_outcome(outcome_strictness + klass);
+        count_outcome(outcome_answer + answer);
+        if (klass >= 5 || answer >= 3) std::fprintf(stderr, "foul outcome: result %u change %d (before %x, after %x)\n", result, change, before_strictness, unsigned(std::uint16_t(s.memory.read<2>(f.referee + 8))));
+        return klass < 5 && answer < 3;
+    };
+}
+
+void foul_cases(State& s, Emit& emit, const Foul& f) {
+    const auto strictness = std::uint16_t(s.memory.read<2>(f.referee + 8));
+    const PoolCells pool(s);
+    const std::uint32_t far_before = std::min<std::uint32_t>(200, (r32(s, pool.end_cell) - toc(s, -0x7b8c)) / 2 - 4);
+    using Memory = std::vector<ce::Write>;
+    const auto append = [](Memory& to, const Memory& more) { to.insert(to.end(), more.begin(), more.end()); };
+    const auto call = [&](std::uint32_t contact, std::uint32_t passed) {
+        Case item{.registers = {{3, f.referee}, {4, f.actor}, {5, f.target}, {6, contact}, {7, passed}, {8, f.kind_out}, {9, f.harm_out}, {10, f.hurt_out}},
+                  .memory = {w8(f.kind_out, 0xee), w8(f.harm_out, 0xdd), w8(f.hurt_out, 0xcc)}};
+        return item;
+    };
+    const auto add = [&](Case item, const std::string& label) {
+        auto before = std::uint32_t(strictness);  // the strictness the case starts from
+        for (const auto& write : item.memory) if (write.size == 2 && write.address == f.referee + 8) before = write.value;
+        item.verify = foul_outcome(f, item.registers[3].second, before);
+        emit.add(0x1021c260, std::move(item), label);
+    };
+    std::uint32_t seed = 4242;
+    const auto next = [&] { seed = seed * 1103515245u + 12345u; return seed >> 8; };
+    const auto pick = [&](std::initializer_list<std::uint32_t> values) { return *(values.begin() + next() % values.size()); };
+    // A byte biased to the values the routine compares with, else any.
+    const auto byte_of = [&](std::initializer_list<std::uint32_t> special) { return next() % 3 ? pick(special) : next() % 256; };
+    // The draws' values: each draw is (sample + salt) modulo its bound, so 0 passes every zero test and a multiple of a modulus 0 passes it.
+    const auto draw_values = [&](unsigned count) {
+        std::vector<std::uint32_t> values;
+        for (unsigned k = 0; k < count; ++k) values.push_back(next() % 5 < 2 ? 0 : next() % 3 == 0 ? next() % 400 : pick({1, 2, 3, 5, 7, 11, 13, 17}));
+        return values;
+    };
+    // A random world around the call: the competition's fields, the match's level and bands, the actor's and target's bytes. `shape`
+    // 0 changes few things (the real values stand), 1 more, 2 everything.
+    const auto scenario = [&](unsigned shape) {
+        Memory memory;
+        const auto put8 = [&](std::uint32_t at, std::uint32_t v) { memory.push_back(w8(at, v)); };
+        if (next() % 5 == 0 && shape) memory.push_back(w32(f.referee + 4, 0));
+        else if (shape) {
+            put8(f.competition + 0x24, byte_of({0, 1, 0x31, 0x32, 0x33, 0x7f, 0x80, 0xff}));
+            put8(f.competition + 0x25, byte_of({0, 1, 2, 3, 4, 5, 9, 10, 11, 17, 18, 19, 20, 21, 0x7f, 0x80, 0xff}));
+            put8(f.competition + 0x27, byte_of({0, 1, 0xfa, 0xf9, 0xfb, 0x7f, 0x80, 0xff}));
+            put8(f.competition + 0x28, byte_of({0, 1, 0xf1, 0xf0, 0xef, 0x80, 0x7f, 0xff}));
+        }
+        if (shape) {
+            memory.push_back(w16(f.match + 0x7948, pick({0, 54, 55, 65, 66, 109, 110, 164, 165, 0xffff, 0xffe9, 0x7fff, 0x8000, next() & 0xffff})));
+            for (unsigned band = 0; band < 2; ++band) put8(f.match + 0xe049 + 0x36 * band, byte_of({0, 1, 4, 5, 6, 7, 8, 9, 0xff}));
+            for (unsigned idx = 0; idx < 3; ++idx) put8(f.match + 0x1c6 + idx, next() % 256);
+            put8(f.actor + 0x14, byte_of({0, 1, 2, 3, 7, 10, 50, 255}));
+            put8(f.actor + 0x24, byte_of({0, 1, 0xff}));
+            put8(f.actor + 0x27, next() % 8 ? next() % 2 : next() % 4);
+            put8(f.actor + 0x105, next() % 9);
+            put8(f.actor + 0x106, next() % 13);
+            put8(f.target + 0x19, next() % 14);
+            memory.push_back(w16(f.actor + 0x32, next() & 0xffff));
+            memory.push_back(w16(f.target + 0x32, next() & 0xffff));
+            put8(f.target + 0x102, next() % 256);
+            memory.push_back(w32(f.target + 0x1ac, pick({f.actor, 0, f.target, f.referee})));
+            const auto record = r32(s, f.target + 0x6c);
+            if (record) put8(record + 0x68, byte_of({0, 1, 2, 5, 6, 9, 10, 0x80, 0xff, 100, 127}));
+        }
+        if (shape > 1 && next() % 3 == 0) memory.push_back(w16(f.referee + 8, pick({0, 0x7fff, 0x8000, 0xffff, 0x7f50, 0x8050, 0xff06, next() & 0xffff})));
+        return memory;
+    };
+    // A. Every contact value (a signed byte: 0..127 and the negative ones, which the default takes), over a few worlds and draws.
+    for (std::uint32_t contact = 0; contact < 256; ++contact)
+        for (unsigned n = 0; n < 6; ++n) {
+            auto item = call(contact, n % 2 ? 0x6c : next() % 256);
+            if (n) append(item.memory, scenario(n % 3));
+            append(item.memory, draws(s, draw_values(12), n == 5 ? 3 : far_before));
+            if (n == 5) item.answers = answer_refill;
+            add(std::move(item), "contact " + num(contact) + " world " + num(n));
+        }
+    // B. The wider register values (the routine reads its fourth argument's low byte for the switch and the whole word for the callee).
+    for (const std::uint32_t contact : {0x100u, 0x12au, 0x1ffu, 0x80000000u, 0xffffff2au, 0xffffff80u, 0x7fffffffu, 0xffffffffu, 0x00010015u, 0x0201000cu})
+        for (unsigned n = 0; n < 8; ++n) {
+            auto item = call(contact, 0xffffff6cu);
+            append(item.memory, scenario(1 + n % 2));
+            append(item.memory, draws(s, draw_values(12), far_before));
+            add(std::move(item), "wide contact " + ce::hex(contact) + " world " + num(n));
+        }
+    // C. The case bodies (and the kinds that share them): many worlds and draws each, with the refill answered in some.
+    for (const std::uint32_t contact : {42u, 43u, 44u, 45u, 46u, 47u, 95u, 96u, 97u, 48u, 49u, 50u, 35u, 12u, 36u, 21u, 56u, 41u, 1u, 19u, 33u, 34u})
+        for (unsigned n = 0; n < 900; ++n) {
+            auto item = call(contact, n % 3 == 0 ? 0x6c : n % 3 == 1 ? 0 : next() % 256);
+            append(item.memory, scenario(n % 7 == 0 ? 0 : n % 2 + 1));
+            const auto before = n % 9 == 8 ? next() % 6 : far_before;
+            append(item.memory, draws(s, draw_values(14), before));
+            if (before != far_before) item.answers = answer_refill;
+            add(std::move(item), "body " + num(contact) + " world " + num(n));
+        }
+    // D. The strictness at the extremes (the halfword wraps), with every body, no competition and the real one.
+    for (const std::uint32_t value : {0u, 1u, 0x7fffu, 0x8000u, 0x8001u, 0xffffu, 0xff06u, 0x7f51u, 0x8051u})
+        for (const std::uint32_t contact : {42u, 21u, 41u, 0x2au, 0xcu, 0x15u, 0x2eu, 19u})
+            for (unsigned n = 0; n < 6; ++n) {
+                auto item = call(contact, 0x6c);
+                append(item.memory, scenario(1));
+                item.memory.push_back(w16(f.referee + 8, value));
+                append(item.memory, draws(s, draw_values(12), far_before));
+                add(std::move(item), "strictness " + ce::hex(value) + " contact " + num(contact) + " world " + num(n));
+            }
+
+    // E. The entry's gates: no match (the referee's first word), and the pending restart the first callee (MATCH_ENG 0x101d5880, real) asks about.
+    for (const std::uint32_t contact : {42u, 0u}) {
+        auto item = call(contact, 0x6c);
+        item.memory.push_back(w32(f.referee, 0));
+        add(std::move(item), "no match contact " + num(contact));
+    }
+    for (const std::uint32_t pending : {0u, f.actor, f.target})
+        for (const std::uint32_t holder : {0u, f.actor})
+            for (const std::uint32_t contact : {42u, 0x15u}) {
+                auto item = call(contact, 0x6c);
+                item.memory.push_back(w8(f.match + 0x30dc, 1));
+                item.memory.push_back(w32(f.match + 0x30e4, pending));
+                item.memory.push_back(w32(f.match + 0xe000, holder));
+                append(item.memory, draws(s, draw_values(12), far_before));
+                add(std::move(item), "pending " + hex_address(pending) + " holder " + hex_address(holder) + " contact " + num(contact));
+            }
+    // F. The fixture rules (FRIENDLY.CPP, run for real or answered): no fixture, no record, no rules object, and the answer that counts the
+    // match as a friendly.
+    const auto fixture = r32(s, f.match + 0x3118), rules_cell = toc(s, -0x7b54);
+    for (unsigned n = 0; n < 120; ++n) {
+        const auto contact = pick({42u, 44u, 45u, 46u, 21u, 41u, 1u, 19u, 96u, 0u});
+        auto item = call(contact, 0x6c);
+        append(item.memory, scenario(1 + n % 2));
+        switch (n % 5) {
+        case 0: item.memory.push_back(w32(f.match + 0x3118, 0)); break;
+        case 1: if (fixture) item.memory.push_back(w32(fixture + 0x14, 0)); break;
+        case 2: item.memory.push_back(w32(rules_cell, 0)); break;
+        default: item.answers = {{0x10494d20, n % 5 == 3 ? 1u : 0u}}; break;
+        }
+        append(item.memory, draws(s, draw_values(14), far_before));
+        add(std::move(item), "fixture rules " + num(n % 5) + " contact " + num(contact) + " world " + num(n));
+    }
+    // G. No target (page 0 mapped and zero on both sides: the target's words read as 0): the detours and the skill bands look for it.
+    for (const std::uint32_t contact : {44u, 47u, 96u, 36u, 19u, 33u, 34u, 46u, 21u, 56u, 42u, 0u})
+        for (unsigned n = 0; n < 40; ++n) {
+            auto item = call(contact, n % 2 ? 0x6c : 0);
+            item.registers[2].second = 0;
+            item.setup = [](State& state) { state.memory.map(0, 0x10000); };
+            append(item.memory, scenario(n % 2 + 1));
+            append(item.memory, draws(s, draw_values(14), far_before));
+            add(std::move(item), "no target contact " + num(contact) + " world " + num(n));
+        }
+    // H. A low or a high modifier (f31 at its limits 0.1 and 10: the gates' bounds at their extremes; the divided gate of 1 reaches 1e5, past 0xffff).
+    for (const std::uint32_t contact : {42u, 43u, 44u, 45u, 46u, 47u, 95u, 96u, 97u, 48u, 49u, 50u, 35u, 12u, 36u, 21u, 41u, 1u, 19u})
+        for (unsigned n = 0; n < 160; ++n) {
+            auto item = call(contact, n % 3 ? 0x6c : 0);
+            append(item.memory, scenario(1));
+            const bool low = n % 2 == 0;
+            item.memory.push_back(w8(f.competition + 0x25, low ? pick({0xf0u, 0x80u, 0xe0u, 0xf8u, 0u}) : pick({0x7fu, 0x64u, 0x50u})));
+            item.memory.push_back(w8(f.competition + 0x27, pick({0u, 2u, 0x7fu})));
+            for (unsigned idx = 0; idx < 3; ++idx) item.memory.push_back(w8(f.match + 0x1c6 + idx, low ? pick({0u, 0u, 0x80u}) : 0x7f));
+            std::vector<std::uint32_t> values;
+            for (unsigned k = 0; k < 16; ++k) values.push_back(pick({0, 1, 65534, 65535, 65536, 131069, 14, 15, 99, 1000, 655349, next() % 100000}));
+            append(item.memory, draws(s, values, far_before));
+            add(std::move(item), std::string(low ? "low" : "high") + " modifier contact " + num(contact) + " world " + num(n));
+        }
+    // J. The pool refilled before each draw of a body (the generator answered): k samples before the end, so the k-th draw of the path
+    // refills. The call trace shows the site of each refill (run filtered by "refill body <contact> ": 28 cases per contact).
+    for (const std::uint32_t contact : {42u, 43u, 44u, 45u, 46u, 47u, 95u, 96u, 97u, 48u, 49u, 50u, 35u, 12u, 36u, 21u, 41u, 1u, 19u})
+        for (unsigned k = 0; k < 14; ++k)
+            for (unsigned world = 0; world < 2; ++world) {
+                auto item = call(contact, 0x6c);
+                // The first world makes every gate and body draw (values chosen to pass: 0 at the gates of the scaled rows, a non-multiple at the others).
+                append(item.memory, scenario(1));
+                item.memory.push_back(w16(f.referee + 8, 5000));
+                std::vector<std::uint32_t> values;
+                for (unsigned n = 0; n < 16; ++n) values.push_back(world == 0 ? (n % 3 == 0 ? 0u : 7u + n) : (n % 2 ? 1u : 0u));
+                append(item.memory, draws(s, values, k));
+                item.answers = answer_refill;
+                add(std::move(item), "refill body " + num(contact) + " k " + num(k) + " world " + num(world));
+            }
+    // I. The unit's table of doubles changed (the gates' constants, the exponent 1.5, the bias, the scale, the zero): zero gates (f30 = 0.0), NaN
+    // and infinite bounds, bounds past the word and bounds whose scaled draw reaches the cap.
+    {
+        const auto constants = toc(s, -0x5264);
+        struct Double { const char* name; std::uint32_t high, low; };
+        const Double doubles[] = {{"0", 0, 0}, {"1", 0x3ff00000, 0}, {"-1", 0xbff00000, 0}, {"nan", 0x7ff80000, 0}, {"inf", 0x7ff00000, 0}, {"-inf", 0xfff00000, 0},
+                                  {"1e10", 0x4202a05f, 0x20000000}, {"-1e10", 0xc202a05f, 0x20000000}, {"6553500", 0x4158fff0, 0}, {"-6553500", 0xc158fff0, 0},
+                                  {"1e7", 0x416312d0, 0}, {"100000", 0x40f86a00, 0}, {"0.5", 0x3fe00000, 0}, {"65535", 0x40efffe0, 0}};
+        for (const std::uint32_t offset : {0x00u, 0x08u, 0x10u, 0x18u, 0x20u, 0x28u, 0x30u, 0x38u, 0x40u, 0x48u, 0x50u, 0x58u, 0x68u, 0x70u, 0x78u, 0x80u, 0x88u, 0x90u, 0x98u, 0xa0u, 0xa8u})
+            for (const auto& value : doubles)
+                for (unsigned n = 0; n < 3; ++n) {
+                    static constexpr std::uint32_t contacts[] = {42, 44, 45, 47, 49, 35, 41, 1, 19, 21, 0x2a, 0xc, 43, 97, 12};
+                    const auto contact = contacts[next() % std::size(contacts)];
+                    auto item = call(contact, 0x6c);
+                    append(item.memory, scenario(1));
+                    item.memory.push_back(w32(constants + offset, value.high));
+                    item.memory.push_back(w32(constants + offset + 4, value.low));
+                    std::vector<std::uint32_t> values;
+                    for (unsigned k = 0; k < 16; ++k) values.push_back(pick({0, 1, 65534, 65535, 14, 99, 655349, 3, 5, next() % 1000}));
+                    append(item.memory, draws(s, values, far_before));
+                    add(std::move(item), "constant +" + ce::hex(offset) + " = " + value.name + " contact " + num(contact) + " world " + num(n));
+                }
+    }
+}
+
+// At the play state (a call of the foul decision) the foul judgement's objects are the decision's referee and actor, and the target the
+// first player of the other side.
+Foul play_foul(State& s) {
+    const auto referee = reg(s, 3), actor = reg(s, 4), match = r32(s, referee);
+    const std::uint32_t other = (std::uint32_t(s.memory.read<1>(actor + 0x27)) & 1) ^ 1;
+    return Foul{referee, match, r32(s, referee + 4), actor, match + rows_base + other * side_size + 3 * row_start};
+}
+
 void cases(State& s, std::vector<Case>& out) {
     Emit emit{out};
     if (s.pc == 0x1021b020) { emit.referee = reg(s, 3); setup_cases(s, emit); }
-    else if (s.pc == 0x1021b860) { emit.referee = reg(s, 3); emit.strictness = std::uint16_t(s.memory.read<2>(emit.referee + 8)); play_cases(s, emit); offside_cases(s, emit); }
+    else if (s.pc == 0x1021b860) { emit.referee = reg(s, 3); emit.strictness = std::uint16_t(s.memory.read<2>(emit.referee + 8)); play_cases(s, emit); offside_cases(s, emit); foul_cases(s, emit, play_foul(s)); }
     else if (s.pc == 0x10222290) offside_cases(s, emit);
+    else if (s.pc == 0x1021c260) {
+        const auto referee = reg(s, 3);
+        emit.referee = referee;
+        foul_cases(s, emit, Foul{referee, r32(s, referee), r32(s, referee + 4), reg(s, 4), reg(s, 5)});
+    }
     else std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
 }
 const bool registered = [] {
@@ -550,7 +792,7 @@ void print_case_counts(const std::vector<Case>& all) {
 
 // Entries whose r4-r10 at return no caller reads (tools/register_contract.py --after): the clear and ordinary constructors, the Random (its
 // callers read r3) and the decision (its caller reads none).
-constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x10222290};
+constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290};
 // The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them).
 constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}};
 // Other units' C++ the rewrite calls typed: {the original's return address, callee}.
@@ -558,7 +800,17 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021b8a4, 0x101d5880}, {0x1021b8c0, 0x101e3d50}, {0x1021b8d4, 0x10239d10}, {0x1021ba78, 0x10239d10},
     // 0x10222290: the pending restart, the players ahead, the goal area, and the unit's own Random at the scaled arms' second level.
     {0x102222dc, 0x101d5880}, {0x10222390, 0x101ee680}, {0x102225d4, 0x10239d10},
-    {0x1022278c, 0x1021b2a0}, {0x10222984, 0x1021b2a0}, {0x10222cc8, 0x1021b2a0}, {0x10222ec0, 0x1021b2a0}};
+    {0x1022278c, 0x1021b2a0}, {0x10222984, 0x1021b2a0}, {0x10222cc8, 0x1021b2a0}, {0x10222ec0, 0x1021b2a0},
+    // 0x1021c260: the pending restart, the goal area, the side, the role, the protected action, the intensity and the response, and the
+    // unit's Random at the double-form draws' second level (and the prefix's register draw).
+    {0x1021c2d4, 0x101d5880},
+    {0x1021c4d0, 0x10239d10}, {0x1021c4e4, 0x10239d10}, {0x1021c67c, 0x10239d10}, {0x1021c690, 0x10239d10}, {0x1021c73c, 0x10239d10},
+    {0x1021c8bc, 0x1021b2a0}, {0x1021c9bc, 0x10283690}, {0x1021d050, 0x1021b2a0}, {0x1021d4f4, 0x1021b2a0}, {0x1021d9ac, 0x1021b2a0},
+    {0x1021dd50, 0x1021b2a0}, {0x1021dde0, 0x10239d10}, {0x1021e268, 0x1021b2a0}, {0x1021e2fc, 0x10289560}, {0x1021e79c, 0x1021b2a0},
+    {0x1021eb40, 0x1021b2a0}, {0x1021ee80, 0x1021b2a0}, {0x1021f224, 0x1021b2a0}, {0x1021f564, 0x1021b2a0}, {0x1021f8a4, 0x1021b2a0},
+    {0x1021fbe4, 0x1021b2a0}, {0x1021ff18, 0x1021b2a0}, {0x10220128, 0x10239d10}, {0x1022025c, 0x1021b2a0}, {0x10220648, 0x1021b2a0},
+    {0x10220978, 0x1021b2a0}, {0x10220ca8, 0x1021b2a0}, {0x1022103c, 0x1021b2a0}, {0x102210d0, 0x10289560}, {0x1022154c, 0x1021b2a0},
+    {0x102219e4, 0x1021b2a0}, {0x10221d58, 0x101ee530}, {0x10221da0, 0x102865a0}, {0x10221db0, 0x10286650}, {0x10221dd4, 0x10286650}};
 }
 
 int main(int argc, char** argv) {
@@ -568,7 +820,7 @@ int main(int argc, char** argv) {
         .env_prefix = "CM_MATCH_READERS",
         .routines_file = "match_official_routines.inc",
         .family_code = family_code,
-        .routine_count = 6,
+        .routine_count = 7,
         .lists = match_official_lists,
         .code = match_official_code,
         .end_of = match_official_end,
@@ -596,6 +848,9 @@ int main(int argc, char** argv) {
     std::cout << "\npower draw succeeding at the first candidate (small +, small -, scaled +, scaled -): " << outcomes[45] << ' ' << outcomes[46] << ' ' << outcomes[47] << ' ' << outcomes[48]
               << "\nwith a passer (same classes):";
     for (unsigned n = 52; n < 73; ++n) std::cout << (n == 62 ? " |" : "") << (n == 72 ? " |" : "") << ' ' << outcomes[n];
-    std::cout << '\n';
+    std::cout << "\nfoul judgement (per body 42 43 44 45 46 47 95 96 97 48 49 50 35 12 36 21 41 1 19 default: answered 0 / non-zero):";
+    for (unsigned n = 0; n < 40; ++n) std::cout << (n % 2 ? '/' : ' ') << outcomes[outcome_foul + n];
+    std::cout << "\nfoul strictness change (-250 +200 +175 +25 none): " << outcomes[outcome_strictness] << ' ' << outcomes[outcome_strictness + 1] << ' ' << outcomes[outcome_strictness + 2] << ' '
+              << outcomes[outcome_strictness + 3] << ' ' << outcomes[outcome_strictness + 4] << "; answers 0 1 7: " << outcomes[outcome_answer] << ' ' << outcomes[outcome_answer + 1] << ' ' << outcomes[outcome_answer + 2] << '\n';
     return code;
 }

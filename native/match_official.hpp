@@ -3,14 +3,14 @@
 // {match, competition, strictness: a halfword at +8}, built by the match set-up (MATCH_ENG 0x101d1730 and
 // 0x101d25a4), consulted by the contact code (foul or advantage) and destroyed with the match.
 // Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. The three
-// match_discipline owners (0x1021bec0, 0x10221e00, 0x10223100) and 0x1021c260 are not in this header yet.
+// match_discipline owners (0x1021bec0, 0x10221e00, 0x10223100) are not in this header.
 // Dependencies still generated, called through the dispatcher: the generator's refill 0x1077b770 and the delete 0x107735a0.
 #include "guest_abi.hpp"
 #include <array>
 
 namespace cm::aot::match_official {
 using guest::Cpu;
-inline constexpr std::array<std::uint32_t, 6> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860, 0x10222290};
+inline constexpr std::array<std::uint32_t, 7> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860, 0x1021c260, 0x10222290};
 
 // 0x1021b010: clears the referee's two words (match, competition). Frameless; leaves r0 = 0 (no reader).
 void clear(Cpu&, std::uint32_t referee);
@@ -36,4 +36,11 @@ bool foul_decision(Cpu&, std::uint32_t referee, std::uint32_t actor, std::int16_
 // Leaves only r3.
 std::uint32_t offside_call(Cpu&, std::uint32_t referee, std::uint32_t side, std::uint32_t line, std::uint32_t position,
                            std::uint32_t passer);
+// 0x1021c260: the foul judgement for a contact by `actor` against `target` of kind `contact` (a signed byte; 19, 33, 34, 1, 12, 21, 35,
+// 36, 41..50, 56, 95..97 have bodies, every other value the default ending). `passed` is the fifth argument (contact 19 looks at it).
+// Writes `*hurt_out` (the contact hurt the target), `*harm_out` (severity; cleared first) and, when a foul is given, `*kind_out`. Returns 0, 1,
+// or 7 (cases 12 and 43). May change the referee's strictness (-250, +25, +175, -150). Draws from the pool in the original's order.
+// Leaves only r3.
+std::uint32_t foul_judgement(Cpu&, std::uint32_t referee, std::uint32_t actor, std::uint32_t target, std::uint32_t contact,
+                             std::uint32_t passed, std::uint32_t kind_out, std::uint32_t harm_out, std::uint32_t hurt_out);
 }

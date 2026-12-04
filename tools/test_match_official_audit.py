@@ -73,7 +73,7 @@ class MatchOfficialAudit(unittest.TestCase):
         owned = [e for e in audit.ENTRIES if audit.OWNER[e] == "match_official"]
         self.assertEqual([(e, x) for e, x, _ in listed], sorted((e, audit.END[e]) for e in owned))
         self.assertEqual({e: d for e, _, d in listed}, {e: DIGESTS[e] for e in owned})
-        self.assertEqual(audit.rewritten(), listed)  # all six routed
+        self.assertEqual(audit.rewritten(), listed)  # all seven routed
         self.assertEqual(set(audit.MATCH_OFFICIAL_HOOKED), set(owned))
         self.assertEqual(audit.REQUIRED, set(owned))
 

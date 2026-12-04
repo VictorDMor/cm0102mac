@@ -237,6 +237,21 @@ In 0x1021b860 a zero first bound (competition bias -15) draws nothing and lowers
 `cm-match-readers-checks` on states cut from ref-week (`cm-world-replay --snapshot-at 0xENTRY#N FILE`) and every reached call
 compared under `cm-world-replay --relax --check-routines`.
 
+The foul judgement 0x1021c260 (`native/match_official_foul.cpp`, block 3) is a prefix of 813 instructions, a jump through the
+98-word table at TOC -0x526c on the signed byte of the contact kind (anything else takes the default ending), and 19 case bodies
+that follow two templates, one `Row` of constants and sites per body (the numbers were derived from the listing; `row_of` is
+the table, checked against the original's 98 words). The prefix draws, in this order: the competition's rating (bound +15; 0
+costs 250 of strictness), its attack byte (bound 50 minus it; 0 adds 25 to the 175 every contact adds, so +200), a sum
+modulo 3 for the goal-area kinds, the hurt draw (the target's skill to the power 1.5, scaled by position and marker: 0 hurts it
+by 4), then the competition's and the pitch band's modifiers into f30, the fixture rules (FRIENDLY.CPP, one tier less) and f31 =
+f30 held between 0.1 and 10.0 (NaN passes). Each body's gate draws below `constant * f31` (a draw of 0 stops it) or
+`constant / f31` (a draw other than 0 stops it); a pooled draw whose bound truncates to 0 divides by zero, which the generated
+pages lower to a zero quotient (tools/compile_recomp.py quotient_free_divisions: the quotient only multiplies the divisor), so
+the draw is the sum negated (`oriented_remainder`). Cases 43 and 12 answer 7, the others 1. Bounds from a byte, or a byte plus
+a constant, can't reach the scaled arm (0x10000 and more); the gate draws and the hurt draw can (NaN, 10000/0.1) and run both
+arms. The only unreachable branch is a null match after the entry's own check. Stack contract: no reader of this routine's
+bytes in the ref-week audit, so the frame is the original's size (callees fall where the original's do) and every local is native.
+
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
 
 `MAIN.CPP` (44 routines, `tools/main_program_audit.py`, `native/main_program_*`)

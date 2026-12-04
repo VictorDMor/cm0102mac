@@ -35,7 +35,7 @@
 #include <string_view>
 #include <tuple>
 
-#if defined(CM_LEAGUE_ENGINE_COVERAGE)
+#if defined(CM_LEAGUE_ENGINE_COVERAGE) || defined(CM_MATCH_READERS_COVERAGE)
 extern "C" int __llvm_profile_write_file(void);
 extern "C" void __llvm_profile_set_filename(const char*);
 #endif
@@ -94,7 +94,7 @@ struct Inputs final : CodeFragmentBoundaryObserver {
 } inputs;
 
 void flush_child() {
-#if defined(CM_LEAGUE_ENGINE_COVERAGE)
+#if defined(CM_LEAGUE_ENGINE_COVERAGE) || defined(CM_MATCH_READERS_COVERAGE)
     __llvm_profile_write_file();
 #endif
 }
