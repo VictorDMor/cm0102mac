@@ -252,6 +252,44 @@ a constant, can't reach the scaled arm (0x10000 and more); the gate draws and th
 arms. The only unreachable branch is a null match after the entry's own check. Stack contract: no reader of this routine's
 bytes in the ref-week audit, so the frame is the original's size (callees fall where the original's do) and every local is native.
 
+## MATCH_STATS.CPP: the match record (2026-12-04, block 4 of the match readers)
+
+The unit keeps a ring of 0xdfc-byte match records in a scratch file and a 12-byte index entry per record ({club ids, the fixture's
+date halfwords}; `native/match_stats.hpp` names the record, its two team blocks, the 20-slot players, the incidents and the index).
+Five of its twelve routines are C++ (`match_stats_record.cpp`, `match_stats_store.cpp`): the entry after a match 0x1029e9e0 (build, then
+store unless a human club's match has the record's kind byte set), the store 0x1029eec0 (events summary, open, seek to the fixture's slot
+or to its bucket's next slot, write, close, the index entry), the bucket 0x1029f320 (0..3 by human managers, the flagged run, the played
+byte, the database's answer and the competition kind through a ten-word table), the record build 0x1029f920 and its sort's comparator
+0x102a0f80 (reached only through the descriptor at 0x108b8cdc that TOC -0x5180 holds). The other seven (constructor and destructor, slot
+query, record reader, fixture lookup, index load and save) are block 5.
+
+What the equivalence needed beyond the listing:
+- **Imports observe the non-volatile registers.** The checkers hash r13-r31 (and every register the import's contract names) at each
+  import, so a C++ routine whose callee chain reaches one (the store's seek, write and close) must hold the registers the original holds
+  there: r23-r31 as the original's locals (r28 is the bucket's place among the cursors, index + 4 * bucket, not the cursor), and
+  r6-r8 as the bucket leaves them (the store's seek reads r6-r10: `volatile_read` 0x7c). A relaxed trace of each side
+  (`--relax-trace`) names the first import whose inputs differ; a temporary dump of the registers at that import index found the one
+  byte (r28) in a minute.
+- **The sort.** 0x1029f920 calls QSORT4X at the original's stack pointer (its frame is the original's 0xf0 with the stmw r13 image) with r7-r10
+  as the incident loop leaves them (the glue passes r3-r10 on; the call trace compares them). The one stale-stack reader of the module
+  (0x1029fa38, 710 reads at sp+480/482, left by QSORT4X) reads two never-set halfwords of the match object, which lies in a caller's frame:
+  the rewrite reads the same fields, and ref-week's complete stack audit with the rewrite is identical to the original's, line for line
+  (the site is attributed to 0x1029f920).
+- **The caller's parameter area.** The build stores its flag byte at sp+0x117, in the caller's frame, and the checkers see the byte.
+- C++ owners the original calls in place (TACTICS 0x103b0a00, FORMATION, FINANCE...) cannot be answered on both sides of a check; a case
+  needs the real callee or another poke.
+- Two redundant tests of the bucket are dropped (the played byte again after the database call, and the rating against 0x157c when twice
+  the rating already passed 10,000); the second is a proof by arithmetic, the first by 0x100c7d00 storing nothing but its own frame.
+- A coverage build with the checker's sanitizers caught `bound - 0x10` overflowing at INT_MIN (the original wraps; the C++ now does).
+
+Checks: `cm-match-readers-checks` on `stats_after` (0x1029e9e0#1) and `stats_build` (0x1029f920#1, the nested call): 17,661 and 9,479 cases
+(the bucket's every test in order against a model written from the Ghidra C, the store's every failure with the index entry, cursor and
+wrap checked, the build over every incident code around every cut and over random team and player fields, floats at the conversion's
+limits, the comparator over every category pair), mutated runs, the call trace with argument masks, the production proof and the negative
+control; ref-week relaxed `--check-routines` on every call (49, 355 and 1,780 dispatched; the in-place builds, stores and buckets are
+the checker's); the checker's C++ coverage is 100% of lines and branches. Not verified: the match the human watches (no capture), and the
+file layer's real answers (the checker answers fopen, fseek, fwrite and fclose, the original reaches them in play).
+
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
 
 `MAIN.CPP` (44 routines, `tools/main_program_audit.py`, `native/main_program_*`)

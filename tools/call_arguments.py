@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Which of r3-r10 each routine reads before writing them, from the export's p-code.
 
-  call_arguments.py START END [--export DIR]   one "target mask" line for every routine the
-                                               code in START..END calls; bit 0 is r3
+  call_arguments.py START END [--also START END]... [--export DIR]
+                                               one "target mask" line for every routine the
+                                               code in START..END (and the --also ranges) calls;
+                                               bit 0 is r3
 
 A checker compares those registers at each call. A callee's own calls count as reads of
 what they read and it hasn't written. An indirect call or an import counts as reading all
@@ -152,17 +154,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('start', type=lambda x: int(x, 16))
     parser.add_argument('end', type=lambda x: int(x, 16))
+    parser.add_argument('--also', nargs=2, action='append', default=[], type=lambda x: int(x, 16), metavar=('START', 'END'))
     parser.add_argument('--export', type=Path, default=ROOT / '.local/current/export')
     args = parser.parse_args()
     sys.setrecursionlimit(100000)
     db = sqlite3.connect(args.export / 'instructions.sqlite')
     targets = set()
-    for address, assembly in db.execute(
-            "SELECT address, json_extract(body,'$.assembly') FROM instructions WHERE address>=? AND address<?",
-            (args.start, args.end)):
-        match = re.fullmatch(r'bl 0x([0-9a-f]+)', assembly)
-        if match:
-            targets.add(int(match[1], 16))
+    for start, end in [(args.start, args.end), *args.also]:
+        for address, assembly in db.execute(
+                "SELECT address, json_extract(body,'$.assembly') FROM instructions WHERE address>=? AND address<?",
+                (start, end)):
+            match = re.fullmatch(r'bl 0x([0-9a-f]+)', assembly)
+            if match:
+                targets.add(int(match[1], 16))
     program = Program(db)
     for target in sorted(targets):
         print(f'{target:x} {program.mask(target):02x}')

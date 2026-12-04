@@ -1,4 +1,5 @@
-// cm-match-readers-checks: the match readers' C++ (MATCH_OFFICIAL.CPP today; MATCH_STATS.CPP and WEATHER.CPP join in later blocks)
+// cm-match-readers-checks: the match readers' C++ (MATCH_OFFICIAL.CPP here, MATCH_STATS.CPP in match_readers_checks_stats.cpp; WEATHER.CPP joins
+// in a later block)
 // against their generated bodies, on the common harness (competition_engine_checks.hpp), compared under the native contract.
 // The world is a runtime snapshot taken inside a real replay with `cm-world-replay CAPTURE --relax --snapshot-at 0xENTRY#N FILE`
 // (the files under .local/benchmarks/world/match-states/): at the referee constructor's first dispatch (`setup`, ref-week) or at a
@@ -8,6 +9,8 @@
 // 0x107735a0); the typed callees (restart_still_valid, position_value_a, in_goal_area) run for real on both sides, driven by memory.
 #include "competition_engine_checks.hpp"
 #include "match_official_adapter.hpp"
+#include "match_readers_checks.hpp"
+#include "match_stats_adapter.hpp"
 #include "routine_check.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -56,6 +59,13 @@ unsigned* outcomes = [] {
     return static_cast<unsigned*>(shared);
 }();
 void count_outcome(unsigned index) { __atomic_fetch_add(&outcomes[index], 1, __ATOMIC_SEQ_CST); }
+}
+namespace cm::aot::match_readers_checks {
+ce::CaseRegistry& registry() { static ce::CaseRegistry instance; return instance; }
+void count_outcome(unsigned index) { ::count_outcome(index); }
+unsigned outcome_count(unsigned index) { return ::outcomes[index]; }
+}
+namespace {
 // The constructor's outcome 0..6 (5000, 7750, 7250, 6750, 6250, 5750, 5250) by the strictness it stored; 7 for another value.
 std::function<bool(State&)> constructor_outcome(std::uint32_t referee) {
     return [referee](State& s) {
@@ -78,7 +88,7 @@ std::function<bool(State&)> decision_outcome(std::uint32_t referee, std::uint32_
     };
 }
 
-ce::CaseRegistry registry;
+ce::CaseRegistry& registry = cm::aot::match_readers_checks::registry();
 struct Emit {
     std::vector<Case>& cases;
     std::uint32_t referee = 0, strictness = 0;
@@ -774,27 +784,50 @@ void cases(State& s, std::vector<Case>& out) {
         emit.referee = referee;
         foul_cases(s, emit, Foul{referee, r32(s, referee), r32(s, referee + 4), reg(s, 4), reg(s, 5)});
     }
-    else std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
+    else if (s.pc != 0x1029e9e0 && s.pc != 0x1029f920) std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
 }
 const bool registered = [] {
     registry.blocks.emplace_back("match official", cases);
     return true;
 }();
 
-bool family_code(std::uint32_t address) { return address >= 0x1021b010 && address < 0x10223894; }
+bool family_code(std::uint32_t address) { return (address >= 0x1021b010 && address < 0x10223894) || (address >= 0x1029e610 && address < 0x102a1064); }
+// The family spans MATCH_OFFICIAL.CPP's and MATCH_STATS.CPP's routines: each adapter answers for its own.
+bool lists_any(std::uint32_t entry) { return match_official_lists(entry) || match_stats_lists(entry); }
+bool code_any(std::uint32_t address) { return match_official_code(address) || match_stats_code(address); }
+std::uint32_t end_of_any(std::uint32_t entry) { return match_official_lists(entry) ? match_official_end(entry) : match_stats_end(entry); }
+unsigned results_any(std::uint32_t entry) { return match_official_lists(entry) ? match_official_results(entry) : match_stats_results(entry); }
+std::vector<std::uint32_t> entries_any() {
+    auto entries = match_official_entries();
+    const auto more = match_stats_entries();
+    entries.insert(entries.end(), more.begin(), more.end());
+    return entries;
+}
+std::vector<std::uint32_t> production_entries_any() {
+    auto entries = match_official_production_entries();
+    const auto more = match_stats_production_entries();
+    entries.insert(entries.end(), more.begin(), more.end());
+    return entries;
+}
+void run_original_any(State& s, std::uint32_t entry) { (match_official_lists(entry) ? match_official_run_original : match_stats_run_original)(s, entry); }
+void run_rewrite_any(State& s, std::uint32_t entry) { (match_official_lists(entry) ? match_official_run_rewrite : match_stats_run_rewrite)(s, entry); }
 void print_case_counts(const std::vector<Case>& all) {
     std::map<std::uint32_t, unsigned> per_entry;
     for (const auto& item : all) ++per_entry[item.entry];
     std::cout << "cases by entry:";
-    for (const auto entry : match_official_entries()) std::cout << ' ' << std::hex << entry << std::dec << '=' << per_entry[entry];
+    for (const auto entry : entries_any()) std::cout << ' ' << std::hex << entry << std::dec << '=' << per_entry[entry];
     std::cout << '\n';
 }
 
 // Entries whose r4-r10 at return no caller reads (tools/register_contract.py --after): the clear and ordinary constructors, the Random (its
 // callers read r3) and the decision (its caller reads none).
-constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290};
-// The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them).
-constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}};
+// MATCH_STATS' entry after a match, the store, the record build and the comparator: their callers (the match day, the store and the sort) read
+// only r3 (tools/register_contract.py --after: the store's callers read none; the sort reads r3 after its comparator).
+constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80};
+// The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them). The bucket's only caller, the store, reads r6-r10 after
+// it: its seek reaches the file layer's imports with the registers the bucket left (r6 and r7 the cells it loaded, r8 the first manager's id, r9
+// and r10 the callee's), which the import contract compares.
+constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}, {0x1029f320, 0x7c}};
 // Other units' C++ the rewrite calls typed: {the original's return address, callee}.
 constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021b8a4, 0x101d5880}, {0x1021b8c0, 0x101e3d50}, {0x1021b8d4, 0x10239d10}, {0x1021ba78, 0x10239d10},
@@ -810,7 +843,9 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021eb40, 0x1021b2a0}, {0x1021ee80, 0x1021b2a0}, {0x1021f224, 0x1021b2a0}, {0x1021f564, 0x1021b2a0}, {0x1021f8a4, 0x1021b2a0},
     {0x1021fbe4, 0x1021b2a0}, {0x1021ff18, 0x1021b2a0}, {0x10220128, 0x10239d10}, {0x1022025c, 0x1021b2a0}, {0x10220648, 0x1021b2a0},
     {0x10220978, 0x1021b2a0}, {0x10220ca8, 0x1021b2a0}, {0x1022103c, 0x1021b2a0}, {0x102210d0, 0x10289560}, {0x1022154c, 0x1021b2a0},
-    {0x102219e4, 0x1021b2a0}, {0x10221d58, 0x101ee530}, {0x10221da0, 0x102865a0}, {0x10221db0, 0x10286650}, {0x10221dd4, 0x10286650}};
+    {0x102219e4, 0x1021b2a0}, {0x10221d58, 0x101ee530}, {0x10221da0, 0x102865a0}, {0x10221db0, 0x10286650}, {0x10221dd4, 0x10286650},
+    // MATCH_STATS: the entry after a match calls the record build and the store, the store calls the bucket.
+    {0x1029eacc, 0x1029f920}, {0x1029eb08, 0x1029eec0}, {0x1029f174, 0x1029f320}};
 }
 
 int main(int argc, char** argv) {
@@ -818,18 +853,18 @@ int main(int argc, char** argv) {
         .binary = "cm-match-readers-checks",
         .description = "match reader",
         .env_prefix = "CM_MATCH_READERS",
-        .routines_file = "match_official_routines.inc",
+        .routines_file = "match_official_routines.inc and match_stats_routines.inc",
         .family_code = family_code,
-        .routine_count = 7,
-        .lists = match_official_lists,
-        .code = match_official_code,
-        .end_of = match_official_end,
-        .results = match_official_results,
-        .entries = match_official_entries,
-        .production_entries = match_official_production_entries,
-        .run_original = match_official_run_original,
-        .run_rewrite = match_official_run_rewrite,
-        .set_declining = [](bool declining) { match_official_declining = declining; },
+        .routine_count = 12,
+        .lists = lists_any,
+        .code = code_any,
+        .end_of = end_of_any,
+        .results = results_any,
+        .entries = entries_any,
+        .production_entries = production_entries_any,
+        .run_original = run_original_any,
+        .run_rewrite = run_rewrite_any,
+        .set_declining = [](bool declining) { match_official_declining = declining; match_stats_declining = declining; },
         .volatile_free = volatile_free,
         .volatile_read = volatile_read,
         .accepted = {},
@@ -839,6 +874,7 @@ int main(int argc, char** argv) {
         .print_case_counts = print_case_counts,
     };
     const int code = ce::run_checks(argc, argv, family);
+    cm::aot::match_readers_checks::print_stats_outcomes();
     std::cout << "outcome classes (setup: strictness 5000 7750 7250 6750 6250 5750 5250 other):";
     for (unsigned n = 0; n < 8; ++n) std::cout << ' ' << outcomes[n];
     std::cout << "\ndecision outcomes (kind 0x24: no foul / foul, change none -250 +175 other; then kind 0x25):";

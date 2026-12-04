@@ -34,7 +34,9 @@ first), 4 the match object as native data (measured in pairs).
   - [x] Block 2 (2026-12-04): offside 0x10222290 in production. ~318k tokens.
   - [x] Block 3 (2026-12-04): foul judgement 0x1021c260 in production (`match_official_foul.cpp`, a `Row` table per case body;
     `foul.snapshot` at 0x1021c260#300; `CM_MATCH_READERS_COVERAGE` builds the checker instrumented).
-  - [ ] Blocks 4-7 (Victor, 2026-12-04: all of them, tokens not the constraint): match record; stats store/save; match-day
+  - [x] Block 4 (2026-12-04): match record 0x1029e9e0/eec0/f320/f920 and the comparator 0x102a0f80 in production
+    (`match_stats*.cpp`, `tools/match_stats_audit.py`, `stats_after.snapshot` and `stats_build.snapshot`).
+  - [ ] Blocks 5-7 (Victor, 2026-12-04: all of them, tokens not the constraint): stats store/save; match-day
     weather; weather data/texts/news.
   - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so
     MATCH_OFFICIAL.CPP is complete.
