@@ -46,7 +46,7 @@ SWITCH_TARGETS = (
 )
 SWITCH_ROUTINES = (0x104339b0, 0x10433b80)
 SLOT_USERS = {-0x4aa4: 1, -0x4aa0: 1, -0x4a9c: 3, -0x4a98: 8, -0x4a94: 1, -0x4a90: 1}
-OWNED = (0x10433080, 0x10433410, 0x104339b0, 0x10433da0, 0x10434ad0)
+OWNED = tuple(sorted(DIGESTS))
 
 
 def export_db():
@@ -149,7 +149,7 @@ class WeatherAudit(unittest.TestCase):
         self.assertEqual(owned, list(OWNED))
         self.assertEqual([(e, x) for e, x, _ in listed], sorted((e, audit.END[e]) for e in owned))
         self.assertEqual({e: d for e, _, d in listed}, {e: DIGESTS[e] for e in owned})
-        self.assertEqual(audit.rewritten(), listed)  # all five routed
+        self.assertEqual(audit.rewritten(), listed)  # all sixteen routed
         self.assertEqual(set(audit.WEATHER_HOOKED), set(owned))
         self.assertEqual(audit.REQUIRED, set(owned))
 
@@ -160,11 +160,11 @@ class WeatherAudit(unittest.TestCase):
         audit.require_weather_hooks(0x10433, [{"address": 0x10433da0}], code)
         with self.assertRaises(ValueError):
             audit.require_weather_hooks(0x10433, [{"address": 0x10433da0}], "i_10433da0: s.step(0x10433da0); i_10433da4:")
-        # A hook after the step is refused, and so is a hook on an entry the unit does not route (the weather text).
+        # A hook after the step is refused, and so is an entry of the unit left unhooked (every one of the sixteen carries its hook).
         with self.assertRaises(ValueError):
             audit.require_weather_hooks(0x10433, [{"address": 0x10433da0}], "i_10433da0: s.step(0x10433da0); " + audit.weather_hook(0x10433da0) + " i_10433da4:")
         with self.assertRaises(ValueError):
-            audit.require_weather_hooks(0x10433, [{"address": 0x10433b80}], "i_10433b80: " + audit.weather_hook(0x10433b80) + " s.step(0x10433b80); i_10433b84:")
+            audit.require_weather_hooks(0x10433, [{"address": 0x10433b80}], "i_10433b80: s.step(0x10433b80); i_10433b84:")
 
 
 if __name__ == "__main__":

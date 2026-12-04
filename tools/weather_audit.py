@@ -4,9 +4,10 @@
 - Unit: TOC slots -0x4aa4..-0x4a90 (the unit's text pool at -0x4a98, the doubles at -0x4a9c: 0.5 and the integer bias 0x4330000080000000), bounds 0x10432540 (the constructor; VIRTUAL_STAFF.CPP's 0x104324a0 precedes it) to 0x10435878
   (ARGENTINA_AWARDS.CPP's constructor 0x10435880 follows). Two jump tables: 0x104339b0's bctr at 0x104339f8 (seven words at TOC -0x4aa0) and
   0x10433b80's at 0x10433c54 (ten words at TOC -0x4aa4). No vtable, tail call or interior entry.
-- Owners: the match-day routines (the daily drift 0x10433080, the weather of a fixture 0x10433410, its month/zone switch 0x104339b0, the postponement
-  decision 0x10433da0 and the pitch/condition code 0x10434ad0) are C++ in native/weather_routines.inc (WEATHER_ROUTINE routes, WEATHER_DRAFT only runs in
-  the check tools). The other eleven (the constructor and destructor, the file parse, the texts and the news) stay generated until their block.
+- Owners: all sixteen are C++ in native/weather_routines.inc (WEATHER_ROUTINE routes, WEATHER_DRAFT only runs in the check tools): the set-up (constructor 0x10432540,
+  destructor 0x10432690, the file load 0x10432710 and its parsers 0x10432d90/0x10432ea0), the match-day routines (the daily drift 0x10433080, the weather of a fixture
+  0x10433410, its month/zone switch 0x104339b0, the postponement decision 0x10433da0 and the pitch/condition code 0x10434ad0), the texts (0x10433b80, 0x10434eb0, the
+  news item texts 0x10435100 and 0x10435520) and the two postponement news posters (0x10434fd0, 0x104353f0).
 - The generator hooks exactly the listed entries (WEATHER_HOOKED).
 """
 import re
@@ -19,12 +20,12 @@ MODULE = (0x10432540, 0x10435878)
 TOC = 0x108bba90
 # (entry, end after the final blr, owner): the ends skip the compiler's alignment words.
 ROUTINES_WITH_OWNER = (
-    (0x10432540, 0x10432684, "generated"), (0x10432690, 0x1043270c, "generated"), (0x10432710, 0x10432d8c, "generated"),
-    (0x10432d90, 0x10432e98, "generated"), (0x10432ea0, 0x10433080, "generated"), (0x10433080, 0x10433404, "weather"),
-    (0x10433410, 0x104339b0, "weather"), (0x104339b0, 0x10433b7c, "weather"), (0x10433b80, 0x10433da0, "generated"),
-    (0x10433da0, 0x10434ad0, "weather"), (0x10434ad0, 0x10434ea4, "weather"), (0x10434eb0, 0x10434fc4, "generated"),
-    (0x10434fd0, 0x104350f4, "generated"), (0x10435100, 0x104353e4, "generated"), (0x104353f0, 0x10435514, "generated"),
-    (0x10435520, 0x10435878, "generated"),
+    (0x10432540, 0x10432684, "weather"), (0x10432690, 0x1043270c, "weather"), (0x10432710, 0x10432d8c, "weather"),
+    (0x10432d90, 0x10432e98, "weather"), (0x10432ea0, 0x10433080, "weather"), (0x10433080, 0x10433404, "weather"),
+    (0x10433410, 0x104339b0, "weather"), (0x104339b0, 0x10433b7c, "weather"), (0x10433b80, 0x10433da0, "weather"),
+    (0x10433da0, 0x10434ad0, "weather"), (0x10434ad0, 0x10434ea4, "weather"), (0x10434eb0, 0x10434fc4, "weather"),
+    (0x10434fd0, 0x104350f4, "weather"), (0x10435100, 0x104353e4, "weather"), (0x104353f0, 0x10435514, "weather"),
+    (0x10435520, 0x10435878, "weather"),
 )
 ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_OWNER)
 OWNER = {entry: owner for entry, _, owner in ROUTINES_WITH_OWNER}
@@ -53,15 +54,15 @@ def rewritten(path=INCLUDES, drafts=False):
 
 
 WEATHER_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
-# The entries the generator requires routed (the match-day five).
+# The entries the generator requires routed (all sixteen).
 REQUIRED = frozenset(entry for entry, owner in OWNER.items() if owner == "weather")
 
 
 def require_weather_index(db, path=INCLUDES):
-    """Every listed routine's original instructions are still the ones its C++ follows, and the five are routed."""
+    """Every listed routine's original instructions are still the ones its C++ follows, and all sixteen are routed."""
     routed = {entry for entry, _, _ in rewritten(path)}
     if not REQUIRED <= routed:
-        raise ValueError("WEATHER requires the five match-day routines routed")
+        raise ValueError("WEATHER requires all sixteen routines routed")
     for entry, end, expected in rewritten(path, drafts=True):
         body = routine_records(db, entry, end)
         if [r["address"] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:

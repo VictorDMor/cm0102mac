@@ -5,16 +5,21 @@
 // with the month and zone value of 0x104339b0), the pitch code is derived from it and the stadium (0x10434ad0), and the postponement
 // decision (0x10433da0) answers 0, a postponement code (5, 6, 9) or 0x12 (the club's finances).
 // Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. Dependencies still generated or
-// owned by other modules are called through the dispatcher: the pool's refill 0x1077b770, KEY_NATION 0x10191fd0 and FINANCE 0x10103510 /
-// 0x100f55b0. The other eleven routines of the unit (the file set-up, the texts and the news) are generated until their block.
+// owned by other modules are called through the dispatcher: the pool's refill 0x1077b770, KEY_NATION 0x10191fd0, FINANCE 0x10103510 / 0x100f55b0, the
+// file and formatting layers (weather_setup.cpp) and the news and text objects (weather_news.cpp, weather_texts.cpp). All sixteen routines of the unit are C++:
+// the match-day five (weather_daily.cpp, weather_fixture.cpp, weather_postpone.cpp), the set-up (weather_setup.cpp: constructor, destructor, the file
+// parse), the texts (weather_texts.cpp) and the two news posters (weather_news.cpp).
 // Names marked (inferred) come from how the values are used, not from a source of the game.
 #include "guest_abi.hpp"
 #include <array>
 
 namespace cm::aot::weather {
 using guest::Cpu;
-// The match-day routines this block owns, in address order.
+// The match-day routines (block 6), in address order.
 inline constexpr std::array<std::uint32_t, 5> entries{0x10433080, 0x10433410, 0x104339b0, 0x10433da0, 0x10434ad0};
+// The unit's other eleven (block 7): the set-up, the texts and the news.
+inline constexpr std::array<std::uint32_t, 11> setup_entries{0x10432540, 0x10432690, 0x10432710, 0x10432d90, 0x10432ea0, 0x10433b80,
+                                                            0x10434eb0, 0x10434fd0, 0x10435100, 0x104353f0, 0x10435520};
 
 // The unit's object (the game's global, found at TOC -0x7aac): where the regions and the states are.
 namespace object {
@@ -37,7 +42,8 @@ inline constexpr std::uint32_t season_start = 0x00,   // signed halfword: the da
 namespace state {
 inline constexpr std::uint32_t size = 4, unused = 0, precipitation = 1, warmth = 2, wind = 3;
 }
-// What 0x10433410 writes (four bytes; the match record keeps them at +0xdf8): the sky 0..4, the precipitation (0..3 and 5, or 6..9 for
+// What 0x10433410 writes (four bytes; the match record keeps them at +0xdf8; the unit's text routine 0x10433b80 reads byte 0 as the wind form, 0 none, 1 Breezy .. 4 Gale,
+// so "sky" below is the file's W thresholds, the wind): the sky 0..4, the precipitation (0..3 and 5, or 6..9 for
 // the frozen forms), the temperature (a signed byte) and the state's byte 3.
 namespace result {
 inline constexpr std::uint32_t size = 4, sky = 0, precipitation = 1, temperature = 2, wind = 3;
@@ -106,4 +112,42 @@ std::uint32_t postponement(Cpu&, std::uint32_t object, std::uint32_t fixture);
 // never postponed, else 0, 1, 2, 4, 8, 0x10, 0x20 or 0x40 by the weather's precipitation and temperature, the stadium's protection and size
 // and a draw-free salt (the fixture's words and day modulo 20). Returns the code.
 std::uint32_t pitch_code(Cpu&, std::uint32_t object, std::uint32_t weather, std::uint32_t fixture);
+
+// ---- the unit's set-up (weather_setup.cpp) --------------------------------------------------------------------------------------------
+// The weather file (CM3_DATA/weather.cfg, read by lines): the region count, then per region a line "id name" and four season lines "NAME: day, W.. x5,
+// P.. x5, H.. x7" (the sscanf formats are the unit's text pool's). The parse of a season line writes a region's season: the day as a halfword, then the
+// seventeen threshold bytes.
+// 0x10432540: the constructor: looks the file up through the file-spec glue (an "insert the CD" dialog until it is found: the name is two pascal strings of the
+// unit's pool interleaved, built on the frame the way the original does, so the walk over the second string reads the stack's leftover past it), clears the
+// object's three words and loads. Returns the object.
+std::uint32_t construct(Cpu&, std::uint32_t object);
+// 0x10432690: the destructor: frees the regions and the states (when set) and, for `deleting` above zero (a halfword), the object itself. Returns the object.
+std::uint32_t destroy(Cpu&, std::uint32_t object, std::uint32_t deleting);
+// 0x10432710: opens the file, reads the count, allocates the regions (0x6e bytes each) and the states (4 per slot), parses the regions and draws the initial states
+// from the pool (bytes 0-2: half of two draws below 100, byte 3: a draw modulo 3). A failure reports through the assertion and exits (the game's exit).
+void load(Cpu&, std::uint32_t object);
+// 0x10432d90: reads a region line (an id and a name) and its four season lines into `region`; 1 when every line parsed, else 0.
+std::uint32_t parse_region(Cpu&, std::uint32_t object, std::uint32_t file, std::uint32_t region);
+// 0x10432ea0: reads a season line into `season` (day halfword, then 5 + 5 + 7 bytes); 1 on success, 0 on a missing line or a short parse; a null file reports an assertion.
+std::uint32_t parse_season(Cpu&, std::uint32_t object, std::uint32_t file, std::uint32_t season);
+
+// ---- the texts (weather_texts.cpp) ----------------------------------------------------------------------------------------------------
+// 0x10433b80: the weather of the four bytes at `weather` as text into `out`: the first byte's wind form (0 none, 1..4 Breezy..Gale, other: "Invalid Wind: %d" into a
+// scratch buffer the later test of the wind text does not see), the second's precipitation form (a jump table of ten; the first is "Dry" only when no wind
+// text came), the third's temperature; joined by ", " (the wind text empty: precipitation and temperature; the precipitation text empty: wind and temperature).
+void weather_text(Cpu&, std::uint32_t self, std::uint32_t out, std::uint32_t weather);
+// 0x10434eb0: the pitch condition's text for the code (0 Normal<..>, 1 Muddy, 2 Damp, 4 Dry, 8, 0x10, 0x20, 0x40, other as 0).
+void condition_text(Cpu&, std::uint32_t self, std::uint32_t out, std::int8_t code);
+// 0x10435100 and 0x10435520: the text of a news item (the first four fields name two clubs, a player and the kind's bits) into the shared buffer and the text
+// object `gui`: with `flag` zero the first text; otherwise the one the item's bits (4, 8, 0x10 in one routine's order, 0x10, 4, 8 in the other's) choose, then both
+// clubs' names are appended.
+void news_text_a(Cpu&, std::uint32_t self, std::uint32_t item, std::int8_t flag, std::uint32_t gui);
+void news_text_b(Cpu&, std::uint32_t self, std::uint32_t item, std::int8_t flag, std::uint32_t gui);
+
+// ---- the news (weather_news.cpp) ------------------------------------------------------------------------------------------------------
+// 0x10434fd0 and 0x104353f0: file a news item of kind 2 (a match postponed) or 0x2a for the fixture's two clubs, with the competition and the reason's code, once
+// the current date is at or past the news' start date (a constant of the program). No fixture: nothing.
+// `reason` is the argument register as it stands (the item's field takes its low byte, sign-extended).
+void post_postponement(Cpu&, std::uint32_t self, std::uint32_t fixture, std::uint32_t reason);
+void post_postponement_alt(Cpu&, std::uint32_t self, std::uint32_t fixture, std::uint32_t reason);
 }

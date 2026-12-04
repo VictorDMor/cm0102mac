@@ -17,4 +17,6 @@ void print_stats_outcomes();
 void print_index_outcomes();
 // WEATHER.CPP's outcome table, printed after the run.
 void print_weather_outcomes();
+// WEATHER.CPP's set-up, texts and news outcome table (match_readers_checks_weather_setup.cpp).
+void print_weather_setup_outcomes();
 }

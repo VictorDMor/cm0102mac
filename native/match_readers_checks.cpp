@@ -836,7 +836,10 @@ void print_case_counts(const std::vector<Case>& all) {
 constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80,
                                            0x102a07b0, 0x102a0bd0,
                                            // WEATHER: the zone value (its callers are 0x10433410's own, which read r3) and the postponement decision (its callers read r3).
-                                           0x104339b0, 0x10433da0};
+                                           0x104339b0, 0x10433da0,
+                                           // WEATHER's set-up, texts and news (tools/register_contract.py --after): the destructor, the load, the season parser, the condition text, the
+                                           // posters and the news item texts have no volatile reader after them.
+                                           0x10432690, 0x10432710, 0x10432ea0, 0x10434eb0, 0x10434fd0, 0x104353f0, 0x10435100, 0x10435520};
 // The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them). The bucket's only caller, the store, reads r6-r10 after
 // it: its seek reaches the file layer's imports with the registers the bucket left (r6 and r7 the cells it loaded, r8 the first manager's id, r9
 // and r10 the callee's), which the import contract compares.
@@ -845,7 +848,9 @@ constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0
 // WEATHER (tools/register_contract.py --after): the daily drift's caller reads r5-r10 (the string copy after it, through its import), the weather of a fixture's
 // callers read r6-r10 (the screens' text routine, through its imports) and the pitch code's the same.
 constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}, {0x1029f320, 0x7c}, {0x1029e610, 0x7e}, {0x1029e970, 0x7e}, {0x1029eb20, 0x7e}, {0x1029ec40, 0x7c},
-                                              {0x1029f600, 0x60}, {0x10433080, 0x7e}, {0x10433410, 0x7c}, {0x10434ad0, 0x7c}};
+                                              {0x1029f600, 0x60}, {0x10433080, 0x7e}, {0x10433410, 0x7c}, {0x10434ad0, 0x7c},
+                                              // The constructor's callers read r5-r10, the region parser's (the load's) r3 and r7-r10 and the weather text's callers r6-r10.
+                                              {0x10432540, 0x7e}, {0x10432d90, 0x78}, {0x10433b80, 0x7c}};
 // Other units' C++ the rewrite calls typed: {the original's return address, callee}.
 constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021b8a4, 0x101d5880}, {0x1021b8c0, 0x101e3d50}, {0x1021b8d4, 0x10239d10}, {0x1021ba78, 0x10239d10},
@@ -869,7 +874,9 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     // WEATHER: the postponement decision calls the weather of a fixture, which calls the zone value at nine places.
     {0x104340d4, 0x10433410},
     {0x10433770, 0x104339b0}, {0x104337b4, 0x104339b0}, {0x104337d4, 0x104339b0}, {0x104337f4, 0x104339b0}, {0x10433814, 0x104339b0},
-    {0x10433834, 0x104339b0}, {0x10433854, 0x104339b0}, {0x10433874, 0x104339b0}, {0x10433884, 0x104339b0}};
+    {0x10433834, 0x104339b0}, {0x10433854, 0x104339b0}, {0x10433874, 0x104339b0}, {0x10433884, 0x104339b0},
+    // WEATHER's set-up: the constructor calls the load, the load the region parser and that the season parser four times.
+    {0x1043266c, 0x10432710}, {0x104329d0, 0x10432d90}, {0x10432e08, 0x10432ea0}, {0x10432e28, 0x10432ea0}, {0x10432e48, 0x10432ea0}, {0x10432e68, 0x10432ea0}};
 }
 
 int main(int argc, char** argv) {
@@ -879,7 +886,7 @@ int main(int argc, char** argv) {
         .env_prefix = "CM_MATCH_READERS",
         .routines_file = "match_official_routines.inc, match_stats_routines.inc and weather_routines.inc",
         .family_code = family_code,
-        .routine_count = 24,
+        .routine_count = 35,
         .lists = lists_any,
         .code = code_any,
         .end_of = end_of_any,
@@ -901,6 +908,7 @@ int main(int argc, char** argv) {
     cm::aot::match_readers_checks::print_stats_outcomes();
     cm::aot::match_readers_checks::print_index_outcomes();
     cm::aot::match_readers_checks::print_weather_outcomes();
+    cm::aot::match_readers_checks::print_weather_setup_outcomes();
     std::cout << "outcome classes (setup: strictness 5000 7750 7250 6750 6250 5750 5250 other):";
     for (unsigned n = 0; n < 8; ++n) std::cout << ' ' << outcomes[n];
     std::cout << "\ndecision outcomes (kind 0x24: no foul / foul, change none -250 +175 other; then kind 0x25):";

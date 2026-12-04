@@ -42,7 +42,10 @@ first), 4 the match object as native data (measured in pairs).
     (`weather*.cpp`, `tools/weather_audit.py`, `weather_postpone.snapshot` at 0x10433da0#1 and `weather_drift.snapshot` at 0x10433080#1,
     the latter cut with `CM_WEATHER_ORIGINAL=1` because game_unit calls the routine in place). `--check-routines-corrupted` on 0x10433da0 alone
     is not caught: its first call only writes dead stack, where the spoil lands; the family checker's `--corrupt` catches it.
-  - [ ] Block 7 (Victor, 2026-12-04: tokens not the constraint): weather data/texts/news (the other eleven routines of WEATHER.CPP).
+  - [x] Block 7 (2026-12-04): weather set-up, texts and news, the other eleven routines of WEATHER.CPP (16/16): `weather_setup.cpp`,
+    `weather_texts.cpp`, `weather_news.cpp`, `match_readers_checks_weather_setup.cpp` (3,005 cases; no capture reaches any of the eleven,
+    census 0 on ref-week and derby-squad). All routed; WEATHER.CPP complete. The checker's
+    `weather.cfg` is read from `.local/benchmarks/world/weather.cfg` (a copy of the installed game's Data/weather.cfg, via CM_WEATHER_CFG).
   - [ ] Typed calls from the C++ callers of MATCH_OFFICIAL/MATCH_STATS/WEATHER (they still go through the dispatcher; their checkers
     answer these targets by address, so each caller's checker changes with it).
   - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so

@@ -4815,8 +4815,10 @@ target_sources(cm_aot PRIVATE ${CM_MATCH_OFFICIAL_SOURCES})
 file(GLOB CM_MATCH_STATS_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_stats*.cpp")
 list(FILTER CM_MATCH_STATS_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_STATS_SOURCES})
-# WEATHER.CPP's match-day weather (tools/weather_audit.py): the daily drift, the weather of a fixture with its zone value, the postponement decision and the
-# pitch code (five of sixteen routines); the checker's states weather_postpone (0x10433da0#1) and weather_drift (0x10433080#1) join the family's.
+# WEATHER.CPP (tools/weather_audit.py), all sixteen routines: the set-up (constructor, destructor, the file load and its parsers), the match-day weather (the daily
+# drift, the weather of a fixture with its zone value, the postponement decision and the pitch code), the texts and the postponement news; the checker's states
+# weather_postpone (0x10433da0#1) and weather_drift (0x10433080#1) join the family's. The checker reads the installed game's weather file when CM_WEATHER_CFG names
+# it (the tests set it to ${CM_BENCHMARK_DIR}/world/weather.cfg, a copy of the game's Data/weather.cfg kept under .local, never committed).
 file(GLOB CM_WEATHER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/weather*.cpp")
 list(FILTER CM_WEATHER_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_WEATHER_SOURCES})
@@ -4857,6 +4859,8 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
         add_test(NAME match_readers_production_${state} COMMAND cm-match-readers-checks ${CM_MATCH_READERS_WORLD} --production)
         # The negative control (exit 0 when the deliberately wrong rewrite is caught).
         add_test(NAME match_readers_control_${state} COMMAND cm-match-readers-checks ${CM_MATCH_READERS_WORLD} --corrupt)
+        set_tests_properties(match_readers_equivalence_${state} match_readers_production_${state} match_readers_control_${state}
+                             PROPERTIES ENVIRONMENT "CM_WEATHER_CFG=${CM_BENCHMARK_DIR}/world/weather.cfg")
     endforeach()
     # The trace control: the destructor's call of delete, with its argument spoiled, must be a finding (the wrong order and count kinds
     # need two traced sites in one call, which these entries do not have: the control's own exit code is not asked).

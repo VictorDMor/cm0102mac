@@ -1655,7 +1655,7 @@ the parent has used them, so anything reading files in the checker's own process
 `.local/benchmarks/ui/save-info` is the capture for the save information screen, recorded with
 `tools/game_driver.py` on a copy of the reference save: load dialog, pick a file, Info, Ok, twice, cancel.
 
-## WEATHER.CPP: the match-day weather (2026-12-04, block 6 of the match readers)
+## WEATHER.CPP: the match-day weather, the set-up, the texts and the news (2026-12-04, blocks 6 and 7 of the match readers: 16 of 16)
 
 The unit holds a table of 0x6e-byte regions (four seasons of 0x13 bytes: a start day, then thresholds for the sky, the precipitation and the
 temperature's zone), one 4-byte state per club-or-region slot, and the region count (`native/weather.hpp` names them). Five of its sixteen
@@ -1664,8 +1664,8 @@ by half of their sum with a draw below 100 and stay within 0..100; byte 3 is red
 (four bytes: sky, precipitation, temperature, wind; the locator is the stadium's, else the home club's stadium's, else its nation's; the region its
 index names, else the owner's locator's, else the first; the season by the day), the zone value 0x104339b0 (the day times the zone modulo a zone
 constant, then 0.8 of it from 10 for category-2 fixtures), the postponement decision 0x10433da0 (0, 5, 6, 9 or 0x12) and the pitch code 0x10434ad0.
-The other eleven (constructor and destructor, the file parse, the texts and the news) are block 7. Callers still reach the five through the
-dispatcher (game_unit, match_eng_setup_run and match_stats_record call them with `c.call`); the C++ here calls its own routines typed.
+The other eleven (constructor and destructor, the file parse, the texts and the news) are block 7, below. Callers still reach the sixteen through the
+dispatcher (game_unit, match_eng_setup_run, match_stats_record and the news delegates call them with `c.call`); the C++ here calls its own routines typed.
 
 What the equivalence needed beyond the listing:
 - **Stack contract** (`tools/stack_contract.py module WEATHER.CPP`, ref-week): the unit's three readers all read the fixture row's halfword +0x2a (0x1043355c,
@@ -1697,6 +1697,58 @@ Mutated runs, call trace with argument masks, the production proof and the negat
 regions and branches of the three files. ref-week relaxed `--check-routines` on every call (7, 808, 453, 404; the zone value is in place):
 0 differences; `replay_sweep pair CM_WEATHER_ORIGINAL --relaxed` MATCH. Not verified: the match the human watches (no capture), the null-fixture reads (the
 harness maps no null page, so those cases fault alike on both sides: `--null-page` is not part of the tests).
+
+### WEATHER.CPP, the set-up, the texts and the news (2026-12-04, block 7: the unit's other eleven routines)
+
+`native/weather_setup.cpp` (the constructor 0x10432540, the destructor 0x10432690, the file load 0x10432710 and its two parsers 0x10432d90 and 0x10432ea0),
+`weather_texts.cpp` (the weather text 0x10433b80, the condition text 0x10434eb0, the two news item texts 0x10435100 and 0x10435520: one body over a
+`NewsTextLayout` per routine, because they differ in registers, return addresses and the order of the bit tests) and `weather_news.cpp` (the postponement
+posters 0x10434fd0 and 0x104353f0, one body shifted by 0x420 bytes). The file is `Data/weather.cfg` (pool +0x37, +0x40): a region count, then per region a line
+"id name" and four "NAME: day, W.. x5, P.. x5, H.. x7" lines (the unit's pool holds the scan formats), read by the game's line reader (tab, CR and space skipped
+before a line has a character, '#' to the end of the line, LF ends a line). A season is stored as a day halfword and seventeen bytes; the initial states draw
+seven samples per slot (bytes 0-2: half of the two draws' remainders below 100, truncated toward zero; byte 3: one draw modulo 3). The result byte 0 the texts
+switch on is the wind form (0 none, 1..4 Breezy..Gale), byte 1 the precipitation (jump table of ten: 4 is the invalid form), byte 2 the temperature: the names
+`sky` and `wind` in `weather.hpp` are inferred from the thresholds and are the wrong way round for the texts.
+
+What the equivalence needed beyond the listing:
+- **No capture reaches any of the eleven** (`replay_sweep census`, and `cm-world-replay --relax --census` on ref-week, derby-squad: 0; multi-week and
+  derby-from-table fail before they could), so the stack contract of this block comes from no capture. Each frame keeps the original's size and save image;
+  everything a callee reads or writes through a pointer is guest memory at the original's offset: the scan's thirteen stack words and nineteen outputs in the season
+  parser (sp+0x38.. and 0x70..0xe0), the line buffers, the FSSpec and the name in the constructor, the wind, precipitation and scratch buffers of the weather text
+  (sp+0x420, 0x22c, 0x38) and the copy's three stack words in the news texts, the news item at sp+0x40 of the posters. The weather text tests the wind text's first
+  byte also when no arm wrote it (an invalid wind byte), so a stale byte there is read where the original reads it.
+- **The constructor's name walk** is the MATCH_STATS one: the two pascal strings (TOC -0x4a94, -0x4a90: 15 and 16 characters) are copied into the frame and the
+  second's copy is walked to its first zero byte; it has sixteen characters and the byte after the copy (sp+0x59) was never written, so the walk and r26 follow the
+  stack's leftover. The cases poke that byte; the model of the name and of r26 reads the pool's bytes.
+- **Registers the callers read**: the constructor's callers read r5-r10 (`volatile_read` 0x7e), and what they see is what the load's last callee, the file's close,
+  passes on: r4-r6 are the last slot's byte 3 remainder, the high word of the division by 3's product and the sum (the load sets them, which the first run of the
+  family's constructor case caught); the region parser's caller (the load) reads r3 and r7-r10 (0x78), the weather text's callers r6-r10 (0x7c); the others'
+  callers read nothing. The calls that take arguments past r3 (the text object's append reads r6, which holds the club's record) are set as the original does: the
+  call trace compared them. The load's r18-r31 at each call (r20 the last remainder, r27-r29 the division constants once the regions are read) and the
+  constructor's r26-r31 are the original's.
+- **Checker environment.** The generated original reaches the file spec glue by import name only (`Case::import_service`); the game's own `fgetc` and line reader run
+  for real over a FILE record the case builds in scratch (mode bits that make it readable, the buffer, the count, the error flag set so that the buffer's end reads as
+  end of file; the stream routines 0x1077fa50 and 0x10775ad0 need nothing else). A failure reports and exits: the harness ends a run at the exit with no
+  expectation, so the load's cases end at the report's dialog (`Case::exits` on 0x10769b60) where the expectation reads the recorded report (its line) and the file
+  layer's calls, and a second flavour of each failure runs on to the exit for the call trace. The array allocator answers null for a size of zero, so a count or a
+  number of slots of zero is an allocation failure. The call trace and the mutations sample the first cases of an entry: the cases are ordered so that those reach every
+  call site (the failures and the pool refills first, a head of weather texts covering each arm).
+
+Checks: `cm-match-readers-checks` on `weather_postpone` (CM_WEATHER_CFG names a copy of the game's weather file under `.local/benchmarks/world/`): 3,005 cases for the
+eleven (constructor 10, destructor 60, load 69, region 63, season 238, weather text 1,743, condition text 282, the news texts 204 each, the posters 66 each), each
+outcome class reached. The expectations are independent of the rewrite: the data lines of the real file by a host model of the line reader (a char machine from its
+listing), host sscanf over the unit's own formats for every line (all 4 x 44 real season lines, every cut of a line, a missing colon or comma, letters, extra fields,
+a null file), the region table and the initial states from a model of the draws (controlled samples, negative sums with a negative salt cell, the pool refilled at each
+draw), the constructor's spec names and r26 against a model of the stack's leftover walk, every precipitation, wind, temperature and condition byte against literal texts
+rendered by a host formatter, and the news calls (type, the four fields, the filing under both clubs, the copy's format and arguments over the clubs' and players'
+records, the text object's calls) against the listing; real flavours run the game's own library and news routines on both sides. Mutated runs, the call trace with
+argument masks (131 sites, 0 findings: the trace found two real defects while the block was written, a wrong return address and a missing r6), the production proof
+(35 entries) and the negative controls pass. Dispatched call sites never seen: the file-spec glue (one side only), the destructor's two `free` calls (in place on both
+sides), and the five `close` calls after an exit (the game's exit never returns). Coverage build: 100% of lines of `weather_texts.cpp` and `weather_news.cpp`, 98.6% of
+`weather_setup.cpp` (the three lines are that `close` after the exit); the three branches missed are the same dead arm, the last result normalised to 0/1 after the
+four season parsers all answered non-zero, and the end of the news text's choice loop, whose last row always ends it. ref-week: `replay_sweep pair CM_WEATHER_ORIGINAL
+--relaxed` MATCH. Not verified: the real file layer, the real text object and the callers' own typed calls (the news delegates and the generated callers reach these
+through the dispatcher or in place); the match debugger's world (`match_debugger_factory` builds the weather object with the original constructor).
 
 ## MATCH_ENG.CPP: the match object and its tick
 
