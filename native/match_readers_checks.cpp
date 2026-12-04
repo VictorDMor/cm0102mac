@@ -823,11 +823,16 @@ void print_case_counts(const std::vector<Case>& all) {
 // callers read r3) and the decision (its caller reads none).
 // MATCH_STATS' entry after a match, the store, the record build and the comparator: their callers (the match day, the store and the sort) read
 // only r3 (tools/register_contract.py --after: the store's callers read none; the sort reads r3 after its comparator).
-constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80};
+// The index's load (its one caller, the constructor, reads r3 only) and save (its caller reads nothing).
+constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80,
+                                           0x102a07b0, 0x102a0bd0};
 // The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them). The bucket's only caller, the store, reads r6-r10 after
 // it: its seek reaches the file layer's imports with the registers the bucket left (r6 and r7 the cells it loaded, r8 the first manager's id, r9
 // and r10 the callee's), which the import contract compares.
-constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}, {0x1029f320, 0x7c}};
+// MATCH_STATS' lifecycle (tools/register_contract.py --after, the callers outside the unit): the constructor and the destructor leave r5-r10 read (SETUP
+// spills them), the slot query r5-r10 (screens), the record reader r6-r10, the fixture lookup r9-r10.
+constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}, {0x1029f320, 0x7c}, {0x1029e610, 0x7e}, {0x1029e970, 0x7e}, {0x1029eb20, 0x7e}, {0x1029ec40, 0x7c},
+                                              {0x1029f600, 0x60}};
 // Other units' C++ the rewrite calls typed: {the original's return address, callee}.
 constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021b8a4, 0x101d5880}, {0x1021b8c0, 0x101e3d50}, {0x1021b8d4, 0x10239d10}, {0x1021ba78, 0x10239d10},
@@ -845,7 +850,9 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x10220978, 0x1021b2a0}, {0x10220ca8, 0x1021b2a0}, {0x1022103c, 0x1021b2a0}, {0x102210d0, 0x10289560}, {0x1022154c, 0x1021b2a0},
     {0x102219e4, 0x1021b2a0}, {0x10221d58, 0x101ee530}, {0x10221da0, 0x102865a0}, {0x10221db0, 0x10286650}, {0x10221dd4, 0x10286650},
     // MATCH_STATS: the entry after a match calls the record build and the store, the store calls the bucket.
-    {0x1029eacc, 0x1029f920}, {0x1029eb08, 0x1029eec0}, {0x1029f174, 0x1029f320}};
+    {0x1029eacc, 0x1029f920}, {0x1029eb08, 0x1029eec0}, {0x1029f174, 0x1029f320},
+    // The constructor calls the index's load.
+    {0x1029e75c, 0x102a07b0}};
 }
 
 int main(int argc, char** argv) {
@@ -875,6 +882,7 @@ int main(int argc, char** argv) {
     };
     const int code = ce::run_checks(argc, argv, family);
     cm::aot::match_readers_checks::print_stats_outcomes();
+    cm::aot::match_readers_checks::print_index_outcomes();
     std::cout << "outcome classes (setup: strictness 5000 7750 7250 6750 6250 5750 5250 other):";
     for (unsigned n = 0; n < 8; ++n) std::cout << ' ' << outcomes[n];
     std::cout << "\ndecision outcomes (kind 0x24: no foul / foul, change none -250 +175 other; then kind 0x25):";

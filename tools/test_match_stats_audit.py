@@ -145,10 +145,10 @@ class MatchStatsAudit(unittest.TestCase):
         owned = [e for e in audit.ENTRIES if audit.OWNER[e] == "match_stats"]
         self.assertEqual([(e, x) for e, x, _ in listed], sorted((e, audit.END[e]) for e in owned))
         self.assertEqual({e: d for e, _, d in listed}, {e: DIGESTS[e] for e in owned})
-        self.assertEqual(audit.rewritten(), listed)  # all five routed
+        self.assertEqual(audit.rewritten(), listed)  # all twelve routed
         self.assertEqual(set(audit.MATCH_STATS_HOOKED), set(owned))
         self.assertEqual(audit.REQUIRED, set(owned))
-        self.assertEqual(sorted(owned), [0x1029e9e0, 0x1029eec0, 0x1029f320, 0x1029f920, 0x102a0f80])
+        self.assertEqual(sorted(owned), sorted(audit.ENTRIES))
 
     def test_hooks(self):
         with closing(export_db()) as db:
@@ -157,9 +157,11 @@ class MatchStatsAudit(unittest.TestCase):
         audit.require_match_stats_hooks(0x1029f, [{"address": 0x1029f920}], code)
         with self.assertRaises(ValueError):
             audit.require_match_stats_hooks(0x1029f, [{"address": 0x1029f920}], "i_1029f920: s.step(0x1029f920); i_1029f924:")
-        # An entry of the unit that stays generated carries no hook.
+        # Every entry of the unit carries its hook once, before its first step: a hook after the step, or a missing one, is refused.
         with self.assertRaises(ValueError):
-            audit.require_match_stats_hooks(0x1029f, [{"address": 0x1029f600}], "i_1029f600: " + audit.match_stats_hook(0x1029f600) + " s.step(0x1029f600): i_1029f604:")
+            audit.require_match_stats_hooks(0x1029f, [{"address": 0x1029f600}], "i_1029f600: s.step(0x1029f600); " + audit.match_stats_hook(0x1029f600) + " i_1029f604:")
+        with self.assertRaises(ValueError):
+            audit.require_match_stats_hooks(0x1029f, [{"address": 0x1029f600}], "i_1029f600: s.step(0x1029f600); i_1029f604:")
 
 
 if __name__ == "__main__":

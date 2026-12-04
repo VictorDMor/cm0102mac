@@ -4809,8 +4809,9 @@ endif()
 file(GLOB CM_MATCH_OFFICIAL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_official*.cpp")
 list(FILTER CM_MATCH_OFFICIAL_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_OFFICIAL_SOURCES})
-# MATCH_STATS.CPP's match record store (tools/match_stats_audit.py): the entry after a match, the store, the bucket, the record build and its
-# incidents' comparator; the checker's states stats_after (0x1029e9e0#1) and stats_build (0x1029f920#1, #200) join the family's.
+# MATCH_STATS.CPP's match record store (tools/match_stats_audit.py): all twelve routines, the record (the entry after a match, the store, the bucket,
+# the record build, the incidents' comparator) and the store's lifecycle (constructor, destructor, slot query, record reader, fixture lookup, the index's
+# load and save); the checker's states stats_after (0x1029e9e0#1) and stats_build (0x1029f920#1, #200) join the family's.
 file(GLOB CM_MATCH_STATS_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_stats*.cpp")
 list(FILTER CM_MATCH_STATS_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_STATS_SOURCES})
@@ -4824,10 +4825,10 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
 endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
    AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
-    # Which of r3-r10 each call in the unit's referee entries and the offside call (0x1021b010..0x10223100) and MATCH_STATS.CPP's (0x1029e9e0..0x102a1064) reads: the call trace compares them.
+    # Which of r3-r10 each call in the unit's referee entries and the offside call (0x1021b010..0x10223100) and MATCH_STATS.CPP's (0x1029e610..0x102a1064) reads: the call trace compares them.
     set(CM_MATCH_READERS_MASKS "${CMAKE_CURRENT_BINARY_DIR}/match_readers_masks.txt")
     add_custom_command(OUTPUT "${CM_MATCH_READERS_MASKS}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223100 --also 0x1029e9e0 0x102a1064 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223100 --also 0x1029e610 0x102a1064 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
         DEPENDS "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" VERBATIM)
     add_custom_target(cm-match-readers-masks DEPENDS "${CM_MATCH_READERS_MASKS}")
     add_dependencies(cm-match-readers-checks cm-match-readers-masks)

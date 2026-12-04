@@ -36,8 +36,12 @@ first), 4 the match object as native data (measured in pairs).
     `foul.snapshot` at 0x1021c260#300; `CM_MATCH_READERS_COVERAGE` builds the checker instrumented).
   - [x] Block 4 (2026-12-04): match record 0x1029e9e0/eec0/f320/f920 and the comparator 0x102a0f80 in production
     (`match_stats*.cpp`, `tools/match_stats_audit.py`, `stats_after.snapshot` and `stats_build.snapshot`).
-  - [ ] Blocks 5-7 (Victor, 2026-12-04: all of them, tokens not the constraint): stats store/save; match-day
-    weather; weather data/texts/news.
+  - [x] Block 5 (2026-12-04): the store's lifecycle, queries and the index in the save (7 routines): MATCH_STATS.CPP complete,
+    12/12 (`match_stats_index.cpp`, `match_stats_persist.cpp`; no capture reaches them, controlled cases only).
+  - [ ] Blocks 6-7 (Victor, 2026-12-04: all of them, tokens not the constraint): match-day weather (`brief-block6.md`);
+    weather data/texts/news.
+  - [ ] Typed calls from the C++ callers of MATCH_OFFICIAL/MATCH_STATS (they still go through the dispatcher; their checkers
+    answer these targets by address, so each caller's checker changes with it).
   - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so
     MATCH_OFFICIAL.CPP is complete.
   - multi-week relaxed faults at 0x8 after ~1.4 s (the same point the 2026-12-03 inventory saw; not a regression).

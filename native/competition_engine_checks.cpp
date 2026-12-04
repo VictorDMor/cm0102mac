@@ -82,10 +82,12 @@ std::map<std::uint32_t, std::uint64_t> unlisted_cases;  // cases of entries with
 std::map<std::uint32_t, std::uint64_t> observed_calls;
 unsigned clocks = 0;
 
+extern const std::function<bool(State&, const std::string&)>* case_import_service;
 struct Inputs final : CodeFragmentBoundaryObserver {
     void enter(const State&, std::uint32_t, bool) override {}
     void leave(State&, std::uint32_t, bool) override {}
     bool import_fixture(State& s, const char* name) override {
+        if (case_import_service && *case_import_service && (*case_import_service)(s, name)) return true;
         if (std::string_view(name) != "CarbonLib::Microseconds") return false;
         s.memory.write<8>(s.r<4>(12), 1000000000ULL + 1000000ULL * ++clocks);
         s.pc = s.r<4>(4128);
@@ -248,6 +250,8 @@ const std::vector<Case::NthAnswer>* case_nth_answers = nullptr;
 // Dispatches of each routine with an nth answer, in this process: every compared run is a fresh child.
 std::map<std::uint32_t, unsigned> nth_dispatches;
 const std::vector<Case::Poke>* case_pokes = nullptr;
+const std::function<bool(State&)>* case_service = nullptr;
+const std::function<bool(State&, const std::string&)>* case_import_service = nullptr;
 // How many times each answered entry has been dispatched in the run of the child that counts (the parent never does).
 std::map<std::uint32_t, unsigned> answer_uses, exit_uses;
 const std::vector<std::pair<std::uint32_t, unsigned>>* case_exits = nullptr;
@@ -741,6 +745,8 @@ void run_cases(State& s, std::mt19937& random) {
         exit_uses.clear();
         case_exits = &item.exits;
         case_pokes = &item.pokes;
+        case_service = &item.service;
+        case_import_service = &item.import_service;
         case_verify = &item.verify;
         if (options.verify_rewrite) {
             // --verify-rewrite: only the C++ side of each case with expectations runs (in a child), and its `verify` is checked:
@@ -786,6 +792,8 @@ void run_cases(State& s, std::mt19937& random) {
         case_answered_checked = nullptr;
         case_exits = nullptr;
         case_pokes = nullptr;
+        case_service = nullptr;
+        case_import_service = nullptr;
         case_verify = nullptr;
     }
     s.registers = saved;
@@ -884,6 +892,8 @@ int run_checks(int argc, char** argv, const Family& family) {
                 target.pc = target.r<4>(4128);
                 return true;
             }
+            // A case's service for the file or archive layer's imports (Case::service), before anything else of the case's.
+            if (case_service && *case_service && !(routine_checker && routine_checker->wants(target.pc)) && (*case_service)(target)) return true;
             // A case's answers for another module's routine, given on both sides. A routine
             // under check is never answered: its C++ doesn't come through here, so only the
             // original would get the answer.

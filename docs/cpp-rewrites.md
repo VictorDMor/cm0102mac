@@ -290,6 +290,51 @@ control; ref-week relaxed `--check-routines` on every call (49, 355 and 1,780 di
 the checker's); the checker's C++ coverage is 100% of lines and branches. Not verified: the match the human watches (no capture), and the
 file layer's real answers (the checker answers fopen, fseek, fwrite and fclose, the original reaches them in play).
 
+### MATCH_STATS.CPP, the store's lifecycle (2026-12-04, block 5: the unit's other seven routines, 12 of 12)
+
+`native/match_stats_index.cpp` (the constructor 0x1029e610, the destructor 0x1029e970, the slot query 0x1029eb20, the record reader 0x1029ec40,
+the fixture lookup 0x1029f600) and `native/match_stats_persist.cpp` (the index's load 0x102a07b0 and save 0x102a0bd0, one routine over two
+`Plan` tables: they are 93% the same listing). The index object is `{entries, count, four cursors, saved word, capacity}`; a new one has
+count = capacity and cursors at 0, a quarter, a half and three quarters of it (the shifts and carries are truncating divisions, wrapping
+for a negative capacity); the save writes the member (name at pool +0x85) as count, entries (12 bytes each), cursors, capacity, saved word.
+
+What the equivalence needed beyond the listing:
+- **No capture reaches any of the seven** (`tools/replay_sweep.py census` on ref-week and multi-week; `stack_contract.py module MATCH_STATS.CPP`
+  still names only the record build's one reader), so the stack contract of this block comes from no capture. Each frame keeps the original's
+  size and save image; two things are read from the stack as the original does: the constructor's name walk (below) and the fixture lookup's
+  iterator, which lives at the frame's sp+0x50 with the ninth and tenth arguments of FIX_MAN's lookup at sp+0x38/0x3c (the callee reads them)
+  and the iterator's word +4 copied to +0xc (the cursor) before the walk.
+- **The scratch file's name** is two pascal strings interleaved (TOC -0x516c and -0x5170, 16 + 15 characters, length byte 31). The original copies
+  them into its frame (17 and 16 bytes) and walks the first copy to its first zero byte; the copy ends one byte short of that byte (sp+0xd1), which
+  nobody writes, so the walk, and r22 (which the callees save), follow the stack's leftover. The rewrite makes the copies and the walk as the
+  original does. The CD is asked for in a loop until `FSMakeFSSpec` (the glue 0x1077fee0, whose result is a short; the original reloads r2 from sp+0x14,
+  where the glue saved it) answers 0.
+- **Registers the callers read.** SETUP spills r5-r10 after the constructor and destructor, screens after the slot query (r5-r10), the record reader
+  (r6-r10) and the fixture lookup (r9, r10): `volatile_read` masks 0x7e, 0x7e, 0x7e, 0x7c, 0x60 in `match_readers_checks.cpp`. Each routine sets
+  every r3-r10 the original sets, where it sets it, so the leftovers (r9 = the capacity of the query, r8-r10 = the pool words the constructor
+  loads for its copy) match. The load's and save's callers read nothing (r3 only, for the constructor's call).
+- **The checker's environment.** The generated original reaches some callees without a dispatch: `fread` (0x10775fe0 inlines its wrapper, so only
+  0x10776000 is dispatched), the file-spec glue (only its import name `CarbonLib::FSMakeFSSpec` shows, so `Case::import_service` serves it by name) and
+  the list iterator's constructor, `next` and destructor (run in place, with each node's release answered by the harness). The lifecycle's cases serve
+  the file layer, the zip layer, the glue and FIX_MAN's lookup per case (`Case::service`: `match_readers_checks_index.cpp`), record what the routine
+  passes (arguments, written bytes, stack words) and check the serialization against a model of the member's bytes.
+- 0x10739de0's modes: the constructor opens "wb" (pool +0x7b), the reader "rb" (+0x7e), the store "r+b" (+0x81).
+- A failed allocation in the constructor, and a save whose member cannot be opened, end in the game's exit (0x1076f7d0): the harness compares the
+  memory and the calls up to the exit, and the case's own expectation does not run.
+- The family harness compares the arguments a callee reads, not r13-r31, at each call (the replays' import comparison does, and no capture reaches
+  these seven). The lifecycle's service therefore writes r13-r31 at every call it serves into guest scratch memory, which the two sides' memory
+  comparison sees (a sabotaged r22, r26, r28, r29 or r27 is caught; 20 deliberate wrong rewrites were each caught).
+
+Checks: `cm-match-readers-checks` on `stats_after`: 1,679 cases for the seven (slot query 542, record reader 810, fixture lookup 98, destructor 40,
+constructor 48, load 46, save 95), every outcome class reached: each slot-query result and its date and club-order variants, the reader's every
+failure, the lookup's rows found first or later or none, the constructor's CD retries, load that fails at each transfer and then makes a new
+index, allocation, open and write failures and the stack's leftover lengthening the name's walk, every short transfer of the load and the save with
+the serialized bytes compared with a model; mutated runs, the call trace with argument masks, the production proof and the negative controls.
+Coverage build: 100% of lines, regions and branches of `match_stats_index.cpp` and `match_stats_persist.cpp`. ref-week: the pair MATCH. Real
+calls: multi-week (3 slot queries) and derby-from-table (1 record read) reach the lifecycle before they stop at an unmapped access that the original
+makes alike; the checker found 0 differences in them. Not verified: the file layer's and the zip layer's real behaviour (answered), FIX_MAN's real
+lookup (the harness answers it), the callers' own typed calls (the C++ callers still reach these through the dispatcher).
+
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
 
 `MAIN.CPP` (44 routines, `tools/main_program_audit.py`, `native/main_program_*`)

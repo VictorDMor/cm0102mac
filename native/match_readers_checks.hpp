@@ -12,6 +12,7 @@ ce::CaseRegistry& registry();
 // MATCH_OFFICIAL's use 0..299, MATCH_STATS' 300..511.
 void count_outcome(unsigned index);
 unsigned outcome_count(unsigned index);
-// MATCH_STATS.CPP's outcome table, printed after the run.
+// MATCH_STATS.CPP's outcome table, printed after the run (the record's and the store lifecycle's).
 void print_stats_outcomes();
+void print_index_outcomes();
 }

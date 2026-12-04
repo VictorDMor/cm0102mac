@@ -67,6 +67,16 @@ struct Case {
     // world to a state the career does not hold by running original routines (original_call below): the season's set-up, a stage advanced. It restores
     // the registers it was given; its memory effects stay. Sees the case's `memory` writes.
     std::function<void(State&)> setup = nullptr;
+    // A service for the imports of a file or archive layer the checker's host lacks: called first for each dispatch of any routine a run makes
+    // (before the exit, the pokes and the answers), on both sides alike, in the process that runs the side. It returns true when it served the
+    // call, having set what the callee returns (r3, its memory effects) and pc to the link register. It may keep what it sees (the bytes a
+    // routine writes, the arguments it passes) in host state the case's `verify` reads, since that runs in the same process after the routine.
+    // Not called for a routine under check.
+    std::function<bool(State&)> service = nullptr;
+    // The same for the native OS bridge's imports by name ("CarbonLib::FSMakeFSSpec"): a generated original reaches an import through its glue
+    // without a dispatch, so only its name shows. Called with the state at the import (arguments in r3...) and returns true when it served the
+    // call (set r3, then pc to the link register).
+    std::function<bool(State&, const std::string&)> import_service = nullptr;
 };
 // Writes for a case's memory, and a label's hex.
 inline Write w8(std::uint32_t at, std::uint32_t value) { return {1, at, value & 0xff}; }

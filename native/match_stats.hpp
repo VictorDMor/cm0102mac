@@ -3,8 +3,9 @@
 // entry per record. After a match (0x1029e9e0) the record is built from the match object (0x1029f920: teams, players, the
 // incidents sorted by 0x102a0f80, the weather) and stored (0x1029eec0) at the slot the fixture names or at the next slot of the
 // bucket 0x1029f320 picks (0..3 by human clubs and competition kind), unless a human club's match with the flag byte is kept off
-// the file. The other seven routines of the unit (the constructor and destructor, the slot query, the record reader, the fixture
-// lookup, the index's load and save) are not in this header yet.
+// the file. The store's lifecycle is the other seven: the constructor (0x1029e610: finds the scratch file's spec, loads the index from the
+// save or allocates it and writes the empty file), the destructor, the slot query (does slot n hold this fixture), the record reader, the
+// fixture lookup (the FIX_MAN row of a slot) and the index's load and save (a zip member of the save).
 // Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. Dependencies still
 // generated or owned by other modules are called through the dispatcher: MATCH_EVENTS 0x10204710, LANGLIB 0x10739de0,
 // SQUAD_MANAGER 0x104ad840 / 0x104add10 / 0x104ae570, WEATHER 0x10433410, FINANCE 0x100f95e0, FORMATION 0x10111240, TACTICS 0x103b0a00.
@@ -14,12 +15,15 @@
 
 namespace cm::aot::match_stats {
 using guest::Cpu;
-inline constexpr std::array<std::uint32_t, 5> entries{0x1029e9e0, 0x1029eec0, 0x1029f320, 0x1029f920, 0x102a0f80};
+inline constexpr std::array<std::uint32_t, 12> entries{0x1029e610, 0x1029e970, 0x1029e9e0, 0x1029eb20, 0x1029ec40, 0x1029eec0,
+                                                       0x1029f320, 0x1029f600, 0x1029f920, 0x102a07b0, 0x102a0bd0, 0x102a0f80};
 
-// The store's index object (0x1029e610 builds it): +0 the entries (12 bytes each), +8..+0x14 the next free slot of each of the
-// four buckets, +0x1c the number of slots (a bucket owns a quarter of them).
+// The store's index object (0x1029e610 builds it, 0x102a07b0 loads it, 0x102a0bd0 saves it): +0 the entries (12 bytes each), +4 their
+// count, +8..+0x14 the next free slot of each of the four buckets, +0x18 a word the save keeps (0 in a new index; nothing in the unit
+// reads it), +0x1c the number of slots (a bucket owns a quarter of them). A new index has count and capacity equal.
 namespace index {
-inline constexpr std::uint32_t entries = 0x00, cursors = 0x08, capacity = 0x1c;
+inline constexpr std::uint32_t entries = 0x00, count = 0x04, cursors = 0x08, saved_word = 0x18, capacity = 0x1c;
+inline constexpr std::uint32_t size = 0x20;  // the bytes the unit touches
 inline constexpr unsigned buckets = 4;
 }
 // One index entry: the two clubs' ids and the fixture's date halfwords, as 0x1029eb20 compares them with a fixture.
@@ -30,6 +34,10 @@ struct IndexEntry {
     std::uint32_t at;
 };
 
+// The row 0x1029f600 copies out of FIX_MAN's list (0x50 bytes: the fixture the match record was made from).
+namespace fixture_row {
+inline constexpr std::uint32_t size = 0x50;
+}
 // The fixture (the game's match row) fields these routines read.
 namespace fixture {
 inline constexpr std::uint32_t competition = 0x00,  // word: compared with the human club's competition cell (0x1029e9e0)
@@ -105,4 +113,34 @@ std::uint32_t build_record(Cpu&, std::uint32_t service, std::uint32_t match, std
 // 0x102a0f80: the incidents' qsort comparator (a and b point at 4-byte incidents). Categories 1..3 count as equal, so do 7 and 8;
 // else the categories (signed) decide, then the value (unsigned), then the order (byte 0 halved, signed).
 std::int32_t compare(Cpu&, std::uint32_t a, std::uint32_t b);
+
+// ---- the store's lifecycle (match_stats_index.cpp, match_stats_persist.cpp) ----------------------------------------------------
+// 0x1029e610: builds the index in `index` for `capacity` slots. With a save's zip file the index is loaded from it (0x102a07b0) and a
+// load that succeeds is the end. Otherwise (no file, or the load failed) it allocates the entries, sets the count, the capacity and the
+// four cursors (0, a quarter, a half, three quarters of the capacity), and writes `capacity` zero records into a new scratch file. The
+// scratch file's spec is looked up first (0x1077fee0, through the unit's two pascal strings), asking the player to insert the CD until
+// it is found. A failed allocation reports and exits the game (0x1076f7d0); a failed open or write reports and returns the object with
+// the file's records unwritten. Returns `index`.
+std::uint32_t construct_index(Cpu&, std::uint32_t index, std::uint32_t zip_file, std::int32_t capacity);
+// 0x1029e970: frees the entries (0x10773610) and zeroes the pointer and count; with `deleting` above 0 (a halfword) frees the object
+// (0x107735a0) too. A null object does nothing. Returns `index`.
+std::uint32_t destroy_index(Cpu&, std::uint32_t index, std::uint32_t deleting);
+// 0x1029eb20: whether slot `n` of the index holds a fixture with these two clubs, in either order, and these two date halfwords (the
+// low 16 bits of each). -1 is no slot (0 without a report); another slot out of range is the reported assertion at line 0xea.
+std::uint32_t slot_holds(Cpu&, std::uint32_t index, std::int32_t n, std::uint32_t first_club, std::uint32_t second_club, std::uint32_t date_b,
+                         std::uint32_t date_a);
+// 0x1029ec40: reads record `n` (0xdfc bytes) from the scratch file into `buffer`. 1 when read. -1 is no record (0 without a report); a slot
+// out of range (line 0x118), a null buffer (0x120), a failed open (0x128), seek (0x12f) or read (0x137) is a reported assertion; the file is
+// closed after a failed seek or read.
+std::uint32_t read_record(Cpu&, std::uint32_t index, std::int32_t n, std::uint32_t buffer);
+// 0x1029f600: finds, in FIX_MAN's list for the dates and first club of slot `n`, the fixture whose first or second club is the slot's second
+// club, and copies its 0x50 bytes to `out`. 1 when found; 0 when the list holds none. A slot out of range (line 0x27b) or a null `out`
+// (0x283) is a reported assertion. The list's iterator lives in this frame (sp + 0x50) and is destroyed on every path.
+std::uint32_t find_fixture(Cpu&, std::uint32_t index, std::int32_t n, std::uint32_t out);
+// 0x102a07b0 / 0x102a0bd0: the index from / to a zip member of the save (name at pool +0x85, mode read / write): the count, the entries
+// (12 bytes each), the four cursors, the capacity, then the saved word. Load allocates the entries (0x107735f0) between the count and the
+// entries. Each short transfer (or null file, open or allocation) is a reported assertion and returns 0, closing the member except where
+// it was never opened; a save whose member cannot be opened also exits the game (0x1076f7d0). Both return 1 when the whole index went through.
+std::uint32_t load_index(Cpu&, std::uint32_t index, std::uint32_t zip_file);
+std::uint32_t save_index(Cpu&, std::uint32_t index, std::uint32_t zip_file);
 }

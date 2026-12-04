@@ -6,10 +6,10 @@
   precedes it) to 0x102a1064 (MENUBAR.CPP's 0x102a1070 follows). One jump table (0x1029f320's bctr at 0x1029f49c, ten words at TOC -0x5178),
   one function-pointer entry: the incidents' qsort comparator 0x102a0f80, reached only through its descriptor at 0x108b8cdc (TOC -0x5180),
   which 0x1029f920 loads and passes to QSORT4X 0x10768300. No vtable, tail call or interior entry.
-- Owners: the record build (0x1029f920), the store (0x1029eec0), the bucket (0x1029f320), the entry after a match (0x1029e9e0) and the
-  comparator are C++ in native/match_stats_routines.inc (MATCH_STATS_ROUTINE routes, MATCH_STATS_DRAFT only runs in the check tools); the other
-  seven (the constructor and destructor, the slot query, the record reader, the fixture lookup, the index's load and save) stay generated until
-  their own blocks.
+- Owners: all twelve are C++ in native/match_stats_routines.inc (MATCH_STATS_ROUTINE routes, MATCH_STATS_DRAFT only runs in the check tools):
+  the record (the record build 0x1029f920, the store 0x1029eec0, the bucket 0x1029f320, the entry after a match 0x1029e9e0 and the
+  comparator) and the store's lifecycle (the constructor and destructor, the slot query, the record reader, the fixture lookup, the
+  index's load and save).
 - The generator hooks exactly the listed entries (MATCH_STATS_HOOKED).
 """
 import re
@@ -23,10 +23,10 @@ MODULE = (0x1029e610, 0x102a1064)
 TOC = 0x108bba90
 # (entry, end after the final blr, owner): the ends skip the compiler's alignment words.
 ROUTINES_WITH_OWNER = (
-    (0x1029e610, 0x1029e964, "generated"), (0x1029e970, 0x1029e9d8, "generated"), (0x1029e9e0, 0x1029eb20, "match_stats"),
-    (0x1029eb20, 0x1029ec3c, "generated"), (0x1029ec40, 0x1029eebc, "generated"), (0x1029eec0, 0x1029f314, "match_stats"),
-    (0x1029f320, 0x1029f5f4, "match_stats"), (0x1029f600, 0x1029f918, "generated"), (0x1029f920, 0x102a07b0, "match_stats"),
-    (0x102a07b0, 0x102a0bcc, "generated"), (0x102a0bd0, 0x102a0f7c, "generated"), (0x102a0f80, 0x102a1064, "match_stats"),
+    (0x1029e610, 0x1029e964, "match_stats"), (0x1029e970, 0x1029e9d8, "match_stats"), (0x1029e9e0, 0x1029eb20, "match_stats"),
+    (0x1029eb20, 0x1029ec3c, "match_stats"), (0x1029ec40, 0x1029eebc, "match_stats"), (0x1029eec0, 0x1029f314, "match_stats"),
+    (0x1029f320, 0x1029f5f4, "match_stats"), (0x1029f600, 0x1029f918, "match_stats"), (0x1029f920, 0x102a07b0, "match_stats"),
+    (0x102a07b0, 0x102a0bcc, "match_stats"), (0x102a0bd0, 0x102a0f7c, "match_stats"), (0x102a0f80, 0x102a1064, "match_stats"),
 )
 ROUTINES = tuple((entry, end) for entry, end, _ in ROUTINES_WITH_OWNER)
 OWNER = {entry: owner for entry, _, owner in ROUTINES_WITH_OWNER}
@@ -57,7 +57,7 @@ def rewritten(path=INCLUDES, drafts=False):
 
 
 MATCH_STATS_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
-# The entries the generator requires routed (the record build and its callers' five).
+# The entries the generator requires routed (all twelve).
 REQUIRED = frozenset(entry for entry, owner in OWNER.items() if owner == "match_stats")
 
 
@@ -65,7 +65,7 @@ def require_match_stats_index(db, path=INCLUDES):
     """Every listed routine's original instructions are still the ones its C++ follows, and the five are routed."""
     routed = {entry for entry, _, _ in rewritten(path)}
     if not REQUIRED <= routed:
-        raise ValueError("MATCH_STATS requires the entry after a match, the store, the bucket, the record build and the comparator routed")
+        raise ValueError("MATCH_STATS requires all twelve routines routed")
     for entry, end, expected in rewritten(path, drafts=True):
         body = routine_records(db, entry, end)
         if [r["address"] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:
