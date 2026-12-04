@@ -86,6 +86,18 @@
 //                     also when it ends early
 //   --stack-audit-all as --stack-audit, listing every site, offset and writer
 //                     (the per-reader leftover contract needs all of them)
+//   --relax           compare nothing at imports but their order: what each import observed goes into an
+//                     import digest printed at the end, and a difference from the capture's end state is printed,
+//                     not fatal. A season capture then runs past the point where strict inputs stop it (ref-week
+//                     replays its whole week), and an original/C++ pair compares the digests of both runs
+//                     (tools/replay_sweep.py pair --relaxed). Nothing is compared with the recording but the order.
+//   --expected <snapshot>
+//                     compare the end state with this snapshot (another run's --write-expected) rather than
+//                     the capture's
+//   --live-diff       list every live byte that differs from the expected end state, by allocation (at most 40
+//                     shown), rather than stopping at the first
+//   --relax-trace <file>
+//                     as --relax, writing one line per import (index, PC, name, its inputs' hash, digest after it, instructions)
 #include "list_search.hpp"
 #include "main_thread.hpp"
 #include "match_replay.hpp"
@@ -232,10 +244,11 @@ int replay_main(int argc, char** argv) {
         if (argc < 2) throw std::runtime_error("Usage: cm-world-replay <capture> [runs] [--write-expected <path>] [--flip <address>]");
         const std::filesystem::path capture = argv[1];
         unsigned runs = 1;
-        std::optional<std::filesystem::path> write_expected;
+        std::optional<std::filesystem::path> write_expected, expected_file;
+        bool live_diff = false;
         std::optional<std::uint32_t> flip;
         std::optional<std::filesystem::path> profile;
-        bool timing = false, match_sharing = false, club_sharing = false, advance_on_worker = false, worker_stack = false, worker_heap = false, state_digest = false, match_phases = false, stack_audit = false, stack_audit_all = false, club_control_check = false, club_control_shifted = false;
+        bool timing = false, relaxed = false, match_sharing = false, club_sharing = false, advance_on_worker = false, worker_stack = false, worker_heap = false, state_digest = false, match_phases = false, stack_audit = false, stack_audit_all = false, club_control_check = false, club_control_shifted = false;
         std::optional<std::uint64_t> scramble;
         bool checker_corrupted = false;
         std::optional<std::set<std::uint32_t>> only;
@@ -246,6 +259,8 @@ int replay_main(int argc, char** argv) {
         for (int i = 2; i < argc; ++i) {
             const std::string_view option(argv[i]);
             if (option == "--write-expected" && i + 1 < argc) write_expected = argv[++i];
+            else if (option == "--expected" && i + 1 < argc) expected_file = argv[++i];
+            else if (option == "--live-diff") live_diff = true;
             else if (option == "--flip" && i + 1 < argc) flip = std::uint32_t(std::stoul(argv[++i], nullptr, 0));
             else if (option == "--profile" && i + 1 < argc) profile = argv[++i];
             else if (option == "--timing") timing = true;
@@ -257,6 +272,13 @@ int replay_main(int argc, char** argv) {
             else if (option == "--worker-stack") advance_on_worker = worker_stack = true;
             else if (option == "--worker-heap") { advance_on_worker = worker_stack = worker_heap = true; season_replay_relax_import_inputs(); }
             else if (option == "--state-digest") state_digest = true;
+            else if (option == "--relax") { relaxed = true; season_replay_relax_import_inputs(); }
+            else if (option == "--relax-trace" && i + 1 < argc) {
+                relaxed = true; season_replay_relax_import_inputs();
+                static std::FILE* trace = std::fopen(argv[++i], "w");
+                if (!trace) throw std::runtime_error("cannot write the relaxed import trace");
+                season_replay_trace_relaxed_imports(trace);
+            }
             else if (option == "--stack-audit-all") stack_audit = stack_audit_all = true;
             else if (option == "--scramble-stack" && i + 1 < argc) { scramble = std::stoull(argv[++i], nullptr, 0); stack_audit = true; }
             else if (option == "--check-club-control") club_control_check = true;
@@ -449,7 +471,7 @@ int replay_main(int argc, char** argv) {
         set_match_turbo_enabled(true);
         auto initial = std::make_unique<State>(), expected = std::make_unique<State>();
         load_match_snapshot(*initial, capture / "initial.snapshot");
-        load_match_snapshot(*expected, capture / "expected.snapshot");
+        load_match_snapshot(*expected, expected_file ? *expected_file : capture / "expected.snapshot");
         if (club_control_check) return check_club_control(*initial, club_control_shifted);
         // A sort capture starts at its routine's entry rather than its saved PC.
         if (const auto entry = capture_field(capture, "entry")) initial->pc = std::uint32_t(std::stoul(*entry, nullptr, 16));
@@ -609,7 +631,7 @@ int replay_main(int argc, char** argv) {
             if (audit) { state->memory.date_observer = nullptr; audit->report(std::cerr, stack_audit_all); audit_reported = true; }
             // The flipped byte itself is excluded; only its effects on the run count.
             if (flip) state->memory.write<1>(*flip, expected->memory.read<1>(*flip));
-            if (scramble) {
+            if (scramble || live_diff) {
                 // Every live byte that differs (the stack below the final SP is dead).
                 const auto sp = std::uint32_t(expected->r<4>(4));
                 std::uint64_t differing = 0;
@@ -634,8 +656,10 @@ int replay_main(int argc, char** argv) {
                 save_runtime_snapshot(*state, *write_expected);
                 std::cerr << "Wrote " << write_expected->string() << '\n';
             } else if (const auto difference = compare_operation_states(*expected, *state); !difference.empty()) {
-                throw std::runtime_error(difference);
+                if (!relaxed) throw std::runtime_error(difference);
+                std::cerr << "relaxed end state differs from the capture: " << difference << '\n';
             }
+            if (relaxed) std::cerr << "relaxed import digest: " << std::hex << season_replay_import_digest() << std::dec << '\n';
             std::cout << std::setprecision(9) << "{\"run\":" << run << ",\"wall\":" << wall << ",\"cpu\":" << cpu_seconds
                       << ",\"instructions\":" << state->executed - executed << ",\"nativeCalls\":" << state->native_calls - calls
                       << "}" << std::endl;

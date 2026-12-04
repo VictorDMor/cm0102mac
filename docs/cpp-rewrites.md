@@ -184,6 +184,14 @@ A routine is done
 when its checks pass on every capture that reaches it, including the error
 paths someone can reach in play.
 
+**The whole game against the original** (2026-12-04). `cm-world-replay --relax` compares nothing at the imports
+but their order, so ref-week runs its whole week (7 day changes, background matches, the save) past the screen
+where strict inputs stop it; `--relax-trace FILE` lists each import's own input hash, `--write-expected` and
+`--expected FILE --live-diff` list every byte two runs' end states differ in. `tools/whole_game_equivalence.py
+check` (test `whole_game_equivalence`) turns on every CM_*_ORIGINAL switch and requires the all-C++ result; `scan`
+names a switch that changes it alone. Screen-only differences by design are listed in its SCREEN_ONLY, with what
+differs. `replay_sweep.py pair --relaxed` and `census --relaxed` do the same per module and capture.
+
 ## Instructions the host observes (2026-11-23)
 
 The host draws text and shapes in HD and resizes parts of the GUI by running its own code at specific original instructions while the generated pages

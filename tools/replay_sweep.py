@@ -10,7 +10,11 @@ the C++ on its production path (--timing skips those checks and their observer):
   STALE     the original itself fails, so the capture proves nothing
   DIFFERS   the original passes and a C++ run does not
   SAME      all pass with the original's instruction count, so the C++ may not have run
-A timeout is a TIMEOUT, never a pass. Exit status 1 on any DIFFERS or TIMEOUT, or
+With --relaxed every run takes --relax --state-digest: imports compare only their
+order, so a capture runs past where strict inputs stop it, and MATCH needs the
+original and every C++ run to print the same import digest, state digest outside
+the stacks and end-state difference from the capture (DIFFERS names the first
+that differs). A timeout is a TIMEOUT, never a pass. Exit status 1 on any DIFFERS or TIMEOUT, or
 when no capture gives a MATCH. A census counts dispatches and only completed runs
 print them: it misses same-page and in-place calls, so zero proves nothing, and a
 capture that fails or times out says nothing about its entries.
@@ -66,8 +70,8 @@ def counts(output):
     return None, None
 
 
-def census(binary, capture, entries, timeout):
-    status, output = replay(binary, capture, ("--census", str(entries)), timeout=timeout)
+def census(binary, capture, entries, timeout, relaxed=False):
+    status, output = replay(binary, capture, ("--census", str(entries), *(("--relax",) if relaxed else ())), timeout=timeout)
     if status is None:
         return "TIMEOUT", {}
     if status != 0:
@@ -99,14 +103,42 @@ def pair_verdict(original, rewrite, production=None):
     return "MATCH", note if calls == rewrite_calls else f"{note}; native calls {calls} and {rewrite_calls}"
 
 
-def pair(binary, capture, variable, timeout):
+RELAXED = ("--relax", "--state-digest")
+
+
+def relaxed_results(output):
+    """What a --relax --state-digest run printed about its end, by name; absent lines are None."""
+    found = lambda pattern: (lambda match: match[1] if match else None)(re.search(pattern, output, re.M))
+    return {"import digest": found(r"^relaxed import digest: (\w+)$"),
+            "state digest outside the stacks": found(r"^state digest outside the stacks: (\w+)$"),
+            "end state": found(r"^relaxed end state differs from the capture: (.*)$") or "as captured"}
+
+
+def relaxed_verdict(original, rewrite, production=None):
+    """pair_verdict, then the relaxed runs' end results must agree with the original's."""
+    verdict, note = pair_verdict(original, rewrite, production)
+    if verdict not in ("MATCH", "SAME"):
+        return verdict, note
+    expected = relaxed_results(original[1])
+    if expected["import digest"] is None or expected["state digest outside the stacks"] is None:
+        return "STALE", "the original printed no relaxed digests"
+    for name, run in (("C++", rewrite), ("C++ production", production)):
+        for key, value in relaxed_results(run[1]).items():
+            if value != expected[key]:
+                return "DIFFERS", f"{name}: {key} {value}, original {expected[key]}"
+    return verdict, f"{note}; end state {expected['end state'][:60]}"
+
+
+def pair(binary, capture, variable, timeout, relaxed=False):
     rewrite_environment = {name: value for name, value in os.environ.items() if name != variable}
-    original = replay(binary, capture, environment={**rewrite_environment, variable: "1"}, timeout=timeout)
-    rewrite = replay(binary, capture, environment=rewrite_environment, timeout=timeout)
+    extra = RELAXED if relaxed else ()
+    verdict = relaxed_verdict if relaxed else pair_verdict
+    original = replay(binary, capture, extra, environment={**rewrite_environment, variable: "1"}, timeout=timeout)
+    rewrite = replay(binary, capture, extra, environment=rewrite_environment, timeout=timeout)
     # A failed original settles the verdict, whatever the production run would do.
     if original[0] != 0 or rewrite[0] != 0:
         return pair_verdict(original, rewrite)
-    return pair_verdict(original, rewrite, replay(binary, capture, ("--timing",), rewrite_environment, timeout))
+    return verdict(original, rewrite, replay(binary, capture, ("--timing", *extra), rewrite_environment, timeout))
 
 
 def label(capture, root=ROOT):
@@ -121,6 +153,7 @@ def main(argv=None):
     parser.add_argument("--binary", type=Path, default=REPLAY)
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--timeout", type=int, default=900, help="seconds per replay")
+    parser.add_argument("--relaxed", action="store_true", help="--relax runs: a pair compares their digests; a census counts past strict inputs")
     args = parser.parse_args(argv)
     selected = [path.resolve() for path in args.captures] if args.captures else captures()
     if not selected:
@@ -129,10 +162,10 @@ def main(argv=None):
         if not (capture / "capture.txt").exists():
             parser.error(f"{capture} is not a capture")
     if args.mode == "census":
-        work = lambda capture: census(args.binary, capture, args.argument, args.timeout)
+        work = lambda capture: census(args.binary, capture, args.argument, args.timeout, args.relaxed)
     else:
         require_original_variable(args.argument)
-        work = lambda capture: pair(args.binary, capture, args.argument, args.timeout)
+        work = lambda capture: pair(args.binary, capture, args.argument, args.timeout, args.relaxed)
     with ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(work, selected))
     if args.mode == "census":

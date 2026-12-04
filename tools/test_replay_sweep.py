@@ -155,5 +155,39 @@ class ReplaySweepTests(unittest.TestCase):
         self.assertEqual([path.name for path in replay_sweep.captures(root)], ["kept", "0", "y"])
 
 
+
+class RelaxedVerdictTests(unittest.TestCase):
+    @staticmethod
+    def run_output(instructions, imports="aa", outside="bb", end=None):
+        lines = [f"relaxed import digest: {imports}", f"state digest: 11 over 9 bytes", f"state digest outside the stacks: {outside}"]
+        if end:
+            lines.append(f"relaxed end state differs from the capture: {end}")
+        lines.append(f'{{"run":0,"instructions":{instructions},"nativeCalls":7}}')
+        return 0, "\n".join(lines)
+
+    def verdict(self, **rewrite):
+        original = self.run_output(5, end="memory at 0x10")
+        changed = self.run_output(4, **{"end": "memory at 0x10", **rewrite})
+        return replay_sweep.relaxed_verdict(original, changed, changed)
+
+    def test_equal_digests_and_end_state_match(self):
+        verdict, note = self.verdict()
+        self.assertEqual(verdict, "MATCH")
+        self.assertIn("memory at 0x10", note)
+
+    def test_each_differing_result_differs(self):
+        for rewrite in ({"imports": "ab"}, {"outside": "bc"}, {"end": "memory at 0x20"}, {"end": None}):
+            with self.subTest(rewrite=rewrite):
+                self.assertEqual(self.verdict(**rewrite)[0], "DIFFERS")
+
+    def test_an_original_without_digests_is_stale(self):
+        original = (0, '{"run":0,"instructions":5,"nativeCalls":7}')
+        self.assertEqual(replay_sweep.relaxed_verdict(original, self.run_output(4), self.run_output(4))[0], "STALE")
+
+    def test_a_failing_rewrite_still_differs(self):
+        failing = (1, "First divergence: native import PC at 0x1")
+        self.assertEqual(replay_sweep.relaxed_verdict(self.run_output(5), failing, self.run_output(4))[0], "DIFFERS")
+
+
 if __name__ == "__main__":
     unittest.main()

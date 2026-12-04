@@ -3,6 +3,23 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
+
+Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
+net, 2 a stack audit for the match engine, 3 MATCH_STATS + rest of MATCH_OFFICIAL + WEATHER (~1-1.5M tokens: ask
+first), 4 the match object as native data (measured in pairs).
+- [x] 1. Whole-game equivalence (2026-12-04): `cm-world-replay --relax` (imports compare only their order; import
+  digest and end-state difference printed) replays ref-week's whole week: 52,881 imports, 7 day changes, background
+  matches, the save. `tools/whole_game_equivalence.py check` (test `whole_game_equivalence`, ~25 s): every
+  CM_*_ORIGINAL switch on (103) gives the all-C++ import inputs and memory outside the stacks, bit for bit.
+  `scan`: only CM_NEWS_SCREENS_ORIGINAL changes the result alone, and only on screen: of 52,881 imports one SetRect
+  gets other coordinates (the adaptive layout), and the end state differs in widget tables (one widget more: the Read
+  All button; IDs shifted by one), the "Todas"/"Próxima" label, rectangles, a 960,000-byte 800x600 pixel buffer and
+  a 64 KB pixmap; allocations and every other heap block are equal. It is the check's negative control.
+  Neither the league engine nor the cup engine is reached by any capture, even relaxed (census of 5 captures):
+  an English or Italian career week captured by Victor would put both engines under this check.
+- [ ] 2. Match-engine stack audit (running).
+
 ## League engine (Italian series done 2026-12-03)
 
 The seven Italian series run on `native/league_engine*` in production (95 routines; `docs/cpp-rewrites.md`, "The league engine"). Left over:

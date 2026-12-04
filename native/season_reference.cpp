@@ -24,6 +24,8 @@ bool semantic_calendar_replay = false;
 bool live_pure_imports = false;
 bool relaxed_import_inputs = false;
 std::uint64_t relaxed_input_digest = 0xcbf29ce484222325;  // FNV-1a over what the imports observed
+std::FILE* relaxed_trace = nullptr;  // season_replay_trace_relaxed_imports
+std::uint64_t relaxed_imports = 0;
 bool rng_checks = true;
 constexpr std::uint32_t day_pc = 0x101195e8;
 constexpr std::uint32_t date_global = 0x108b3f10, phase_global = 0x108b40a4;
@@ -497,10 +499,19 @@ void check_input(const Input& input, const State& s, const char* import = nullpt
     const bool masked = live_pure_imports && import;
     const auto contract = masked ? import_contract(import) : ImportContract{};
     if (relaxed_import_inputs) {
-        const auto mix = [](std::uint8_t byte) { relaxed_input_digest = (relaxed_input_digest ^ byte) * 0x100000001b3; };
+        std::uint64_t own = 0xcbf29ce484222325;  // this import's inputs alone, for the trace
+        const auto mix = [&own](std::uint8_t byte) {
+            relaxed_input_digest = (relaxed_input_digest ^ byte) * 0x100000001b3;
+            own = (own ^ byte) * 0x100000001b3;
+        };
         for (unsigned shift = 0; shift < 32; shift += 8) mix(std::uint8_t(s.pc >> shift));
         for (std::size_t byte = 0; byte < s.registers.size(); ++byte)
             if (!masked || observed_by_import(byte, contract)) mix(s.registers[byte]);
+        if (relaxed_trace)
+            std::fprintf(relaxed_trace, "%llu %08x %s %016llx %016llx %llu\n", static_cast<unsigned long long>(relaxed_imports), s.pc,
+                         import ? import : "-", static_cast<unsigned long long>(own),
+                         static_cast<unsigned long long>(relaxed_input_digest), static_cast<unsigned long long>(s.executed));
+        ++relaxed_imports;
         return;
     }
     // An operation replay runs pure imports itself, so its call count differs.
@@ -828,6 +839,7 @@ void season_replay_after_fork() {
 }
 void season_replay_relax_import_inputs() { relaxed_import_inputs = true; }
 std::uint64_t season_replay_import_digest() { return relaxed_input_digest; }
+void season_replay_trace_relaxed_imports(std::FILE* file) { relaxed_trace = file; }
 void close_season_replay() {
     session_replay = false;
     semantic_calendar_replay = live_pure_imports = relaxed_import_inputs = false; rng_checks = true; recorded_allocator.reset();
