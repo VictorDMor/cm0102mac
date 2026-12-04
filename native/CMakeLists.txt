@@ -4802,7 +4802,7 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     add_test(NAME cup_engine_production COMMAND cm-cup-engine-checks ${CM_CUP_ENGINE_INPUTS} --production)
 endif()
 # MATCH_OFFICIAL.CPP's referee object (tools/match_official_audit.py), routed; cm-match-readers-checks is the family the match readers
-# (MATCH_OFFICIAL, later MATCH_STATS and WEATHER) share, on the competition engines' harness. Its worlds are runtime snapshots written by
+# (MATCH_OFFICIAL, MATCH_STATS and WEATHER) share, on the competition engines' harness. Its worlds are runtime snapshots written by
 # `cm-world-replay CAPTURE --relax --snapshot-at 0xENTRY#N FILE` under world/match-states/ (setup.snapshot at 0x1021b020#1, play.snapshot at
 # a 0x1021b860 call, offside.snapshot at 0x10222290#300, the offside call's real rows, foul.snapshot at 0x1021c260#300, the foul judgement's real
 # call); the tests run where those files exist.
@@ -4815,6 +4815,11 @@ target_sources(cm_aot PRIVATE ${CM_MATCH_OFFICIAL_SOURCES})
 file(GLOB CM_MATCH_STATS_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_stats*.cpp")
 list(FILTER CM_MATCH_STATS_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_STATS_SOURCES})
+# WEATHER.CPP's match-day weather (tools/weather_audit.py): the daily drift, the weather of a fixture with its zone value, the postponement decision and the
+# pitch code (five of sixteen routines); the checker's states weather_postpone (0x10433da0#1) and weather_drift (0x10433080#1) join the family's.
+file(GLOB CM_WEATHER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/weather*.cpp")
+list(FILTER CM_WEATHER_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+target_sources(cm_aot PRIVATE ${CM_WEATHER_SOURCES})
 file(GLOB CM_MATCH_READERS_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_readers_checks*.cpp")
 add_executable(cm-match-readers-checks ${CM_MATCH_READERS_CHECK_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/competition_engine_checks.cpp")
 target_link_libraries(cm-match-readers-checks PRIVATE cm_aot)
@@ -4822,13 +4827,14 @@ target_compile_options(cm-match-readers-checks PRIVATE -Wall -Wextra -Werror -Wp
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME match_official_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_official_audit.py")
     add_test(NAME match_stats_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_stats_audit.py")
+    add_test(NAME weather_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_weather_audit.py")
 endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/setup.snapshot"
    AND EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
-    # Which of r3-r10 each call in the unit's referee entries and the offside call (0x1021b010..0x10223100) and MATCH_STATS.CPP's (0x1029e610..0x102a1064) reads: the call trace compares them.
+    # Which of r3-r10 each call in the unit's referee entries and the offside call (0x1021b010..0x10223100), MATCH_STATS.CPP's (0x1029e610..0x102a1064) and WEATHER.CPP's (0x10432540..0x10435878) reads: the call trace compares them.
     set(CM_MATCH_READERS_MASKS "${CMAKE_CURRENT_BINARY_DIR}/match_readers_masks.txt")
     add_custom_command(OUTPUT "${CM_MATCH_READERS_MASKS}"
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223100 --also 0x1029e610 0x102a1064 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" 0x1021b010 0x10223100 --also 0x1029e610 0x102a1064 --also 0x10432540 0x10435878 --export "${CM_ORACLE_DIR}" > "${CM_MATCH_READERS_MASKS}"
         DEPENDS "${CMAKE_SOURCE_DIR}/../tools/call_arguments.py" VERBATIM)
     add_custom_target(cm-match-readers-masks DEPENDS "${CM_MATCH_READERS_MASKS}")
     add_dependencies(cm-match-readers-checks cm-match-readers-masks)
@@ -4839,7 +4845,7 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/foul.snapshot")
         list(APPEND CM_MATCH_READERS_STATES foul)
     endif()
-    foreach(state stats_after stats_build)
+    foreach(state stats_after stats_build weather_postpone weather_drift)
         if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/${state}.snapshot")
             list(APPEND CM_MATCH_READERS_STATES ${state})
         endif()
@@ -4864,7 +4870,7 @@ option(CM_MATCH_READERS_COVERAGE "Instrument the match readers' checker only" OF
 if(CM_MATCH_READERS_COVERAGE)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/match-readers-coverage")
     set(CM_MATCH_READERS_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/match-readers-coverage/check-%m.profraw")
-    add_library(cm_match_readers_coverage OBJECT ${CM_MATCH_OFFICIAL_SOURCES} ${CM_MATCH_STATS_SOURCES})
+    add_library(cm_match_readers_coverage OBJECT ${CM_MATCH_OFFICIAL_SOURCES} ${CM_MATCH_STATS_SOURCES} ${CM_WEATHER_SOURCES})
     target_link_libraries(cm_match_readers_coverage PRIVATE cm_aot)
     # Undefined behaviour the guest's wrapping arithmetic must never turn into: reported, not fatal.
     target_compile_options(cm_match_readers_coverage PRIVATE "-fprofile-instr-generate=${CM_MATCH_READERS_PROFILE}" -fcoverage-mapping -ffp-contract=off

@@ -38,9 +38,12 @@ first), 4 the match object as native data (measured in pairs).
     (`match_stats*.cpp`, `tools/match_stats_audit.py`, `stats_after.snapshot` and `stats_build.snapshot`).
   - [x] Block 5 (2026-12-04): the store's lifecycle, queries and the index in the save (7 routines): MATCH_STATS.CPP complete,
     12/12 (`match_stats_index.cpp`, `match_stats_persist.cpp`; no capture reaches them, controlled cases only).
-  - [ ] Blocks 6-7 (Victor, 2026-12-04: all of them, tokens not the constraint): match-day weather (`brief-block6.md`);
-    weather data/texts/news.
-  - [ ] Typed calls from the C++ callers of MATCH_OFFICIAL/MATCH_STATS (they still go through the dispatcher; their checkers
+  - [x] Block 6 (2026-12-04): match-day weather 0x10433080/3410/39b0/3da0/4ad0 in production
+    (`weather*.cpp`, `tools/weather_audit.py`, `weather_postpone.snapshot` at 0x10433da0#1 and `weather_drift.snapshot` at 0x10433080#1,
+    the latter cut with `CM_WEATHER_ORIGINAL=1` because game_unit calls the routine in place). `--check-routines-corrupted` on 0x10433da0 alone
+    is not caught: its first call only writes dead stack, where the spoil lands; the family checker's `--corrupt` catches it.
+  - [ ] Block 7 (Victor, 2026-12-04: tokens not the constraint): weather data/texts/news (the other eleven routines of WEATHER.CPP).
+  - [ ] Typed calls from the C++ callers of MATCH_OFFICIAL/MATCH_STATS/WEATHER (they still go through the dispatcher; their checkers
     answer these targets by address, so each caller's checker changes with it).
   - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so
     MATCH_OFFICIAL.CPP is complete.

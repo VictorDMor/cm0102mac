@@ -1655,6 +1655,49 @@ the parent has used them, so anything reading files in the checker's own process
 `.local/benchmarks/ui/save-info` is the capture for the save information screen, recorded with
 `tools/game_driver.py` on a copy of the reference save: load dialog, pick a file, Info, Ok, twice, cancel.
 
+## WEATHER.CPP: the match-day weather (2026-12-04, block 6 of the match readers)
+
+The unit holds a table of 0x6e-byte regions (four seasons of 0x13 bytes: a start day, then thresholds for the sky, the precipitation and the
+temperature's zone), one 4-byte state per club-or-region slot, and the region count (`native/weather.hpp` names them). Five of its sixteen
+routines are C++ (`weather_daily.cpp`, `weather_fixture.cpp`, `weather_postpone.cpp`): the daily drift 0x10433080 (each state's bytes 0-2 move
+by half of their sum with a draw below 100 and stay within 0..100; byte 3 is redrawn below 3 one day in ten), the weather of a fixture 0x10433410
+(four bytes: sky, precipitation, temperature, wind; the locator is the stadium's, else the home club's stadium's, else its nation's; the region its
+index names, else the owner's locator's, else the first; the season by the day), the zone value 0x104339b0 (the day times the zone modulo a zone
+constant, then 0.8 of it from 10 for category-2 fixtures), the postponement decision 0x10433da0 (0, 5, 6, 9 or 0x12) and the pitch code 0x10434ad0.
+The other eleven (constructor and destructor, the file parse, the texts and the news) are block 7. Callers still reach the five through the
+dispatcher (game_unit, match_eng_setup_run and match_stats_record call them with `c.call`); the C++ here calls its own routines typed.
+
+What the equivalence needed beyond the listing:
+- **Stack contract** (`tools/stack_contract.py module WEATHER.CPP`, ref-week): the unit's three readers all read the fixture row's halfword +0x2a (0x1043355c,
+  0x104339bc) or byte +0x3f (0x10433b18) in a caller's frame, bytes QSORT4X left; no routine of the unit leaves bytes a reader reads. They are
+  kept by reading the guest bytes at the same addresses, also when the fixture is null (address 0x3f, and 0x1c in 0x10433410). The postponement
+  decision keeps the weather's four bytes at sp+0x38 of its own 0x60-byte frame as a guest buffer (the callee writes through the pointer and, with no
+  regions, writes nothing, so the bytes are read as they lie). The frames keep the original's sizes and save images; every other local is native.
+- **Registers the callers read.** `tools/register_contract.py --after`: the daily drift's caller reads r5-r10, the weather of a fixture's and the pitch code's
+  r6-r10 (all through the screens' text routines and a string copy that reach imports, so the tool counts them as read); the zone value's and the
+  postponement's callers read r3 only. So the drift leaves r5-r7 from the last slot's last draws (the cursor or the 0x55555556 product, the sum, the old byte),
+  the weather of a fixture leaves r6 (the locator, then the state byte), r7 (the zone value's callee's value), and with a locator r8-r10 (the
+  season's offset, the precipitation byte), the pitch code r6-r9 (the salt, the first word, the precipitation byte, the word +0xc). `volatile_read` masks
+  0x7e, 0x7c, 0x7c; the zone value and the postponement are `volatile_free`.
+- **Imports and callees observe r13-r31.** The pool's refill and KEY_NATION/FINANCE are called with the original's r20-r31 / r24-r31 (r26 is the nation table until
+  the finance object replaces it).
+- The unit inlines the pooled generator (the cursor moves two bytes, the salt is renewed past the end); a draw is tested for divisibility, a signed sum
+  (the compiler's multiply-and-subtract and shifted forms are exact for it).
+- The fixture row of the first postponement call in ref-week is not a match of its home club's league (its competition word differs from the club's):
+  cases make it one.
+- The daily drift is called in place by the C++ game_unit, so `--snapshot-at 0x10433080#1` sees no dispatch once the hook is in: the state is cut with
+  `CM_WEATHER_ORIGINAL=1`.
+
+Checks: `cm-match-readers-checks` on `weather_postpone` (0x10433da0#1: 693 + 3,193 + 1,298 + 7,323 + 6,007 cases for the five) and `weather_drift`
+(0x10433080#1, 693): the drift over the real table and short tables at every place of the pool, every byte against the draw's remainder, the
+conversion's saturation; the weather of a fixture over every source of the locator, every region index and owner chain, the four seasons' starts in any
+order, structured thresholds checked against a model; the zone over every arm, day and category; the pitch code over every precipitation type, temperature,
+size, protection and salt; the postponement over each gate, nation season, finance answer and weather branch with every code reached (play, 5, 6, 9, 0x12).
+Mutated runs, call trace with argument masks, the production proof and the negative control pass; the checker's C++ coverage (sanitizers on) is 100% of lines,
+regions and branches of the three files. ref-week relaxed `--check-routines` on every call (7, 808, 453, 404; the zone value is in place):
+0 differences; `replay_sweep pair CM_WEATHER_ORIGINAL --relaxed` MATCH. Not verified: the match the human watches (no capture), the null-fixture reads (the
+harness maps no null page, so those cases fault alike on both sides: `--null-page` is not part of the tests).
+
 ## MATCH_ENG.CPP: the match object and its tick
 
 `CM3_MATCH_ENGINE`, 235 entries at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`). All of them

@@ -11,6 +11,7 @@
 #include "match_official_adapter.hpp"
 #include "match_readers_checks.hpp"
 #include "match_stats_adapter.hpp"
+#include "weather_adapter.hpp"
 #include "routine_check.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -54,7 +55,7 @@ void prepare_world(State& s) {
 // Outcome classes the cases reach, counted in memory the forked runs share (both sides count: a class is reached when its count is
 // above 0): the constructor's seven strictness values, and the decision's (result, strictness change, kind) combinations.
 unsigned* outcomes = [] {
-    void* shared = ::mmap(nullptr, 512 * sizeof(unsigned), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    void* shared = ::mmap(nullptr, 1024 * sizeof(unsigned), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
     if (shared == MAP_FAILED) throw std::runtime_error("mmap");
     return static_cast<unsigned*>(shared);
 }();
@@ -784,33 +785,41 @@ void cases(State& s, std::vector<Case>& out) {
         emit.referee = referee;
         foul_cases(s, emit, Foul{referee, r32(s, referee), r32(s, referee + 4), reg(s, 4), reg(s, 5)});
     }
-    else if (s.pc != 0x1029e9e0 && s.pc != 0x1029f920) std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
+    else if (s.pc != 0x1029e9e0 && s.pc != 0x1029f920 && s.pc != 0x10433da0 && s.pc != 0x10433080) std::cerr << "match readers: the state's entry " << hex_address(s.pc) << " is no snapshot point of this checker\n";
 }
 const bool registered = [] {
     registry.blocks.emplace_back("match official", cases);
     return true;
 }();
 
-bool family_code(std::uint32_t address) { return (address >= 0x1021b010 && address < 0x10223894) || (address >= 0x1029e610 && address < 0x102a1064); }
-// The family spans MATCH_OFFICIAL.CPP's and MATCH_STATS.CPP's routines: each adapter answers for its own.
-bool lists_any(std::uint32_t entry) { return match_official_lists(entry) || match_stats_lists(entry); }
-bool code_any(std::uint32_t address) { return match_official_code(address) || match_stats_code(address); }
-std::uint32_t end_of_any(std::uint32_t entry) { return match_official_lists(entry) ? match_official_end(entry) : match_stats_end(entry); }
-unsigned results_any(std::uint32_t entry) { return match_official_lists(entry) ? match_official_results(entry) : match_stats_results(entry); }
+bool family_code(std::uint32_t address) {
+    return (address >= 0x1021b010 && address < 0x10223894) || (address >= 0x1029e610 && address < 0x102a1064) || (address >= 0x10432540 && address < 0x10435878);
+}
+// The family spans MATCH_OFFICIAL.CPP's, MATCH_STATS.CPP's and WEATHER.CPP's routines: each adapter answers for its own.
+bool lists_any(std::uint32_t entry) { return match_official_lists(entry) || match_stats_lists(entry) || weather_lists(entry); }
+bool code_any(std::uint32_t address) { return match_official_code(address) || match_stats_code(address) || weather_code(address); }
+std::uint32_t end_of_any(std::uint32_t entry) {
+    return match_official_lists(entry) ? match_official_end(entry) : match_stats_lists(entry) ? match_stats_end(entry) : weather_end(entry);
+}
+unsigned results_any(std::uint32_t entry) {
+    return match_official_lists(entry) ? match_official_results(entry) : match_stats_lists(entry) ? match_stats_results(entry) : weather_results(entry);
+}
 std::vector<std::uint32_t> entries_any() {
     auto entries = match_official_entries();
-    const auto more = match_stats_entries();
-    entries.insert(entries.end(), more.begin(), more.end());
+    for (const auto& more : {match_stats_entries(), weather_entries()}) entries.insert(entries.end(), more.begin(), more.end());
     return entries;
 }
 std::vector<std::uint32_t> production_entries_any() {
     auto entries = match_official_production_entries();
-    const auto more = match_stats_production_entries();
-    entries.insert(entries.end(), more.begin(), more.end());
+    for (const auto& more : {match_stats_production_entries(), weather_production_entries()}) entries.insert(entries.end(), more.begin(), more.end());
     return entries;
 }
-void run_original_any(State& s, std::uint32_t entry) { (match_official_lists(entry) ? match_official_run_original : match_stats_run_original)(s, entry); }
-void run_rewrite_any(State& s, std::uint32_t entry) { (match_official_lists(entry) ? match_official_run_rewrite : match_stats_run_rewrite)(s, entry); }
+void run_original_any(State& s, std::uint32_t entry) {
+    (match_official_lists(entry) ? match_official_run_original : match_stats_lists(entry) ? match_stats_run_original : weather_run_original)(s, entry);
+}
+void run_rewrite_any(State& s, std::uint32_t entry) {
+    (match_official_lists(entry) ? match_official_run_rewrite : match_stats_lists(entry) ? match_stats_run_rewrite : weather_run_rewrite)(s, entry);
+}
 void print_case_counts(const std::vector<Case>& all) {
     std::map<std::uint32_t, unsigned> per_entry;
     for (const auto& item : all) ++per_entry[item.entry];
@@ -825,14 +834,18 @@ void print_case_counts(const std::vector<Case>& all) {
 // only r3 (tools/register_contract.py --after: the store's callers read none; the sort reads r3 after its comparator).
 // The index's load (its one caller, the constructor, reads r3 only) and save (its caller reads nothing).
 constexpr std::uint32_t volatile_free[] = {0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b860, 0x1021c260, 0x10222290, 0x1029e9e0, 0x1029eec0, 0x1029f920, 0x102a0f80,
-                                           0x102a07b0, 0x102a0bd0};
+                                           0x102a07b0, 0x102a0bd0,
+                                           // WEATHER: the zone value (its callers are 0x10433410's own, which read r3) and the postponement decision (its callers read r3).
+                                           0x104339b0, 0x10433da0};
 // The destructor's caller (0x101d3ed4) reads r7-r10 after it (the callee delete leaves them). The bucket's only caller, the store, reads r6-r10 after
 // it: its seek reaches the file layer's imports with the registers the bucket left (r6 and r7 the cells it loaded, r8 the first manager's id, r9
 // and r10 the callee's), which the import contract compares.
 // MATCH_STATS' lifecycle (tools/register_contract.py --after, the callers outside the unit): the constructor and the destructor leave r5-r10 read (SETUP
 // spills them), the slot query r5-r10 (screens), the record reader r6-r10, the fixture lookup r9-r10.
+// WEATHER (tools/register_contract.py --after): the daily drift's caller reads r5-r10 (the string copy after it, through its import), the weather of a fixture's
+// callers read r6-r10 (the screens' text routine, through its imports) and the pitch code's the same.
 constexpr ce::VolatileRead volatile_read[] = {{0x1021b820, 0x78}, {0x1029f320, 0x7c}, {0x1029e610, 0x7e}, {0x1029e970, 0x7e}, {0x1029eb20, 0x7e}, {0x1029ec40, 0x7c},
-                                              {0x1029f600, 0x60}};
+                                              {0x1029f600, 0x60}, {0x10433080, 0x7e}, {0x10433410, 0x7c}, {0x10434ad0, 0x7c}};
 // Other units' C++ the rewrite calls typed: {the original's return address, callee}.
 constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     {0x1021b8a4, 0x101d5880}, {0x1021b8c0, 0x101e3d50}, {0x1021b8d4, 0x10239d10}, {0x1021ba78, 0x10239d10},
@@ -852,7 +865,11 @@ constexpr std::pair<std::uint32_t, std::uint32_t> typed_sites[] = {
     // MATCH_STATS: the entry after a match calls the record build and the store, the store calls the bucket.
     {0x1029eacc, 0x1029f920}, {0x1029eb08, 0x1029eec0}, {0x1029f174, 0x1029f320},
     // The constructor calls the index's load.
-    {0x1029e75c, 0x102a07b0}};
+    {0x1029e75c, 0x102a07b0},
+    // WEATHER: the postponement decision calls the weather of a fixture, which calls the zone value at nine places.
+    {0x104340d4, 0x10433410},
+    {0x10433770, 0x104339b0}, {0x104337b4, 0x104339b0}, {0x104337d4, 0x104339b0}, {0x104337f4, 0x104339b0}, {0x10433814, 0x104339b0},
+    {0x10433834, 0x104339b0}, {0x10433854, 0x104339b0}, {0x10433874, 0x104339b0}, {0x10433884, 0x104339b0}};
 }
 
 int main(int argc, char** argv) {
@@ -860,9 +877,9 @@ int main(int argc, char** argv) {
         .binary = "cm-match-readers-checks",
         .description = "match reader",
         .env_prefix = "CM_MATCH_READERS",
-        .routines_file = "match_official_routines.inc and match_stats_routines.inc",
+        .routines_file = "match_official_routines.inc, match_stats_routines.inc and weather_routines.inc",
         .family_code = family_code,
-        .routine_count = 12,
+        .routine_count = 24,
         .lists = lists_any,
         .code = code_any,
         .end_of = end_of_any,
@@ -871,7 +888,7 @@ int main(int argc, char** argv) {
         .production_entries = production_entries_any,
         .run_original = run_original_any,
         .run_rewrite = run_rewrite_any,
-        .set_declining = [](bool declining) { match_official_declining = declining; match_stats_declining = declining; },
+        .set_declining = [](bool declining) { match_official_declining = declining; match_stats_declining = declining; weather_declining = declining; },
         .volatile_free = volatile_free,
         .volatile_read = volatile_read,
         .accepted = {},
@@ -883,6 +900,7 @@ int main(int argc, char** argv) {
     const int code = ce::run_checks(argc, argv, family);
     cm::aot::match_readers_checks::print_stats_outcomes();
     cm::aot::match_readers_checks::print_index_outcomes();
+    cm::aot::match_readers_checks::print_weather_outcomes();
     std::cout << "outcome classes (setup: strictness 5000 7750 7250 6750 6250 5750 5250 other):";
     for (unsigned n = 0; n < 8; ++n) std::cout << ' ' << outcomes[n];
     std::cout << "\ndecision outcomes (kind 0x24: no foul / foul, change none -250 +175 other; then kind 0x25):";
