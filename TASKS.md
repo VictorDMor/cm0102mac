@@ -23,10 +23,11 @@ first), 4 the match object as native data (measured in pairs).
   Scrambling every byte MATCH_ENG/MAN/PL leave changes no RNG draw and no import, only 135 bytes of record padding
   and unset fields; no RNG-changing reader reads the engine's bytes (`docs/cpp-rewrites.md`, "The match engine's
   leftover-stack contract"). Not covered: the match the human watches (no capture).
-- [ ] Ask Victor: CLAUDE.md says match-engine rewrites keep the full image until the match replays have a stack
-  audit. Proposed: the per-reader contract for code background matches run (ref-week's audit), full image only for
-  code only the watched match runs (match screens, live commentary).
-- [ ] 3. MATCH_STATS + rest of MATCH_OFFICIAL + WEATHER (~13k instructions, ~1-1.5M tokens): waits for Victor's yes.
+- [x] Stack rule (Victor, 2026-12-04: approved): code background matches run follows the per-reader contract; full
+  image only for code only the watched match runs (CLAUDE.md updated).
+- [ ] 3. MATCH_STATS + rest of MATCH_OFFICIAL + WEATHER (Victor, 2026-12-04: all three, ~1-1.5M tokens; pilot first and
+  warn if the projection passes 1.5M). Phase 1 (inventory, design, checker states) running:
+  `.local/rewrites/match_readers/brief.md`.
 
 ## League engine (Italian series done 2026-12-03)
 
