@@ -3,6 +3,7 @@
 #include "database_text.hpp"
 #include "database_text_detail.hpp"
 #include "guest_fpu.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::database {
 using namespace text;
@@ -60,6 +61,11 @@ std::int32_t scaled_rating(Cpu& c, std::uint32_t a, std::uint32_t b) {
         c.set(3, std::uint32_t(c.i16(c.r(3) + 0x18)));
         c.set(3, c.r(3) * 0x1f4);
         big = compare(c, std::int32_t(c.r(3)), std::int32_t(c.r(0))) > 0;
+        // Rule fix B14 (docs/original-logic-quirks.md): the big path asks 0x10459b50 for the competition's statistics
+        // object (+8), which is null for a registered competition without one; SI's 2002/03 data puts HK (Iceland) in
+        // the stats-less "Reserve" competition 87. The original then reads page zero (0x10459bb4: lwz r3,0x5cc(null)),
+        // and the port faults. In play the rating skips the table and keeps the contract adjustment of the plain path.
+        if (big && c.u32(entry24 + 8) == 0 && rule_fixes_enabled()) big = false;
     }
 
     // `b`'s primary contract's club, against a (the original's two copies of this test).

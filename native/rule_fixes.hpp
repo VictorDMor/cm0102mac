@@ -7,6 +7,8 @@
 //
 // Current fixes:
 // - B4, peak age (0x10131e10, 2026-12-02): a defender rating of 15 or more, not any nonzero one, gives the peak of 31.
+// - B14, stats-less competition (0x100d5de0, 2026-12-04): a player's scaled rating skips the competition table when the
+//   competition has no statistics object (HK in SI's 2002/03 data), where the original reads page zero.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.
