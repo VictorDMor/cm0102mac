@@ -31,10 +31,11 @@ first), 4 the match object as native data (measured in pairs).
   - [x] Block 1 (pilot, 2026-12-04): referee core 0x1021b010/b020/b2a0/b820/b860 in production + checker infra
     (`--snapshot-at`, the adapter in `--check-routines`, `cm-match-readers-checks`, states under
     `.local/benchmarks/world/match-states/`). ~302k tokens against 160-200k estimated.
-  - [ ] Blocks 2-7: offside 0x10222290; foul judgement 0x1021c260 (tables); match record; stats store/save; match-day
-    weather; weather data/texts/news.
-  - [ ] Ask Victor: rewrite the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100; ~100k) so
-    MATCH_OFFICIAL.CPP counts complete?
+  - [x] Block 2 (2026-12-04): offside 0x10222290 in production. ~318k tokens.
+  - [ ] Blocks 3-7 (Victor, 2026-12-04: all of them, tokens not the constraint): foul judgement 0x1021c260 (tables, running:
+    `brief-block3.md`); match record; stats store/save; match-day weather; weather data/texts/news.
+  - [ ] Block 8: the three match_discipline builder owners (0x1021bec0, 0x10221e00, 0x10223100) as native C++, so
+    MATCH_OFFICIAL.CPP is complete.
   - multi-week relaxed faults at 0x8 after ~1.4 s (the same point the 2026-12-03 inventory saw; not a regression).
 
 ## League engine (Italian series done 2026-12-03)

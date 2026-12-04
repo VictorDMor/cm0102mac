@@ -3,14 +3,14 @@
 // {match, competition, strictness: a halfword at +8}, built by the match set-up (MATCH_ENG 0x101d1730 and
 // 0x101d25a4), consulted by the contact code (foul or advantage) and destroyed with the match.
 // Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. The three
-// match_discipline owners (0x1021bec0, 0x10221e00, 0x10223100) and 0x1021c260 / 0x10222290 are not in this header yet.
+// match_discipline owners (0x1021bec0, 0x10221e00, 0x10223100) and 0x1021c260 are not in this header yet.
 // Dependencies still generated, called through the dispatcher: the generator's refill 0x1077b770 and the delete 0x107735a0.
 #include "guest_abi.hpp"
 #include <array>
 
 namespace cm::aot::match_official {
 using guest::Cpu;
-inline constexpr std::array<std::uint32_t, 5> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860};
+inline constexpr std::array<std::uint32_t, 6> entries{0x1021b010, 0x1021b020, 0x1021b2a0, 0x1021b820, 0x1021b860, 0x10222290};
 
 // 0x1021b010: clears the referee's two words (match, competition). Frameless; leaves r0 = 0 (no reader).
 void clear(Cpu&, std::uint32_t referee);
@@ -28,4 +28,12 @@ std::uint32_t destroy(Cpu&, std::uint32_t referee, std::int16_t flag);
 // byte +0x14. May lower (-250, no foul) or raise (+175) the strictness. Draws from the pool (RNG order as the original).
 bool foul_decision(Cpu&, std::uint32_t referee, std::uint32_t actor, std::int16_t contact, std::uint32_t kind_out,
                    std::uint32_t severity_out);
+// 0x10222290: the offside call. `side` (a signed byte: 0 or 1) is the attacking side, `line` and `position` signed bytes (the call
+// concerns a position beyond `line`, and the side's own offside line at match + 0x7925 / 0x7926 must not be behind it), `passer`
+// a player of the match or null. Returns the first player of the side's rows (twenty, in their order) that the offside line
+// catches (a pointer), or 0; on the way the referee's strictness falls (-0x4b, -0x19, -0xf) or rises (+0xf). Draws from the pool
+// in the original's order; a reported assertion (the match pointer making the rows start at 0) ends the game as the original does.
+// Leaves only r3.
+std::uint32_t offside_call(Cpu&, std::uint32_t referee, std::uint32_t side, std::uint32_t line, std::uint32_t position,
+                           std::uint32_t passer);
 }
