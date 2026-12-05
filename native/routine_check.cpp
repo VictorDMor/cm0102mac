@@ -160,6 +160,7 @@ std::vector<std::uint8_t> page_bytes(const Memory& memory, std::uint32_t page) {
     std::string message;
     DirtyPages dirty(s.memory.date_observer);
     std::vector<std::uint32_t> pages;
+    const std::uint64_t entry_sp = s.r<4>(4);
     try {
         season_replay_after_fork();
         if (synthetic) season_replay_relax_import_inputs();
@@ -179,12 +180,15 @@ std::vector<std::uint8_t> page_bytes(const Memory& memory, std::uint32_t page) {
             // wrote, or r31 (always compared) when it wrote nothing.
             // A written page may be mapped only in part: flip its first mapped byte
             // from the middle on.
+            // Under the native contract the dead stack below the entry stack pointer is not compared, so a byte there
+            // would prove nothing: such pages are skipped.
             std::optional<std::uint32_t> spoiled;
+            const auto dead_stack = [&](std::uint64_t at) { return routine_check_native_contract && at < entry_sp && at + 0x100000 >= entry_sp; };
             for (const auto page : pages) {
                 const auto start = std::uint64_t(page) << page_shift, middle = start + page_size / 2;
                 for (const auto& [low, size] : s.memory.mapped_ranges()) {
                     const auto at = std::max<std::uint64_t>(low, middle);
-                    if (at < std::min<std::uint64_t>(std::uint64_t(low) + size, start + page_size)) { spoiled = std::uint32_t(at); break; }
+                    if (at < std::min<std::uint64_t>(std::uint64_t(low) + size, start + page_size) && !dead_stack(at)) { spoiled = std::uint32_t(at); break; }
                 }
                 if (spoiled) break;
             }

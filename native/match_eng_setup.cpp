@@ -39,7 +39,35 @@ std::uint32_t side_player(Cpu& c, std::uint32_t match, std::uint32_t side) {
     return result(c, block + slot + players_at + match);
 }
 
+namespace {
+std::int32_t random_below_scaled(Cpu& c, std::int32_t limit);
+}
+// 0x101d3c90, native-first for bounds within +-0xffff (2026-12-05): 0 draws nothing; otherwise the pooled
+// cursor steps two bytes (past the pool's end back to its start, with a new salt from the generator), and the draw is (sample + salt) modulo the bound, negated for a negative bound.
+// Callers read only r3 (register_contract.py --after).
 std::int32_t random_below(Cpu& c, std::int32_t limit) {
+    if (limit > 0xffff || limit < -0xffff) [[unlikely]] return random_below_scaled(c, limit);
+    // The original's frame without its register saves: the return address in the caller's linkage word and the back
+    // chain are read again by an original (with the other routines original, a run faults at 0xffff without either,
+    // 2026-12-05); the saved r27-r31 are not.
+    Frame frame(c, 0x101d3c90, 0x70, {});
+    if (limit == 0) return std::int32_t(result(c, 0));
+    const auto salt = c.toc(-0x7b90), cursor = c.toc(-0x7b84);
+    const auto next = c.u32(cursor) + 2;
+    c.put32(cursor, next);
+    if (next > c.u32(c.toc(-0x7b88))) {
+        c.put32(cursor, c.toc(-0x7b8c));
+        c.call(0x1077b770, 0x101d3ce4);
+        c.put32(salt, c.r(3) & 0xffff);
+    }
+    const auto sum = std::uint32_t(c.u16(c.u32(cursor))) + c.u32(salt);
+    const auto rest = std::int32_t(sum - u(std::int32_t(sum) / limit) * u(limit));
+    return std::int32_t(result(c, u(limit > 0 ? rest : -rest)));
+}
+
+namespace {
+// The original's body, kept instruction-level for the scaled arm (bounds beyond +-0xffff).
+std::int32_t random_below_scaled(Cpu& c, std::int32_t limit) {
     Frame frame(c, 0x101d3c90, 0x70, {.first_gpr = 27});
     Fpu fp(c);
     keep(c, {{30, u(limit)}, {28, c.toc(-0x7b90)}, {29, c.toc(-0x7b84)}});
@@ -96,6 +124,8 @@ std::int32_t random_below(Cpu& c, std::int32_t limit) {
     if (compare(c, std::int32_t(c.r(31)), std::int32_t(u(limit) - 1)) > 0) c.set(31, u(limit) - 1);
     return std::int32_t(result(c, c.r(31)));
 }
+
+}  // namespace
 
 std::uint32_t destroy_match(Cpu& c, std::uint32_t match, std::uint32_t free_memory) {
     Frame frame(c, 0x101d3e50, 0x40, {.first_gpr = 31});

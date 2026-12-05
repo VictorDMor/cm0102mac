@@ -26,97 +26,50 @@ std::uint32_t test_strategy(Cpu& c, std::uint32_t player, std::uint32_t back, st
     return result(c, flags != 0);
 }
 
-// The role wrapper and its table lookup have no callbacks. Compute in
-// native locals, then publish the six original stack words and final ABI
-// state. Decline before any change when a lookup may see its own frame.
-std::optional<std::uint32_t> native_role(Cpu& c, std::uint32_t player, std::uint32_t entry,
-                                         std::uint32_t target) {
-    const auto& s = c.s;
-    const auto& memory = s.memory;
-    const auto sp = c.sp();
-    if (sp < 0x80 || sp > UINT32_MAX - 11 || s.budget != UINT64_MAX ||
-        dispatch_probe || routine_checker || match_eng_call_observer ||
-        match_eng_declining || &s == match_eng_original_state || !match_pl_route_allowed(entry) ||
-        guest_profiler::running() || match_pc_profile_enabled() ||
-        memory.date_observer || memory.read_trace)
-        return std::nullopt;
-    if (const auto* observer = memory.observer;
-        observer && (observer->observes_write(sp - 0x80, 0x8c) ||
-                     (!dynamic_cast<const NativeDrawingObserver*>(observer) &&
-                      !passive_season_replay_observer(observer))))
-        return std::nullopt;
-
-    const auto aliases_frame = [sp](std::uint32_t address, unsigned size) {
-        return address < std::uint64_t(sp) + 12 && std::uint64_t(address) + size > sp - 0x80;
-    };
-    const auto match_slot = player + 0x1a4;
-    if (aliases_frame(match_slot, 4)) return std::nullopt;
-
-    std::uint32_t match, value = 0, r4 = player;
-    int position = 0;
-    try {
-        const Memory::ExactBounds exact_bounds(c.s.memory);
-        match = c.u32(match_slot);
-        (void)c.u32(sp + 8);
-        (void)c.u32(sp - 0x40);
-        if (match) {
-            const auto position_slot = player + (target == 0x101e3e70 ? 0x1a : 0x19);
-            if (aliases_frame(position_slot, 1)) return std::nullopt;
-            position = c.i8(position_slot);
-            if (position >= 0 && position <= 10) {
-                const auto side_slot = player + 0x27;
-                if (aliases_frame(side_slot, 1)) return std::nullopt;
-                const auto table_slot = match + (target == 0x101e3de0 ? 0x793c : 0x7934) +
-                                        std::uint32_t(c.i8(side_slot)) * 4;
-                if (aliases_frame(table_slot, 4)) return std::nullopt;
-                r4 = std::uint32_t(position) * 2;
-                const auto role_slot = c.u32(table_slot) + r4;
-                if (aliases_frame(role_slot, 2)) return std::nullopt;
-                value = std::uint32_t(c.i16(role_slot));
-            }
-            for (const auto offset : {0x48u, 0x44u, 0x38u, 0x80u}) (void)c.u32(sp - offset);
-        }
-    } catch (const std::runtime_error&) {
-        // Let the legacy route perform its stores and reach the same fault.
-        return std::nullopt;
-    }
-
-    const auto back = c.lr();
-    c.put32(sp + 8, back);
-    c.put32(sp - 0x40, sp);
-    if (match) {
-        c.put32(sp - 0x48, c.r(30));
-        c.put32(sp - 0x44, c.r(31));
-        c.put32(sp - 0x38, entry + 0x24);
-        c.put32(sp - 0x80, sp - 0x40);
-        c.s.wr<4>(reg::r2_save, c.r(2));
-        c.s.pc = entry + 0x24;
-        c.compare(0, position, position < 0 ? 0 : 10);
-    } else {
-        c.compare_logical(0, 0, 0);
-    }
-    c.set(0, back);
-    c.set(4, r4);
-    return result(c, value);
-}
-
+// 0x10289560, 0x102895a0, 0x102895e0, native-first (2026-12-05): the player's role in the side's table at
+// match+0x7934 (0x793c for the secondary role) for his position (+0x19, +0x1a for the previous one), 0 without
+// a match or outside positions 0..10. The original wrapper calls `target` (0x101e3d50, 0x101e3e70, 0x101e3de0)
+// with the match; both frames' linkage words and the target's saved r30/r31 are stored in the original's order,
+// before the loads that follow them, since the BlockMoveData bridge (0x10bf7bbc) can copy them into memory
+// (stack_contract.py). Callers read only r3 (register_contract.py --after). Tools that watch guest calls,
+// instruction budgets or profiles, a check run that wants the target, and the original mode take the original
+// route through the target. (The checker's own dirty-page tracker is a read/date observer, so observers alone
+// do not decline: the checks run the native arm.)
 std::uint32_t role_from(Cpu& c, std::uint32_t player, std::uint32_t entry, std::uint32_t target) {
-    if (const auto role = native_role(c, player, entry, target)) return *role;
-    Frame frame(c, entry, 0x40, {});
-    c.set(4, player);
-    const auto& memory = c.s.memory;
-    const bool observed = memory.date_observer || memory.read_trace;
-    const auto match = Player{c, player}.match();
-    if (compare_logical(c, match) == 0) return result(c, 0);
-    c.set(3, observed ? Player{c, c.r(4)}.match() : match);
-    if (dispatch_probe || memory.observer || observed || match_pc_profile_enabled()) {
-        c.call(target, entry + 0x24);
-    } else {
-        c.s.pc = target;
-        match_eng::call(c, target, entry + 0x24);
-        c.finish();
+    if (dispatch_probe || match_eng_declining || &c.s == match_eng_original_state || c.s.budget != UINT64_MAX ||
+        match_eng_call_observer || guest_profiler::running() || match_pc_profile_enabled() ||
+        !match_pl_route_allowed(entry)) [[unlikely]] {
+        Frame frame(c, entry, 0x40, {});
+        c.set(4, player);
+        const auto& memory = c.s.memory;
+        const bool observed = memory.date_observer || memory.read_trace;
+        const auto match = Player{c, player}.match();
+        if (compare_logical(c, match) == 0) return result(c, 0);
+        c.set(3, observed ? Player{c, c.r(4)}.match() : match);
+        if (dispatch_probe || memory.observer || observed || match_pc_profile_enabled()) {
+            c.call(target, entry + 0x24);
+        } else {
+            c.s.pc = target;
+            match_eng::call(c, target, entry + 0x24);
+            c.finish();
+        }
+        return c.r(3);
     }
-    return c.r(3);
+    const auto sp = c.sp();
+    c.put32(sp + 8, c.lr());
+    c.put32(sp - 0x40, sp);
+    const auto match = c.u32(player + 0x1a4);
+    if (!match) return result(c, 0);
+    c.put32(sp - 0x44, c.r(31));
+    c.put32(sp - 0x48, c.r(30));
+    c.put32(sp - 0x38, entry + 0x24);
+    c.put32(sp - 0x80, sp - 0x40);
+    c.s.wr<4>(reg::r2_save, c.r(2));
+    c.s.pc = entry + 0x24;
+    const auto position = std::int32_t(c.i8(player + (target == 0x101e3e70 ? 0x1a : 0x19)));
+    if (position < 0 || position > 10) return result(c, 0);
+    const auto table = c.u32(match + (target == 0x101e3de0 ? 0x793c : 0x7934) + std::uint32_t(std::int32_t(c.i8(player + 0x27))) * 4);
+    return result(c, std::uint32_t(std::int32_t(c.i16(table + std::uint32_t(position) * 2))));
 }
 std::uint32_t condition_mask(Cpu& c, std::uint32_t player, std::uint32_t back, std::uint32_t mask) {
     const auto masked = std::uint32_t(read_strategy(c, player, back)) & mask;

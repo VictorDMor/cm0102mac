@@ -7,8 +7,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - FPSCR status bits for native-first code: drop them from the equivalence target (checkers mask them and the
   font jmp_buf word)? Only setjmp reads the FPSCR; nothing branches on it. Worth ~28% of a converted routine's time
-  (`.local/rewrites/match_native/design.md`, section 6).
-- Go ahead with layer 1's top-10 tier (0.7-1.0 M tokens)?
+  (`.local/rewrites/match_native/design.md`, section 6). Unanswered when the tier was approved: native-first code
+  keeps the FPSCR exact meanwhile.
 
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
@@ -67,6 +67,16 @@ first), 4 the match object as native data (measured in pairs).
   pilot, total estimate); ask before building past the pilot.
   - [x] Design and pilot (2026-12-05): 0x101df110 native-first, tendencies -36.5%, match ticks -10.0% (6 pairs). Next tier
     estimated in the design (top 10 routines: 73% of the object's accesses, 19.5 K instr., 0.7-1.0 M tokens).
+  - [ ] Top-10 tier, approved 2026-12-05 ("proceed"), in blocks of 2-3 routines timed in pairs, by host inclusive time.
+    - [x] Block 1 (2026-12-05): the role lookups (0x10289560/0x102895a0/0x102895e0, 0x101e3d50/0x101e3de0/0x101e3e70)
+      and the engine draw 0x101d3c90. Match ticks -6.8%, event simulation -6.7%, replay wall -2.9% (6 pairs).
+      Known failure seen in the suite, not caused by it: `competition_retirement_audit` (Python export audit,
+      "Fixture successful-read boundary changed" at 0x1048aa94).
+      Found: the draw's LR word and back chain have a reader `--stack-audit` does not list (a mixed run faulted at
+      0xffff without them; the frame is kept). Find that reader: every native-first block needs a mixed run per entry
+      (`--check-routines 0 0 --only X`) until the audit's gap is understood.
+    - [ ] Then: MATCH_MAN place rating (set-up), space queries (line limits, nearest distance, nearby count),
+      compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 
 ## League engine (Italian series done 2026-12-03)
 

@@ -1937,7 +1937,7 @@ virtual-staff "clamp" at 0x1009fd98 sets the count to count + 0x52d + kept rathe
 the neighbouring field; the attribute-settling loops hang when fewer than twelve slots qualify. Checker runs need
 CM_UTILS/DB_FILES/SCREEN_MANAGER/SHORTLIST_MANAGER_ORIGINAL (set by the ctest).
 
-### MATCH_ENG.CPP native-first (2026-12-05: 0x101df110, the pilot)
+### MATCH_ENG.CPP native-first (2026-12-05: 0x101df110, the pilot; role lookups and the draw)
 
 The engine's C++ was written instruction-level (original frames, register and CR writes, FPSCR per operation). Since
 the 2026-12-04 audits a background-match routine may be rewritten native-first: `match_eng_adapter.cpp`'s
@@ -1946,6 +1946,15 @@ same operations in the same order through `tendency_detail::Arithmetic` (FPSCR e
 the pooled draw and the condition cost (0x10239590, r5 = -1, the action) inline, the morale step through
 `adjust_score_toward`, the original frame size kept. The FPSCR reaches memory only through setjmp's `mffs`
 (0x10773ecc), whose callers are the T2K font engine and main_program; nothing branches on it.
+
+Then the role lookups (MATCH_PL 0x10289560/0x102895a0/0x102895e0 and their MATCH_ENG targets 0x101e3d50/0x101e3de0/
+0x101e3e70; `match_pl_adapter.cpp` has its own `native_first` list) and the engine draw 0x101d3c90 (bounds within
++-0xffff; the scaled arm stays instruction-level). Stack bytes they must still leave: the role wrapper's and target's
+linkage words and the target's saved r30/r31, in the original's order (r31 before r30), because BlockMoveData
+(0x10bf7bbc) copies them; and the draw's own frame, LR word and back chain, though not its register saves: with the
+other routines original, a run without them faults at 0xffff (a reader the stack audit does not list; which one, and
+why the audit misses it, is not established). A mixed run
+(`--check-routines 0 0 --only X`, other routines original) is how such a reader shows.
 
 ## MATCH_MAN.CPP: lineups, player ratings, team selection
 

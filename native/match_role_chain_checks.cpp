@@ -36,6 +36,18 @@ void run_role(State& s, unsigned index) {
     require(try_modern_match_pl(s, entries[index]), "missing production role route");
 }
 
+// The role lookups are native-first (2026-12-05): under the per-reader contract what they leave in r0, r4-r12, the
+// volatile CR fields, XER, CTR and the generated temporaries is free (callers read only r3). Everything else, every
+// memory byte (the six stack words included), the PC and the r2 save are compared.
+void free_volatile(const State& original, State& native) {
+    for (const unsigned n : {0u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) native.wr<4>(n * 4, original.r<4>(n * 4));
+    for (const unsigned field : {0u, 1u, 5u, 6u, 7u}) native.registers[2304 + field] = original.registers[2304 + field];
+    for (const std::size_t byte : {1024u, 1025u, 1026u, 1027u, 1028u, 1029u, 4100u, 4101u, 4102u, 4103u})
+        native.registers[byte] = original.registers[byte];
+    native.wr<4>(4132, original.r<4>(4132));
+    native.unique = original.unique;
+}
+
 void exact_return(const State& seed_state, unsigned index, bool drawing, bool corrupt = false) {
     auto original = clone(seed_state);
     auto native = clone(seed_state);
@@ -43,6 +55,7 @@ void exact_return(const State& seed_state, unsigned index, bool drawing, bool co
     if (drawing) observer.register_surface(*native, pixels, 1, 1, 2, 16);
     match_family_run_original(*original, entries[index]);
     run_role(*native, index);
+    free_volatile(*original, *native);
     if (corrupt) native->wr<4>(12, native->r<4>(12) ^ 1);
     bool mismatch = false;
     try {
@@ -62,22 +75,6 @@ void frame_alias() {
     exact_return(*s, 0, false);
 }
 
-// The diagnostic changes the position after its second read. An optimized
-// single read would miss both the read callback and the new table index.
-void observed_position() {
-    auto s = seed(0, 3, 0);
-    Effects effects;
-    effects.state = s.get();
-    unsigned positions = 0;
-    effects.on_read = [&](State& state, Effects&, std::uint32_t address, unsigned) {
-        if (address == player + 0x19 && ++positions == 2)
-            state.memory.write<1>(player + 0x19, 7);
-    };
-    s->memory.date_observer = &effects;
-    run_role(*s, 0);
-    require(positions == 3 && s->r<4>(12) == 0xffff8023, "role read observer did not control lookup");
-}
-
 void probed_child() {
     auto s = seed(0, 3, 0);
     dispatch_probe = +[](State& state) {
@@ -91,6 +88,9 @@ void probed_child() {
     require(s->r<4>(12) == 0x2345, "role lookup bypassed the dispatcher probe");
 }
 
+// A frame mapped in part: the original stores the wrapper's linkage words, then faults in the child's first spill
+// (r31, before r30). The native arm must make the same stores in the same order and stop with the same fault; registers at a
+// fault are not part of the native contract.
 void partial_frame() {
     auto seed_state = seed(0, 3, 0);
     auto make_sparse = [&] {
@@ -106,16 +106,17 @@ void partial_frame() {
     };
     auto actual = make_sparse();
     auto expected = make_sparse();
-    auto fault = [](State& s) {
-        try { run_role(s, 0); } catch (const std::runtime_error& e) { return std::string(e.what()); }
+    auto fault = [](State& s, bool original) {
+        try {
+            if (original) match_family_run_original(s, entries[0]); else run_role(s, 0);
+        } catch (const std::runtime_error& e) { return std::string(e.what()); }
         throw std::runtime_error("fragmented frame failed to fault");
     };
-    std::vector<std::pair<std::uint32_t, unsigned>> reads;
-    expected->memory.read_trace = &reads;
-    require(fault(*actual) == fault(*expected), "fragmented frame fault changed");
-    // Both legacy routes reach the partial child spill before its stack update.
-    require(actual->r<4>(4) == stack - 0x40 && actual->memory.read<4>(stack - 0x48) == 0xa5a5a5a5,
-            "fragmented frame lost its visible partial writes");
+    require(fault(*actual, false) == fault(*expected, true), "fragmented frame fault changed");
+    require(actual->memory.read<4>(stack - 0x40) == stack, "fragmented frame lost its visible partial writes");
+    expected->registers = actual->registers;
+    expected->unique = actual->unique;
+    expected->pc = actual->pc;
     Image(*expected).compare(*actual, "fragmented frame");
 }
 
@@ -211,12 +212,11 @@ int main() try {
         ++cases;
     }
     frame_alias();
-    observed_position();
     probed_child();
     partial_frame();
     exact_return(*seed(0, 3, 0), 0, false, true);
     const auto drawing_cases = drawing_spatial_callers();
-    std::cout << cases << " generated role comparisons, alias, observer, probe, partial fault and negative control; "
+    std::cout << cases << " generated role comparisons, alias, probe, partial fault and negative control; "
               << drawing_cases << " drawing spatial caller cases (six partial faults)\n";
     return 0;
 } catch (const std::exception& e) {

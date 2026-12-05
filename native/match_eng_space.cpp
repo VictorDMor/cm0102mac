@@ -451,18 +451,13 @@ std::uint32_t nearest_player_to_cell(Cpu& c, std::uint32_t match, std::uint32_t 
 namespace {
 std::uint32_t side_table_value(Cpu& c, std::uint32_t entry, std::uint32_t match, std::uint32_t player, std::uint32_t table,
                                bool previous) {
+    // Native-first (2026-12-05). The frame keeps the original's saves: its saved r30/r31 and linkage words are
+    // bytes the BlockMoveData bridge (0x10bf7bbc) can copy into memory (stack_contract.py). Callers read only r3.
     Frame frame(c, entry, 0x40, {.first_gpr = 30});
-    keep(c, {{31, player}, {30, match}});
-    const auto kind = [&] { return s8(previous ? previous_position(c, player) : position(c, player)); };
-    const bool observed = c.s.memory.date_observer || c.s.memory.read_trace;
-    const auto initial = kind();
-    if (compare(c, initial) < 0) return result(c, 0);
-    // Read observers may replace the live position between the original loads.
-    if (compare(c, observed ? kind() : initial, 10) > 0) return result(c, 0);
-    const auto offset = u(observed ? kind() : initial) << 1;
-    c.set(4, offset);
-    const auto values = c.u32(match + (u(s8(c.u8(player + player_side))) << 2) + table);
-    return result(c, u(c.i16(values + offset)));
+    const auto kind = std::int32_t(std::int8_t(c.u8(player + (previous ? 0x1a : 0x19))));
+    if (kind < 0 || kind > 10) return result(c, 0);
+    const auto values = c.u32(match + (std::uint32_t(std::int32_t(std::int8_t(c.u8(player + player_side)))) << 2) + table);
+    return result(c, u(c.i16(values + (std::uint32_t(kind) << 1))));
 }
 }  // namespace
 
