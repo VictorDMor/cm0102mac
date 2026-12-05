@@ -1937,6 +1937,16 @@ virtual-staff "clamp" at 0x1009fd98 sets the count to count + 0x52d + kept rathe
 the neighbouring field; the attribute-settling loops hang when fewer than twelve slots qualify. Checker runs need
 CM_UTILS/DB_FILES/SCREEN_MANAGER/SHORTLIST_MANAGER_ORIGINAL (set by the ctest).
 
+### MATCH_ENG.CPP native-first (2026-12-05: 0x101df110, the pilot)
+
+The engine's C++ was written instruction-level (original frames, register and CR writes, FPSCR per operation). Since
+the 2026-12-04 audits a background-match routine may be rewritten native-first: `match_eng_adapter.cpp`'s
+`native_first` list puts the checker under `routine_check_native_contract` for it. The side tendencies were first: the
+same operations in the same order through `tendency_detail::Arithmetic` (FPSCR exact, published around each call out),
+the pooled draw and the condition cost (0x10239590, r5 = -1, the action) inline, the morale step through
+`adjust_score_toward`, the original frame size kept. The FPSCR reaches memory only through setjmp's `mffs`
+(0x10773ecc), whose callers are the T2K font engine and main_program; nothing branches on it.
+
 ## MATCH_MAN.CPP: lineups, player ratings, team selection
 
 `MATCH_MAN.CPP` is 23 routines / 21,056 instructions in 0x102065e0-0x1021b010 (`tools/match_man_audit.py`; the test

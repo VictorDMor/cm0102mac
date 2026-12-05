@@ -58,9 +58,17 @@ void run_rewrite(State& s, std::uint32_t entry) {
     c.finish();
 }
 void run_original(State& s, std::uint32_t entry) { run_original_body(s, entry, match_eng_declining); }
+// Routines written native-first (CLAUDE.md's per-reader contract): the checker leaves out what they are free to leave.
+constexpr bool native_first(std::uint32_t entry) { return entry == 0x101df110; }
+struct NativeContract {
+    bool before = routine_check_native_contract;
+    explicit NativeContract(bool on) { if (on) routine_check_native_contract = true; }
+    ~NativeContract() { routine_check_native_contract = before; }
+};
 bool run(State& s, const Routine& routine) {
     if (routine_checker) [[unlikely]] {
         if (match_eng_call_observer && !routine_check_child()) match_eng_call_observer(s, routine.entry, routine.results);
+        NativeContract contract(native_first(routine.entry));
         routine_checker->check(s, routine.entry, run_original, run_rewrite, routine.results);
     }
     Cpu c(s);

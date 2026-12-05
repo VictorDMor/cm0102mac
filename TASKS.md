@@ -3,6 +3,13 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## Decisions for Victor (2026-12-05)
+
+- FPSCR status bits for native-first code: drop them from the equivalence target (checkers mask them and the
+  font jmp_buf word)? Only setjmp reads the FPSCR; nothing branches on it. Worth ~28% of a converted routine's time
+  (`.local/rewrites/match_native/design.md`, section 6).
+- Go ahead with layer 1's top-10 tier (0.7-1.0 M tokens)?
+
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
 Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
@@ -25,7 +32,7 @@ first), 4 the match object as native data (measured in pairs).
   leftover-stack contract"). Not covered: the match the human watches (no capture).
 - [x] Stack rule (Victor, 2026-12-04: approved): code background matches run follows the per-reader contract; full
   image only for code only the watched match runs (CLAUDE.md updated).
-- [ ] 3. MATCH_STATS + rest of MATCH_OFFICIAL + WEATHER (Victor, 2026-12-04: all three, ~1-1.5M tokens; pilot first and
+- [x] 3. MATCH_STATS + rest of MATCH_OFFICIAL + WEATHER (Victor, 2026-12-04: all three, ~1-1.5M tokens; pilot first and
   warn if the projection passes 1.5M). Phase 1 done (~251k tokens): `.local/rewrites/match_readers/design.md`, 35
   routines / 13,655 instructions in 7 blocks, estimate 1.15-1.45M (central ~1.3M; with phase 1 ~1.55M).
   - [x] Block 1 (pilot, 2026-12-04): referee core 0x1021b010/b020/b2a0/b820/b860 in production + checker infra
@@ -55,6 +62,11 @@ first), 4 the match object as native data (measured in pairs).
     first ref-week dispatch). MATCH_OFFICIAL.CPP complete, 10/10 routed; the generator skips match_discipline's hooks at them
     (`MATCH_OFFICIAL_TAKEOVERS`). Only 71 calls in ref-week (25, 44, 2): the checker's cases carry the coverage.
   - multi-week relaxed faults at 0x8 after ~1.4 s (the same point the 2026-12-03 inventory saw; not a regression).
+- [ ] 4. The match object as native data (Victor, 2026-12-05: "ok, vamos lá" for phase 1). Phase 1: design in
+  `.local/rewrites/match_native/design.md` (struct Match layout, boundary with guest memory, checkers, a paired-timed
+  pilot, total estimate); ask before building past the pilot.
+  - [x] Design and pilot (2026-12-05): 0x101df110 native-first, tendencies -36.5%, match ticks -10.0% (6 pairs). Next tier
+    estimated in the design (top 10 routines: 73% of the object's accesses, 19.5 K instr., 0.7-1.0 M tokens).
 
 ## League engine (Italian series done 2026-12-03)
 
