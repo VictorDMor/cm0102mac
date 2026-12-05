@@ -71,7 +71,9 @@ void run_routine(State& s, const Routine& routine) {
 void run_rewrite(State& s, std::uint32_t entry) { run_routine(s, *listed(entry)); }
 void run_original(State& s, std::uint32_t entry) { run_original_body(s, entry, declining); }
 // Routines written native-first (CLAUDE.md's per-reader contract): the checker leaves out what they are free to leave.
-constexpr bool native_first(std::uint32_t entry) { return entry == 0x10289560 || entry == 0x102895a0 || entry == 0x102895e0; }
+constexpr bool native_first(std::uint32_t entry) {
+    return entry == 0x10289560 || entry == 0x102895a0 || entry == 0x102895e0 || entry == 0x102393c0;
+}
 struct NativeContract {
     bool before = routine_check_native_contract;
     explicit NativeContract(bool on) { if (on) routine_check_native_contract = true; }
@@ -94,6 +96,8 @@ bool match_pl_dispatch_probe(State& s) {
     const auto* routine = listed(s.pc);
     return routine && (!routine_checker || routine_checker->wants(s.pc)) && run(s, *routine);
 }
+
+bool match_pl_original_mode() { return declining; }
 
 bool match_pl_route_allowed(std::uint32_t entry) {
     // A check run with --only runs the other routines' originals, so each

@@ -74,6 +74,12 @@ first), 4 the match object as native data (measured in pairs).
       most of set-up's remaining time is in its callees (judged ability, 0x10303560's measures, dates, opinions).
       Limit: the match_man_equivalence/_answered/_production inputs (season-day, match/2262) are gone since the
       `.local` rebuild; cm-match-man-checks ran by hand on ref-week's initial snapshot with r2 patched to the TOC.
+    - Tried, not kept (2026-12-05): rating_c's call-outs through `call_in_place` (owner in place of its page): set_up
+      799/789/795 vs 790/792/792 ms, no gain; the dispatcher is not where set-up's time goes.
+    - [x] Block 3 (2026-12-05): judged_ability 0x10219e40, refresh_condition 0x102393c0, compare_actors 0x101d91b0,
+      nearest_distance 0x101e3f10, count_nearby_players 0x101e4020. Match ticks -5.7%, set-up -3.1%, wall -2.4%.
+    - [ ] Later candidates: MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 (7.1 K instr.; set-up's
+      side_pressure and the match), update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),
       compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 

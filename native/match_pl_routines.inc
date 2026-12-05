@@ -145,7 +145,7 @@ MATCH_PL_ROUTINE(0x10226520, 0x102270f0, R3|F1, "682a50b1abbedbb1",
 // Transient attributes and live condition maintenance.
 MATCH_PL_ROUTINE(0x10235ea0, 0x102373a0, R3|F1, "d0d1be29af04de46",
     [](Cpu& c) { match_pl::refresh_attributes(c, c.r(3)); })
-MATCH_PL_ROUTINE(0x102393c0, 0x10239590, R3|F1, "bca74f263a6e8fcd",
+MATCH_PL_ROUTINE(0x102393c0, 0x10239590, NONE, "bca74f263a6e8fcd",
     [](Cpu& c) { match_pl::refresh_condition(c, c.r(3)); })
 MATCH_PL_ROUTINE(0x10239590, 0x10239790, R3|F1, "6db3598e8618a19e",
     [](Cpu& c) { match_pl::consume_condition(c, c.r(3), std::int16_t(c.r(5)), c.f(1)); })

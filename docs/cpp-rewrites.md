@@ -1956,6 +1956,13 @@ other routines original, a run without them faults at 0xffff (a reader the stack
 why the audit misses it, is not established). A mixed run
 (`--check-routines 0 0 --only X`, other routines original) is how such a reader shows.
 
+Then the queue comparator 0x101d91b0 and the space scans 0x101e3f10/0x101e4020 (and MATCH_PL's condition refresh
+0x102393c0). The comparator and the scans keep only their frame size, LR word and back chain: no reader reads their
+prologue saves, argument words or conversion words, nor the distance leaf's (0x1022e760, computed in line) frame
+words (`stack_contract.py` over its five captures; on ref-week leaving them out keeps the audit and both state
+digests). The scans hold r30/r31 as the original at each role lookup, which saves them. The comparator's per-sort
+score cache is gone: computing natively is cheaper than the cache's bookkeeping was.
+
 ## MATCH_MAN.CPP: lineups, player ratings, team selection
 
 `MATCH_MAN.CPP` is 23 routines / 21,056 instructions in 0x102065e0-0x1021b010 (`tools/match_man_audit.py`; the test
@@ -1967,7 +1974,9 @@ back, out of `check_jump_tables.py`'s reach, so the audit pins it; the other thr
 order (case 0 is the last label). 0x1020e8f0 was actor_construction's builder; the MATCH_MAN.CPP hook replaces it and the
 audit requires it to be the only owner hook at that entry.
 
-The module straddles the day and the match, so its rewrites keep the full stack image, except 0x10211e70 (rating_c),
+The module straddles the day and the match, so its rewrites keep the full stack image, except 0x10211e70 (rating_c)
+and the judged ability 0x10219e40 (the same pattern: frame 0x80 with its saves, the words at sp+0x38/0x40, r23-r31
+and f31 held before each call out; readers in SPAIN_RULES, SHORTLIST_MANAGER and BlockMoveData read them),
 native-first since 2026-12-05: native locals and `native_fp` arithmetic, but the original frame (0x160) with its
 prologue saves, the frame slots written as the original writes them, and r13-r31/f31 written back before each call out,
 because callees save them where stale readers (GUI_UTILS 0x1074acd4, memory effect) find them. `stack_contract.py

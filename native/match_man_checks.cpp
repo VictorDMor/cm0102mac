@@ -554,8 +554,8 @@ void advance(State& s, unsigned count) {
     }
 }
 
-// f1 too for the routines written to the full image, which leave it as the original; a native-first routine (only
-// 0x10211e70, whose result is r3: match_man_routines_rating_c.inc) leaves f1 free under its contract.
+// f1 too for the routines written to the full image, which leave it as the original; a native-first routine
+// (0x10211e70 and 0x10219e40, whose result is r3) leaves f1 free under its contract.
 unsigned results_of(std::uint32_t entry) {
     return match_man_native_first(entry) ? RoutineChecker::result_r3 : RoutineChecker::result_r3 | RoutineChecker::result_f1;
 }

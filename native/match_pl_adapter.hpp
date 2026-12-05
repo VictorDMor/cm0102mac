@@ -11,6 +11,8 @@ bool try_modern_match_pl(State& s, std::uint32_t entry);
 // Shared by the dedicated movement hook so module-wide original/only controls
 // also cover that entry while retaining its per-state diagnostic routes.
 bool match_pl_route_allowed(std::uint32_t entry);
+// CM_MATCH_PL_ORIGINAL: every MATCH_PL routine runs its original body.
+bool match_pl_original_mode();
 // For check tools (routine_check.hpp dispatch_probe): runs a listed routine
 // reached through the dispatcher, hooked by the generator or not yet.
 bool match_pl_dispatch_probe(State& s);
