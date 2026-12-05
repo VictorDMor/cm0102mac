@@ -135,14 +135,15 @@ void database_season_after_build(State& s, std::uint32_t builder) {
         control(center - 96, center + 96, seasons.packs()[seasons.selected()].label, false, true, 0);
         seasons.next_control = control(center + 101, center + 135, ">", true, seasons.selected() + 1 < seasons.packs().size(), 0x7001);
         const bool portuguese = c.u8(c.r(2) - 0x35ac) == 9;
-        const auto label = portuguese ? (seasons.historical_rules ? "Regras realistas: Sim" : "Regras realistas: N\x8bo")
+        // The game draws Windows-1252 text (0xe3 is \u00e3).
+        const auto label = portuguese ? (seasons.historical_rules ? "Regras realistas: Sim" : "Regras realistas: N\xe3o")
                                       : (seasons.historical_rules ? "Historical rules: On" : "Historical rules: Off");
         seasons.historical_control = control(center + 145, panel.right - 8, label, true, true, 0x7002);
     }
     // Keep file failures visible; the previous complete database remains selected.
     if (!seasons.error.empty()) {
         const bool portuguese = c.u8(c.r(2) - 0x35ac) == 9;
-        write_text(c, c.sp() + 0x100, portuguese ? "Nao foi possivel carregar esta base." : "This database could not be loaded.");
+        write_text(c, c.sp() + 0x100, portuguese ? "N\xe3o foi poss\xedvel carregar esta base." : "This database could not be loaded.");
         c.put32(c.sp() + 0x38, 1); c.put32(c.sp() + 0x3c, ink); c.put32(c.sp() + 0x40, c.sp() + 0x100);
         invoke(c, 0x10744390, {manager, unsigned(panel.left), 128, unsigned(panel.right), 143, 1, 0, 12});
     }
