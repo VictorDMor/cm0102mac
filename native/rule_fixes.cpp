@@ -19,8 +19,6 @@ std::optional<bool> override_from_environment() {
     if (word == "0" || word == "off") return false;
     return std::nullopt;
 }
-// A session that reproduces the original: a recording or season reference, the original match order, or any routine
-// forced to its original (CM_*_ORIGINAL).
 bool reproducing_original() {
     if (std::getenv("CM_AOT_LAUNCH_CAPTURE") || std::getenv("CM_AOT_SEASON_REFERENCE")) return true;
     if (const char* order = std::getenv("CM_MATCH_DAY_ORDER"); order && std::string_view(order) == "original") return true;
@@ -35,6 +33,7 @@ bool reproducing_original() {
 // also applies where initialize_rule_fixes never runs (replays, checkers), so a comparison can run either way.
 std::atomic<bool> enabled{override_from_environment().value_or(false)};
 }
+bool session_reproduces_original() { return reproducing_original(); }
 bool rule_fixes_enabled() { return enabled.load(std::memory_order_relaxed); }
 void initialize_rule_fixes() {
     const bool on = override_from_environment().value_or(!reproducing_original());

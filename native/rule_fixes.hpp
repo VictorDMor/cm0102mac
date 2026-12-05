@@ -13,4 +13,7 @@ namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.
 void initialize_rule_fixes();
+// A session that reproduces the original: a recording or season reference, the original match order, or any routine
+// forced to its original (CM_*_ORIGINAL). The game-only changes (rule fixes, the rating cache) stay off in it.
+bool session_reproduces_original();
 }

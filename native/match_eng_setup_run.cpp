@@ -1,5 +1,6 @@
 // MATCH_ENG.CPP, match setup: preparing a fixture's match object (0x101d1760).
 #include "match_eng_setup.hpp"
+#include "match_man_rating_c_cache.hpp"
 #include "match_phase_timing.hpp"
 #include "debug_underdogs.hpp"
 
@@ -1174,6 +1175,7 @@ std::uint32_t set_up_match(Cpu& c, std::uint32_t match, std::uint32_t fixture, s
                            std::uint32_t target, std::uint32_t silent) {
     [[maybe_unused]] match_phase_timing::OptionalScope<CM_MATCH_PHASE_TIMING> timing(match_phase_timing::Phase::set_up);
     DebugUnderdogScope debugging(c.s, fixture);
+    match_man::RatingCacheScope rating_cache;  // the set-up's ratings repeat (match_man_rating_c_cache.hpp)
     SetUp setup(c, match, fixture);
     const auto done = setup.run(inactive, target, silent);
     if (done) c.set(3, 1);

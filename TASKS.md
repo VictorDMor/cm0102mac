@@ -3,17 +3,6 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
-## Decisions for Victor (2026-12-05)
-
-- A per-set-up cache for rating_c 0x10211e70? 72% of its set-up calls repeat an earlier call of the same set-up with
-  the same 15 inputs (8 register, 7 stack arguments), always with the same result (ref-week 817,864 of 1,133,543;
-  multi-week 9,118 of 12,183). Skipping them (prototype, not committed): set-up 858 -> 462 ms (-46%), replay wall
-  -5%; in the game set-up is 20% of the game thread. Memory outside the stacks and imports stay identical on both
-  captures. What departs from the rules: the skipped calls' stale stack bytes (the stack audit: only no-effect
-  readers change counts), and the cache trusts that nothing a rating reads changes within one set-up beyond its
-  inputs (shown on the captures, not proven). The exact variant (caller registers in the key, stack image replayed)
-  keeps only 24% repeats. Probe: scratchpad rating_c_probe.diff (lost on reboot; it is 60 lines).
-
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
 Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
@@ -95,7 +84,11 @@ first), 4 the match object as native data (measured in pairs).
       16%; waiting for the parallel match workers 8.5%), daily pass 16% (club shortlist refresh), qsort4x 12%
       (league tables after results, league/cup load_save, player relations, shortlist categories), drawing
       observer 2.6%. In the game, match play hides behind 8 workers: serial set-up is the critical path.
-    - Found (2026-12-05): set-up repeats rating_c calls; a cache awaits Victor's decision (top of this file).
+    - [x] Rating cache per set-up (Victor: "do what you think is best, I don't mind changing the rules", 2026-12-05):
+      72% of set-up's rating_c calls repeat (ref-week 817,864 of 1,133,543); verify mode 0 differences (ref-week,
+      multi-week), negative control (key without the stack words) 105,715. ref-week set-up 808 -> 450 ms (-44.4%),
+      wall -5.3%, 6/6 pairs. Not proven: game memory a rating reads never changes within one set-up (no write guard;
+      a memory write counter would slow every write). Spot-check with CM_RATING_CACHE=verify.
     - [ ] Later candidates: MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 (7.1 K instr.; set-up's
       side_pressure and the match), update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),

@@ -3,6 +3,8 @@
 #include "match_man_rating_c.hpp"
 #include "match_man_adapter.hpp"
 #include "match_man_rating_c_detail.hpp"
+#include "match_man_rating_c_cache.hpp"
+#include "match_man_rating_c_cache_detail.hpp"
 
 namespace cm::aot::match_man {
 using namespace placement;
@@ -53,8 +55,40 @@ bool Placement::inside_window(const DateSlots& slots) {
     return club == c.u32(person + appraisal::person::club) && judge_arg && judge_date_window(slots);
 }
 
+namespace {
+i32 rate(Cpu& c, std::uint32_t person, std::uint32_t data, std::uint32_t record, std::uint32_t role, std::uint32_t flags,
+         std::uint32_t club, std::uint32_t side, std::uint32_t judge);
+// The generator's state (its word and the pooled cursor of 0x101d3c90): a rating that moves either is not stored.
+std::array<u32, 2> generator_state(Cpu& c) { return {c.toc(-0x34c4), c.u32(c.toc(-0x7b84))}; }
+}
+
 i32 rating_c(Cpu& c, std::uint32_t person, std::uint32_t data, std::uint32_t record, std::uint32_t role, std::uint32_t flags,
              std::uint32_t club, std::uint32_t side, std::uint32_t judge) {
+    auto* const table = rating_cache::table();
+    if (!table) [[likely]] return rate(c, person, data, record, role, flags, club, side, judge);
+    // Within a set-up (match_man_rating_c_cache.hpp): the arguments and the caller's stack words at sp+0x38.
+    rating_cache::Key key{person, data, record, role, flags, club, side, judge};
+    const u32 sp = c.sp();
+    for (unsigned i = 0; i < 7; ++i) key[8 + i] = c.u32(sp + 0x38 + 4 * i);
+    const auto found = table->find(key);
+    if (found != table->end()) {
+        if (rating_cache_mode() != RatingCacheMode::verify) {
+            c.set(3, reg(found->second));
+            return found->second;
+        }
+        const i32 value = rate(c, person, data, record, role, flags, club, side, judge);
+        rating_cache::verified(found->second, value, key);
+        return value;
+    }
+    const auto before = generator_state(c);
+    const i32 value = rate(c, person, data, record, role, flags, club, side, judge);
+    if (generator_state(c) == before) table->emplace(key, value);
+    return value;
+}
+
+namespace {
+i32 rate(Cpu& c, std::uint32_t person, std::uint32_t data, std::uint32_t record, std::uint32_t role, std::uint32_t flags,
+         std::uint32_t club, std::uint32_t side, std::uint32_t judge) {
     // The original's prologue: f31 and r13-r31 (the caller's values) saved below the entry stack pointer, where later
     // stale reads find them (ref-week stack audit). Before each call out the locals are written to r13-r31/f31 as
     // the original holds them (callees save them where stale readers find them); the epilogue's reload gives the
@@ -82,5 +116,6 @@ i32 rating_c(Cpu& c, std::uint32_t person, std::uint32_t data, std::uint32_t rec
     const i32 value = run();
     c.set(3, reg(value));
     return value;
+}
 }
 }
