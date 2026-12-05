@@ -78,6 +78,12 @@ first), 4 the match object as native data (measured in pairs).
       799/789/795 vs 790/792/792 ms, no gain; the dispatcher is not where set-up's time goes.
     - [x] Block 3 (2026-12-05): judged_ability 0x10219e40, refresh_condition 0x102393c0, compare_actors 0x101d91b0,
       nearest_distance 0x101e3f10, count_nearby_players 0x101e4020. Match ticks -5.7%, set-up -3.1%, wall -2.4%.
+    - Measured in the game (2026-12-05): multi-league holiday career (Multi-Arsenal-Aug2001-holiday.sav), days
+      236->244, 5 alternating pairs, this morning's build (cd1c5e1d) vs 0c5b0b9b: 38.9 -> 35.5 s, -9.4% (7.5..21.0),
+      5/5. Host profile of the game thread (12,237 samples): match-day driver 34% (set-up 20%, of which rating_c
+      16%; waiting for the parallel match workers 8.5%), daily pass 16% (club shortlist refresh), qsort4x 12%
+      (league tables after results, league/cup load_save, player relations, shortlist categories), drawing
+      observer 2.6%. In the game, match play hides behind 8 workers: serial set-up is the critical path.
     - [ ] Later candidates: MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 (7.1 K instr.; set-up's
       side_pressure and the match), update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),
