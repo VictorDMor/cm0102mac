@@ -178,6 +178,11 @@ void check_extra_division_availability(State& s) {
     // Scotland retains its original optional lower divisions in every season.
     const auto scotland=c.u32(c.toc(-0x7b98))+c.u32(c.toc(-0x7af4))*0x128;
     require(invoke(s,0x10192d60,{scotland,0,0})==1,"Other country's extra divisions changed");
+    // The new-game defaults: England selected (playable or background) gains its Conference; unselected stays so.
+    for(const auto [before,on,off]:{std::array<unsigned,3>{2,6,2},{1,5,1},{0,0,0},{6,6,6}}) {
+        c.put8(nation+0x120,before); new_game_english_conference(s);
+        require(c.u8(nation+0x120)==(new_game_defaults_enabled()?on:off),"New-game Conference default");
+    }
     c.put8(nation+0x120,6);
     const auto registers=s.registers; const auto unique=s.unique; const auto pc=s.pc;
     const auto stack=s.memory.copy_out(c.sp()-0x1000,0x1000);
@@ -719,16 +724,19 @@ void check_layout(State& s) {
         require(s.platform->resize_gui_canvas(s,{801,601}) && s.platform->resize_gui_canvas(s,canvas),"League canvas resize");
         invoke(s,0x10719560,{display,1}); invoke(s,0x10335500);
         const unsigned count=c.u16(display+0x129da6);
-        if(seasons.legacy_2000()) {
+        {
+            // England's Conference toggle (column 6, id 0x38): the original's, absent under the new-game defaults.
             const auto england=c.u32(c.toc(-0x7b44)+14*0x4c);
             bool has_conference=false;
             for(unsigned i=0;i<count;++i)
             {
                 has_conference |= c.u32(control(i)+0x48)==england && c.i16(control(i)+10)==0x38;
-                for(auto blocked:{8u,11u,15u,20u,21u,23u,31u})
-                    require(c.u32(control(i)+0x48)!=c.u32(c.toc(-0x7b44)+blocked*0x4c),"Unavailable nation leaked into league controls");
+                if(seasons.legacy_2000())
+                    for(auto blocked:{8u,11u,15u,20u,21u,23u,31u})
+                        require(c.u32(control(i)+0x48)!=c.u32(c.toc(-0x7b44)+blocked*0x4c),"Unavailable nation leaked into league controls");
             }
-            require(has_conference,"Conference toggle missing from league controls");
+            require(has_conference!=new_game_defaults_enabled(),
+                    new_game_defaults_enabled()?"Conference toggle still offered under the new-game defaults":"Conference toggle missing from league controls");
         }
         std::vector<unsigned> actions;
         for(unsigned i=0;i<count;++i) {

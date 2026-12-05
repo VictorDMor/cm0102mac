@@ -91,7 +91,7 @@ set(CM_STAFF_CONTRACTS_SOURCES staff_contracts_expiry.cpp staff_contracts_terms.
 target_sources(cm_aot PRIVATE ${CM_STAFF_CONTRACTS_SOURCES})
 target_sources(cm_aot PRIVATE simulated_stats.cpp)
 target_sources(cm_aot PRIVATE match_day_driver.cpp match_play.cpp play_stretch.cpp)
-target_sources(cm_aot PRIVATE restart_game.cpp parallel_matches.cpp rule_fixes.cpp shortlist_manager_candidates_parallel.cpp)
+target_sources(cm_aot PRIVATE restart_game.cpp parallel_matches.cpp rule_fixes.cpp new_game_defaults.cpp shortlist_manager_candidates_parallel.cpp)
 target_sources(cm_aot PRIVATE holiday_return.cpp holiday_digest.cpp holiday_article.cpp
     holiday_digest_store.cpp holiday_match_report.cpp holiday_status.cpp holiday_transfers.cpp)
 target_sources(cm_aot PRIVATE por_second.cpp)
@@ -2635,6 +2635,15 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/../.local/database-packs/si-3968/pack.json" AND E
             "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
             "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --english-2000)
         set_tests_properties(database_season_2000_english_competitions PROPERTIES TIMEOUT 90)
+        # The new-game defaults (new_game_defaults.cpp) on: no Conference toggle for England, its flag forced.
+        add_test(NAME database_season_new_game_defaults_layout COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
+            "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}")
+        set_tests_properties(database_season_new_game_defaults_layout PROPERTIES TIMEOUT 180 ENVIRONMENT "CM_NEW_GAME_DEFAULTS=1")
+        add_test(NAME database_season_new_game_defaults_english COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
+            "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --english-2000)
+        set_tests_properties(database_season_new_game_defaults_english PROPERTIES TIMEOUT 90 ENVIRONMENT "CM_NEW_GAME_DEFAULTS=1")
         add_test(NAME database_season_2000_croatian_first COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
             "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --croatia-first-2000)

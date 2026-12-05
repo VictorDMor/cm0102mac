@@ -2181,7 +2181,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "match_replay.hpp"')
     if page == 0x1071a:
         code.insert(1, '#include "control_cursor.hpp"')
-    if page in (0x1014d, 0x1015b, 0x1015d, 0x10335, 0x10343):
+    if page in (0x1014d, 0x1015b, 0x1015d, 0x10335, 0x10336, 0x10343):
         code.insert(1, '#include "database_seasons.hpp"')
     # CRO_A1 changes between editions. Preserve the original entry or instruction
     # when the selected league uses the CM01/02 format.
@@ -2341,6 +2341,12 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                 raise ValueError("League-selection row boundary changed")
             code.append("database_season_filter_league_row(s);")
             isolated.add(a)
+        if a in (0x103361f8, 0x10336284, 0x10336508, 0x103365ac):
+            # The league selection builder's four reads of 0x10192d60's answer (new_game_defaults.cpp).
+            if item["assembly"] != "extsb. r0,r3":
+                raise ValueError("League-selection lower-divisions boundary changed")
+            code.append("new_game_hide_conference_toggle(s);")
+            isolated.add(a)
         if a == 0x103511cc:
             if item["assembly"] != "li r4,0x1":
                 raise ValueError("England competition allocation boundary changed")
@@ -2388,6 +2394,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             if item["assembly"] != "mfspr r0,LR":
                 raise ValueError("Fresh-world setup boundary changed")
             code.append("database_season_limit_leagues(s);")
+            code.append("new_game_english_conference(s);")
             isolated.add(a)
         if a in quick_save_hooks:
             expected, hook = quick_save_hooks[a]

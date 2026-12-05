@@ -76,4 +76,10 @@ void database_season_index_begin(State&);
 bool database_season_optional_index(State&);
 void database_season_limit_leagues(State&);
 void database_season_filter_league_row(State&);
+// New-game defaults (new_game_defaults.cpp): England selected plays its Conference, and the league selection screen
+// offers no toggle for it. On in play, off where the original is reproduced; CM_NEW_GAME_DEFAULTS overrides.
+bool new_game_defaults_enabled();
+void initialize_new_game_defaults();  // at the app's start (aot_probe.cpp)
+void new_game_english_conference(State&);  // at the fresh world's setup 0x10343630
+void new_game_hide_conference_toggle(State&);  // after the league selection builder's calls of 0x10192d60
 }
