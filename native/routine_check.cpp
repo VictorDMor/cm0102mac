@@ -349,8 +349,9 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
                 if (expected.registers[byte] != actual.registers[byte]) found.push_back("volatile XER byte " + std::to_string(byte));
             if (read_be<4>(expected.registers.data() + 4132) != read_be<4>(actual.registers.data() + 4132)) found.push_back("volatile CTR");
         }
-        // FPSCR (one byte per field, 1280-1311): setjmp stores it into memory.
-        for (unsigned byte = 1280; byte < 1312; ++byte)
+        // FPSCR (one byte per bit, 1280-1311): setjmp stores it into memory. Under the native contract only the
+        // control bits (24-31: enables, NI, rounding); the status bits are left out (native_fp.hpp, 2026-12-05).
+        for (unsigned byte = routine_check_native_contract ? 1280 + 24 : 1280; byte < 1312; ++byte)
             if (expected.registers[byte] != actual.registers[byte])
                 found.push_back("FPSCR byte " + std::to_string(byte - 1280));
     }

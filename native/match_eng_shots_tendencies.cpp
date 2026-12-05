@@ -3,8 +3,8 @@
 // attributes, fitness, random draws) feed the side's seven tendency halfwords by his flag pattern; then the
 // competition and the two teams' ratings scale them. Plain control flow and native locals. The guest sees
 // what a reader reads: the match object's halfwords, each player's morale and condition, the pooled
-// generator's cursor and salt, the calls out with their arguments, and the FPSCR (setjmp stores it; kept
-// exact through tendency_detail::Arithmetic, published at every call out). The frame keeps the original's
+// generator's cursor and salt, and the calls out with their arguments. The FPSCR's status bits are not kept
+// (native_fp.hpp; Victor, 2026-12-05). The frame keeps the original's
 // size so callees' frames fall where they did; nothing in it is read again (ref-week stack audit: no reader
 // of bytes left during this routine). Same operations in the same order as the instruction-level rewrite it
 // replaced (the 2026-11-04 NativeKernel version, in git history).
@@ -12,6 +12,7 @@
 #include "match_eng_tendency_kernel.hpp"
 #include "match_pl_adapter.hpp"
 #include "match_phase_timing.hpp"
+#include "native_fp.hpp"
 #include <bit>
 
 namespace cm::aot::match_eng {
@@ -25,7 +26,7 @@ constexpr std::uint32_t magic_at = 0x60, fitness_scale = 0x28, lowered = 0x44;
 
 struct Tendencies {
     Cpu& c;
-    tendency_detail::Arithmetic fp;
+    native_fp::Arithmetic fp;
     const std::uint32_t match;
     const std::int32_t side;
     const std::uint32_t table, pool, assertion_text;
@@ -47,7 +48,7 @@ struct Tendencies {
     double from_int_single(std::uint32_t value) { return fp.fsubs(biased(value), T(magic_at)); }
     std::uint32_t tendency_address(std::uint32_t stat) const { return (std::uint32_t(side) << 1) + tendencies_at + 4 * stat; }
 
-    // A call out: the FPSCR is the guest's for the callee.
+    // A call out.
     std::uint32_t call(std::uint32_t entry, std::uint32_t back, std::initializer_list<std::uint32_t> arguments) {
         unsigned n = 3;
         for (const auto value : arguments) c.set(n++, value);

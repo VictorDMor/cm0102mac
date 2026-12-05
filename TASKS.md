@@ -3,13 +3,6 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
-## Decisions for Victor (2026-12-05)
-
-- FPSCR status bits for native-first code: drop them from the equivalence target (checkers mask them and the
-  font jmp_buf word)? Only setjmp reads the FPSCR; nothing branches on it. Worth ~28% of a converted routine's time
-  (`.local/rewrites/match_native/design.md`, section 6). Unanswered when the tier was approved: native-first code
-  keeps the FPSCR exact meanwhile.
-
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
 Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
@@ -75,6 +68,8 @@ first), 4 the match object as native data (measured in pairs).
       Found: the draw's LR word and back chain have a reader `--stack-audit` does not list (a mixed run faulted at
       0xffff without them; the frame is kept). Find that reader: every native-first block needs a mixed run per entry
       (`--check-routines 0 0 --only X`) until the audit's gap is understood.
+    - [x] FPSCR status bits out of the target for native-first code (Victor, 2026-12-05: "Yes, drop status bits"):
+      `native/native_fp.hpp`; the tendencies use it (-28.3% tendencies, -6.3% match ticks, 6 pairs).
     - [ ] Then: MATCH_MAN place rating (set-up), space queries (line limits, nearest distance, nearby count),
       compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 
