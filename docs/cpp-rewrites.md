@@ -1967,7 +1967,12 @@ back, out of `check_jump_tables.py`'s reach, so the audit pins it; the other thr
 order (case 0 is the last label). 0x1020e8f0 was actor_construction's builder; the MATCH_MAN.CPP hook replaces it and the
 audit requires it to be the only owner hook at that entry.
 
-The module straddles the day and the match, so its rewrites keep the full stack image. The hottest are the judged ability
+The module straddles the day and the match, so its rewrites keep the full stack image, except 0x10211e70 (rating_c),
+native-first since 2026-12-05: native locals and `native_fp` arithmetic, but the original frame (0x160) with its
+prologue saves, the frame slots written as the original writes them, and r13-r31/f31 written back before each call out,
+because callees save them where stale readers (GUI_UTILS 0x1074acd4, memory effect) find them. `stack_contract.py
+module` credits writes made in a routine reached through `match_man::call` to its caller (the PC is not set), so
+only the audit's nonzero counts showed these; compare the audit's counts, not just the module table. The hottest are the judged ability
 0x10219e40 (about 2 million calls on same-save-continue) and the two player appraisals 0x10216830 / 0x10211e70, which share
 their date window helpers (`match_man_rating_b_parts.hpp`). `cm-match-man-checks` runs cases on the season-day career
 (`--world`) and the 2262 match (`--match`, with live advances), mutations, the call trace with argument masks, and the

@@ -374,11 +374,11 @@ add_executable(cm-world-replay world_replay_main.cpp)
 target_link_libraries(cm-world-replay PRIVATE cm_aot)
 target_compile_options(cm-world-replay PRIVATE -Wall -Wextra -Werror -Wpedantic)
 # Keep inactive phase scopes out of the playable app and timing reference.
-# The four routine owners and recorder replace their archive members only in this
+# The five routine owners and recorder replace their archive members only in this
 # diagnostic executable, retaining normal guest routing and arithmetic flags.
 add_executable(cm-world-replay-phases world_replay_main.cpp match_eng_advance_loop.cpp
     match_eng_shots_tendencies.cpp match_pl_context_action.cpp match_pl_secondary.cpp
-    match_phase_timing.cpp)
+    match_eng_setup_run.cpp match_phase_timing.cpp)
 target_link_libraries(cm-world-replay-phases PRIVATE cm_aot)
 target_compile_definitions(cm-world-replay-phases PRIVATE CM_MATCH_PHASE_TIMING=1)
 target_compile_options(cm-world-replay-phases PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)

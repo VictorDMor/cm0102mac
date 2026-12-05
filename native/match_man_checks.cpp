@@ -201,6 +201,10 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
     Comparison outcome;
     const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
     std::vector<std::string> found;
+    // A routine written native-first is compared under its contract (match_man_adapter.cpp's native_first).
+    const bool contract_before = routine_check_native_contract;
+    routine_check_native_contract = match_man_native_first(entry);
+    struct Restore { bool value; ~Restore() { routine_check_native_contract = value; } } restore{contract_before};
     try {
         found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
     } catch (const std::runtime_error& error) {
@@ -550,7 +554,11 @@ void advance(State& s, unsigned count) {
     }
 }
 
-unsigned results_of(std::uint32_t) { return RoutineChecker::result_r3 | RoutineChecker::result_f1; }
+// f1 too for the routines written to the full image, which leave it as the original; a native-first routine (only
+// 0x10211e70, whose result is r3: match_man_routines_rating_c.inc) leaves f1 free under its contract.
+unsigned results_of(std::uint32_t entry) {
+    return match_man_native_first(entry) ? RoutineChecker::result_r3 : RoutineChecker::result_r3 | RoutineChecker::result_f1;
+}
 
 void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
     Scenario scenario{s, match};

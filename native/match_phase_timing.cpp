@@ -9,7 +9,7 @@ std::uint64_t monotonic_now() {
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 constexpr std::array names{"advance", "clock_and_restarts", "tactics_and_ball", "marking", "actor_turns", "reports",
-                           "event_simulation", "actor_dispatch", "context_action", "secondary_action", "tendencies"};
+                           "event_simulation", "actor_dispatch", "context_action", "secondary_action", "tendencies", "set_up"};
 static_assert(names.size() == static_cast<unsigned>(Phase::count));
 }
 Recorder::Recorder(std::uint64_t (*clock)()) : previous_(active), now_(clock ? clock : monotonic_now) { active = this; }

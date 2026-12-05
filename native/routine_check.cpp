@@ -423,7 +423,9 @@ bool RoutineChecker::check(State& s, std::uint32_t entry, RoutineRunner original
     ++totals.checked;
     corrupt_first = corrupt_first && !corrupt;
 
-    auto found = compare_reports(s, expected, actual, compare_f1 ? results | result_f1 : results, stack, strict_volatile);
+    // A native-first routine leaves f1 free unless it is its result (routine_check_native_contract).
+    auto found = compare_reports(s, expected, actual, compare_f1 && !routine_check_native_contract ? results | result_f1 : results,
+                                 stack, strict_volatile);
     if (found.empty()) return true;
     ++totals.differences;
     std::cerr << "Routine " << hex(entry) << " call " << call << " (sp " << hex(stack) << ", return " << hex(caller)

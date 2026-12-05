@@ -70,7 +70,11 @@ first), 4 the match object as native data (measured in pairs).
       (`--check-routines 0 0 --only X`) until the audit's gap is understood.
     - [x] FPSCR status bits out of the target for native-first code (Victor, 2026-12-05: "Yes, drop status bits"):
       `native/native_fp.hpp`; the tendencies use it (-28.3% tendencies, -6.3% match ticks, 6 pairs).
-    - [ ] Then: MATCH_MAN place rating (set-up), space queries (line limits, nearest distance, nearby count),
+    - [x] Block 2 (2026-12-05): MATCH_MAN rating_c 0x10211e70 native-first. Set-up -13.2%, replay wall -2.3% (6 pairs);
+      most of set-up's remaining time is in its callees (judged ability, 0x10303560's measures, dates, opinions).
+      Limit: the match_man_equivalence/_answered/_production inputs (season-day, match/2262) are gone since the
+      `.local` rebuild; cm-match-man-checks ran by hand on ref-week's initial snapshot with r2 patched to the TOC.
+    - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),
       compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 
 ## League engine (Italian series done 2026-12-03)

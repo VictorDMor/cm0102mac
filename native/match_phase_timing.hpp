@@ -10,7 +10,7 @@
 
 namespace cm::aot::match_phase_timing {
 enum class Phase { advance, clock_and_restarts, tactics_and_ball, marking, actor_turns, reports,
-                   event_simulation, actor_dispatch, context_action, secondary_action, tendencies, count };
+                   event_simulation, actor_dispatch, context_action, secondary_action, tendencies, set_up, count };
 struct Total { std::uint64_t calls = 0, nanoseconds = 0; };
 class Recorder;
 inline thread_local Recorder* active = nullptr;

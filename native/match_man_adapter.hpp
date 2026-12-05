@@ -22,6 +22,8 @@ std::vector<std::uint32_t> match_man_entries();
 // its C++ from its entry state to its return.
 void match_man_run_original(State& s, std::uint32_t entry);
 void match_man_run_rewrite(State& s, std::uint32_t entry);
+// Routines written native-first: their checks run under routine_check_native_contract.
+bool match_man_native_first(std::uint32_t entry);
 // Set while every routine runs its original body.
 extern bool match_man_declining;
 // Checker only (null in the app): told of each call of a listed routine before
