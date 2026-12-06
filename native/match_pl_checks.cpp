@@ -359,6 +359,27 @@ struct PopulationState {
 bool reference_mode = false, generated_mode = false, balance_prefix = false;
 bool construction_prefix = false;
 bool player_response_position = false, player_response_ratings = false, player_response_bytes = false, player_response_returned = false;
+// Routines written native-first (match_pl_adapter's list) are compared under the native contract, as the replay's
+// checks compare them: r4-r10, the volatile CR fields, f1 (unless a result) and dead stack are theirs to leave. The
+// trace of calls out (trace_call) and the probes follow the same contract.
+std::vector<std::string> compare_checked(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
+                                         unsigned results, bool corrupt = false) {
+    struct Restore { bool before; ~Restore() { routine_check_native_contract = before; } } restore{routine_check_native_contract};
+    routine_check_native_contract = match_pl_native_first(entry);
+    // Its results are what its callers read (register_contract.py --after); at a boundary inside it the callee's
+    // arguments are in the trace instead.
+    if (routine_check_native_contract) results = match_pl_result_flags(entry);
+    auto found = compare_routine_call(s, entry, original, rewrite, results, corrupt);
+    if (routine_check_native_contract && entry == 0x1022ba10 && player_response_returned) {
+        // Its caller 0x102322b0 reads r6-r10 after it returns (register_contract.py --after): compared again under
+        // the full contract, and only those kept (for runs to the return; the others stop at a call out).
+        routine_check_native_contract = false;
+        for (auto& line : compare_routine_call(s, entry, original, rewrite, results, corrupt))
+            if (line.size() > 3 && line[0] == 'r' && ((line[1] >= '6' && line[1] <= '9' && line[2] == ' ') || line.starts_with("r10 ")))
+                found.push_back("leftover " + line);
+    }
+    return found;
+}
 int response_power_case = 0;
 bool response_coverage_gaps = false, influence_coverage_gaps = false;
 bool response_live_gaps = false, influence_live_gaps = false;
@@ -414,13 +435,41 @@ void trace_call(Cpu& c, std::uint32_t target) {
     auto used = c.u32(trace_at);
     const auto append = [&](std::uint32_t word) { c.put32(trace_at + 4 + used, word); used += 4; };
     append(target); append(c.lr());
-    for (unsigned reg = 3; reg <= 10; ++reg) append(c.r(reg));
-    for (unsigned reg = 13; reg < 32; ++reg) append(c.r(reg));
-    for (unsigned field = 0; field < 8; ++field) append(c.cr(field));
-    for (unsigned reg = 1; reg <= 2; ++reg) {
+    // Under the native contract a call out carries only the registers its callee reads, which the trace keeps:
+    // r3-r10 by the callee's mask and f1-f2 for pow; a target not listed keeps all of r3-r10.
+    const bool native = routine_check_native_contract;
+    unsigned gpr_mask = 0xff;
+    bool floats = true;
+    if (native) {
+        // tools/call_arguments.py 0x10227460 0x1022e3a0: what each callee of the native-first response and
+        // influence reads of r3-r10 (bit 0 is r3)...
+        static constexpr std::pair<std::uint32_t, unsigned> masks[]{
+        {0x10082f90u, 0x07u}, {0x100c7d00u, 0x01u}, {0x100ca010u, 0x03u}, {0x100d2f50u, 0x03u},
+        {0x100d9520u, 0x03u}, {0x100d9580u, 0x03u}, {0x100da050u, 0x03u}, {0x100da0b0u, 0x03u},
+        {0x1014c2e0u, 0x1fu}, {0x101fedd0u, 0x03u}, {0x101fee30u, 0x03u}, {0x10227140u, 0x01u},
+        {0x10227460u, 0x01u}, {0x10235ea0u, 0x01u}, {0x102862b0u, 0x01u}, {0x10289560u, 0x01u},
+        {0x102895e0u, 0x01u}, {0x1028abc0u, 0x01u}, {0x1028ac50u, 0x01u}, {0x103b0a00u, 0x0fu},
+        {0x10718130u, 0x07u}, {0x107737f8u, 0x00u}, {0x107737fcu, 0x00u}, {0x10773848u, 0x00u},
+        {0x1077384cu, 0x00u}, {0x1077b770u, 0x00u}, {0x10780fc0u, 0x00u},
+        // and of the role wrappers' targets (call_arguments.py 0x10289560 0x10289620).
+        {0x101e3d50u, 0x03u}, {0x101e3de0u, 0x03u}, {0x101e3e70u, 0x03u},
+        // and of 0x102862b0's (register_contract.py 0x10113e10).
+        {0x10113e10u, 0x03u}};
+        for (const auto& [callee, mask] : masks) if (callee == target) gpr_mask = mask;
+        floats = target == 0x10780fc0;  // pow reads f1 and f2
+    }
+    for (unsigned reg = 3; reg <= 10; ++reg) if (gpr_mask & (1u << (reg - 3))) append(c.r(reg));
+    // The non-volatile registers at a call out: the native-first response and influence keep the original's at each
+    // of their own call outs (callees save them where leftover-stack readers find them), so those are traced; at a
+    // call made inside a callee they are that callee's business (each is checked on its own).
+    const bool own_call = !native || (c.lr() >= 0x10227460 && c.lr() < 0x1022e3a0);
+    if (own_call) for (unsigned reg = 13; reg < 32; ++reg) append(c.r(reg));
+    for (unsigned field = 0; field < 8; ++field)
+        if (!native || (field >= 2 && field <= 4)) append(c.cr(field));
+    if (floats) for (unsigned reg = 1; reg <= 2; ++reg) {
         const auto bits = std::bit_cast<std::uint64_t>(c.f(reg)); append(bits >> 32); append(bits);
     }
-    for (unsigned reg = 14; reg < 32; ++reg) {
+    if (own_call) for (unsigned reg = 14; reg < 32; ++reg) {
         const auto bits = std::bit_cast<std::uint64_t>(c.f(reg)); append(bits >> 32); append(bits);
     }
     c.put32(trace_at, used);
@@ -2192,7 +2241,8 @@ public:
         if (player_response_returned && size == 4 &&
             at >= normalization_table && at < normalization_table + 63 * 4) {
             Cpu c(s);
-            cm::semantic_io_checks::require(c.sp() == stack - 0x4f0 && c.r(4) == normalization_table &&
+            cm::semantic_io_checks::require(c.sp() == stack - 0x4f0 &&
+                (routine_check_native_contract || c.r(4) == normalization_table) &&
                 at == normalization_table + normalization_reads * 4,
                 "Response normalization table read order or base register");
             ++normalization_reads;
@@ -5378,7 +5428,7 @@ int check_obstruction(const State& base, std::string_view mode) {
             __llvm_profile_write_file();
 #endif
         };
-        const auto differences = compare_routine_call(*state, obstruction_entry, original, rewrite,
+        const auto differences = compare_checked(*state, obstruction_entry, original, rewrite,
             RoutineChecker::result_r3 | RoutineChecker::result_f1);
         if (!differences.empty()) {
             std::cerr << "Obstruction phase=" << phase << " clock=" << clock << " variant=" << variant << " wrap=" << wrap << '\n';
@@ -5394,7 +5444,7 @@ int check_obstruction(const State& base, std::string_view mode) {
                 Cpu c(s);
                 c.put16(player + 0x19c, c.u16(player + 0x19c) ^ 1);
             };
-            const auto control = compare_routine_call(*state, obstruction_entry, original, corrupted,
+            const auto control = compare_checked(*state, obstruction_entry, original, corrupted,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             cm::semantic_io_checks::require(std::ranges::any_of(control, [](const auto& line) {
                 return line.starts_with("byte 6000119d ");
@@ -5508,7 +5558,7 @@ int main(int argc, char** argv) {
             };
             for (unsigned index = 0; index < cases.size(); ++index) {
                 const auto state = setup(cases[index]);
-                const auto differences = compare_routine_call(*state, active.entry, original_response_position, rewrite_response_position,
+                const auto differences = compare_checked(*state, active.entry, original_response_position, rewrite_response_position,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!differences.empty()) {
                     std::cerr << "Response position case=" << index << '\n';
@@ -5521,7 +5571,7 @@ int main(int argc, char** argv) {
                 return 0;
             }
             const auto state = setup({4, 0x140, 1, 1});
-            const auto spoiled = compare_routine_call(*state, active.entry, original_response_position, corrupt_response_position,
+            const auto spoiled = compare_checked(*state, active.entry, original_response_position, corrupt_response_position,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             cm::semantic_io_checks::require(std::ranges::any_of(spoiled, [](const auto& line) { return line.starts_with("byte "); }),
                 "Response position corruption was not detected");
@@ -5748,7 +5798,11 @@ int main(int argc, char** argv) {
                 for (int experience : {10000, 12000}) {
                     InfluenceInputs in; in.actor_age = 18; in.competition_rank = 20; in.experience_reread = experience; inputs.push_back(in);
                 }
-                { InfluenceInputs in; in.profile_match_kind = 32; in.profile_sum = 20; in.profile_sum_reread = true; inputs.push_back(in); }
+                // The profile sum is read again at each comparison with no call or write between them; native-first
+                // code reads it once, which is the same value: the mutation between reads tests the full image only.
+                if (!match_pl_native_first(0x10227460)) {
+                    InfluenceInputs in; in.profile_match_kind = 32; in.profile_sum = 20; in.profile_sum_reread = true; inputs.push_back(in);
+                }
                 for (int stage : {1, 2, 3, 4}) {
                     InfluenceInputs in; in.fixture_stage = stage; in.match_kind = 1; in.fixture_pressure = 1; in.capped_rating = 127; inputs.push_back(in);
                 }
@@ -5761,7 +5815,7 @@ int main(int argc, char** argv) {
                 influence = input; active = {0x10227460, side}; active.first_role = influence.role ? influence.role : role; active.second_role = influence.other_role; active.null_player = influence.missing_contract;
                 if (influence_ability) active.strategy_high = influence.club_context;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c); initialize_influence(c);
-                const auto differences = compare_routine_call(*state, active.entry, original_influence, rewrite_influence,
+                const auto differences = compare_checked(*state, active.entry, original_influence, rewrite_influence,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!differences.empty()) { std::cerr << "Influence case=" << checked << '\n'; for (const auto& line : differences) std::cerr << line << '\n'; return 1; }
                 ++checked;
@@ -5773,11 +5827,11 @@ int main(int argc, char** argv) {
             influence = {}; active = {0x10227460}; active.first_role = 1; active.second_role = 400;
             if (influence_ability) active.strategy_high = influence.club_context;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c); initialize_influence(c);
-            const auto differences = compare_routine_call(*state, active.entry, original_influence, corrupt_influence,
+            const auto differences = compare_checked(*state, active.entry, original_influence, corrupt_influence,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             cm::semantic_io_checks::require(std::ranges::any_of(differences, [](const auto& line) { return line.starts_with("byte "); }), "Influence trace corruption was not detected");
             if (influence_publication) {
-                const auto bad_result = compare_routine_call(*state, active.entry, original_influence, corrupt_influence_result,
+                const auto bad_result = compare_checked(*state, active.entry, original_influence, corrupt_influence_result,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 cm::semantic_io_checks::require(std::ranges::any_of(bad_result, [](const auto& line) { return line.starts_with("byte "); }), "Influence result corruption was not detected");
             }
@@ -5790,7 +5844,7 @@ int main(int argc, char** argv) {
                 Cpu rng(*rng_state);
                 initialize_case(rng);
                 initialize_influence(rng);
-                const auto bad_rng = compare_routine_call(*rng_state, active.entry, original_influence, corrupt_influence_rng,
+                const auto bad_rng = compare_checked(*rng_state, active.entry, original_influence, corrupt_influence_rng,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 cm::semantic_io_checks::require(std::ranges::any_of(bad_rng, [](const auto& line) { return line.starts_with("byte "); }),
                     "Influence seed corruption was not detected");
@@ -5819,7 +5873,7 @@ int main(int argc, char** argv) {
             unsigned checked = 0;
             for (const auto& test : selected) {
                 active = test; auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original, rewrite, RoutineChecker::result_r3 | RoutineChecker::result_f1);
+                const auto found = compare_checked(*state, active.entry, original, rewrite, RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!found.empty()) {
                     std::cout << "CONSTRUCTION RETURN case=" << checked << '\n';
                     for (const auto& line : found) std::cout << line << '\n'; return 1;
@@ -5828,7 +5882,7 @@ int main(int argc, char** argv) {
             }
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10223ac0}; auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original, corruption, RoutineChecker::result_r3 | RoutineChecker::result_f1);
+                const auto found = compare_checked(*state, active.entry, original, corruption, RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto diagnostic = corruption == corrupt ? "r3 " : "byte ";
                 cm::semantic_io_checks::require(std::ranges::any_of(found, [&](const auto& line) { return line.starts_with(diagnostic); }), "Constructor corruption not detected");
             }
@@ -5846,7 +5900,7 @@ int main(int argc, char** argv) {
             unsigned checked = 0;
             for (const auto& test : prefixes) {
                 active = test; auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original_construction_record, rewrite_construction_record,
+                const auto found = compare_checked(*state, active.entry, original_construction_record, rewrite_construction_record,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!found.empty()) {
                     std::cout << "CONSTRUCTION PREFIX case=" << checked << '\n';
@@ -5863,7 +5917,7 @@ int main(int argc, char** argv) {
             for (const auto corruption : corruptions) {
                 active = {0x10223ac0}; active.construction.fallback = true; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original_construction_record, corruption,
+                const auto found = compare_checked(*state, active.entry, original_construction_record, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto diagnostic = corruption == corrupt_construction_result ? "r3 " : "byte ";
                 cm::semantic_io_checks::require(std::ranges::any_of(found, [&](const auto& line) { return line.starts_with(diagnostic); }),
@@ -5877,7 +5931,7 @@ int main(int argc, char** argv) {
             balance_prefix = true; const auto prefixes = balance_initial_cases(); unsigned checked = 0;
             for (const auto& test : prefixes) {
                 active = test; auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original_balance_initial, rewrite_balance_initial,
+                const auto found = compare_checked(*state, active.entry, original_balance_initial, rewrite_balance_initial,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!found.empty()) {
                     std::cout << "BALANCE PREFIX case=" << checked << '\n';
@@ -5889,7 +5943,7 @@ int main(int argc, char** argv) {
             for (const auto corruption : {corrupt_balance_result, corrupt_balance_memory, corrupt_balance_rng, corrupt_balance_trace}) {
                 active = {0x10237b50}; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original_balance_initial, corruption,
+                const auto found = compare_checked(*state, active.entry, original_balance_initial, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto prefix = corruption == corrupt_balance_result ? "r3 " : "byte ";
                 cm::semantic_io_checks::require(std::ranges::any_of(found, [&](const auto& line) { return line.starts_with(prefix); }),
@@ -5910,7 +5964,7 @@ int main(int argc, char** argv) {
             unsigned checked = 0;
             for (const auto& test : prefixes) {
                 active = test; auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original_prefix, rewrite_prefix,
+                const auto found = compare_checked(*state, active.entry, original_prefix, rewrite_prefix,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!found.empty()) {
                     std::cout << "Shot selection prefix differs case=" << checked << " mode=" << test.action.phase
@@ -5922,7 +5976,7 @@ int main(int argc, char** argv) {
                 ++checked;
             }
             active = prefixes.front(); auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto changed = compare_routine_call(*state, active.entry, original_prefix, context_prefix ? corrupt_shot_context : rating_prefix ? corrupt_shot_rating : corrupt_shot_selection,
+            const auto changed = compare_checked(*state, active.entry, original_prefix, context_prefix ? corrupt_shot_context : rating_prefix ? corrupt_shot_rating : corrupt_shot_selection,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             cm::semantic_io_checks::require(std::ranges::any_of(changed, [](const auto& line) { return line.starts_with("r29 "); }),
                 "Shot selection prefix register corruption was not detected");
@@ -5951,7 +6005,7 @@ int main(int argc, char** argv) {
         for (const auto& test : tests) {
             active = test;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto found = compare_routine_call(*state, active.entry, original, rewrite,
+            const auto found = compare_checked(*state, active.entry, original, rewrite,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             if (found.empty()) { ++completed; ++compared[active.entry]; }
             else {
@@ -5968,14 +6022,14 @@ int main(int argc, char** argv) {
             for (int side : {0, 1}) {
                 active = fatal_case(side);
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, fatal_original, fatal_rewrite,
+                const auto found = compare_checked(*state, active.entry, fatal_original, fatal_rewrite,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (found.empty()) ++prefixes;
                 else { ++failures; for (const auto& line : found) std::cout << "FATAL PREFIX " << line << '\n'; }
             }
             active = fatal_case(0);
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto spoiled = compare_routine_call(*state, active.entry, fatal_original, corrupt_fatal_prefix,
+            const auto spoiled = compare_checked(*state, active.entry, fatal_original, corrupt_fatal_prefix,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             if (!std::ranges::any_of(spoiled, [](const auto& line) { return line.starts_with("r3 "); })) {
                 ++failures; std::cout << "FAIL fatal prefix corruption was not detected\n";
@@ -5988,14 +6042,14 @@ int main(int argc, char** argv) {
                 for (int side : {0, 1}) for (int kind : {10, 32, 127}) {
                     active = core_fatal_case(side, kind);
                     auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                    const auto found = compare_routine_call(*state, active.entry, fatal_original, fatal_rewrite,
+                    const auto found = compare_checked(*state, active.entry, fatal_original, fatal_rewrite,
                         RoutineChecker::result_r3 | RoutineChecker::result_f1);
                     if (found.empty()) ++prefixes;
                     else { ++failures; for (const auto& line : found) std::cout << "CORE FATAL PREFIX " << line << '\n'; }
                 }
                 active = core_fatal_case(0);
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto spoiled = compare_routine_call(*state, active.entry, fatal_original, corrupt_fatal_prefix,
+                const auto spoiled = compare_checked(*state, active.entry, fatal_original, corrupt_fatal_prefix,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!std::ranges::any_of(spoiled, [](const auto& line) { return line.starts_with("r3 "); })) {
                     ++failures; std::cout << "FAIL core fatal prefix corruption was not detected\n";
@@ -6003,7 +6057,7 @@ int main(int argc, char** argv) {
                 std::cout << prefixes << "/6 core fatal-boundary prefix comparisons (excluded from guest returns)\n";
                 active = {0x10247030, 0, 4, 5, 31}; active.action.target = 0; active.action.receiver = 1; active.action.trajectory_result = 0;
                 auto rng_state = cm::semantic_io_checks::clone(*base); Cpu rng_cpu(*rng_state); initialize_case(rng_cpu);
-                const auto changed = compare_routine_call(*rng_state, active.entry, original, corrupt_core_rng,
+                const auto changed = compare_checked(*rng_state, active.entry, original, corrupt_core_rng,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 if (!std::ranges::any_of(changed, [](const auto& line) { return line.starts_with("byte "); })) {
                     ++failures; std::cout << "FAIL core RNG corruption was not detected\n";
@@ -6013,7 +6067,7 @@ int main(int argc, char** argv) {
         if (!failures) {
             active = {0x102270f0, 0, 4, 5, 1}; active.force_exit = true;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto found = compare_routine_call(*state, active.entry, original, rewrite,
+            const auto found = compare_checked(*state, active.entry, original, rewrite,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             const auto rejected = std::ranges::count_if(found, [](const auto& line) {
                 return line.find("MATCH_PL comparison left through non-returning control flow") != std::string::npos;
@@ -6024,7 +6078,7 @@ int main(int argc, char** argv) {
         if (!failures) for (bool memory : {false, true}) {
             active = {memory ? 0x102238a0u : 0x1028acf0u};
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto found = compare_routine_call(*state, active.entry, original,
+            const auto found = compare_checked(*state, active.entry, original,
                 memory ? corrupt_memory : corrupt, RoutineChecker::result_r3 | RoutineChecker::result_f1);
             const auto prefix = memory ? "byte " : "r3 ";
             const bool detected = std::ranges::any_of(found, [&](const auto& line) { return line.starts_with(prefix); });
@@ -6035,7 +6089,7 @@ int main(int argc, char** argv) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10251270, 0, 4, 0, 51}; active.strategy_low = 17; active.pool_position = 7;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto changed = compare_routine_call(*state, active.entry, original, corruption,
+                const auto changed = compare_checked(*state, active.entry, original, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto prefix = corruption == corrupt ? "r3 " : "byte ";
                 if (!std::ranges::any_of(changed, [&](const auto& line) { return line.starts_with(prefix); })) {
@@ -6049,7 +6103,7 @@ int main(int argc, char** argv) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10237b50}; active.first_role = 0; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto found = compare_routine_call(*state, active.entry, original, corruption,
+                const auto found = compare_checked(*state, active.entry, original, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto prefix = corruption == corrupt ? "r3 " : "byte ";
                 cm::semantic_io_checks::require(std::ranges::any_of(found, [&](const auto& line) { return line.starts_with(prefix); }),
@@ -6062,7 +6116,7 @@ int main(int argc, char** argv) {
                 active = {0x10252080, 0, 4, 5, 51}; active.shot.skill = 32767;
                 active.strategy_low = 17; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto changed = compare_routine_call(*state, active.entry, original, corruption,
+                const auto changed = compare_checked(*state, active.entry, original, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto prefix = corruption == corrupt ? "r3 " : "byte ";
                 if (!std::ranges::any_of(changed, [&](const auto& line) { return line.starts_with(prefix); })) {
@@ -6077,7 +6131,7 @@ int main(int argc, char** argv) {
                 active = {0x10270c70, 0, 4, 0, 47}; active.first_role = 2;
                 active.strategy_low = 3; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-                const auto changed = compare_routine_call(*state, active.entry, original, corruption,
+                const auto changed = compare_checked(*state, active.entry, original, corruption,
                     RoutineChecker::result_r3 | RoutineChecker::result_f1);
                 const auto prefix = corruption == corrupt ? "r3 " : "byte ";
                 if (!std::ranges::any_of(changed, [&](const auto& line) { return line.starts_with(prefix); })) {
@@ -6090,11 +6144,11 @@ int main(int argc, char** argv) {
         if (!failures && std::ranges::any_of(tests, [](const Case& test) { return rating_entry(test.entry); })) {
             active = {0x10270c70, 0, 4, 0, 47}; active.first_role = 2; active.rating.holder = 0; active.force_exit = true;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
-            const auto changed = compare_routine_call(*state, active.entry, fatal_original, fatal_rewrite,
+            const auto changed = compare_checked(*state, active.entry, fatal_original, fatal_rewrite,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             if (!changed.empty()) { ++failures; for (const auto& line : changed) std::cout << "FAIL rating fatal prefix " << line << '\n'; }
             else std::cout << "ok action-rating expected fatal-boundary prefix (excluded from guest returns)\n";
-            const auto corrupt_prefix = compare_routine_call(*state, active.entry, fatal_original, corrupt_fatal_prefix,
+            const auto corrupt_prefix = compare_checked(*state, active.entry, fatal_original, corrupt_fatal_prefix,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             if (!std::ranges::any_of(corrupt_prefix, [](const auto& line) { return line.starts_with("r3 "); })) {
                 ++failures; std::cout << "FAIL action-rating fatal prefix corruption not detected\n";

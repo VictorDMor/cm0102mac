@@ -4,122 +4,86 @@
 namespace cm::aot::match_pl {
 using namespace guest;
 
-namespace {
-std::uint32_t gap(Cpu& c, int rating, unsigned ceiling = 20) {
-    c.s.wr<1>(reg::xer_ca, std::uint32_t(rating) <= ceiling);
-    return ceiling - std::uint32_t(rating);
-}
-}
-
-PlayerResponse::PlayerResponse(Cpu& cpu, std::uint32_t player, std::uint32_t count_side)
+PlayerResponse::PlayerResponse(Cpu& cpu, std::uint32_t player, std::uint32_t side_count)
     : c(cpu), frame(c, 0x1022ba10, 0x4f0, {.first_gpr = 26, .gpr_offset = -0x58, .first_fpr = 24}),
-      fp(c), actor{c, player}, doubles(c.toc(-0x51e8)) {
-    const auto floats = c.toc(-0x51e0);
+      fp(c), actor{c, player}, doubles(c.toc(-0x51e8)), floats(c.toc(-0x51e0)), count_side(side_count),
+      floor_31(c.f32(floats + 0x34)) {
     keep(c, {{29, floats}, {31, player}, {30, doubles}, {27, count_side}});
-    c.set_f(31, c.f32(floats + 0x34));
+    c.set_f(31, floor_31);
 }
 
 bool PlayerResponse::role_has(std::uint32_t back, unsigned mask, bool secondary) {
     enter(c, back, {actor.address});
-    if (secondary) secondary_role(c, actor.address);
-    else current_role(c, actor.address);
-    return compare(c, c.r(3) & mask) != 0;
+    const auto role = secondary ? secondary_role(c, actor.address) : current_role(c, actor.address);
+    return (role & mask) != 0;
 }
 
+// r28: 20 above reputation 15, else 0.5 + 0.75 * reputation (the double constants at doubles+0x18/0x30), truncated.
 void PlayerResponse::reputation() {
-    c.set(3, c.u32(actor.address + 0x70));
-    if (compare(c, c.i8(c.r(3) + 0xf), 15) > 0) {
-        keep(c, {{28, 20}});
+    if (c.i8(profile() + 0xf) > 15) {
+        reputation_ = 20;
+        keep(c, {{28, reputation_}});
         return;
     }
-    c.set(3, c.u32(actor.address + 0x70));
-    c.put32(at(0x488), 0x43300000);
-    const auto rating = c.i8(c.r(3) + 0xf);
-    c.set_f(2, c.f64(doubles + 0x80));
-    c.set_f(3, c.f64(doubles + 0x30));
-    c.set_f(0, c.f64(doubles + 0x18));
-    c.put32(at(0x48c), std::uint32_t(std::int32_t(rating)) ^ 0x80000000);
-    c.set_f(1, c.f64(at(0x488)));
-    c.set_f(1, fp.fsub(c.f(1), c.f(2)));
-    c.set_f(0, fp.multiply_add(0x1022ba8c, c.f(3), c.f(1), c.f(0)));
-    c.put64(at(0x480), fp.fctiwz(0, c.f(0)));
-    keep(c, {{28, c.u32(at(0x484))}});
+    const auto value = c.i8(profile() + 0xf);
+    const auto biased = fp.fsub(staged(0x488, std::uint32_t(std::int32_t(value)) ^ 0x80000000), d(0x80));
+    reputation_ = converted(0x480, fp.multiply_add<0x1022ba8c>(d(0x30), biased, d(0x18)));
+    keep(c, {{28, reputation_}});
 }
 
-void PlayerResponse::subtract_scaled_gap() {
-    c.set_f(0, c.f64(at(0x480)));
-    c.set_f(0, fp.fsub(c.f(0), c.f(1)));
-    c.set_f(0, fp.fmul(c.f(2), c.f(0)));
-    c.put64(at(0x488), fp.fctiwz(0, c.f(0)));
-    c.set(3, c.u32(at(0x48c)));
+// The shared tail: (staged gap - bias) * multiplier, truncated through sp+0x488, subtracted from the penalty.
+void PlayerResponse::subtract_scaled_gap(std::uint32_t biased_gap, double bias, double multiplier,
+                                         std::int16_t accumulated) {
+    c.put32(at(0x484), biased_gap);
+    const auto gap = std::bit_cast<double>(UINT64_C(0x4330000000000000) | biased_gap);
+    const auto amount = converted(0x488, fp.fmul(multiplier, fp.fsub(gap, bias)));
+    set_penalty(std::uint32_t(accumulated) - amount);
 }
 
-void PlayerResponse::subtract_scaled(unsigned field, unsigned multiplier, bool count_side) {
-    c.set(3, c.u32(actor.address + 0x70));
+void PlayerResponse::subtract_scaled(unsigned field, unsigned multiplier) {
+    const auto record = profile();
     c.put32(at(0x480), 0x43300000);
-    if (count_side) compare(c, std::int8_t(c.r(27)));
-    const auto rating = c.i8(c.r(3) + field);
-    c.set_f(1, c.f64(doubles + 0x80));
-    c.set_f(2, c.f64(doubles + multiplier));
-    c.set(3, gap(c, rating));
-    const auto accumulated = c.i16(actor.address + 0x38);
-    c.set(3, c.r(3) ^ 0x80000000);
-    c.put32(at(0x484), c.r(3));
-    subtract_scaled_gap();
-    c.put16(actor.address + 0x38, std::uint32_t(accumulated) - c.r(3));
+    const auto value = c.i8(record + field);
+    const auto bias = d(0x80), scale = d(multiplier);
+    const auto accumulated = penalty();
+    subtract_scaled_gap((20u - std::uint32_t(std::int32_t(value))) ^ 0x80000000, bias, scale, accumulated);
 }
 
+// The wide rating at profile+0x14 less 5 when it beats the central one at +0x13.
 void PlayerResponse::subtract_adjacent(unsigned multiplier) {
-    c.set(4, c.u32(actor.address + 0x70));
-    c.set(3, c.u32(actor.address + 0x70));
-    c.set(4, c.u8(c.r(4) + 0x14));
-    const auto central = c.i8(c.r(3) + 0x13);
-    c.set(3, std::int32_t(std::int8_t(c.r(4))));
-    c.set_f(2, c.f64(doubles + multiplier));
-    c.set(3, c.r(3) - 5);
-    const bool adjacent = compare(c, std::int32_t(c.r(3)), central) > 0;
-    c.set(3, c.u32(actor.address + 0x70));
-    const auto rating = c.i8(c.r(3) + (adjacent ? 0x14 : 0x13)) - (adjacent ? 5 : 0);
-    c.set(3, gap(c, rating) ^ 0x80000000);
+    const auto wide = std::int32_t(c.i8(profile() + 0x14));
+    const auto central = c.i8(profile() + 0x13);
+    const auto scale = d(multiplier);
+    const bool adjacent = wide - 5 > central;
+    const auto value = c.i8(profile() + (adjacent ? 0x14 : 0x13)) - (adjacent ? 5 : 0);
     c.put32(at(0x480), 0x43300000);
-    c.set_f(1, c.f64(doubles + 0x80));
-    c.put32(at(0x484), c.r(3));
-    const auto accumulated = c.i16(actor.address + 0x38);
-    subtract_scaled_gap();
-    c.put16(actor.address + 0x38, std::uint32_t(accumulated) - c.r(3));
+    const auto bias = d(0x80);
+    const auto accumulated = penalty();
+    subtract_scaled_gap((20u - std::uint32_t(value)) ^ 0x80000000, bias, scale, accumulated);
 }
 
-void PlayerResponse::subtract_wide(std::uint32_t site, unsigned field) {
-    c.set(4, c.u32(actor.address + 0x70));
-    c.set(3, c.u32(actor.address + 0x70));
-    c.set(4, c.u8(c.r(4) + 0x14));
-    c.set(3, c.u8(c.r(3) + field));
-    c.set(4, std::int32_t(std::int8_t(c.r(4))));
+// ((wide * field - bias) * k + a + b) * m, truncated: the wide player's attacking or defensive cost.
+template <std::uint32_t Site>
+void PlayerResponse::subtract_wide(unsigned field) {
+    const auto record = profile();
+    const auto wide = std::int32_t(c.i8(record + 0x14));
+    const auto other = std::int32_t(c.i8(record + field));
     c.put32(at(0x480), 0x43300000);
-    c.set_f(2, c.f64(doubles + 0x80));
-    c.set(3, c.r(4) * std::uint32_t(std::int32_t(std::int8_t(c.r(3)))));
-    c.set_f(3, c.f64(doubles + 0x238));
-    c.set_f(0, c.f64(doubles + 0x40));
-    c.set_f(4, c.f64(doubles + 0x28));
-    c.set_f(5, c.f64(doubles + 0x90));
-    const auto accumulated = c.i16(actor.address + 0x38);
-    c.set(3, c.r(3) ^ 0x80000000);
-    c.put32(at(0x484), c.r(3));
-    c.set_f(1, c.f64(at(0x480)));
-    c.set_f(1, fp.fsub(c.f(1), c.f(2)));
-    c.set_f(0, fp.multiply_add(site, c.f(3), c.f(1), c.f(0)));
-    c.set_f(0, fp.fadd(c.f(4), c.f(0)));
-    c.set_f(0, fp.fmul(c.f(5), c.f(0)));
-    c.put64(at(0x488), fp.fctiwz(0, c.f(0)));
-    c.set(3, c.u32(at(0x48c)));
-    c.put16(actor.address + 0x38, std::uint32_t(accumulated) - c.r(3));
+    const auto bias = d(0x80);
+    const auto product = std::uint32_t(wide) * std::uint32_t(other);
+    const auto k = d(0x238), a = d(0x40), b = d(0x28), m = d(0x90);
+    const auto accumulated = penalty();
+    const auto low = product ^ 0x80000000;
+    c.put32(at(0x484), low);
+    const auto value = fp.fsub(std::bit_cast<double>(UINT64_C(0x4330000000000000) | low), bias);
+    const auto amount = converted(0x488, fp.fmul(m, fp.fadd(b, fp.multiply_add<Site>(k, value, a))));
+    set_penalty(std::uint32_t(accumulated) - amount);
 }
 
 void PlayerResponse::primary_position() {
     if (role_has(0x1022baac, 1)) {
-        const auto penalty = std::int16_t(gap(c, std::int8_t(c.r(28))) * 2);
-        c.set(3, std::int32_t(penalty));
-        c.put16(actor.address + 0x38, std::uint32_t(c.i16(actor.address + 0x38)) - c.r(3));
+        const auto cost = std::int16_t((20u - std::uint32_t(std::int32_t(std::int8_t(reputation_)))) * 2);
+        set_penalty(std::uint32_t(penalty()) - std::uint32_t(std::int32_t(cost)));
         return;
     }
     if (role_has(0x1022badc, 2)) { subtract_scaled(0x10, 0x90); return; }
@@ -145,9 +109,8 @@ void PlayerResponse::primary_position() {
         if (role_has(0x1022be54, 0x800) || role_has(0x1022be64, 0x80)) subtract_scaled(0x14, 0x90);
         else {
             enter(c, 0x1022bec4, {actor.address});
-            strategy_bit21(c, actor.address);
-            const bool attacking = compare(c, std::int8_t(c.r(3))) != 0;
-            subtract_wide(attacking ? 0x1022bf18 : 0x1022bf88, attacking ? 0x1a : 0x15);
+            if (std::int8_t(strategy_bit21(c, actor.address)) != 0) subtract_wide<0x1022bf18>(0x1a);
+            else subtract_wide<0x1022bf88>(0x15);
         }
         return;
     }
@@ -155,28 +118,21 @@ void PlayerResponse::primary_position() {
 }
 
 void PlayerResponse::subtract_specialty(unsigned field) {
-    c.set(3, c.u32(actor.address + 0x70));
-    const auto accumulated = c.i16(actor.address + 0x38);
-    c.set(3, std::int32_t(c.i8(c.r(3) + field)));
-    c.set(3, std::int32_t(std::int16_t(gap(c, std::int32_t(c.r(3))))));
-    c.put16(actor.address + 0x38, std::uint32_t(accumulated) - c.r(3));
+    const auto record = profile();
+    const auto accumulated = penalty();
+    const auto gap = std::int16_t(20 - std::int32_t(c.i8(record + field)));
+    set_penalty(std::uint32_t(accumulated) - std::uint32_t(std::int32_t(gap)));
 }
 
+// The hybrid specialist pays for the better of the full +0x19 rating and half the other one.
 void PlayerResponse::subtract_hybrid_specialty(unsigned half_field) {
-    c.set(3, c.u32(actor.address + 0x70));
-    c.set(4, c.u32(actor.address + 0x70));
-    const auto candidate = c.i8(c.r(3) + half_field);
-    c.set(4, c.u8(c.r(4) + 0x19));
-    c.set(3, std::int32_t(candidate));
-    c.set(4, std::int32_t(std::int8_t(c.r(4))));
-    const bool use_full = compare(c, std::int32_t(c.r(4)), candidate / 2) > 0;
-    c.set(3, c.u32(actor.address + 0x70));
-    const auto rating = c.i8(c.r(3) + (use_full ? 0x19 : half_field));
-    if (!use_full) c.set(3, std::int32_t(rating));
-    c.set(3, gap(c, use_full ? rating : rating / 2));
-    const auto accumulated = c.i16(actor.address + 0x38);
-    c.set(3, std::int32_t(std::int16_t(c.r(3))));
-    c.put16(actor.address + 0x38, std::uint32_t(accumulated) - c.r(3));
+    const auto candidate = c.i8(profile() + half_field);
+    const auto full = std::int32_t(c.i8(profile() + 0x19));
+    const bool use_full = full > candidate / 2;
+    const auto value = c.i8(profile() + (use_full ? 0x19 : half_field));
+    const auto gap = 20 - (use_full ? value : value / 2);
+    const auto accumulated = penalty();
+    set_penalty(std::uint32_t(accumulated) - std::uint32_t(std::int32_t(std::int16_t(gap))));
 }
 
 void PlayerResponse::primary_specialty() {
@@ -190,34 +146,31 @@ void PlayerResponse::primary_specialty() {
 
 void PlayerResponse::increment_side_counter(unsigned amount) {
     const auto side = std::int8_t(actor.side());
-    c.set(3, actor.match());
-    c.set(4, c.r(3) + std::uint32_t(std::int32_t(side)));
-    c.set(3, c.u8(c.r(4) + 0xaf));
-    c.put8(c.r(4) + 0xaf, c.r(3) + amount);
+    const auto counter = actor.match() + std::uint32_t(std::int32_t(side)) + 0xaf;
+    c.put8(counter, c.u8(counter) + amount);
 }
 
 void PlayerResponse::secondary_position() {
     enter(c, 0x1022c1d0, {actor.address});
-    current_role(c, actor.address);
-    const auto primary = std::int16_t(c.r(3));
-    c.set(3, actor.address);
+    const auto primary = std::int16_t(current_role(c, actor.address));
     keep(c, {{26, std::uint32_t(std::int32_t(primary))}});
     enter(c, 0x1022c1e0, {actor.address});
-    secondary_role(c, actor.address);
-    if (compare(c, std::int16_t(c.r(3)), primary) == 0) return;
+    if (std::int16_t(secondary_role(c, actor.address)) == primary) return;
 
     if (role_has(0x1022c1f4, 2, true)) { subtract_scaled(0x10, 0x30); return; }
     if (role_has(0x1022c254, 4, true)) { subtract_scaled(0x11, 0x30); return; }
     if (role_has(0x1022c2b4, 8, true)) { subtract_scaled(0x12, 0x30); return; }
     if (role_has(0x1022c314, 0x10, true)) { subtract_adjacent(0x30); return; }
+    // A side counter rises only when the call's side count (r27, a byte) is nonzero.
+    const bool counted = std::int8_t(count_side) != 0;
     if (role_has(0x1022c3ac, 0x20, true)) {
-        subtract_scaled(0x14, 0x30, true);
-        if (!(c.cr(0) & 2) && !role_has(0x1022c410, 0x40) && !role_has(0x1022c420, 0x20) &&
+        subtract_scaled(0x14, 0x30);
+        if (counted && !role_has(0x1022c410, 0x40) && !role_has(0x1022c420, 0x20) &&
             (role_has(0x1022c430, 0x100, true) || role_has(0x1022c440, 0x200, true) || role_has(0x1022c450, 0x400, true)))
             increment_side_counter(1);
     } else if (role_has(0x1022c480, 0x40, true)) {
-        subtract_scaled(0x15, 0x30, true);
-        if (!(c.cr(0) & 2) && !role_has(0x1022c4e4, 0x40) &&
+        subtract_scaled(0x15, 0x30);
+        if (counted && !role_has(0x1022c4e4, 0x40) &&
             (role_has(0x1022c4f4, 0x100, true) || role_has(0x1022c504, 0x200, true) || role_has(0x1022c514, 0x400, true)))
             increment_side_counter(2);
     }
@@ -230,15 +183,14 @@ void PlayerResponse::run() {
         influence.run();
     }
     reputation();
-    c.set(3, actor.address);
-    c.put16(actor.address + 0x38, 0);
+    set_penalty(0);
     primary_position();
     primary_specialty();
     secondary_position();
     secondary_specialty();
-    publish_initial_ratings();
-    publish_remaining_bytes();
-    publish_reputation_composite();
+    const auto power = publish_initial_ratings();
+    const auto carried = publish_remaining_bytes(power);
+    publish_reputation_composite(carried);
     publish_physical_composites();
     publish_composite_attributes();
     normalize_attributes();

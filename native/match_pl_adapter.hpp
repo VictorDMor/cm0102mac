@@ -17,6 +17,10 @@ bool match_pl_original_mode();
 // reached through the dispatcher, hooked by the generator or not yet.
 bool match_pl_dispatch_probe(State& s);
 bool match_pl_lists(std::uint32_t entry);
+// Written native-first: checked under routine_check_native_contract (synthetic checkers too).
+bool match_pl_native_first(std::uint32_t entry);
+// The results a listed routine declares (match_pl_routines.inc): what its callers read.
+unsigned match_pl_result_flags(std::uint32_t entry);
 // For synthetic calls (routine_check.hpp): run one routine's original body or
 // its C++ from its entry state to its return.
 void match_pl_run_original(State& s, std::uint32_t entry);

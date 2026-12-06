@@ -106,8 +106,23 @@ first), 4 the match object as native data (measured in pairs).
         history); ~80% of each open is host path resolution (realpath/getattrlist/stat, FSPathMakeRef), not the
         open. Host-only: no guest-visible change if directory resolution is cached with invalidation on create,
         rename and delete.
-    - [ ] Later candidates: MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 (7.1 K instr.; set-up's
-      side_pressure and the match), update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
+    - Profile after the path cache (2026-12-06, build 3f856a7d, multi-league holiday days 236-241, game thread 17,548
+      samples): shortlist refresh 27.1% (walk 26.1%: `Scan::value` 17.1% = player contribution 0x10361490 10.0%, of
+      which rating_b 4.8%, context 5.3%, negotiation 1.3%; verdict waits 5.0%; assess_squad 6.2%), match-day driver
+      26.6% (set-up 13.7%, rating_c 7.4% with the cache; joining the play workers 8.7%), `distribute_staff_interest`
+      16.9% (daily pass s4 6.7%, morale s7 4.7%, shortlist 3.5%, daily contracts 1.0%; inside: row/contract gate
+      5.3%, flat), qsort4x 8.3%, file opens 3.8%. Flat below: rating_b's own code is 1%, the rest small callees.
+      MATCH_PL response/influence: 3.0% of the game thread (set-up), 5.3% of a match worker.
+      - Exact score ahead for player rows (option B of 2026-12-01) would take most of the 10%: needs the score's
+        injury catch-up (update_status/close_injury, first query of the day) detected and refused on a worker before
+        it writes, the KEY_NATION cache word per worker, and the words reader 0x10369e54 ("memory" effect) reads
+        put back only where the score wrote them (writers inside the score: 0x10361bc4, rating_b, judged_ability,
+        rating_c).
+    - [x] Block 4 (2026-12-06): MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 native-first. set-up
+      -8.1%, match ticks -1.9%, wall -1.3% (ref-week, 6/6 pairs). `cm-match-pl-checks` now compares native-first
+      entries under the native contract; `match_pl_equivalence`/`_production` pass again (they had failed since block
+      3 on refresh_condition's register image, a checker contract mismatch: the binary was not built then).
+    - [ ] Later candidates: update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),
       compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 

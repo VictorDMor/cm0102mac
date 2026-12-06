@@ -1963,6 +1963,18 @@ words (`stack_contract.py` over its five captures; on ref-week leaving them out 
 digests). The scans hold r30/r31 as the original at each role lookup, which saves them. The comparator's per-sort
 score cache is gone: computing natively is cheaper than the cache's bookkeeping was.
 
+Then MATCH_PL's PlayerResponse 0x1022ba10 and PlayerInfluence 0x10227460 (2026-12-06). Both keep their frames (0x4f0 and
+0x100) with the prologue saves and every staging and fctiwz word they store: on ref-week BlockMoveData, MAIN
+0x10776a40/0x107769a4 and rating_c read PlayerResponse's frame bytes stale, and rating_c and MAIN read the frames of
+0x100ca010/0x100d9520, which PlayerInfluence calls. Non-volatile registers hold the original's values at every call
+out, and each call gets only the argument registers its callee reads. One caller of PlayerResponse (0x102322b0) reads
+r6-r10 after it returns. They are what the composites and the normalisation loop leave, as refresh_attributes,
+the last callee, need not rewrite them; PlayerResponse sets r4-r10 as the original leaves them before that call.
+`cm-match-pl-checks` compares native-first entries under the native contract: its call trace keeps each callee's
+argument registers (`call_arguments.py` masks), f1/f2 for pow, and the non-volatile registers only at the routines'
+own call outs; one pass to the response's return compares r6-r10 too. The live re-read of the profile sum is not
+run against native-first influence (no call or write lies between the original's reads).
+
 ## MATCH_MAN.CPP: lineups, player ratings, team selection
 
 `MATCH_MAN.CPP` is 23 routines / 21,056 instructions in 0x102065e0-0x1021b010 (`tools/match_man_audit.py`; the test

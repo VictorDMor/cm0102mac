@@ -1,8 +1,8 @@
 MATCH_PL_ROUTINE(0x10223ac0, 0x10226520, R3|F1, "c0db5a98924ccdd7",
     [](Cpu& c) { match_pl::construct_player(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8)); })
-MATCH_PL_ROUTINE(0x10227460, 0x1022ba10, R3|F1, "36b5670e3bf1947a",
+MATCH_PL_ROUTINE(0x10227460, 0x1022ba10, NONE, "36b5670e3bf1947a",
     [](Cpu& c) { match_pl::PlayerInfluence(c, c.r(3)).run(); })
-MATCH_PL_ROUTINE(0x1022ba10, 0x1022e3a0, R3|F1, "267b04268698447f",
+MATCH_PL_ROUTINE(0x1022ba10, 0x1022e3a0, NONE, "267b04268698447f",
     [](Cpu& c) { match_pl::PlayerResponse(c, c.r(3), c.r(4)).run(); })
 MATCH_PL_ROUTINE(0x10272240, 0x10274170, R3|F1, "75ec18c41067cd41",
     [](Cpu& c) { match_pl::PlayerObstruction(c).run(); })

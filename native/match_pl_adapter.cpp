@@ -72,7 +72,8 @@ void run_rewrite(State& s, std::uint32_t entry) { run_routine(s, *listed(entry))
 void run_original(State& s, std::uint32_t entry) { run_original_body(s, entry, declining); }
 // Routines written native-first (CLAUDE.md's per-reader contract): the checker leaves out what they are free to leave.
 constexpr bool native_first(std::uint32_t entry) {
-    return entry == 0x10289560 || entry == 0x102895a0 || entry == 0x102895e0 || entry == 0x102393c0;
+    return entry == 0x10289560 || entry == 0x102895a0 || entry == 0x102895e0 || entry == 0x102393c0 ||
+           entry == 0x10227460 || entry == 0x1022ba10;
 }
 struct NativeContract {
     bool before = routine_check_native_contract;
@@ -90,6 +91,11 @@ bool run(State& s, const Routine& routine) {
 }
 
 bool match_pl_lists(std::uint32_t entry) { return listed(entry) != nullptr; }
+bool match_pl_native_first(std::uint32_t entry) { return native_first(entry); }
+unsigned match_pl_result_flags(std::uint32_t entry) {
+    const auto* routine = listed(entry);
+    return routine ? routine->results : RoutineChecker::result_r3 | RoutineChecker::result_f1;
+}
 
 bool match_pl_dispatch_probe(State& s) {
     if (declining || (s.pc == match_pl::shot_event_entry && !match_pl::shot_event_uses_cpp(s))) return false;
