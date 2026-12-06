@@ -89,6 +89,23 @@ first), 4 the match object as native data (measured in pairs).
       multi-week), negative control (key without the stack words) 105,715. ref-week set-up 808 -> 450 ms (-44.4%),
       wall -5.3%, 6/6 pairs. Not proven: game memory a rating reads never changes within one set-up (no write guard;
       a memory write counter would slow every write). Spot-check with CM_RATING_CACHE=verify.
+    - [x] Daily club shortlist (2026-12-05, Victor: "proceed with the daily club shortlist"). Profile of this morning's
+      e2e (game thread 12,237 samples): `refresh_club_shortlist` 14.8% (Scan::value 9.5%: contribution 4.9%, staff
+      context 3.4%; assess_squad 3.3%; waiting for verdicts 2.1%), flat below that. On the workers, 17% of judging was
+      one `ldadd`: the list search's global answer counter, shared by eight workers (and in the cache line of
+      `verify_index`). Counted per thread now: the walk's verdict waits 1.1-1.4 s -> ~0.67 s per run (57K -> 18K
+      waits), wall 34.25 -> 33.05 s median (-3.5%, 5/6; the sixth overlapped Victor's game). Fixed-clock scan/match logs
+      identical to the old build. `CM_SHORTLIST_WAIT_STATS=FILE` measures the waits.
+      - Tried, not kept: short first slices (8/8/16/32): first-slice wait 430 -> 55 ms but later slices took it back,
+        total unchanged. Loan rows exclusive only just before 0x103fa290 (exact: fixed-clock logs identical over
+        315,008 loan-row calls; negative control 2,863/3,253 scans differ): no change in waits or wall (6 pairs).
+      - Found: `check_candidate` sprintf-formats every staff candidate's name three times (Gradi, Nevin, Keegan),
+        1.6% of the game thread with distribute_staff_interest; skipping it must keep 0x100caeb0's stack bytes for the
+        reader at 0x10bf7bbc (stack contract, "memory" effect) or prove that path never feeds it.
+      - Found: file opens are 4.7% of the game thread (match stats after each match, player-stats archives, injury
+        history); ~80% of each open is host path resolution (realpath/getattrlist/stat, FSPathMakeRef), not the
+        open. Host-only: no guest-visible change if directory resolution is cached with invalidation on create,
+        rename and delete.
     - [ ] Later candidates: MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 (7.1 K instr.; set-up's
       side_pressure and the match), update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),

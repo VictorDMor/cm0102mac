@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <initializer_list>
 
@@ -67,7 +68,22 @@ std::optional<Outcome> trace(const State& s, std::uint32_t at, std::uint32_t key
     }
     return o;
 }
-std::atomic<std::uint64_t> completions{0}, index_answers{0};
+// Counted per thread: eight shortlist workers adding to one shared word kept its cache line moving between cores
+// (17% of their judging time in the multi-league holiday, 2026-12-05). Each thread takes a padded slot of its own;
+// a reader sums them. The slots outnumber the threads that search (the game thread and the pool's workers, made
+// once); past 64 threads slots are shared again, which stays correct.
+struct alignas(128) Counts { std::atomic<std::uint64_t> completions{0}, index_answers{0}; };
+std::array<Counts, 64> counts;
+std::atomic<unsigned> next_counts{0};
+Counts& own_counts() {
+    thread_local Counts& own = counts[next_counts.fetch_add(1, std::memory_order_relaxed) % counts.size()];
+    return own;
+}
+template <auto Member> std::uint64_t total() {
+    std::uint64_t sum = 0;
+    for (const auto& slot : counts) sum += (slot.*Member).load(std::memory_order_relaxed);
+    return sum;
+}
 // CM_LIST_SEARCH_VERIFY=1: every index answer is checked against the walk (trace), and a difference aborts.
 const bool verify_index = [] { const char* v = std::getenv("CM_LIST_SEARCH_VERIFY"); return v && *v == '1'; }();
 // CM_LIST_SEARCH_INDEX=0: the walk only (for paired timing).
@@ -175,7 +191,7 @@ bool try_native_list_search(State& s) {
         s.memory.read<4>(r(2) - 0x7ba8); s.memory.read<4>(r(2) - 0x5368);
         outcome = lookup(s, at, key, sp);
         if (outcome) {
-            index_answers.fetch_add(1, std::memory_order_relaxed);
+            own_counts().index_answers.fetch_add(1, std::memory_order_relaxed);
             if (verify_index) {
                 const auto walked = trace(s, at, key, sp);
                 if (!walked || *walked != *outcome) {
@@ -219,10 +235,10 @@ bool try_native_list_search(State& s) {
     s.wr<4>(2432, sp);                         // lmw's P-code address register ends past r31
     s.executed += charge;
     s.pc = link;                               // blr
-    completions.fetch_add(1, std::memory_order_relaxed);
+    own_counts().completions.fetch_add(1, std::memory_order_relaxed);
     return true;
 }
-std::uint64_t native_list_search_completions() { return completions.load(std::memory_order_relaxed); }
-std::uint64_t native_list_search_index_answers() { return index_answers.load(std::memory_order_relaxed); }
+std::uint64_t native_list_search_completions() { return total<&Counts::completions>(); }
+std::uint64_t native_list_search_index_answers() { return total<&Counts::index_answers>(); }
 void set_native_list_search_index(bool enabled) { index_enabled.store(enabled, std::memory_order_relaxed); }
 }

@@ -7,6 +7,7 @@
 #include "shortlist_manager_adapter.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -101,6 +102,27 @@ Scan* streaming = nullptr;
 // CM_SHORTLIST_STREAM=0: the walk begins once the whole batch is judged, as before streaming (for comparisons).
 const bool stream = [] { const char* value = std::getenv("CM_SHORTLIST_STREAM"); return !(value && value[0] == '0' && !value[1]); }();
 const bool swapped_control = [] { const char* value = std::getenv("CM_SHORTLIST_STREAM_CONTROL"); return value && value[0] == '1' && !value[1]; }();
+// CM_SHORTLIST_WAIT_STATS=FILE: the walk's waits for verdicts (first slice, later slices), rewritten into FILE every
+// 512 waits (a diagnostic; the driven game's stderr is not kept).
+struct WaitStats {
+    const char* path = std::getenv("CM_SHORTLIST_WAIT_STATS");
+    std::uint64_t first_ns = 0, later_ns = 0, first_waits = 0, later_waits = 0;
+    void add(bool first, std::uint64_t ns) {  // the game thread only (Scan::verdict_ready)
+        if (!path) return;
+        (first ? first_ns : later_ns) += ns;
+        ++(first ? first_waits : later_waits);
+        if ((first_waits + later_waits) % 512 == 0) write();
+    }
+    void write() const {
+        if (!path) return;
+        if (FILE* out = std::fopen(path, "w")) {
+            std::fprintf(out, "first slice %llu waits %.1f ms, later slices %llu waits %.1f ms\n", (unsigned long long)first_waits,
+                         double(first_ns) / 1e6, (unsigned long long)later_waits, double(later_ns) / 1e6);
+            std::fclose(out);
+        }
+    }
+    ~WaitStats() { if (path) write(); }
+} wait_stats;
 }
 
 std::size_t Scan::verdict_index(std::size_t n) const {
@@ -221,6 +243,16 @@ bool Scan::verdict_ready(std::size_t n) {
     if (!batch) return false;
     auto& b = *batch;
     auto& flag = b.done[slice];
+    struct Timed {
+        bool on;
+        std::size_t slice;
+        std::chrono::steady_clock::time_point start = on ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        ~Timed() {
+            if (!on) return;
+            wait_stats.add(slice == 0, std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                std::chrono::steady_clock::now() - start).count()));
+        }
+    } timed{wait_stats.path && flag.load(std::memory_order_acquire) == 0, slice};
     for (unsigned waits = 0; flag.load(std::memory_order_acquire) == 0;) {
         if (b.finished || b.stop.load(std::memory_order_acquire) || b.running.load(std::memory_order_acquire) == 0) { finish_workers(); break; }
         // Spin briefly, then give the core away; never nap: a slice takes some tens of microseconds.
