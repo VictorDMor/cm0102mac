@@ -5,6 +5,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Decisions for Victor
 
+- COMP_STATS block 2b (2026-12-06): 0x104537b0, the result update after each match, is 2,742 instructions alone;
+  by the skill's rate about 220-550k tokens. Go ahead? Block 2a (the other eleven) is in production.
 - Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
   The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
   (0x10369080's date padding, BlockMoveData copying struct padding into records) read about 256 bytes below the scan,
@@ -20,8 +22,9 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - [x] Block 1: statistic values, record statistics, lookups, comparators, leaders (10 routines, 1,538 instructions),
   native-first, in production; the comparators also answer the sorts' native stretch.
-- [ ] Block 2, result update: 0x104537b0, 0x10460b60, 0x10460ce0, 0x104571f0, 0x10457540, 0x10461800, 0x10462020,
-  0x104573c0, 0x10456290, 0x1045a7f0, 0x10461390.
+- [x] Block 2a (11 routines, ~1,900 instructions) in production.
+- [ ] Block 2b: the result update 0x104537b0 (2,742 instructions; waits on Victor, top section).
+- 0x10456f30 (sort of the rows, called only by 0x104564a0) moves to block 3.
 - [ ] Block 3, lifecycle and persistence: 0x104533a0, 0x104536c0, 0x104564a0 and the accessors 0x10456750..0x10456f30,
   0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230, 0x104616f0, 0x10462a30.
 - [ ] Block 4, screens: 0x1045a9d0, 0x1045c9e0, 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x10459db0, 0x1045a060,

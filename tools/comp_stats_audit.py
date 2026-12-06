@@ -17,6 +17,8 @@
   the check tools only); the generator hooks exactly the listed entries (COMP_STATS_HOOKED). Routed: block 1, the statistic
   values of club and player rows (0x10457dc0, 0x10458340), the statistics of a record (0x10457d00, 0x10458280), the
   lookups (0x10459b50, 0x10459cb0), the comparators (0x10460e70, 0x10460f50) and the leaders (0x10461530, 0x104615e0).
+  Block 2a: what a result changes (0x10456290, 0x1045a7f0, 0x10461390), new rows (0x10460b60, 0x10460ce0, 0x104571f0,
+  0x10457490), a match's totals (0x10457540) and the records' news (0x104573c0, 0x10461800, 0x10462020).
 """
 import re
 from pathlib import Path
@@ -71,7 +73,9 @@ def rewritten(path=INCLUDES, drafts=False):
 COMP_STATS_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 # The entries the generator requires routed (grows with each block).
 REQUIRED = frozenset((0x10457d00, 0x10457dc0, 0x10458280, 0x10458340, 0x10459b50, 0x10459cb0, 0x10460e70, 0x10460f50,
-                      0x10461530, 0x104615e0))
+                      0x10461530, 0x104615e0,
+                      0x1045a7f0, 0x10457490, 0x104571f0, 0x10460b60, 0x10460ce0, 0x10457540,
+                      0x10461390, 0x10456290, 0x104573c0, 0x10461800, 0x10462020))
 
 
 def require_comp_stats_index(db, path=INCLUDES):

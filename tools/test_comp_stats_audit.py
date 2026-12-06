@@ -17,12 +17,23 @@ from tactics_audit import digest, routine_records
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORT = ROOT / '.local/current/export'
-# Digests and sizes of block 1 (the routed routines); the others are pinned by count and total.
+# Digests and sizes of the routed routines (blocks 1 and 2a); the others are pinned by count and total.
 ROUTED = {
     0x10457d00: ("2b2d3c34b1dee530", 47), 0x10457dc0: ("d098a7f5634b8b1b", 301), 0x10458280: ("e5bcaa8a2be77340", 47),
     0x10458340: ("2591ac93846608f1", 561), 0x10459b50: ("bd8ab613601cb41c", 85), 0x10459cb0: ("9db1967a86f428d9", 64),
     0x10460e70: ("83e7e32e436310e1", 56), 0x10460f50: ("cc6aeb160bc19213", 269), 0x10461530: ("b8434a2a32da3c16", 42),
     0x104615e0: ("0556ee57d2d7288b", 66),
+    0x1045a7f0: ("d31f575a32d78714", 44),
+    0x10457490: ("4fe22b1685157ee2", 44),
+    0x104571f0: ("b87304a92a964fba", 114),
+    0x10460b60: ("a9b58b1fb8ba1ec8", 96),
+    0x10460ce0: ("7f264b8eb471c0c2", 97),
+    0x10457540: ("7608adcbf16db948", 174),
+    0x10461390: ("b039a534f83b1386", 101),
+    0x10456290: ("f8b5b7155a26c664", 131),
+    0x104573c0: ("87b31cc8ae6fa553", 52),
+    0x10461800: ("25c009173320eb23", 518),
+    0x10462020: ("605449f0dc1c6f59", 531),
 }
 # The jump tables of the club statistic (TOC -0x499c, 20 kinds) and the player statistic (TOC -0x49a0, 19 kinds).
 CLUB_KINDS = (0x10458200, 0x10457e6c, 0x10457e90, 0x10457ee4, 0x10457f40, 0x10457f9c, 0x10457ff8, 0x10458020, 0x10458048,

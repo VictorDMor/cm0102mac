@@ -24,6 +24,24 @@ constexpr std::uint32_t club_leader_value = 0x370, club_leader_id = 0x374, club_
 constexpr std::uint32_t player_leader_value = 0x4ac, player_leader_name = 0x4b0, player_leader_games = 0x4c8;
 constexpr std::uint32_t player_leader_club = 0x4cc, player_leader_flag = 0x4d0;
 constexpr std::uint32_t fixed_club_row = 0x5cc;  // when set, every club lookup answers this row
+constexpr std::uint32_t club_capacity = 0x10, player_capacity = 0x20;  // rows allocated; the arrays grow by 2 and 22
+// The record behind the object (block 2a): the statistics of one competition and the records its results can break.
+constexpr std::uint32_t record_block = 0x2c;                              // the records' fields, read by the news (kinds 1..22)
+constexpr std::uint32_t tally_count = 0x2c, tally_entry = 0x30;           // the first: the most frequent entry (record_block +0, +4)
+constexpr std::uint32_t best_club = 0xb4;                                 // best club leader: value, id, flag halfword
+constexpr std::uint32_t best_player = 0x1f0;                              // best player leader: a copy of the block at +0x4ac
+constexpr std::uint32_t results_counter = 0x5ac, competition = 0x5b0;     // results counted (halfword), the competition
+constexpr std::uint32_t record_flags = 0x5b4, pending_news = 0x5cb;       // record_flags + kind (1..22), set when it is broken
+constexpr std::uint32_t match_totals = 0x5d0, match_count = 0x630;        // the sums of add_match_totals, the matches summed
+}
+// The competition record's halfword the leaders' flag words take (+0x40) and its id's cell (+4: a pointer to the id).
+namespace competition_record {
+constexpr std::uint32_t season = 0x40, id_cell = 0x04;
+}
+// The record kinds (1..22): the record statistics after_result asks the object about, and the news item and flag
+// byte (stats::record_flags + kind) of each.
+namespace record_kind {
+constexpr std::int8_t tally = 1, club_leader = 8, player_leader = 0x12, last = 22;
 }
 constexpr std::int8_t by_id = -1;
 constexpr std::uint32_t club_row_size = 0x7c, player_row_size = 0x30;
