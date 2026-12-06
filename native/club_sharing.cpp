@@ -3,6 +3,7 @@
 #include "aot_runtime.hpp"
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <iomanip>
 #include <map>
@@ -71,11 +72,57 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     // The staff score (0x101ad080) inside the valuation, phases 5 and 6: whether it could run ahead of the walk.
     // What it writes outside the stack, its draws and allocations, and what it reads that the scan wrote outside
     // a staff score since the scan began (by the reading PC and the PC that wrote it).
+    // The player score (0x10361490), phases 7 (the best is still the scan's minimum) or 9 (it has moved) and 8: the
+    // same, as kind 1. A draw inside it is counted once per call in score_drawing.
     bool scoring = false;
-    std::uint64_t scores = 0, score_draws = 0, score_allocations = 0, score_reads = 0;
-    std::map<std::uint32_t, Written> score_writes;
+    unsigned kind = 0;
+    bool drew = false;
+    std::uint64_t scores[2]{}, score_draws[2]{}, score_drawing[2]{}, score_allocations[2]{}, score_reads[2]{}, unmoved = 0;
+    // Per player score, what its writes outside the stack touch: 1 the contract scratch word or DATE's buffers
+    // (per worker already), 2 KEY_NATION's words, 4 the condition record refresh (0x10187a40-0x10188480), 8 the
+    // allocator, 16 anything else; 32 an RNG draw. Counted by combination, for all calls and for unmoved ones.
+    unsigned touched = 0;
+    bool unmoved_call = false, predicted_unsafe = false;
+    std::uint64_t prediction[2][2]{}, prediction_unmoved[2][2]{};
+    // Per safe player score: stack writes and the deepest stack byte below the scan it reached; reads of words
+    // written earlier in the scan by anything, earlier scores included (not this call's own, not the scratch words).
+    std::uint64_t safe_stack_writes = 0, safe_calls = 0, deepest = 0, safe_stale = 0;
+    std::uint32_t score_sp = 0;
+    std::unordered_set<std::uint32_t> call_written;
+    std::unordered_map<std::uint32_t, std::uint32_t> any_written;   // word -> last writer PC in this scan
+    // and the context of that write: 0 eligibility, 1 valuation outside a score, 2 a player score, 3 a staff score,
+    // 4 the scan outside both; with the entry it belonged to (judged_in_scan).
+    std::unordered_map<std::uint32_t, std::pair<unsigned, std::uint64_t>> written_context;
+    std::uint64_t stale_calls = 0, stale_same_entry = 0;
+    std::map<unsigned, std::uint64_t> stale_contexts;
+    bool call_stale = false, call_same = false;
+    // The person each score was for (r22 at the hook), the writer's person per word, and whether a stale read lay
+    // in the reading call's own person's condition record.
+    std::uint32_t call_person = 0, record_low = 0;
+    std::unordered_map<std::uint32_t, std::uint32_t> written_person;
+    std::uint64_t stale_own_record = 0, stale_writer_same_person = 0, stale_reads_total = 0;
+    std::unordered_set<std::uint32_t> refreshed_records_in_call;
+    std::uint64_t unsafe_writing_calls = 0, records_refreshed = 0, refreshed_own = 0;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> safe_stale_pairs;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<std::uint32_t, std::uint64_t>> safe_stale_words;
+    bool scratch(std::uint32_t address) const { return (address & ~3u) == 0x1091e154; }
+    // Words last written by a safe player score, read outside scores before anything writes them again (by reader).
+    std::unordered_set<std::uint32_t> score_left;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> leftover_reads;   // (word, reader) -> count
+    bool last_unsafe = false;   // [predicted unsafe][wrote beyond the scratch words]
+    std::map<unsigned, std::uint64_t> combinations[2];
+    std::map<std::uint32_t, std::uint64_t> other_writers;
+    void classify(std::uint32_t address) {
+        if (allocator_depth || (s.pc >= 0x10775000 && s.pc < 0x10778000)) { touched |= 8; return; }
+        if ((address & ~3u) == 0x1091e154 || (address >= 0x1098dba0 && address < 0x1098dbd0)) { touched |= 1; return; }
+        if (address >= 0x10973ed8 && address < 0x10973ef0) { touched |= 2; return; }
+        if (s.pc >= 0x10187a40 && s.pc < 0x10188480) { touched |= 4; return; }
+        touched |= 16;
+        ++other_writers[s.pc];
+    }
+    std::map<std::uint32_t, Written> score_writes[2];
     std::unordered_map<std::uint32_t, std::uint32_t> scan_written;   // word -> last writer PC in this scan, outside scoring
-    std::map<std::pair<std::uint32_t, std::uint32_t>, Written> score_stale;   // (writer, reader) -> words
+    std::map<std::pair<std::uint32_t, std::uint32_t>, Written> score_stale[2];   // (writer, reader) -> words
     // Streaming verdicts (the workers' judging beside the walk's valuations): within a scan, what a later entry's
     // eligibility reads or writes that an earlier entry's valuation wrote (kinds 0 and 2), and what it writes that
     // an earlier valuation read (kind 1). `own` counts accesses to words the access's own judging or valuation
@@ -117,10 +164,38 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     void candidate(int phase) {
         if (phase == 1 || phase == 4) stream_own.clear();
         if (phase == 0) { stream_wrote.clear(); stream_read.clear(); }
-        if (phase == 5) { scoring = true; ++scores; return; }
-        if (phase == 6) { scoring = false; return; }
+        predicted_unsafe = phase == 17 || phase == 19;
+        if (predicted_unsafe) phase -= 10;
+        if (phase == 5 || phase == 7 || phase == 9) {
+            last_unsafe = predicted_unsafe;
+            kind = phase == 5 ? 0 : 1;
+            call_written.clear(); call_stale = call_same = false;
+            refreshed_records_in_call.clear();
+            call_person = std::uint32_t(s.r<4>(22 * 4));
+            record_low = 0;
+            if (call_person && kind == 1) {
+                try {
+                    const auto base = std::uint32_t(s.memory.read<4>(std::uint32_t(s.memory.read<4>(std::uint32_t(s.memory.read<4>(0x108bba90 - 0x7ba0))))));
+                    record_low = base + std::uint32_t(s.memory.read<4>(call_person)) * 0x24;
+                } catch (...) { static int said = 0; if (said++ < 3) std::fprintf(stderr, "record of r22 %08x failed\n", call_person); }
+            }
+            score_sp = sp();
+            if (phase != 5 && !predicted_unsafe) ++safe_calls;
+            scoring = true; drew = false; ++scores[kind]; touched = 0; unmoved_call = phase == 7;
+            if (phase == 7) ++unmoved;
+            return;
+        }
+        if (phase == 6 || phase == 8) {
+            if (phase == 8 && !refreshed_records_in_call.empty()) {
+                ++unsafe_writing_calls; records_refreshed += refreshed_records_in_call.size();
+                if (refreshed_records_in_call.count(record_low)) ++refreshed_own;
+            }
+            if (phase == 8 && unmoved_call) ++prediction_unmoved[last_unsafe][(touched & ~1u) != 0 || drew];
+            if (phase == 8) { ++prediction[last_unsafe][(touched & ~1u) != 0 || drew]; ++combinations[0][touched | (drew ? 32 : 0)]; if (unmoved_call) ++combinations[1][touched | (drew ? 32 : 0)]; }
+            scoring = false; return;
+        }
         scoring = false;
-        if (phase == 0) { scanning = true; ++scans; judged_in_scan = 0; scan_written.clear(); }
+        if (phase == 0) { scanning = true; ++scans; judged_in_scan = 0; scan_written.clear(); any_written.clear(); score_left.clear(); }
         else if (phase == 3) { scanning = false; most_judged = std::max(most_judged, judged_in_scan); }
         else if (phase == 1) { judging = true; valuing = false; ++judged; ++judged_in_scan; ++judge_serial; }
         else if (phase == 4) { valuing = true; ++valued; }
@@ -186,6 +261,48 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
     }
     void access(std::uint32_t start, std::uint64_t size, bool write) {
         track();
+        if (scanning) {
+            const bool stack = start >= stack_low && start < stack_high;
+            const bool safe = scoring && kind == 1 && !last_unsafe;
+            if (safe && stack && write && start < score_sp) {
+                ++safe_stack_writes;
+                deepest = std::max<std::uint64_t>(deepest, score_sp - start);
+            }
+            if (!stack && !allocator_depth && !rng(start))
+                for (auto word = start & ~3u; word < start + std::max<std::uint64_t>(size, 1); word += 4) {
+                    if (write && !scoring) score_left.erase(word);
+                    if (write && safe) score_left.insert(word);
+                    if (!write && !scoring && score_left.count(word)) ++leftover_reads[{word, s.pc}];
+                    if (write) {
+                        any_written[word] = s.pc;
+                        written_context[word] = {scoring ? (kind ? 2u : 3u) : judging ? (valuing ? 1u : 0u) : 4u, judged_in_scan};
+                        written_person[word] = scoring ? call_person : 0;
+                        if (scoring && kind == 1 && s.pc >= 0x10187a40 && s.pc < 0x10188480 && word >= 0x108b3a90 && word < 0x10bf7e30) {
+                            try {
+                                const auto base = std::uint32_t(s.memory.read<4>(std::uint32_t(s.memory.read<4>(std::uint32_t(s.memory.read<4>(0x108bba90 - 0x7ba0))))));
+                                if (word >= base) refreshed_records_in_call.insert(base + (word - base) / 0x24 * 0x24);
+                            } catch (...) { static int said = 0; if (said++ < 3) std::fprintf(stderr, "refresh base failed\n"); }
+                        }
+                        if (safe) call_written.insert(word);
+                    }
+                    else if (safe && !scratch(word) && !call_written.count(word)) {
+                        const auto found = any_written.find(word);
+                        if (found != any_written.end()) {
+                            ++safe_stale; ++safe_stale_pairs[{found->second, s.pc}];
+                            if (!(word >= record_low && word < record_low + 0x24)) {
+                                auto& words = safe_stale_words[{found->second, s.pc}];
+                                if (words.size() < 12 || words.count(word)) ++words[word];
+                            }
+                            const auto [context, entry] = written_context[word];
+                            if (!call_stale) { call_stale = true; ++stale_calls; ++stale_contexts[context]; }
+                            if (entry == judged_in_scan && !call_same) { call_same = true; ++stale_same_entry; }
+                            ++stale_reads_total;
+                            if (word >= record_low && word < record_low + 0x24) ++stale_own_record;
+                            if (written_person[word] == call_person) ++stale_writer_same_person;
+                        }
+                    }
+                }
+        }
         stream_access(start, size, write);
         const auto club = current();
         if (write && start <= rng_cursor && start + size > rng_cursor) {
@@ -193,22 +310,23 @@ struct ClubSharing::Impl final : MemoryObserver, AllocatorBoundaryObserver {
             if (judging) { ++judge_draws; if (!valuing) ++eligibility_draws; } else if (scanning) ++scan_draws;
         }
         if (scoring) {
-            if (write && start <= rng_cursor && start + size > rng_cursor) ++score_draws;
+            if (write && start <= rng_cursor && start + size > rng_cursor) { ++score_draws[kind]; if (!drew) { drew = true; ++score_drawing[kind]; } }
             if (!(start >= stack_low && start < stack_high) && !rng(start)) {
+                if (write && kind == 1) classify(start);
                 if (write) {
-                    if (allocator_depth) ++score_allocations;
+                    if (allocator_depth) ++score_allocations[kind];
                     else {
-                        auto& entry = score_writes[s.pc];
+                        auto& entry = score_writes[kind][s.pc];
                         ++entry.accesses;
                         if (!entry.sample) { entry.sample = start; entry.block = block_of(start); }
                         if (entry.words.size() < 100000) entry.words.insert(start & ~3u);
                     }
                 } else {
-                    ++score_reads;
+                    ++score_reads[kind];
                     for (auto word = start & ~3u; word < start + std::max<std::uint64_t>(size, 1); word += 4) {
                         const auto found = scan_written.find(word);
                         if (found == scan_written.end()) continue;
-                        auto& entry = score_stale[{found->second, s.pc}];
+                        auto& entry = score_stale[kind][{found->second, s.pc}];
                         ++entry.accesses;
                         if (!entry.sample) { entry.sample = word; entry.block = block_of(word); }
                         if (entry.words.size() < 100000) entry.words.insert(word);
@@ -329,20 +447,50 @@ void ClubSharing::report(std::ostream& out) const {
             out << "  writer " << hex_text(rows[n].first) << " -> writer " << hex_text(rows[n].first) << ": words=" << rows[n].second->words.size()
                 << " accesses=" << rows[n].second->accesses << " sample=" << hex_text(rows[n].second->sample) << " in " << rows[n].second->block << ", this match 0\n";
     }
-    out << "\n-- staff scores (0x101ad080): " << i.scores << " calls, " << i.score_draws << " RNG draws, " << i.score_allocations
-        << " allocator writes, " << i.score_reads << " reads outside the stack --\n";
-    {
+    for (unsigned k = 0; k < 2; ++k) {
+        const char* const what = k ? "player score" : "staff score";
+        out << "\n-- " << what << "s (" << (k ? "0x10361490" : "0x101ad080") << "): " << i.scores[k] << " calls";
+        if (k) {
+            out << " (" << i.unmoved << " with the best still the scan's minimum)";
+            for (unsigned which = 0; which < 2; ++which) {
+                out << "\n  " << (which ? "unmoved" : "all") << " calls by what they write (1 scratch, 2 KEY_NATION, 4 record refresh, 8 allocator, 16 other, 32 draw):";
+                for (const auto& [mask, count] : i.combinations[which]) out << " [" << mask << "]=" << count;
+            }
+            out << "\n  condition_current() said safe: " << i.prediction[0][0] << " clean, " << i.prediction[0][1]
+                << " wrote; unsafe: " << i.prediction[1][0] << " clean, " << i.prediction[1][1] << " wrote; of the unmoved: safe "
+                << i.prediction_unmoved[0][0] << " clean, " << i.prediction_unmoved[0][1] << " wrote; unsafe " << i.prediction_unmoved[1][0]
+                << " clean, " << i.prediction_unmoved[1][1] << " wrote";
+            out << "\n  safe calls " << i.safe_calls << ": stack writes below the scan " << i.safe_stack_writes << ", deepest "
+                << i.deepest << " bytes; reads of words written earlier in the scan " << i.safe_stale;
+            out << "; of the stale reads " << i.stale_own_record << " in the own record, " << i.stale_writer_same_person
+                << " written by a score for the same person (of " << i.stale_reads_total << "); scores that refreshed records: "
+                << i.unsafe_writing_calls << ", records refreshed " << i.records_refreshed << ", own among them " << i.refreshed_own;
+            out << "; in " << i.stale_calls << " calls (" << i.stale_same_entry << " written for the same entry), by context of the first:";
+            for (const auto& [context, count] : i.stale_contexts) out << " [" << context << "]=" << count;
+            for (const auto& [pair, count] : i.safe_stale_pairs) out << ' ' << hex_text(pair.first) << "->" << hex_text(pair.second) << " x" << count;
+            for (const auto& [pair, words] : i.safe_stale_words) {
+                out << "\n    outside the own record " << hex_text(pair.first) << "->" << hex_text(pair.second) << ":";
+                for (const auto& [word, count] : words) out << ' ' << hex_text(word) << " x" << count;
+            }
+            out << "\n  words a safe score left, read outside scores before rewritten:";
+            for (const auto& [pair, count] : i.leftover_reads) out << ' ' << hex_text(pair.first) << " by " << hex_text(pair.second) << " x" << count;
+            out << "\n  other writers:";
+            for (const auto& [pc, count] : i.other_writers) out << ' ' << hex_text(pc) << " x" << count;
+            out << "\n ";
+        }
+        out << ", " << i.score_draws[k] << " RNG draws in " << i.score_drawing[k] << " calls, " << i.score_allocations[k]
+            << " allocator writes, " << i.score_reads[k] << " reads outside the stack --\n";
         std::vector<std::pair<std::uint32_t, const Impl::Written*>> rows;
-        for (const auto& [pc, value] : i.score_writes) rows.push_back({pc, &value});
+        for (const auto& [pc, value] : i.score_writes[k]) rows.push_back({pc, &value});
         std::sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.second->accesses > b.second->accesses; });
-        out << "staff score writes outside the stack: " << rows.size() << " PCs\n";
+        out << what << " writes outside the stack: " << rows.size() << " PCs\n";
         for (std::size_t n = 0; n < std::min<std::size_t>(rows.size(), 200); ++n)
             out << "  writer " << hex_text(rows[n].first) << ": words=" << rows[n].second->words.size() << " accesses=" << rows[n].second->accesses
                 << " sample=" << hex_text(rows[n].second->sample) << " in " << rows[n].second->block << '\n';
         std::vector<std::pair<std::pair<std::uint32_t, std::uint32_t>, const Impl::Written*>> stale;
-        for (const auto& [key, value] : i.score_stale) stale.push_back({key, &value});
+        for (const auto& [key, value] : i.score_stale[k]) stale.push_back({key, &value});
         std::sort(stale.begin(), stale.end(), [](const auto& a, const auto& b) { return a.second->accesses > b.second->accesses; });
-        out << "staff score reads of words the scan wrote earlier outside a staff score: " << stale.size() << " (writer, reader) pairs\n";
+        out << what << " reads of words the scan wrote earlier outside a score: " << stale.size() << " (writer, reader) pairs\n";
         for (std::size_t n = 0; n < std::min<std::size_t>(stale.size(), 200); ++n)
             out << "  writer " << hex_text(stale[n].first.first) << " -> reader " << hex_text(stale[n].first.second) << ": words="
                 << stale[n].second->words.size() << " accesses=" << stale[n].second->accesses << " sample=" << hex_text(stale[n].second->sample)

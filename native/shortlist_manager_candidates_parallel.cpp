@@ -60,6 +60,20 @@ void Scan::restore(const Verdict& verdict) {
     c.put32(c.toc(slot::current_contract), verdict.current_contract);
 }
 
+bool Scan::condition_current(std::uint32_t person) const {
+    // 0x10187a40's stores: the one-time set-up of five small-data bytes (initialize_daily_cache), then the daily
+    // update unless the person is null, out of range, without +0x14, or the record's date is today's
+    // (prepare_daily_update).
+    for (const std::int32_t once : {-0x3947, -0x3948, -0x3949, -0x394a, -0x394c})
+        if (c.u8(c.r(2) + std::uint32_t(once)) == 0) return false;
+    if (person == 0) return true;
+    const auto id = c.i32(person);
+    if (id >= c.i32(c.toc(-0x7be4)) || c.u32(person + 0x14) == 0) return true;
+    const auto record = c.u32(c.u32(c.toc(slot::injuries))) + std::uint32_t(id) * 0x24;
+    const auto today = c.toc(-0x7b80);
+    return c.u16(record + 2) == c.u16(today + 2) && c.i16(record) == c.i16(today);
+}
+
 void Scan::check_staff_score(std::uint32_t ahead) {
     static const bool on = [] { const char* value = std::getenv("CM_SHORTLIST_SCORE_CHECK"); return value && (value[0] == '1' || value[0] == '2'); }();
     if (!on) return;

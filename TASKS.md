@@ -3,6 +3,19 @@
 The live work list. Claude keeps it current during a run; read this instead of
 the scrollback. Remove ticked items once their commit is pushed.
 
+## Decisions for Victor
+
+- Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
+  The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
+  (0x10369080's date padding, BlockMoveData copying struct padding into records) read about 256 bytes below the scan,
+  stack addresses among them, and some of those bytes reach real values (ref-week, emulated: 9-13 live bytes a
+  week differ, one a 249 for a 250; no import differs). Options: (a) take the score from the workers and let those
+  leftovers be the game thread's own, as eligibility on workers already does (Parallel Matches results change in
+  rare leftover-driven bytes); (b) exact: run each score twice on the worker, at two stack offsets and with two TOC
+  copies, to tell address words from data and translate them (large; doubles the workers' score time); (c) drop
+  it. Gain at most ~5% of the game thread on the multi-league career (score ~10% there, half of the calls usable),
+  ~1% on ref-week. Claude recommends (c) unless the multi-league speed matters more than this bit-exactness.
+
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
 Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
@@ -113,11 +126,18 @@ first), 4 the match object as native data (measured in pairs).
       16.9% (daily pass s4 6.7%, morale s7 4.7%, shortlist 3.5%, daily contracts 1.0%; inside: row/contract gate
       5.3%, flat), qsort4x 8.3%, file opens 3.8%. Flat below: rating_b's own code is 1%, the rest small callees.
       MATCH_PL response/influence: 3.0% of the game thread (set-up), 5.3% of a match worker.
-      - Exact score ahead for player rows (option B of 2026-12-01) would take most of the 10%: needs the score's
-        injury catch-up (update_status/close_injury, first query of the day) detected and refused on a worker before
-        it writes, the KEY_NATION cache word per worker, and the words reader 0x10369e54 ("memory" effect) reads
-        put back only where the score wrote them (writers inside the score: 0x10361bc4, rating_b, judged_ability,
-        rating_c).
+      - Player score ahead (option B of 2026-12-01), measured on ref-week (`--club-sharing`, player phases 7/8/9;
+        `.local/logs/club-sharing-player-score.txt`): 95,568 scores, the best still the scan's minimum in 41,059.
+        81% write outside the stack only the contract scratch word and DATE's buffers (per worker already; nothing
+        reads what a score leaves there before rewriting it, and the score reads DATE's buffers only after writing
+        them). The rest run the condition record refresh 0x10187a40 (with KEY_NATION's words and all 65 drawing
+        calls) or close an injury (allocator). `Scan::condition_current` (the candidate's record already at today,
+        the refresh's one-time bytes set) predicts it: 67,313 safe, 0 of them wrote; safe and unmoved 25,450
+        (27%). A record can be refreshed for the same person earlier in the scan (7,533 reads), so safety would be
+        decided on the game thread before the batch. Blocker: the leftovers. Emulated in the replay (the score's
+        stack and registers put back, then a hand-back laid down): registers do not matter, the 0x10369080 reader
+        words alone are not enough, bytes 0xc0-0x1c0 below the scan are (digest equal), and moving the stack
+        addresses among them changes one byte (112/113). Decision at the top.
     - [x] Block 4 (2026-12-06): MATCH_PL PlayerResponse 0x1022ba10 + PlayerInfluence 0x10227460 native-first. set-up
       -8.1%, match ticks -1.9%, wall -1.3% (ref-week, 6/6 pairs). `cm-match-pl-checks` now compares native-first
       entries under the native contract; `match_pl_equivalence`/`_production` pass again (they had failed since block

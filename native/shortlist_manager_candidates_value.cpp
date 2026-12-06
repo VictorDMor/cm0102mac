@@ -25,8 +25,12 @@ std::uint32_t high(std::int64_t value) { return std::uint32_t(std::uint64_t(valu
 void Scan::value() {
     const Person p = candidate();
     if (nonzero(c, std::int8_t(player_row))) {
+        // Diagnostics (--club-sharing): 7 while the best is still the scan's minimum, 9 once it has moved, plus 10 when
+        // the condition record refresh would store (Scan::condition_current); 8 after.
+        if (shortlist_candidate_hook) [[unlikely]] shortlist_candidate_hook(c.s, (best.value() == c.i32(at(local::minimum)) ? 7 : 9) + (condition_current(person) ? 0 : 10));
         set_price(std::int32_t(program.call(0x10361490, 0x1035fbdc,
                                             {manager, club_address, person, row_address, at(local::score), best, 1})));
+        if (shortlist_candidate_hook) [[unlikely]] shortlist_candidate_hook(c.s, 8);
     } else {
         std::uint32_t score;
         if (staff_score_ahead) {

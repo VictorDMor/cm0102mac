@@ -289,6 +289,10 @@ struct Scan {
     // score only: the in-place call itself leaves registers and stack as the walk's call did); =2 also
     // has the workers score with the row's kind altered (kind ^ 1), a negative control that must show differences.
     void check_staff_score(std::uint32_t ahead);
+    // Whether the player score can leave its worker without having written outside its stack: the condition
+    // record refresh (0x10187a40, which the estimate reaches through 0x1018c340) finds the candidate's record
+    // already brought up to today and its one-time set-up done, so it returns without a store.
+    bool condition_current(std::uint32_t person_address) const;
     bool judge_on_workers();
     void capture(Verdict&) const;
     void restore(const Verdict&);
