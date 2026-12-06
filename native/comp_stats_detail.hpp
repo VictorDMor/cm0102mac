@@ -1,0 +1,136 @@
+#pragma once
+// COMP_STATS.CPP's records and constants (tools/comp_stats_audit.py).
+#include "guest_abi.hpp"
+#include <cstdint>
+
+namespace cm::aot::comp_stats {
+namespace toc {
+constexpr std::int32_t context = -0x3770;       // small data: the statistics object the comparators read
+constexpr std::int32_t club_order = -0x6194;    // transition vector of compare_club_rows (0x10460e70)
+constexpr std::int32_t player_order = -0x6198;  // transition vector of compare_player_rows (0x10460f50)
+constexpr std::int32_t clubs = -0x7be8;         // cell holding the club records' base (0x248 bytes each)
+constexpr std::int32_t people = -0x7be0;        // cell holding the person records' base (0x70 bytes each)
+constexpr std::int32_t pool = -0x4984;          // the unit's strings ("COMP_STATS.CPP" at +0x22)
+}
+constexpr std::uint32_t club_record_size = 0x248, person_record_size = 0x70;
+// The unit's constants (TOC -0x4988: singles -1, 0, 35, 100; TOC -0x498c: doubles, 0.5 at +0x20), pinned by the audit.
+constexpr double zero = 0.0f, minutes_per_game = 35.0f, percent = 100.0f, half = 0.5;
+
+// The statistics object.
+namespace stats {
+constexpr std::uint32_t club_rows = 0x0c, club_count = 0x14, club_sort = 0x18;          // sort: the kind, -1 by id
+constexpr std::uint32_t player_rows = 0x1c, player_count = 0x24, player_sort = 0x28;
+constexpr std::uint32_t club_leader_value = 0x370, club_leader_id = 0x374, club_leader_flag = 0x378;
+constexpr std::uint32_t player_leader_value = 0x4ac, player_leader_name = 0x4b0, player_leader_games = 0x4c8;
+constexpr std::uint32_t player_leader_club = 0x4cc, player_leader_flag = 0x4d0;
+constexpr std::uint32_t fixed_club_row = 0x5cc;  // when set, every club lookup answers this row
+}
+constexpr std::int8_t by_id = -1;
+constexpr std::uint32_t club_row_size = 0x7c, player_row_size = 0x30;
+
+// A club row: the record's id at +0; the statistic kinds read the bytes and words club_kind_value lists.
+// A player row: the person's id at +0, the person's index at +4, the club's index at +8, appearances at +0x0c,
+// minutes at +0x2c; the ratios divide halfwords +0x1a..+0x28.
+namespace player_row {
+constexpr std::uint32_t id = 0x00, person = 0x04, club = 0x08, appearances = 0x0c, minutes = 0x2c;
+}
+
+// A row read in guest memory, or a copy of one (the heapsort's native stretch).
+struct GuestRow {
+    guest::Cpu& c;
+    std::uint32_t at;
+    std::uint32_t u8(std::uint32_t o) const { return c.u8(at + o); }
+    std::int32_t s8(std::uint32_t o) const { return std::int8_t(c.u8(at + o)); }
+    std::int32_t s16(std::uint32_t o) const { return c.i16(at + o); }
+    std::int32_t s32(std::uint32_t o) const { return std::int32_t(c.u32(at + o)); }
+};
+struct CopiedRow {
+    const std::uint8_t* at;
+    std::uint32_t u8(std::uint32_t o) const { return at[o]; }
+    std::int32_t s8(std::uint32_t o) const { return std::int8_t(at[o]); }
+    std::int32_t s16(std::uint32_t o) const { return std::int16_t(std::uint16_t(at[o] << 8 | at[o + 1])); }
+    std::int32_t s32(std::uint32_t o) const {
+        return std::int32_t(std::uint32_t(at[o]) << 24 | std::uint32_t(at[o + 1]) << 16 | std::uint32_t(at[o + 2]) << 8 | at[o + 3]);
+    }
+};
+
+// The conversions and operations as the originals' instructions round them: an integer through the bias and
+// `fsubs` (single), `fdivs` and `fmuls` (single; their operands are single values, so the double result rounds to the
+// same single), `fmul` (double).
+inline double single(std::int64_t value) { return double(float(double(value))); }
+inline double divide_single(double a, double b) { return double(float(a / b)); }
+inline double multiply_single(double a, double b) { return double(float(a * b)); }
+
+// Statistic `kind` of a club row; kind is 1..19.
+template <class Row>
+double club_kind_value(const Row& row, int kind) {
+    switch (kind) {
+    case 1: return single(row.u8(0x04));
+    case 2: {
+        const auto games = row.u8(0x05);
+        return games == 0 ? zero : divide_single(single(row.s32(0x08)), single(games));
+    }
+    case 3: return single(row.s8(0x0c) + row.s8(0x0d) + row.s8(0x0e) + row.s8(0x0f) + row.s8(0x10));
+    case 4: return single(row.s8(0x11) + row.s8(0x12) + row.s8(0x13) + row.s8(0x14) + row.s8(0x15));
+    case 5: return single(row.s8(0x16) + row.s8(0x17) + row.s8(0x18) + row.s8(0x19) + row.s8(0x1a));
+    case 6: return single(row.s32(0x1c));
+    case 7: return single(row.s32(0x30));
+    case 8: return single(row.s32(0x44));
+    case 9: return single(row.s32(0x58));
+    case 10: return single(row.u8(0x6c));
+    case 11: return single(row.u8(0x6d));
+    case 12: return single(row.u8(0x6e));
+    default: return single(row.u8(0x70 + std::uint32_t(kind - 13)));  // 13..19: bytes 0x70..0x76
+    }
+}
+
+// Statistic `kind` (1..18) of a player row. `games` gives the player's club's games (club kind 1 of its row, 0.0
+// without one) for the ratios, which count only a player with 35 minutes a club game.
+template <class Row, class Games>
+double player_kind_value(const Row& row, int kind, Games&& games) {
+    constexpr std::uint32_t byte_kinds[] = {0x0c, 0x0e, 0x0f, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19};
+    if (kind <= 12) return single(row.u8(byte_kinds[kind - 1]));
+    const auto appearances = row.u8(player_row::appearances);
+    // The minutes against 35 a club game, both single (`bge`: only "less" fails).
+    const auto played_enough = [&](double club_games) {
+        return !(single(row.s32(player_row::minutes)) < multiply_single(minutes_per_game, club_games));
+    };
+    switch (kind) {
+    case 13: {  // percentage of +0x20 in +0x1e, past 20 and past 500 or a quarter of the minutes
+        if (!played_enough(games())) return zero;
+        const auto attempts = row.s16(0x1e), minutes = row.s32(player_row::minutes);
+        if (attempts <= 20 || (attempts <= 500 && attempts <= minutes / 4)) return zero;
+        return multiply_single(percent, divide_single(single(row.s16(0x20)), single(attempts)));
+    }
+    case 14:
+    case 15: {  // +0x22 (+0x24) an appearance, from 150 minutes
+        if (!played_enough(games()) || row.s32(player_row::minutes) < 150) return zero;
+        return divide_single(single(row.s16(kind == 14 ? 0x22 : 0x24)), single(appearances));
+    }
+    case 16: {  // percentage of +0x28 in +0x26
+        if (!played_enough(games())) return zero;
+        const auto attempts = row.s16(0x26), minutes = row.s32(player_row::minutes);
+        const bool counted = attempts > 24 || (attempts > 4 && minutes / attempts <= 45) ||
+                             (row.s32(player_row::minutes) > 540 && attempts > 10);
+        if (!counted) return zero;
+        return multiply_single(percent, divide_single(single(row.s16(0x28)), single(attempts)));
+    }
+    case 17: {  // +0x1a an appearance, for half the club's games
+        const auto club_games = games();
+        if (!(single(appearances) >= club_games * half) || appearances == 0) return zero;
+        return divide_single(single(row.s16(0x1a)), single(appearances));
+    }
+    default:  // 18: +0x0f an appearance
+        return appearances == 0 ? zero : divide_single(single(row.u8(0x0f)), single(appearances));
+    }
+}
+
+// The comparators' order of two values: descending, or ascending (club kind 11, player kind 18); 0 for equal or
+// unordered values, which then go by id.
+inline std::int32_t value_order(double first, double second, bool ascending) {
+    if (first < second) return ascending ? -1 : 1;
+    if (first > second) return ascending ? 1 : -1;
+    return 0;
+}
+inline std::int32_t id_order(std::int32_t first, std::int32_t second) { return first > second ? 1 : first < second ? -1 : 0; }
+}

@@ -451,7 +451,7 @@ void run_original_body(State& s, std::uint32_t entry, bool& declining) {
 
 namespace cm::aot {
 std::vector<SyntheticCall> read_synthetic_calls(const std::filesystem::path& file) {
-    // One call per line: trigger=0xENTRY[#n] call=0xENTRY [results=r3|r3r4|f1|none] r3=VALUE ...
+    // One call per line: trigger=0xENTRY[#n] call=0xENTRY [results=r3|r3r4|f1|none] [contract=native|full] r3=VALUE ...
     std::ifstream input(file);
     if (!input) throw std::runtime_error("Cannot read synthetic calls " + file.string());
     std::vector<SyntheticCall> calls;
@@ -470,6 +470,11 @@ std::vector<SyntheticCall> read_synthetic_calls(const std::filesystem::path& fil
                 if (hash != std::string::npos) call.nth = std::uint32_t(std::stoul(value.substr(hash + 1)));
             } else if (key == "call") call.target = std::uint32_t(std::stoul(value, nullptr, 16));
             else if (key == "from") call.from = std::uint32_t(std::stoul(value, nullptr, 16));
+            else if (key == "contract") {
+                if (value != "native" && value != "full") throw std::runtime_error("Bad synthetic contract: " + line);
+                call.native = value == "native";
+                call.full = value == "full";
+            }
             else if (key == "results") {
                 call.results = value == "none" ? 0u : value == "r3r4" ? RoutineChecker::result_r3 | RoutineChecker::result_r4
                              : value == "f1" ? RoutineChecker::result_f1 : RoutineChecker::result_r3;
@@ -629,7 +634,10 @@ unsigned run_synthetic_calls(State& s, std::vector<SyntheticCall>& calls, Routin
             s.pc = call.target;
             const auto expected = fork_run(s, call.target, original, false, true);
             const auto actual = fork_run(s, call.target, rewrite, false, true);
+            const bool contract_before = routine_check_native_contract;
+            routine_check_native_contract = call.native || (contract_before && !call.full);
             found = compare_reports(s, expected, actual, call.results, sp, strict_volatile, true);
+            routine_check_native_contract = contract_before;
             if (!call.expected_memory.empty()) {
                 const auto check_memory = [&](const Report& report, const std::string& side) {
                     if (report.outcome != Outcome::returned || report.pc != return_sentinel) {

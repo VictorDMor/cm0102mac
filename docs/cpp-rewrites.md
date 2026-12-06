@@ -169,7 +169,9 @@ order (not the recorded heap state), and both sides get the recorded
 outputs. `from=0xRETURN` counts only the trigger's dispatches from one call
 site; `m8=`/`m16=`/`m32=ADDRESS:VALUE` sets memory the call sees (undone
 after it), with `[EXPR]` for the word at EXPR, e.g.
-`m32=[@r2-0x7b74]:0x3e015` for an older save version. When both children
+`m32=[@r2-0x7b74]:0x3e015` for an older save version; `contract=native`
+compares a native-first target under the native contract, as the routine
+checker does for it. When both children
 stop at the same import with the same message (the first import the
 recording has no output for, such as an error alert),
 their states are compared, the condition register aside, and
@@ -2169,6 +2171,12 @@ owner, continues in `run_until`. That scope opens after the glue, which records 
 exception transfers resolve as on the reference path. It declines under a dispatch probe, a routine checker, an
 import-descriptor observer or original switch, the PC profile, or less than five instructions of budget.
 `cm-comparator-glue-checks` covers each of these, a checker appearing mid-sort, and a longjmp out of a sort and a bsearch.
+
+The heapsort's native stretch (`qsort4x.cpp` NativeOrder, 2026-12-06) answers comparisons 2..N-1 on a copy of the rows
+when a typed comparator can. A comparator that makes calls (COMP_STATS' 0x10460e70/0x10460f50) gives a `ready`
+predicate instead of relying on the glue's decline: it accepts a sort only when no comparison can assert or reach the
+guest. For the player ratios (kinds 13-17) that means every row has a club and the club lookup cannot re-sort the club
+rows by id (a fixed club row, no club rows, or club rows already by id), since that sort would run inside a comparison.
 
 ## DISCIPLINE.CPP: bans, suspensions and their history
 

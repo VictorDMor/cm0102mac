@@ -1,0 +1,115 @@
+"""Pins COMP_STATS.CPP's inventory (tools/comp_stats_audit.py) to the private export: the 68 entries, their ends, digests and
+sizes, the alignment words, the unit's TOC slots (every load inside the unit), its pool and constants, the two statistic
+jump tables, the routed set and the generator's hooks. The export is required evidence: without it the suite fails ("cannot
+be certified")."""
+from contextlib import closing
+from pathlib import Path
+import json
+import re
+import sqlite3
+import struct
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import comp_stats_audit as audit
+from tactics_audit import digest, routine_records
+
+ROOT = Path(__file__).resolve().parent.parent
+EXPORT = ROOT / '.local/current/export'
+# Digests and sizes of block 1 (the routed routines); the others are pinned by count and total.
+ROUTED = {
+    0x10457d00: ("2b2d3c34b1dee530", 47), 0x10457dc0: ("d098a7f5634b8b1b", 301), 0x10458280: ("e5bcaa8a2be77340", 47),
+    0x10458340: ("2591ac93846608f1", 561), 0x10459b50: ("bd8ab613601cb41c", 85), 0x10459cb0: ("9db1967a86f428d9", 64),
+    0x10460e70: ("83e7e32e436310e1", 56), 0x10460f50: ("cc6aeb160bc19213", 269), 0x10461530: ("b8434a2a32da3c16", 42),
+    0x104615e0: ("0556ee57d2d7288b", 66),
+}
+# The jump tables of the club statistic (TOC -0x499c, 20 kinds) and the player statistic (TOC -0x49a0, 19 kinds).
+CLUB_KINDS = (0x10458200, 0x10457e6c, 0x10457e90, 0x10457ee4, 0x10457f40, 0x10457f9c, 0x10457ff8, 0x10458020, 0x10458048,
+              0x10458070, 0x10458098, 0x104580bc, 0x104580e0, 0x10458104, 0x10458128, 0x1045814c, 0x10458170, 0x10458194,
+              0x104581b8, 0x104581dc)
+PLAYER_KINDS = (0x10458b98, 0x104583ec, 0x10458410, 0x10458434, 0x10458458, 0x1045847c, 0x104584a0, 0x104584c4, 0x104584e8,
+                0x1045850c, 0x10458530, 0x10458554, 0x10458578, 0x104586a4, 0x104587e0, 0x104588f0, 0x10458a00, 0x1045859c,
+                0x10458b4c)
+TOC_LOAD = re.compile(r",(-0x[0-9a-f]+)\(r2\)")
+
+
+def export_db():
+    path = EXPORT / 'instructions.sqlite'
+    if not path.is_file():
+        raise AssertionError("Private export unavailable: COMP_STATS's inventory cannot be certified")
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def memory():
+    metadata = json.loads((EXPORT / "program.json").read_text())
+    segments = [(s["address"], (EXPORT / s["file"]).read_bytes()) for s in metadata["segments"]
+                if s.get("initialized") and "file" in s and (EXPORT / s["file"]).exists()]
+
+    def read(address, size):
+        for start, data in segments:
+            if start <= address and address + size <= start + len(data):
+                return data[address - start:address - start + size]
+        raise AssertionError(f"unmapped {address:x}")
+    return read
+
+
+class Inventory(unittest.TestCase):
+    def test_routines(self):
+        with closing(export_db()) as db:
+            total = 0
+            for (entry, end), (next_entry, _) in zip(audit.ROUTINES, audit.ROUTINES[1:] + ((audit.MODULE[1] + 8, 0),)):
+                records = routine_records(db, entry, end)
+                total += len(records)
+                self.assertEqual([r["address"] for r in records], [a for a in range(entry, end, 4) if a not in audit.UNREACHABLE])
+                self.assertTrue(records[-1]["assembly"].startswith("blr"), hex(entry))
+                self.assertLessEqual(end, next_entry)
+                if entry in ROUTED:
+                    self.assertEqual((digest(records), len(records)), ROUTED[entry], hex(entry))
+            self.assertEqual((len(audit.ROUTINES), total), (68, 15744))
+            for word in audit.UNREACHABLE:
+                body = json.loads(db.execute("SELECT body FROM instructions WHERE address = ?", (word,)).fetchone()[0]) \
+                    if db.execute("SELECT 1 FROM instructions WHERE address = ?", (word,)).fetchone() else None
+                self.assertIsNone(body, hex(word))
+
+    def test_toc_slots_are_the_units(self):
+        with closing(export_db()) as db:
+            inside, outside = set(), set()
+            for address, assembly in db.execute("SELECT address, json_extract(body, '$.assembly') FROM instructions"):
+                match = TOC_LOAD.search(assembly or "")
+                if match:
+                    (inside if audit.MODULE[0] <= address < audit.MODULE[1] else outside).add(int(match.group(1), 16))
+            private = {slot for slot in inside if slot not in outside}
+            self.assertEqual(private, set(audit.SLOTS))
+
+    def test_pool_constants_and_tables(self):
+        read = memory()
+        word = lambda address: struct.unpack(">I", read(address, 4))[0]
+        toc = lambda slot: word(audit.TOC + slot)
+        self.assertEqual(read(toc(-0x4984) + 0x22, 15), b"COMP_STATS.CPP\0")
+        singles = struct.unpack(">4f", read(toc(-0x4988), 16))
+        self.assertEqual(singles, (-1.0, 0.0, 35.0, 100.0))
+        self.assertEqual(struct.unpack(">d", read(toc(-0x498c) + 0x20, 8))[0], 0.5)
+        self.assertEqual(tuple(word(toc(-0x499c) + 4 * n) for n in range(20)), CLUB_KINDS)
+        self.assertEqual(tuple(word(toc(-0x49a0) + 4 * n) for n in range(19)), PLAYER_KINDS)
+        # The comparators' descriptors name the two comparators.
+        self.assertEqual(word(toc(-0x6194)), 0x10460e70)
+        self.assertEqual(word(toc(-0x6198)), 0x10460f50)
+        self.assertEqual(word(toc(-0x4990)), 0x10462a30)
+
+    def test_routed_and_hooks(self):
+        self.assertEqual(set(audit.COMP_STATS_HOOKED), set(ROUTED))
+        self.assertEqual({entry for entry, _, _ in audit.rewritten()}, set(ROUTED))
+        with closing(export_db()) as db:
+            audit.require_comp_stats_index(db)
+        hook = audit.comp_stats_hook(0x10459b50)
+        audit.require_comp_stats_hooks(0x10459, [{"address": 0x10459b50}], f"i_10459b50: {hook} s.step(0x10459b50); i_10459b54:")
+        with self.assertRaises(ValueError):
+            audit.require_comp_stats_hooks(0x10459, [{"address": 0x10459b50}], "i_10459b50: s.step(0x10459b50); i_10459b54:")
+        with self.assertRaises(ValueError):
+            audit.require_comp_stats_hooks(0x10459, [{"address": 0x10459db0}], "i_10459db0: s.step(0x10459db0); "
+                                           + audit.comp_stats_hook(0x10459db0) + " i_10459db4:")
+
+
+if __name__ == "__main__":
+    unittest.main()

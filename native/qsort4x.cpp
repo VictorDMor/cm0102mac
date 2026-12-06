@@ -22,6 +22,7 @@
 // as the original's; the instruction count is lower.
 #include "qsort4x.hpp"
 #include "comparator_glue.hpp"
+#include "comp_stats.hpp"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -54,10 +55,16 @@ constexpr Kind pairs{0x10768660, 8, 0x10768774, 0x10768798, -0x3c00, 0x107686a4}
 // overwrites (r3-r6, r3-r8 for the pair sort) and cr0: the comparisons made
 // natively leave nothing that the last one, made on the guest, does not.
 // `precedes` is the comparator's result < 0, its arithmetic included.
+//
+// A comparator that makes calls (COMP_STATS.CPP's, which ask for statistics and, for a player, look the club's row
+// up) is not call-free, so the glue leaves it to the dispatcher (comparator_glue.hpp) and marks it declined. Such an
+// order has `ready`: after the first comparison it says whether every other one is answered as above for this sort
+// (no assertion, no sort made by a lookup) and whether the comparator's C++ owner is the one the guest call reached.
 struct NativeOrder {
     std::uint32_t code;     // the comparator's code address (its transition vector's first word)
     std::uint32_t width;    // the least row width it reads
     bool (*precedes)(Cpu&, const std::uint8_t* first, const std::uint8_t* second);
+    bool (*ready)(Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width) = nullptr;
 };
 std::int32_t be32(const std::uint8_t* at) {
     return std::int32_t(std::uint32_t(at[0]) << 24 | std::uint32_t(at[1]) << 16 | std::uint32_t(at[2]) << 8 | at[3]);
@@ -97,6 +104,8 @@ constexpr NativeOrder native_orders[] = {
     {0x10366410, 8, by_major_then_minor<0, 4, false>},
     {0x1013ad10, 4, records_by_pair},
     {0x1013acf0, 2, halfwords},
+    {0x10460e70, 0x7c, comp_stats::club_rows_precede, comp_stats::club_order_ready},
+    {0x10460f50, 0x30, comp_stats::player_rows_precede, comp_stats::player_order_ready},
 };
 // CM_QSORT4X_GUEST_ORDER=1: every comparison on the guest (to compare); CM_QSORT4X_ORDER_STATS=1: the count of
 // native stretches at exit.
@@ -187,7 +196,8 @@ private:
                 // Only when the glue reached the comparator's owner directly and it did not decline: otherwise the
                 // guest call ran (a check, a diagnostic, the original's body), and the rest stays on the guest.
                 // The native answer must agree with the guest's on the same rows (nothing has moved yet).
-                if (h.direct && !h.comparator.declined && h.comparator.code == h.order->code) {
+                const bool owner = h.order->ready ? h.order->ready(h.c, h.rows, h.count, h.width) : !h.comparator.declined;
+                if (h.direct && h.comparator.code == h.order->code && owner) {
                     const auto bytes = std::size_t(h.width);
                     const auto a = h.c.s.memory.copy_out(first, bytes), b = h.c.s.memory.copy_out(second, bytes);
                     if (h.order->precedes(h.c, a.data(), b.data()) == result) begin_native();

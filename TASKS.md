@@ -16,6 +16,18 @@ the scrollback. Remove ticked items once their commit is pushed.
   it. Gain at most ~5% of the game thread on the multi-league career (score ~10% there, half of the calls usable),
   ~1% on ref-week. Claude recommends (c) unless the multi-league speed matters more than this bit-exactness.
 
+## COMP_STATS.CPP (pick 2026-12-06: next by day weight; 68 routines, 15,744 instructions)
+
+- [x] Block 1: statistic values, record statistics, lookups, comparators, leaders (10 routines, 1,538 instructions),
+  native-first, in production; the comparators also answer the sorts' native stretch.
+- [ ] Block 2, result update: 0x104537b0, 0x10460b60, 0x10460ce0, 0x104571f0, 0x10457540, 0x10461800, 0x10462020,
+  0x104573c0, 0x10456290, 0x1045a7f0, 0x10461390.
+- [ ] Block 3, lifecycle and persistence: 0x104533a0, 0x104536c0, 0x104564a0 and the accessors 0x10456750..0x10456f30,
+  0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230, 0x104616f0, 0x10462a30.
+- [ ] Block 4, screens: 0x1045a9d0, 0x1045c9e0, 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x10459db0, 0x1045a060,
+  0x1045a0a0, 0x1045a3c0, 0x1045a510, 0x1045a8a0, 0x10462870, 0x10462a40.
+- [ ] Decide 0x10462b80 (no slot, no assertion; tools/comp_util_audit.py AMBIGUOUS_NEIGHBOUR).
+
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
 Plan agreed after the data-type inventory (`.local/rewrites/data_types/inventory.md`): 1 whole-week replays as a safety
@@ -148,8 +160,7 @@ first), 4 the match object as native data (measured in pairs).
       of the rows; the last comparison and the final swaps run on the guest, so rows, registers, stack and memory end
       as the original's. ref-week: 835 stretches, guest instructions -11.8%, digests identical with stacks; game
       (multi-league holiday 236-244) -1.8% median pair, -2.7% mean, 5/5. `CM_QSORT4X_GUEST_ORDER=1` turns it off.
-      Not covered: COMP_STATS' comparators (0x10460e70/0x10460f50, the largest sort caller in the multi-league game,
-      2.6%) call statistic routines with frames; they come with that module's rewrite.
+      COMP_STATS' comparators joined with that module's block 1 (NativeOrder `ready`).
     - [ ] Later candidates: update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344). In the
       replay most of refresh_attributes' time is the replay observer's write reports (2.16 of 2.7 points), and both
       run on the match workers in play: little to gain on the game thread.
