@@ -1211,6 +1211,19 @@ int main() {
                 catalog_id("CM 01-02:games:season-new") == season_id &&
                 catalog_id("CM 01-02:games:season-new:child.sav") == child_id,
                 "Directory rename changed existing directory or descendant IDs");
+        // directory_id remembers its answers: a deleted directory made again is a new directory.
+        fs::create_directory(user / "Files" / "games" / "remade");
+        const auto remade_id = catalog_id("CM 01-02:games:remade");
+        require(catalog_id("CM 01-02:games:remade") == remade_id, "Directory ID changed between lookups");
+        require(delete_named("CM 01-02:games:remade") == 0 && !fs::exists(user / "Files" / "games" / "remade"),
+                "Empty directory deletion");
+        fs::create_directory(user / "Files" / "games" / "remade");
+        require(catalog_id("CM 01-02:games:remade") != remade_id, "A directory made again kept the deleted one's ID");
+        const auto moved_id = catalog_id("CM 01-02:games:remade");
+        require(rename_named("CM 01-02:games:remade", "remade-moved") == 0 &&
+                catalog_id("CM 01-02:games:remade-moved") == moved_id, "Directory rename changed its ID");
+        fs::create_directory(user / "Files" / "games" / "remade");
+        require(catalog_id("CM 01-02:games:remade") != moved_id, "A directory made under a renamed one's name took its ID");
         // macOS stores a Mac '/' as ':' on disk, as Carbon did.
         require(rename_named("CM 01-02:games:Renamed.sav", "Cruzeiro 01/02.sav") == 0 &&
                 fs::file_size(user / "Files" / "games" / "Cruzeiro 01:02.sav") == 15 &&

@@ -16,6 +16,7 @@
 #include <atomic>
 #include "direct_commands.hpp"
 #include <mutex>
+#include <unordered_map>
 #include <unordered_set>
 #include "quick_save.hpp"
 #include <functional>
@@ -598,6 +599,7 @@ struct NativePlatform::Impl {
         return 0;
     }
     void forget_deleted(const fs::path& target) {
+        forget_resolved();
         const auto logical = logical_path(target);
         file_ids.erase(logical);
         std::erase_if(directories, [&](const auto& entry) { return logical_path(entry.second) == logical; });
@@ -605,6 +607,7 @@ struct NativePlatform::Impl {
     // PBHRename preserves file and directory IDs, including descendants of
     // a renamed directory and the current-directory binding.
     void remember_renamed(const fs::path& target, const fs::path& renamed) {
+        forget_resolved();
         const auto logical = logical_path(target), new_logical = logical_path(renamed);
         std::map<fs::path, std::uint32_t> renamed_ids;
         for (const auto& [path, id] : file_ids)
@@ -1524,16 +1527,70 @@ struct NativePlatform::Impl {
         permitted.insert(input.native());
         return input.lexically_normal();
     }
+    // Canonical paths of existing entries, remembered: fs::canonical is a realpath walk, a getattrlist per
+    // component, and every file open asks for a few (1% of the game thread on a multi-league holiday). A canonical
+    // path changes only when a symbolic link appears in it (the game makes none, as for allowed()) or an entry is
+    // renamed, deleted and made again with another case; the bridge's renames and deletes forget everything, as do
+    // the host's own removals (career members, quick save staging). Callers establish that the entry exists first: a
+    // remembered answer does not. An answer computed across a forget is not kept (`resolved_generation`).
+    mutable std::mutex resolved_mutex;
+    std::uint64_t resolved_generation = 0;
+    mutable std::unordered_map<std::string, fs::path> canonicals;
+    // directory_id's answers by input path: the ID a directory's logical path matched (or was given). That match
+    // holds until an entry of `directories` is erased or renamed (forget_deleted, remember_renamed), which forgets
+    // these too; a directory removed outside the bridge keeps its entry, so the original matches it again as well.
+    std::unordered_map<std::string, std::pair<fs::path, std::uint32_t>> directory_ids;
+    fs::path canonical_path(const fs::path& input) const {
+        std::uint64_t generation;
+        {
+            std::lock_guard lock(resolved_mutex);
+            if (const auto found = canonicals.find(input.native()); found != canonicals.end()) return found->second;
+            generation = resolved_generation;
+        }
+        auto result = fs::canonical(input);
+        std::lock_guard lock(resolved_mutex);
+        if (generation != resolved_generation) return result;
+        if (canonicals.size() >= 65536) canonicals.clear();
+        canonicals.emplace(input.native(), result);
+        return result;
+    }
+    void forget_resolved() {
+        std::lock_guard lock(resolved_mutex);
+        ++resolved_generation;
+        canonicals.clear();
+        directory_ids.clear();
+    }
     std::uint32_t directory_id(const fs::path& input) {
+        std::uint64_t generation;
+        {
+            std::unique_lock lock(resolved_mutex);
+            if (const auto found = directory_ids.find(input.native()); found != directory_ids.end()) {
+                const auto [remembered, id] = found->second;
+                lock.unlock();
+                if (!fs::is_directory(remembered)) throw FileError{directory_not_found};
+                return id;
+            }
+            generation = resolved_generation;
+        }
         const auto permitted = allowed(input);
         if (!fs::is_directory(permitted)) throw FileError{directory_not_found};
-        const auto path = fs::canonical(permitted);
+        const auto path = canonical_path(permitted);
+        const auto remember = [&](std::uint32_t id) {
+            std::lock_guard lock(resolved_mutex);
+            if (generation != resolved_generation) return id;
+            if (directory_ids.size() >= 65536) directory_ids.clear();
+            directory_ids.try_emplace(input.native(), permitted, id);
+            return id;
+        };
         std::error_code gone;  // A directory removed since it got its ID matches nothing.
-        for (const auto& [id, existing] : directories)
-            if (logical_path(existing) == logical_path(path) || fs::equivalent(existing, path, gone)) return id;
+        for (const auto& [id, existing] : directories) {
+            if (logical_path(existing) == logical_path(path)) return remember(id);
+            // Matched through another path to the same directory: not remembered, since that path may go first.
+            if (fs::equivalent(existing, path, gone)) return id;
+        }
         const auto id = next_directory++;
         directories.emplace(id, path);
-        return id;
+        return remember(id);
     }
     std::int16_t volume(const fs::path& path) const { return under(logical_path(path), game) ? -1 : -2; }
     fs::path directory(std::int16_t ref, std::uint32_t id) const {
@@ -1658,6 +1715,7 @@ struct NativePlatform::Impl {
         std::error_code error;
         if (const auto file = career_member_file(holiday_digest::Store::member_name)) fs::remove(*file, error);
         if (const auto file = career_member_file(CareerRules::member_name)) fs::remove(*file, error);
+        forget_resolved();
     }
     void write_career_rules(CompetitionEdition edition) {
         const auto file = career_member_file(CareerRules::member_name);
@@ -1680,6 +1738,7 @@ struct NativePlatform::Impl {
             output.close();
             // A stale member must not travel in this save.
             fs::remove(*file, error);
+            forget_resolved();
             std::fprintf(stderr, "Career rules not saved: cannot write %s\n", file->string().c_str());
             command_status = "Career rules could not be saved";
         }
@@ -1786,7 +1845,7 @@ struct NativePlatform::Impl {
             s.memory.write<4>(pb + 48, directory_id(target));
             s.memory.write<2>(pb + 52, std::min<std::size_t>(mac_entries(target).size(), UINT16_MAX));
         } else {
-            const auto [entry, inserted] = file_ids.try_emplace(logical_path(fs::canonical(target)), next_directory);
+            const auto [entry, inserted] = file_ids.try_emplace(logical_path(canonical_path(target)), next_directory);
             if (inserted) ++next_directory;
             s.memory.write<4>(pb + 48, entry->second);
             s.memory.write<2>(pb + 52, 0);
@@ -2235,6 +2294,7 @@ void NativePlatform::career_database_replaced() {
     if (const auto file = impl_->career_member_file(holiday_digest::Store::member_name)) {
         std::error_code error;
         fs::remove(*file, error);
+        impl_->forget_resolved();
     }
     impl_->career_switch_edited = false;
     impl_->new_game_names = false;
@@ -2335,6 +2395,8 @@ void NativePlatform::quick_save_write_renamed(State& s) {
         impl_->quick_save_rename_ok = !impl_->quick_save_needs_rename || s.r<4>(12) == 0;
 }
 void NativePlatform::quick_save_write_end(State& s) {
+    // The transaction below moves and removes files outside the bridge: forget resolved paths on the way out.
+    const struct Forget { Impl& impl; ~Forget() { impl.forget_resolved(); } } forget{*impl_};
     impl_->save_replace_armed = false;
     impl_->save_replace_pending.reset();
     if (impl_->event_mode != EventMode::interactive || !impl_->quick_save_tracking_write) return;
@@ -2497,6 +2559,7 @@ void NativePlatform::quick_save_abandon() noexcept {
     try {
         if (impl_->quick_save_transaction) (void)impl_->quick_save_transaction->discard_failed_staging();
     } catch (...) {}
+    impl_->forget_resolved();
     impl_->quick_save_transaction.reset();
     impl_->quick_save_saved_markers.reset();
     impl_->quick_save_outcome = Impl::QuickSaveOutcome::failed;
@@ -3594,7 +3657,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
         } else if (name == "CarbonLib::ResolveAliasFile") {
             const auto input = impl_->from_spec(s, arg(0));
             if (!fs::exists(input)) throw FileError{file_not_found};
-            const auto target = impl_->allowed(fs::canonical(input));
+            const auto target = impl_->allowed(impl_->canonical_path(input));
             impl_->write_spec(s, arg(0), target);
             s.memory.write<1>(arg(2), fs::is_directory(target));
             s.memory.write<1>(arg(3), fs::is_symlink(input));
