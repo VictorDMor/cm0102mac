@@ -24,6 +24,7 @@
 #include "import_descriptor.hpp"
 #include "import_descriptor_adapter.hpp"
 #include "match_turbo.hpp"
+#include "qsort4x.hpp"
 #include "routine_check.hpp"
 #include "semantic_io_checks.hpp"
 #include <cstdlib>
@@ -347,6 +348,9 @@ unsigned scan_checks(const State& base) {
 int main(int argc, char** argv) {
     const bool profile = argc == 3 && std::string_view(argv[2]) == "--profile";
     if (argc != 2 && !profile) return 2;
+    // These cases count one glue call per comparison and switch owners mid-sort: the sorts' native stretch
+    // (qsort4x.cpp), which makes only the first and last comparisons, is checked in cm-qsort4x-checks.
+    cm::aot::qsort4x::set_native_order(false);
     try {
         auto base = std::make_unique<State>();
         load_program(*base, argv[1]);

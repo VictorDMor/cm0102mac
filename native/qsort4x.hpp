@@ -11,6 +11,13 @@ void sort(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t wi
 void sort_by_bytes(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t compare);
 void sort_by_words(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t compare);
 void sort_by_pairs(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t compare);
+// The heapsorts' native stretch for the comparators they can answer natively
+// (qsort4x.cpp, NativeOrder): on unless CM_QSORT4X_GUEST_ORDER is set; checks
+// switch it and count the sorts that took it.
+void set_native_order(bool enabled);
+std::uint64_t native_order_stretches();
+// For the checks' negative control: every answer of the stretch inverted.
+void spoil_native_order(bool spoiled);
 // A call of one of the family's routines from another: direct, or through
 // the dispatcher where a check run wants to see it (qsort4x_adapter.cpp).
 void call(guest::Cpu&, std::uint32_t entry, std::uint32_t back);

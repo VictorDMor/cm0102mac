@@ -142,7 +142,17 @@ first), 4 the match object as native data (measured in pairs).
       -8.1%, match ticks -1.9%, wall -1.3% (ref-week, 6/6 pairs). `cm-match-pl-checks` now compares native-first
       entries under the native contract; `match_pl_equivalence`/`_production` pass again (they had failed since block
       3 on refresh_condition's register image, a checker contract mismatch: the binary was not built then).
-    - [ ] Later candidates: update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344).
+    - [x] Sorts' native stretch (2026-12-06): qsort4x was 8.3% of the game thread, mostly the heap's own register
+      image and comparator calls. For seven call-free C++ comparators (relations, shortlist value/key and pairs, the
+      game unit's record pairs and halfwords) the comparisons between the first and the last run natively on a copy
+      of the rows; the last comparison and the final swaps run on the guest, so rows, registers, stack and memory end
+      as the original's. ref-week: 835 stretches, guest instructions -11.8%, digests identical with stacks; game
+      (multi-league holiday 236-244) -1.8% median pair, -2.7% mean, 5/5. `CM_QSORT4X_GUEST_ORDER=1` turns it off.
+      Not covered: COMP_STATS' comparators (0x10460e70/0x10460f50, the largest sort caller in the multi-league game,
+      2.6%) call statistic routines with frames; they come with that module's rewrite.
+    - [ ] Later candidates: update_line_limits 0x101e4130 (824), refresh_attributes 0x10235ea0 (1,344). In the
+      replay most of refresh_attributes' time is the replay observer's write reports (2.16 of 2.7 points), and both
+      run on the match workers in play: little to gain on the game thread.
     - [ ] Then: MATCH_MAN place rating's callees, space queries (line limits, nearest distance, nearby count),
       compare_actors 0x101d91b0, judged ability, refresh condition/attributes 0x102393c0/0x102393f0.
 

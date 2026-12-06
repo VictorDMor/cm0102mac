@@ -149,6 +149,13 @@ void rewrite(State& s, std::uint32_t entry) {
     if (production_mode) { s.pc = entry; run_until(s, sentinel); }
     else qsort4x_run_rewrite(s, entry);
 }
+// The production route as the game runs it: without the fixture's dispatch probe (which passes the family and
+// the game's comparator through in production mode anyway), the comparator glue goes to the owner directly.
+void rewrite_direct(State& s, std::uint32_t entry) {
+    struct Restore { decltype(dispatch_probe) saved = dispatch_probe; ~Restore() { dispatch_probe = saved; } } restore;
+    dispatch_probe = nullptr;
+    rewrite(s, entry);
+}
 void spoil_row(State& s, std::uint32_t entry) { rewrite(s, entry); Cpu c(s); c.put8(rows_at, c.u8(rows_at) ^ 1); }
 void spoil_frame(State& s, std::uint32_t entry) { rewrite(s, entry); Cpu c(s); c.put8(stack - 0x2c, c.u8(stack - 0x2c) ^ 1); }
 void spoil_trace(State& s, std::uint32_t entry) { rewrite(s, entry); Cpu c(s); c.put32(trace_at + 4, c.u32(trace_at + 4) ^ 1); }
@@ -241,23 +248,47 @@ int main(int argc, char** argv) {
             }
             if (failures) break;
         }
-        // The entry handing a pair sort to the fused 8-byte sort (tools/native_sort8.py), which takes it only
-        // without an instruction budget or a memory observer: the production route for the shortlists.
-        unsigned fused = 0;
+        // The entry handing a pair sort of the shortlists' comparator to the heapsort's native stretch (the
+        // production route), and with that off to the fused 8-byte sort (tools/native_sort8.py), which takes it
+        // only without an instruction budget or a memory observer.
+        unsigned fused = 0, stretched = 0;
         production_mode = true;
-        for (std::uint32_t count : {2u, 3u, 9u, 64u, 150u}) for (auto order : {Order::random, Order::few_keys}) {
-            active = Case{entry_sort, 8, count, order, Compare::game_pairs, false, count};
+        for (const bool native : {true, false}) {
+            cm::aot::qsort4x::set_native_order(native);
+            for (std::uint32_t count : {2u, 3u, 9u, 64u, 150u}) for (auto order : {Order::random, Order::few_keys}) {
+                active = Case{entry_sort, 8, count, order, Compare::game_pairs, false, count};
+                auto s = cm::semantic_io_checks::clone(*base);
+                Cpu c(*s); initialize(c);
+                s->budget = UINT64_MAX;
+                const auto runner = native ? rewrite_direct : rewrite;
+                const auto differences = compare_routine_call(*s, entry_sort, original, runner, results, false, true);
+                for (const auto& d : differences) std::cout << "  " << (native ? "native" : "fused") << ": " << d << '\n';
+                const auto fused_before = native_sort8_calls();
+                const auto stretched_before = cm::aot::qsort4x::native_order_stretches();
+                runner(*s, entry_sort);
+                // A sort of two rows makes one comparison: on the guest, with no stretch.
+                const bool routed = native ? cm::aot::qsort4x::native_order_stretches() == stretched_before + (count > 2) &&
+                                                 native_sort8_calls() == fused_before
+                                           : native_sort8_calls() == fused_before + 1;
+                if (!differences.empty() || !routed) {
+                    ++failures;
+                    std::cout << "FAIL " << (native ? "native-order" : "fused") << " pair sort through the entry, count=" << count << '\n';
+                } else ++(native ? stretched : fused);
+            }
+        }
+        cm::aot::qsort4x::set_native_order(true);
+        // The comparison must fail when the stretch answers wrongly.
+        unsigned caught = 0;
+        cm::aot::qsort4x::spoil_native_order(true);
+        for (std::uint32_t count : {9u, 64u}) {
+            active = Case{entry_sort, 8, count, Order::random, Compare::game_pairs, false, count};
             auto s = cm::semantic_io_checks::clone(*base);
             Cpu c(*s); initialize(c);
             s->budget = UINT64_MAX;
-            const auto differences = compare_routine_call(*s, entry_sort, original, rewrite, results, false, true);
-            for (const auto& d : differences) std::cout << "  fused: " << d << '\n';
-            const auto before = native_sort8_calls();
-            rewrite(*s, entry_sort);
-            if (!differences.empty() || native_sort8_calls() != before + 1) {
-                ++failures; std::cout << "FAIL fused pair sort through the entry, count=" << count << '\n';
-            } else ++fused;
+            if (!compare_routine_call(*s, entry_sort, original, rewrite_direct, results, false, true).empty()) ++caught;
         }
+        cm::aot::qsort4x::spoil_native_order(false);
+        if (caught != 2) { ++failures; std::cout << "FAIL native-order control: " << caught << "/2 caught\n"; }
         production_mode = false;
         // The comparison must fail when a row, the prologue image, the call trace or a register differs.
         const std::pair<const char*, RoutineRunner> controls[]{
@@ -295,7 +326,7 @@ int main(int argc, char** argv) {
         }
         for (const auto& [entry, n] : counts)
             std::cout << hex_address(entry) << " returned " << n[0] << " controlled + " << n[1] << " production\n";
-        std::cout << ownership << "/8 production ownership controls; " << fused << "/10 fused pair sorts through the entry; "
+        std::cout << ownership << "/8 production ownership controls; " << stretched << "/10 native-order and " << fused << "/10 fused pair sorts through the entry; "
                   << completed << " returned comparisons; " << failures << " failures\n";
         return failures ? 1 : 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

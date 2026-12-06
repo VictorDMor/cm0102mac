@@ -50,7 +50,7 @@ constexpr std::size_t r0 = 0, r1 = 4, r2 = 8, r12 = 48, r2_save = 2440, lr = 412
 bool call_free_comparator(std::uint32_t code) {
     switch (code) {
     case 0x10309a00: case 0x10358f20: case 0x10358f50: case 0x10358f80: case 0x10358ff0: case 0x103663b0:
-    case 0x10366410:
+    case 0x10366410: case 0x1013acf0: case 0x1013ad10:
         return true;
     default:
         return false;
