@@ -7,6 +7,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - COMP_STATS block 2b (2026-12-06): 0x104537b0, the result update after each match, is 2,742 instructions alone;
   by the skill's rate about 220-550k tokens. Go ahead? Block 2a (the other eleven) is in production.
+- New captures don't replay (found 2026-12-06 for COMP_STATS block 3b, option (a)): every launch capture recorded
+  today fails at start-up, even start-screen-then-quit, with "recorded heap change on a missing block". The
+  recording's own free-block table lacks a block that a recorded import erases (0x20c2daf0, table 1, 3 free
+  entries), so some change to the guest heap is not being logged. Mid-session captures fail at file imports
+  instead (r15 at FSMakeFSSpec; import PC 0x10bf7c20; a fault at 0xc on load), like derby-from-table on 2026-11-26.
+  ref-week (2026-11-24) still replays. Fix the recorder first (cause unknown), or check block 3b with (b), a
+  checker with file fixtures? The load and save capture is kept at .local/benchmarks/world/save-load (414 MB).
 - COMP_STATS block 4, the screens (14 routines, 6,437 instructions; ~0.5-1.3M tokens): go ahead after block 3?
 - Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
   The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
