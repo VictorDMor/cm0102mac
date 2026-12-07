@@ -2,6 +2,7 @@
 #include "guest_abi.hpp"
 #include "platform.hpp"
 #include "new_screens.hpp"
+#include "host_additions.hpp"
 #include "screen_layout.hpp"
 #include "transfer_screens_adapter.hpp"
 #include "club_control.hpp"

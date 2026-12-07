@@ -2,6 +2,9 @@
 #include "match_replay.hpp"
 #include "callbacks.hpp"
 #include "heap_changes.hpp"
+#include "host_additions.hpp"
+#include "rule_fixes.hpp"
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -582,6 +585,14 @@ struct Recorder final : MemoryObserver {
     }
 };
 std::unique_ptr<Recorder> recorder;
+// Whether a capture is recording: host additions stand still meanwhile
+// (host_additions.hpp). Every start and end of a recorder calls note_recording.
+std::atomic<bool> recording{false};
+void note_recording() {
+    recording.store(recorder && !recorder->finished, std::memory_order_relaxed);
+    static const bool original = session_reproduces_original();
+    suspend_host_additions(original || recording.load(std::memory_order_relaxed));
+}
 // Session captures: requested by the automation channel, started at the end
 // of the next import and finished at the beginning of the next OS import
 // after the stop request, so a replay ends where its transcript does.
@@ -663,7 +674,7 @@ void season_day_boundary(State& s, std::uint32_t pc) {
                 throw std::runtime_error("Season reference interval must be 1 through 7 full days");
             days = unsigned(input[0] - '0');
         }
-        recorder = std::make_unique<Recorder>(s, directory, days);
+        recorder = std::make_unique<Recorder>(s, directory, days); note_recording();
         s.memory.leave_hardware_bounds();  // a capture must finish its files on a fault
         s.memory.observer = recorder.get();
         recorder->stream.put(Event::boundary); put_input(recorder->stream, recorder->base, s); recorder->stream.put(std::uint8_t(0));
@@ -682,7 +693,7 @@ void season_day_boundary(State& s, std::uint32_t pc) {
         if (final) {
             s.memory.observer = nullptr;
             save_runtime_snapshot(s, recorder->directory / "expected.snapshot");
-            recorder->stream.finish(); recorder->finished = true;
+            recorder->stream.finish(); recorder->finished = true; note_recording();
             std::ofstream report(recorder->directory / "capture.txt", std::ios::app);
             report << "status=complete\ncompleted-days=" << recorder->completed << "\nrng-state-writes=" << recorder->rng_writes << '\n' << season_state_summary(s) << '\n';
             if (!report) throw std::runtime_error("Cannot finalize private season capture metadata");
@@ -695,7 +706,7 @@ namespace {
 void abandon_session(State& s, const char* why) {
     std::fprintf(stderr, "Session capture abandoned: %s\n", why);
     if (s.memory.date_observer == recorder.get()) s.memory.date_observer = nullptr;
-    recorder.reset();
+    recorder.reset(); note_recording();
     session_stop = false;
     heap_changes = nullptr;
 }
@@ -713,7 +724,7 @@ void season_record_import_begin(State& s) {
                 std::ofstream report(recorder->directory / "capture.txt", std::ios::app);
                 report << "status=complete\nscope=session ending before " << name << '\n' << season_state_summary(s) << '\n';
                 if (!report) throw std::runtime_error("Cannot finalize private session capture metadata");
-                recorder.reset();
+                recorder.reset(); note_recording();
                 session_stop = false;
             } catch (const std::exception& error) { abandon_session(s, error.what()); }
             return;
@@ -733,7 +744,7 @@ void season_record_import_end(State& s, const char* name) {
         const auto directory = *session_start;
         session_start.reset();
         if (s.memory.date_observer) { std::fprintf(stderr, "Session capture refused: date diagnostics are attached\n"); return; }
-        try { recorder = std::make_unique<Recorder>(s, directory, 0, true); }
+        try { recorder = std::make_unique<Recorder>(s, directory, 0, true); note_recording(); }
         catch (const std::exception& error) { abandon_session(s, error.what()); return; }
         s.memory.leave_hardware_bounds();  // a capture must finish its files on a fault
         s.memory.date_observer = recorder.get();
@@ -814,11 +825,11 @@ void season_launch_capture(State& s, const std::filesystem::path& directory) {
         if (!directory.is_absolute()) throw std::runtime_error("a launch capture needs an absolute directory");
         std::filesystem::create_directories(directory);
         if (!std::filesystem::is_empty(directory)) throw std::runtime_error("the launch capture directory is not empty");
-        recorder = std::make_unique<Recorder>(s, directory, 0, true);
+        recorder = std::make_unique<Recorder>(s, directory, 0, true); note_recording();
         s.memory.leave_hardware_bounds();  // a capture must finish its files on a fault
     } catch (const std::exception& error) {
         std::fprintf(stderr, "Launch capture refused: %s\n", error.what());
-        recorder.reset();
+        recorder.reset(); note_recording();
         return;
     }
     s.memory.date_observer = recorder.get();

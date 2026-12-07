@@ -2,6 +2,7 @@
 #include "screen_manager_packets.hpp"
 #include "screen_manager_sound.hpp"
 #include "platform.hpp"
+#include "host_additions.hpp"
 #include "adaptive_gui.hpp"
 #include "screen_layout.hpp"
 #include "profiling.hpp"
@@ -202,7 +203,9 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
             c.set(4,extended(manager.current()));if(compare(c,c.r(4),16)>=0)break;
             const auto group=manager.group();
             std::uint32_t adaptive_builder=0;
-            if (manager.current() == 0 && c.s.platform && manager.count(0) > 0) {
+            // While host additions stand still (host_additions.hpp) the canvas is
+            // neither requested nor restored: restoring it would change the heap too.
+            if (manager.current() == 0 && c.s.platform && manager.count(0) > 0 && !host_additions_suspended()) {
                 const auto history = manager.history().get();
                 const auto vector = history ? c.u32(history) : 0;
                 // Network screens share the original protocol's 800x600
@@ -218,7 +221,8 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                     if(compare(c,std::int16_t(c.r(4)))==0){c.put8(c.r(25),0);c.put8(c.r(24),0);}
                     c.set({{5,0},{4,1}});c.put8(manager.group()+24,0);
                     p.call(0x10719560,0x1073c8d0,{monitor.screen()});
-                    if (manager.current() == 0 && c.s.platform) c.s.platform->apply_adaptive_screen(c.s, monitor.screen());
+                    if (manager.current() == 0 && c.s.platform && !host_additions_suspended())
+                        c.s.platform->apply_adaptive_screen(c.s, monitor.screen());
                     c.set({{4,1},{3,monitor.screen()+0x130000}});c.put8(c.r(3)-0x56c2,1);
                     if (manager.current() == 0) {
                         const auto history=manager.history().get();

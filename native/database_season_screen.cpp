@@ -1,5 +1,6 @@
 #include "database_seasons.hpp"
 #include "adaptive_gui.hpp"
+#include "host_additions.hpp"
 #include "form_layout.hpp"
 #include "gui_guest_scope.hpp"
 #include "platform.hpp"
@@ -40,7 +41,7 @@ void load_selection(guest::Cpu& c, DatabaseSeasons& seasons, std::size_t index) 
 }
 }
 void database_season_before_build(State& s, std::uint32_t builder) {
-    if (!s.platform) return;
+    if (!s.platform || host_additions_suspended()) return;
     auto& seasons = s.platform->database_seasons();
     if (!seasons.enabled()) return;
     guest::Cpu c(s);
@@ -71,7 +72,7 @@ void database_season_before_build(State& s, std::uint32_t builder) {
     seasons.complete();
 }
 bool database_season_event(State& s, std::uint32_t handler, std::int16_t control) {
-    if (!s.platform) return false;
+    if (!s.platform || host_additions_suspended()) return false;
     auto& seasons = s.platform->database_seasons();
     if (!seasons.enabled()) return false;
     guest::Cpu c(s);
@@ -103,7 +104,7 @@ bool database_season_event(State& s, std::uint32_t handler, std::int16_t control
     return true;
 }
 void database_season_after_build(State& s, std::uint32_t builder) {
-    if (!s.platform || (builder != league_builder && builder != 0x10334550)) return;
+    if (!s.platform || host_additions_suspended() || (builder != league_builder && builder != 0x10334550)) return;
     auto& seasons = s.platform->database_seasons();
     guest::Cpu c(s);
     if (!local_setup(c)) return;

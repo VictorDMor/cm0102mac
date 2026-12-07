@@ -401,6 +401,13 @@ Three things it needed:
   through the game gives a capture that holds main()'s return. Checking
   0x1076f2b0 there compares the whole run, original against C++. A checked
   call that the capture ends inside is compared where both runs stop.
+  A replay has no host, so the host's additions to the original's screens
+  stand still in any run that reproduces the original and while a capture
+  records (`host_additions.hpp`): the Match Debugger's sidebar row, Turbo
+  match speed, New Screens (the adaptive canvas resized guest buffers with
+  heap changes no import logged), the competition editor's start button and
+  the Database Seasons selector. Each one, left on, made every launch capture
+  diverge at start-up (found 2026-12-07).
 - **setjmp in a C++ routine.** run() calls setjmp, and fatal_exit()'s
   longjmp (quitting from the start screen takes it) lands back in run()'s
   frame. The transfer runtime would resume the generated body at the setjmp

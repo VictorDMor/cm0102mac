@@ -1,3 +1,4 @@
+#include "host_additions.hpp"
 #include "ui_bridge.hpp"
 #include "profiled_main_thread.hpp"
 #include "presentation_frame.hpp"
@@ -34,6 +35,7 @@ std::filesystem::path debugging_preference;
 std::atomic<bool> screens_available{false};
 std::atomic<bool> screens_enabled{cm::aot::default_new_screens};
 std::filesystem::path screens_preference;
+std::atomic<bool> additions_suspended{false};
 // Main-thread only. The game accesses the owner solely through on_main.
 cm::aot::NativeUI* active_ui = nullptr;
 // One Dock tile per application. AppKit callbacks and the NativeUI bridge
@@ -536,8 +538,10 @@ void prepare_native_ui() {
     [NSApplication sharedApplication];
     if (!active_ui && !startup_events) startup_events = std::make_unique<StartupEvents>();
 }
-bool new_screens_available() { return screens_available; }
-bool new_screens_enabled() { return screens_available && screens_enabled; }
+void suspend_host_additions(bool suspended) { additions_suspended.store(suspended, std::memory_order_relaxed); }
+bool host_additions_suspended() { return additions_suspended.load(std::memory_order_relaxed); }
+bool new_screens_available() { return screens_available && !host_additions_suspended(); }
+bool new_screens_enabled() { return new_screens_available() && screens_enabled; }
 void initialize_new_screens(const std::filesystem::path& preference) {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("initialize_new_screens", [&] { initialize_new_screens(preference); });
     screens_available = true;
@@ -574,10 +578,10 @@ void select_new_screens(bool enabled) {
 }
 bool match_turbo_enabled() { return match_turbo; }
 void set_match_turbo_enabled(bool enabled) { match_turbo = enabled; }
-bool native_match_speed_enabled() { return native_speed_enabled; }
-bool native_debugging_available() { return debugging_available; }
+bool native_match_speed_enabled() { return native_speed_enabled && !host_additions_suspended(); }
+bool native_debugging_available() { return debugging_available && !host_additions_suspended(); }
 bool native_debugging_enabled() { return native_debugging_features() != 0; }
-std::uint32_t native_debugging_features() { return debugging_available ? debugging_features.load() : 0; }
+std::uint32_t native_debugging_features() { return native_debugging_available() ? debugging_features.load() : 0; }
 bool native_debugging_feature(DebugFeature feature) {
     return unsigned(feature) < debug_feature_count && (native_debugging_features() & (1u << unsigned(feature)));
 }

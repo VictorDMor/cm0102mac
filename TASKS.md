@@ -7,13 +7,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - COMP_STATS block 2b (2026-12-06): 0x104537b0, the result update after each match, is 2,742 instructions alone;
   by the skill's rate about 220-550k tokens. Go ahead? Block 2a (the other eleven) is in production.
-- New captures don't replay (found 2026-12-06 for COMP_STATS block 3b, option (a)): every launch capture recorded
-  today fails at start-up, even start-screen-then-quit, with "recorded heap change on a missing block". The
-  recording's own free-block table lacks a block that a recorded import erases (0x20c2daf0, table 1, 3 free
-  entries), so some change to the guest heap is not being logged. Mid-session captures fail at file imports
-  instead (r15 at FSMakeFSSpec; import PC 0x10bf7c20; a fault at 0xc on load), like derby-from-table on 2026-11-26.
-  ref-week (2026-11-24) still replays. Fix the recorder first (cause unknown), or check block 3b with (b), a
-  checker with file fixtures? The load and save capture is kept at .local/benchmarks/world/save-load (414 MB).
 - COMP_STATS block 4, the screens (14 routines, 6,437 instructions; ~0.5-1.3M tokens): go ahead after block 3?
 - Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
   The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
@@ -38,6 +31,14 @@ the scrollback. Remove ticked items once their commit is pushed.
   stack leftovers from earlier code, in the original as in the rewrite; a native-first routine that ran earlier at
   that depth can change them (the struct-padding class).
 - [ ] Block 3b, persistence: 0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230 (~2,000; save format: byte checks).
+  Evidence capture: `.local/benchmarks/world/save-load` (2026-12-07, launch capture: load the test career, save
+  it, quit; 301 MB). Strict replay identical; COMP_STATS pair MATCH. Census: 0x1045f6a0 and 0x10460230 38 calls
+  each, 0x1045ec10 and 0x1045efd0 0 (try --check-routines before calling them unreached).
+- [ ] Captures started mid-session (automation `capture start`) are not yet shown to replay since host additions
+  stand still while recording (2026-12-07; launch captures are). Open from the review: Parallel Matches still plays
+  in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen
+  open when recording starts keeps rows whose availability changed; the adaptive canvas stays as it was (by design:
+  restoring it would change the heap). Test with one session capture before relying on them.
 - [ ] Block 4, screens: 0x1045a9d0, 0x1045c9e0, 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x10459db0, 0x1045a060,
   0x1045a0a0, 0x1045a3c0, 0x1045a510, 0x1045a8a0, 0x10462870, 0x10462a40.
 - [ ] Decide 0x10462b80 (no slot, no assertion; tools/comp_util_audit.py AMBIGUOUS_NEIGHBOUR).

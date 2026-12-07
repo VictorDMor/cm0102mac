@@ -1,5 +1,6 @@
 #include "competition_editor_screen.hpp"
 #include "adaptive_gui.hpp"
+#include "host_additions.hpp"
 #include "competition_defaults.hpp"
 #include "competition_editor_document.hpp"
 #include "competition_editor_text.hpp"
@@ -664,7 +665,7 @@ void competition_editor_backdrop(State& s, std::uint32_t table) {
 void competition_editor_after_build(State& s, std::uint32_t builder) {
     editor.actions.clear();
     editor.display = 0;
-    if (builder != startup_builder) { editor.open = false; return; }
+    if (builder != startup_builder || host_additions_suspended()) { editor.open = false; return; }
     if (!s.platform) return;
     {
         guest::Cpu c(s);

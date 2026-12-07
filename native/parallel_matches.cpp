@@ -1,3 +1,4 @@
+#include "host_additions.hpp"
 #include "parallel_matches.hpp"
 #include "aot_runtime.hpp"
 #include "match_day_driver.hpp"
@@ -22,7 +23,7 @@ void apply(bool on) {
     if (!forced.load()) set_match_day_order(on ? MatchDayOrder::parallel : MatchDayOrder::original);
 }
 }
-bool parallel_matches_available() { return available.load(std::memory_order_relaxed); }
+bool parallel_matches_available() { return available.load(std::memory_order_relaxed) && !host_additions_suspended(); }
 bool parallel_matches_enabled() { return enabled.load(std::memory_order_relaxed); }
 void initialize_parallel_matches(const std::filesystem::path& preference) {
     file = preference;

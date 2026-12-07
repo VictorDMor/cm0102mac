@@ -1,3 +1,4 @@
+#include "host_additions.hpp"
 #include "rule_fixes.hpp"
 #include "match_man_rating_c_cache.hpp"
 #include "database_seasons.hpp"
@@ -151,6 +152,7 @@ int cm::aot::run_probe(int argc, char** argv) {
         state->calendar_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_DATE_ORIGINAL") != nullptr;
         state->rng_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_RNG_ORIGINAL") != nullptr;
         cm::aot::initialize_rule_fixes();
+        cm::aot::suspend_host_additions(cm::aot::session_reproduces_original());
         cm::aot::match_man::initialize_rating_cache();
         cm::aot::initialize_new_game_defaults();
         state->string_original = std::getenv("CM_AOT_STRING_CORE_ORIGINAL") != nullptr;
