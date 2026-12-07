@@ -21,6 +21,8 @@
   0x10457490), a match's totals (0x10457540) and the records' news (0x104573c0, 0x10461800, 0x10462020).
   Block 3a: the lifecycle (constructor 0x104533a0, destructor 0x104536c0, reset 0x104564a0), the 22 record copies
   0x10456750..0x10456f10, the history table 0x10456f30, the cleared record block 0x104616f0, the comparator 0x10462a30.
+  Block 3b: the persistence routines (the history export 0x1045ec10, a history row's copy 0x1045efd0, the load 0x1045f6a0
+  and the save 0x10460230).
 """
 import re
 from pathlib import Path
@@ -81,7 +83,7 @@ REQUIRED = frozenset((
     0x10456ef0, 0x10456f10, 0x10456f30, 0x104571f0, 0x104573c0, 0x10457490, 0x10457540, 0x10457d00,
     0x10457dc0, 0x10458280, 0x10458340, 0x10459b50, 0x10459cb0, 0x1045a7f0, 0x10460b60, 0x10460ce0,
     0x10460e70, 0x10460f50, 0x10461390, 0x10461530, 0x104615e0, 0x104616f0, 0x10461800, 0x10462020,
-    0x10462a30,
+    0x10462a30, 0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230,
 ))
 
 

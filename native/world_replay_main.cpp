@@ -654,12 +654,18 @@ int replay_main(int argc, char** argv) {
             if (match_phases) phases.emplace();
             const auto begin = std::chrono::steady_clock::now();
             const auto cpu = std::clock();
+            try {
             if (season) {
                 bool complete = false;
                 try { cm::aot::run(*state); } catch (const SeasonReplayComplete&) { complete = true; }
                 if (!complete) throw std::runtime_error("The replay ended before the end of its capture");
             } else {
                 run_until(*state, expected->pc);
+            }
+            } catch (const std::exception& failure) {
+                // Where the guest stood: the PC of the current straight-line run and its link register.
+                std::cerr << "replay stopped at pc " << hex_address(state->pc) << " lr " << hex_address(std::uint32_t(state->r<4>(cm::aot::guest::reg::lr))) << '\n';
+                throw;
             }
             if (profile) guest_profiler::stop();
             state->memory.leave_hardware_bounds();
@@ -702,6 +708,10 @@ int replay_main(int argc, char** argv) {
                 std::cerr << "relaxed end state differs from the capture: " << difference << '\n';
             }
             if (relaxed) std::cerr << "relaxed import digest: " << std::hex << season_replay_import_digest() << std::dec << '\n';
+            if (transcript) {
+                const auto [digest, bytes] = season_replay_written_digest();
+                std::cerr << "written digest: " << std::hex << digest << std::dec << " over " << bytes << " bytes\n";
+            }
             std::cout << std::setprecision(9) << "{\"run\":" << run << ",\"wall\":" << wall << ",\"cpu\":" << cpu_seconds
                       << ",\"instructions\":" << state->executed - executed << ",\"nativeCalls\":" << state->native_calls - calls
                       << "}" << std::endl;

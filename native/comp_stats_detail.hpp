@@ -41,6 +41,7 @@ constexpr std::uint32_t history_table = 0x00, history_capacity = 0x04, history_u
 constexpr std::uint32_t best_block = 0x2e8, record_block_size = 0x2bc;    // record_block's twin: 22 records, the kinds' offsets in each
 constexpr std::uint32_t store_key_first = 0x5a4, store_key_second = 0x5a8;  // -1 until a record is stored
 constexpr std::uint32_t match_totals_size = 0x64, record_flags_size = 0x17, object_size = 0x634;
+constexpr std::uint32_t history_entry_size = 0x1c;  // one history table entry (block 3b: its size in the save file)
 }
 // The small-data cells of the unit: the number of objects alive (the first constructs the store) and the store of the
 // records kept from season to season (entries of 0x2c0 bytes: the season, then a record block's 22 records).

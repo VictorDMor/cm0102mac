@@ -133,6 +133,14 @@ void copy_record(Cpu& c, std::uint32_t kind, std::uint32_t dest, std::uint32_t s
     }
 }
 
+// 0x1045efd0: the 22 records of a block, kind 1 to 22, each at its offset in both (the original copies them inline).
+void copy_record_block(Cpu& c, std::uint32_t dest, std::uint32_t source) {
+    for (std::uint32_t kind = 1; kind <= kind_count; ++kind) {
+        const auto offset = kinds[kind - 1].offset;
+        copy_record(c, kind, dest + offset, source + offset);
+    }
+}
+
 std::uint32_t clear_record_block(Cpu& c, std::uint32_t block) {
     if (block == 0) [[unlikely]] {
         Frame frame(c, 0x104616f0, 0x70, {.first_gpr = 30});

@@ -52,3 +52,8 @@ COMP_STATS_ROUTINE(0x10456750, 0x10456804, NONE, "811c45e75f3e9e0e", [](Cpu& c) 
 COMP_STATS_ROUTINE(0x10456f30, 0x104571f0, NONE, "303770b378afbee9", [](Cpu& c) { comp_stats::rebuild_history(c, c.r(3)); })
 COMP_STATS_ROUTINE(0x104616f0, 0x104617f4, R3, "b3c5679ee4154fc0", [](Cpu& c) { c.set(3, comp_stats::clear_record_block(c, c.r(3))); })
 COMP_STATS_ROUTINE(0x10462a30, 0x10462a40, R3, "18546723c157d74c", [](Cpu& c) { c.set(3, std::uint32_t(comp_stats::compare_first_words(c, c.r(3), c.r(4)))); })
+// Block 3b: the history export, its record-block copy and the save file's reader and writer (comp_stats_storage.cpp).
+COMP_STATS_ROUTINE(0x1045ec10, 0x1045efcc, R3, "3ee7e0ddfe19d3a7", [](Cpu& c) { c.set(3, comp_stats::export_records(c, c.r(3), c.r(4))); })
+COMP_STATS_ROUTINE(0x1045efd0, 0x1045f694, NONE, "bb77caf1ef08c9b6", [](Cpu& c) { comp_stats::copy_record_block(c, c.r(3), c.r(4)); })
+COMP_STATS_ROUTINE(0x1045f6a0, 0x10460230, R3, "17f8bf228af0aefb", [](Cpu& c) { c.set(3, comp_stats::load_from_file(c, c.r(3), c.r(4)) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x10460230, 0x10460b58, R3, "c936859bfceb4234", [](Cpu& c) { c.set(3, comp_stats::save_to_file(c, c.r(3), c.r(4)) ? 1u : 0u); })

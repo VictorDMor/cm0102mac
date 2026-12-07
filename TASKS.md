@@ -30,10 +30,14 @@ the scrollback. Remove ticked items once their commit is pushed.
 - Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of
   stack leftovers from earlier code, in the original as in the rewrite; a native-first routine that ran earlier at
   that depth can change them (the struct-padding class).
-- [ ] Block 3b, persistence: 0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230 (~2,000; save format: byte checks).
-  Evidence capture: `.local/benchmarks/world/save-load` (2026-12-07, launch capture: load the test career, save
-  it, quit; 301 MB). Strict replay identical; COMP_STATS pair MATCH. Census: 0x1045f6a0 and 0x10460230 38 calls
-  each, 0x1045ec10 and 0x1045efd0 0 (try --check-routines before calling them unreached).
+- [x] Block 3b, persistence (0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230; 1,998 instructions) in production.
+  Evidence: `.local/benchmarks/world/save-load` (launch capture: load the test career, save it, quit), strict,
+  with the replay's written digest (every file write's bytes) equal to the original's; synthetic for the export
+  and the history copy (no capture calls them).
+- [ ] `--check-routines` (and `--synthetic`, which runs under it) cannot cover a whole launch capture: with every
+  other listed routine run as its original, save-load drifts and faults at call 61 of UTILS 0x107460c0 (r3 a small
+  value; `replay stopped at pc 0x10739484 lr 0x10746118`, even with `--only 0x1`), while the plain replay passes.
+  Some production routine's original differs from its C++ on this capture's path (host files/paths?); not traced.
 - [ ] Captures started mid-session (automation `capture start`) are not yet shown to replay since host additions
   stand still while recording (2026-12-07; launch captures are). Open from the review: Parallel Matches still plays
   in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen

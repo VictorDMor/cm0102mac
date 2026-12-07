@@ -408,6 +408,12 @@ Three things it needed:
   heap changes no import logged), the competition editor's start button and
   the Database Seasons selector. Each one, left on, made every launch capture
   diverge at start-up (found 2026-12-07).
+  Import inputs show only a file write's parameter block, so a replay with a
+  transcript also prints `written digest: D over N bytes`, FNV-1a over every
+  PBWrite*'s buffer, count, fork and position: the saved bytes, which a run
+  with `CM_X_ORIGINAL=1` must share. A routine check (`--check-routines`, so
+  `--synthetic` too) does not get through save-load: with the other routines
+  run as their originals the run faults at call 61 of UTILS 0x107460c0 (TASKS.md).
 - **setjmp in a C++ routine.** run() calls setjmp, and fatal_exit()'s
   longjmp (quitting from the start screen takes it) lands back in run()'s
   frame. The transfer runtime would resume the generated body at the setjmp

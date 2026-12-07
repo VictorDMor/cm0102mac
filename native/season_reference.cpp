@@ -27,6 +27,24 @@ bool semantic_calendar_replay = false;
 bool live_pure_imports = false;
 bool relaxed_import_inputs = false;
 std::uint64_t relaxed_input_digest = 0xcbf29ce484222325;  // FNV-1a over what the imports observed
+// FNV-1a over every file write's bytes, count, fork and position: the
+// serialized bytes the replay hands the file system, which import inputs
+// (the parameter block's address) don't show.
+std::uint64_t written_digest = 0xcbf29ce484222325;
+std::uint64_t written_bytes = 0;
+void digest_write(const State& s, bool fork) {
+    const auto pb = std::uint32_t(s.r<4>(12));  // r3
+    const auto buffer = s.memory.read<4>(pb + 32), count = s.memory.read<4>(pb + 36);
+    const auto fold = [](std::uint8_t byte) { written_digest = (written_digest ^ byte) * 0x100000001b3; };
+    // ref (+24), mode (+44) and offset (+46: 8 bytes in a fork block, 4 in a classic one).
+    for (std::uint32_t field = 0; field < 2; ++field) fold(s.memory.read<1>(pb + 24 + field));
+    for (std::uint32_t field = 44; field < (fork ? 54u : 50u); ++field) fold(s.memory.read<1>(pb + field));
+    for (unsigned n = 0; n < 4; ++n) fold(std::uint8_t(count >> (8 * n)));
+    // A request past any plausible buffer is the import's error to report, not the digest's to read.
+    if (count > 0x10000000) return;
+    for (std::uint32_t n = 0; n < count; ++n) fold(s.memory.read<1>(buffer + n));
+    written_bytes += count;
+}
 std::FILE* relaxed_trace = nullptr;  // season_replay_trace_relaxed_imports
 std::uint64_t relaxed_imports = 0;
 bool rng_checks = true;
@@ -784,6 +802,7 @@ void open_season_replay(const std::filesystem::path& directory, bool semantic_ca
     semantic_calendar_replay = semantic_calendar;
     live_pure_imports = false;
     replay = std::make_unique<Stream>(directory / "imports.gz", false);
+    written_digest = 0xcbf29ce484222325; written_bytes = 0;  // each run digests its own writes
     const auto header = replay->take<std::array<char, 8>>();
     if (header != magic && header != magic_v2) { replay.reset(); throw std::runtime_error("Unrecognized private season transcript"); }
     transcript_version = header == magic_v2 ? 2 : 1;
@@ -850,6 +869,7 @@ void season_replay_after_fork() {
 }
 void season_replay_relax_import_inputs() { relaxed_import_inputs = true; }
 std::uint64_t season_replay_import_digest() { return relaxed_input_digest; }
+std::pair<std::uint64_t, std::uint64_t> season_replay_written_digest() { return {written_digest, written_bytes}; }
 void season_replay_trace_relaxed_imports(std::FILE* file) { relaxed_trace = file; }
 void close_season_replay() {
     session_replay = false;
@@ -911,6 +931,7 @@ bool season_replay_import(State& s, const char* name) {
     if (!input && session_replay) { s.memory.observer = nullptr; throw SeasonReplayComplete{}; }
     if (!input) throw std::runtime_error(std::string("First divergence: ") + name + " called after the transcript ends");
     check_input(*input, s, name);
+    if (const std::string_view import(name); import.starts_with("CarbonLib::PBWrite")) digest_write(s, import.starts_with("CarbonLib::PBWriteFork"));
     // A synthetic call (relaxed inputs) allocates where the recording did
     // not; both of its runs get the same recorded outputs regardless.
     if (live_pure_imports && rng_checks && recorded_allocator && !relaxed_import_inputs && !recorded_allocator->matches(s))

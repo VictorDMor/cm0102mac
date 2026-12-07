@@ -74,6 +74,8 @@ std::uint32_t reset(guest::Cpu&, std::uint32_t stats, std::uint32_t keep);
 // 0x10456750 .. 0x10456f10 (kind 22 .. 1): copy the fields of the record of `kind` (1..22) from `source` to `dest`;
 // the two blocks of 22 records have the kinds' offsets in common (comp_stats_lifecycle.cpp), a stored entry's too.
 void copy_record(guest::Cpu&, std::uint32_t kind, std::uint32_t dest, std::uint32_t source);
+// 0x1045efd0: copy a whole record block (the 22 records, 0x2bc bytes of fields) from `source` to `dest`.
+void copy_record_block(guest::Cpu&, std::uint32_t dest, std::uint32_t source);
 // 0x104616f0: set a record block to "nothing yet" (ids, counts and the leader's value -1); 1, or 0 after an assertion
 // for a null block.
 std::uint32_t clear_record_block(guest::Cpu&, std::uint32_t block);
@@ -90,4 +92,14 @@ bool club_rows_precede(guest::Cpu&, const std::uint8_t* first, const std::uint8_
 bool player_rows_precede(guest::Cpu&, const std::uint8_t* first, const std::uint8_t* second);
 bool club_order_ready(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width);
 bool player_order_ready(guest::Cpu&, std::uint32_t rows, std::uint32_t count, std::uint32_t width);
+
+// Block 3b (comp_stats_storage.cpp): the history export and the save file's reader and writer.
+// 0x1045ec10: 500 rows of 0x2c0 bytes (the season, then a record block) for the screen: the current records, the
+// previous ones and the kept history of the competition; the count of rows used goes to `count_at`; the rows (0 and an
+// assertion when the allocation fails).
+std::uint32_t export_records(guest::Cpu&, std::uint32_t stats, std::uint32_t count_at);
+// 0x1045f6a0 / 0x10460230: read the object from, and write it to, a save file; false after an assertion (a null file, a
+// failed allocation, a short read or write), which ends the game's run too, except for a null file.
+bool load_from_file(guest::Cpu&, std::uint32_t stats, std::uint32_t file);
+bool save_to_file(guest::Cpu&, std::uint32_t stats, std::uint32_t file);
 }

@@ -1,0 +1,17 @@
+# COMP_STATS block 3b: the save file reader and writer at the first load of the save-load capture (cm-world-replay save-load 1 --relax --check-routines 0 0 --only 0x1 --synthetic; the checker run stops at the second file it opens, so only triggers up to the first load are reached). r3 the freshly built object, r4 the open file.
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x3e014
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x3e007
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x3e015
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x3e016
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0xfffc1feb
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0xfffc1fea
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x80000000
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x7fffffff
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m32=[@r2-0x7b74]:0x3e008
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=0
+trigger=0x1045f6a0#1 call=0x1045f6a0 results=none contract=native r3=@r3 r4=@r4 m8=@r4+0xd:1
+trigger=0x1045f6a0#1 call=0x10460230 results=none contract=native r3=@r3 r4=@r4
+trigger=0x1045f6a0#1 call=0x10460230 results=none contract=native r3=@r3 r4=0
+trigger=0x1045f6a0#1 call=0x10460230 results=none contract=native r3=@r3 r4=@r4 m8=@r4+0xd:1
