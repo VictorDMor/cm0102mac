@@ -2,6 +2,8 @@
 // COMP_STATS.CPP's records and constants (tools/comp_stats_audit.py).
 #include "guest_abi.hpp"
 #include <cstdint>
+#include <initializer_list>
+#include <utility>
 
 namespace cm::aot::comp_stats {
 namespace toc {
@@ -33,6 +35,18 @@ constexpr std::uint32_t best_player = 0x1f0;                              // bes
 constexpr std::uint32_t results_counter = 0x5ac, competition = 0x5b0;     // results counted (halfword), the competition
 constexpr std::uint32_t record_flags = 0x5b4, pending_news = 0x5cb;       // record_flags + kind (1..22), set when it is broken
 constexpr std::uint32_t match_totals = 0x5d0, match_count = 0x630;        // the sums of add_match_totals, the matches summed
+// The lifecycle (block 3a): the history table built from the club rows at +0 (entries, their number at +4, the ones
+// filled at +8), the copy of the record block that keeps the best of each kind, the key words of its store, the objects' size.
+constexpr std::uint32_t history_table = 0x00, history_capacity = 0x04, history_used = 0x08;
+constexpr std::uint32_t best_block = 0x2e8, record_block_size = 0x2bc;    // record_block's twin: 22 records, the kinds' offsets in each
+constexpr std::uint32_t store_key_first = 0x5a4, store_key_second = 0x5a8;  // -1 until a record is stored
+constexpr std::uint32_t match_totals_size = 0x64, record_flags_size = 0x17, object_size = 0x634;
+}
+// The small-data cells of the unit: the number of objects alive (the first constructs the store) and the store of the
+// records kept from season to season (entries of 0x2c0 bytes: the season, then a record block's 22 records).
+namespace toc_cell {
+constexpr std::int32_t objects = -0x3778, store = -0x3774;
+constexpr std::int32_t history_order = -0x4990;  // transition vector of compare_first_words (0x10462a30)
 }
 // The competition record's halfword the leaders' flag words take (+0x40) and its id's cell (+4: a pointer to the id).
 namespace competition_record {
@@ -151,4 +165,23 @@ inline std::int32_t value_order(double first, double second, bool ascending) {
     return 0;
 }
 inline std::int32_t id_order(std::int32_t first, std::int32_t second) { return first > second ? 1 : first < second ? -1 : 0; }
+
+// What every translation unit of the module shares: the assertion report and the unit's cells.
+namespace detail {
+using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
+inline std::uint32_t flag(guest::Cpu& c) { return c.toc(-0x7bac); }
+inline std::uint32_t buffer(guest::Cpu& c) { return c.toc(-0x7ba8); }
+inline std::uint32_t pool(guest::Cpu& c) { return c.toc(toc::pool); }
+inline std::uint32_t singles(guest::Cpu& c) { return c.toc(-0x4988); }
+// The unit's assertion report (line `line` of COMP_STATS.CPP), from the original frame's buffers (`name`, `extension`:
+// their offsets there), with the non-volatile registers the original holds there (the report's callees save them:
+// stack bytes of the report while it runs). `at` is the address of the original's first call of the report.
+inline void assertion(guest::Cpu& c, const guest::Frame& frame, std::uint32_t at, std::uint32_t name, std::uint32_t extension,
+                      std::uint32_t line, Registers registers) {
+    c.set(registers);
+    const auto strings = pool(c);
+    guest::report_assertion(c, {at, strings + 0x22, strings + 0x31, strings + 0x3e, frame.at(std::int32_t(name)),
+                                frame.at(std::int32_t(extension)), line});
+}
+}
 }

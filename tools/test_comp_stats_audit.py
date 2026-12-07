@@ -17,7 +17,7 @@ from tactics_audit import digest, routine_records
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORT = ROOT / '.local/current/export'
-# Digests and sizes of the routed routines (blocks 1 and 2a); the others are pinned by count and total.
+# Digests and sizes of the routed routines (blocks 1, 2a and 3a); the others are pinned by count and total.
 ROUTED = {
     0x10457d00: ("2b2d3c34b1dee530", 47), 0x10457dc0: ("d098a7f5634b8b1b", 301), 0x10458280: ("e5bcaa8a2be77340", 47),
     0x10458340: ("2591ac93846608f1", 561), 0x10459b50: ("bd8ab613601cb41c", 85), 0x10459cb0: ("9db1967a86f428d9", 64),
@@ -34,6 +34,34 @@ ROUTED = {
     0x104573c0: ("87b31cc8ae6fa553", 52),
     0x10461800: ("25c009173320eb23", 518),
     0x10462020: ("605449f0dc1c6f59", 531),
+    0x104533a0: ("735e62bb5101b6cc", 199),
+    0x104536c0: ("8fc17e1fc8aab110", 58),
+    0x104564a0: ("8345ea31545e32a0", 171),
+    0x10456f10: ("3d99058e30be9f16", 5),
+    0x10456ef0: ("3bf95da7c8208f72", 7),
+    0x10456ed0: ("da57aaecf2f9c254", 7),
+    0x10456eb0: ("f2e550c7830eb6ef", 7),
+    0x10456e80: ("a72155a897b65fa8", 9),
+    0x10456e10: ("4860785736e8d40a", 27),
+    0x10456da0: ("09c95d73805d27e7", 27),
+    0x10456d80: ("a2445d122d2731dd", 7),
+    0x10456d10: ("2c4dcf1eb9079633", 25),
+    0x10456ca0: ("cce584091ddbb40a", 25),
+    0x10456c50: ("31f4b73e1e16ea5c", 17),
+    0x10456c00: ("8245ef971a3698d2", 17),
+    0x10456bb0: ("b121803a705bd4dd", 17),
+    0x10456b60: ("af70e7ebff7c620f", 17),
+    0x10456b00: ("90da6593e81f4ed4", 21),
+    0x10456a50: ("db4341c7b9485e86", 41),
+    0x104569f0: ("343c3bebc50b5c15", 21),
+    0x10456990: ("4f7d90c5a63d021f", 23),
+    0x10456930: ("517620c5f1591f6d", 21),
+    0x104568d0: ("dca5f8e41bdde25e", 23),
+    0x10456810: ("44c5640d578b5608", 45),
+    0x10456750: ("811c45e75f3e9e0e", 45),
+    0x10456f30: ("303770b378afbee9", 176),
+    0x104616f0: ("b3c5679ee4154fc0", 65),
+    0x10462a30: ("18546723c157d74c", 4),
 }
 # The jump tables of the club statistic (TOC -0x499c, 20 kinds) and the player statistic (TOC -0x49a0, 19 kinds).
 CLUB_KINDS = (0x10458200, 0x10457e6c, 0x10457e90, 0x10457ee4, 0x10457f40, 0x10457f9c, 0x10457ff8, 0x10458020, 0x10458048,

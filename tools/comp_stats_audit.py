@@ -19,6 +19,8 @@
   lookups (0x10459b50, 0x10459cb0), the comparators (0x10460e70, 0x10460f50) and the leaders (0x10461530, 0x104615e0).
   Block 2a: what a result changes (0x10456290, 0x1045a7f0, 0x10461390), new rows (0x10460b60, 0x10460ce0, 0x104571f0,
   0x10457490), a match's totals (0x10457540) and the records' news (0x104573c0, 0x10461800, 0x10462020).
+  Block 3a: the lifecycle (constructor 0x104533a0, destructor 0x104536c0, reset 0x104564a0), the 22 record copies
+  0x10456750..0x10456f10, the history table 0x10456f30, the cleared record block 0x104616f0, the comparator 0x10462a30.
 """
 import re
 from pathlib import Path
@@ -72,10 +74,15 @@ def rewritten(path=INCLUDES, drafts=False):
 
 COMP_STATS_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 # The entries the generator requires routed (grows with each block).
-REQUIRED = frozenset((0x10457d00, 0x10457dc0, 0x10458280, 0x10458340, 0x10459b50, 0x10459cb0, 0x10460e70, 0x10460f50,
-                      0x10461530, 0x104615e0,
-                      0x1045a7f0, 0x10457490, 0x104571f0, 0x10460b60, 0x10460ce0, 0x10457540,
-                      0x10461390, 0x10456290, 0x104573c0, 0x10461800, 0x10462020))
+REQUIRED = frozenset((
+    0x104533a0, 0x104536c0, 0x10456290, 0x104564a0, 0x10456750, 0x10456810, 0x104568d0, 0x10456930,
+    0x10456990, 0x104569f0, 0x10456a50, 0x10456b00, 0x10456b60, 0x10456bb0, 0x10456c00, 0x10456c50,
+    0x10456ca0, 0x10456d10, 0x10456d80, 0x10456da0, 0x10456e10, 0x10456e80, 0x10456eb0, 0x10456ed0,
+    0x10456ef0, 0x10456f10, 0x10456f30, 0x104571f0, 0x104573c0, 0x10457490, 0x10457540, 0x10457d00,
+    0x10457dc0, 0x10458280, 0x10458340, 0x10459b50, 0x10459cb0, 0x1045a7f0, 0x10460b60, 0x10460ce0,
+    0x10460e70, 0x10460f50, 0x10461390, 0x10461530, 0x104615e0, 0x104616f0, 0x10461800, 0x10462020,
+    0x10462a30,
+))
 
 
 def require_comp_stats_index(db, path=INCLUDES):

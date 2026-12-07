@@ -14,6 +14,7 @@ namespace cm::aot::comp_stats {
 namespace {
 using guest::Cpu;
 using guest::Frame;
+using namespace detail;
 
 constexpr std::uint32_t friendly_test = 0x10494d20;        // FRIENDLY.CPP, still generated
 constexpr std::uint32_t news_start = 0x102bdf90, news_file = 0x102cc9e0;  // NEWS.CPP
@@ -22,18 +23,6 @@ constexpr std::uint32_t memory_allocate = 0x107735f0, memory_release = 0x1077361
 constexpr std::uint32_t date_of_day = 0x107156b0, exit_program = 0x1076f7d0;
 constexpr std::uint32_t news_buffer_offset = 0x38;         // 0x104573c0's news buffer, in its frame
 
-using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
-// The unit's assertion report (line `line` of COMP_STATS.CPP), as block 1's.
-void assertion(Cpu& c, const Frame& frame, std::uint32_t at, std::uint32_t name, std::uint32_t extension, std::uint32_t line,
-               Registers registers) {
-    c.set(registers);
-    const auto pool = c.toc(toc::pool);
-    guest::report_assertion(c, {at, pool + 0x22, pool + 0x31, pool + 0x3e, frame.at(std::int32_t(name)),
-                                frame.at(std::int32_t(extension)), line});
-}
-std::uint32_t flag(Cpu& c) { return c.toc(-0x7bac); }
-std::uint32_t buffer(Cpu& c) { return c.toc(-0x7ba8); }
-std::uint32_t pool(Cpu& c) { return c.toc(toc::pool); }
 std::uint32_t competition_id(Cpu& c, std::uint32_t competition) { return c.u32(c.u32(competition + competition_record::id_cell)); }
 
 // A date (DATE.CPP 0x107156b0) of the day word `day` (a halfword, sign-extended) and `year` (unsigned), written to `at`:

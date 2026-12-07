@@ -10,22 +10,11 @@ namespace cm::aot::comp_stats {
 namespace {
 using guest::Cpu;
 using guest::Frame;
+using namespace detail;
 
 constexpr std::uint32_t put_item = 0x102cb4b0, get_item = 0x102cb570;  // NEWS.CPP: (news, index, value), (news, index)
 constexpr std::uint32_t date_of_day = 0x107156b0;
 constexpr std::uint32_t counter_offset = 0x38;  // the item index, a byte of the frame
-
-using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
-void assertion(Cpu& c, const Frame& frame, std::uint32_t at, std::uint32_t name, std::uint32_t extension, std::uint32_t line,
-               Registers registers) {
-    c.set(registers);
-    const auto pool = c.toc(toc::pool);
-    guest::report_assertion(c, {at, pool + 0x22, pool + 0x31, pool + 0x3e, frame.at(std::int32_t(name)),
-                                frame.at(std::int32_t(extension)), line});
-}
-std::uint32_t flag(Cpu& c) { return c.toc(-0x7bac); }
-std::uint32_t buffer(Cpu& c) { return c.toc(-0x7ba8); }
-std::uint32_t pool(Cpu& c) { return c.toc(toc::pool); }
 
 // What one item of a record is: a number, from (written to) a record byte (signed in the news, unsigned from it),
 // halfword (signed or unsigned) or word, or a text part that a RECORD_UTILS routine moves by itself (text_a: a name,

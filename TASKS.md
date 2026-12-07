@@ -7,6 +7,7 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - COMP_STATS block 2b (2026-12-06): 0x104537b0, the result update after each match, is 2,742 instructions alone;
   by the skill's rate about 220-550k tokens. Go ahead? Block 2a (the other eleven) is in production.
+- COMP_STATS block 4, the screens (14 routines, 6,437 instructions; ~0.5-1.3M tokens): go ahead after block 3?
 - Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
   The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
   (0x10369080's date padding, BlockMoveData copying struct padding into records) read about 256 bytes below the scan,
@@ -25,8 +26,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 - [x] Block 2a (11 routines, ~1,900 instructions) in production.
 - [ ] Block 2b: the result update 0x104537b0 (2,742 instructions; waits on Victor, top section).
 - 0x10456f30 (sort of the rows, called only by 0x104564a0) moves to block 3.
-- [ ] Block 3, lifecycle and persistence: 0x104533a0, 0x104536c0, 0x104564a0 and the accessors 0x10456750..0x10456f30,
-  0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230, 0x104616f0, 0x10462a30.
+- [x] Block 3a (28 routines, ~1,130 instructions) in production; evidence synthetic (no capture reaches the lifecycle).
+- Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of
+  stack leftovers from earlier code, in the original as in the rewrite; a native-first routine that ran earlier at
+  that depth can change them (the struct-padding class).
+- [ ] Block 3b, persistence: 0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230 (~2,000; save format: byte checks).
 - [ ] Block 4, screens: 0x1045a9d0, 0x1045c9e0, 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x10459db0, 0x1045a060,
   0x1045a0a0, 0x1045a3c0, 0x1045a510, 0x1045a8a0, 0x10462870, 0x10462a40.
 - [ ] Decide 0x10462b80 (no slot, no assertion; tools/comp_util_audit.py AMBIGUOUS_NEIGHBOUR).

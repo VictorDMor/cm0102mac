@@ -11,19 +11,10 @@ namespace cm::aot::comp_stats {
 namespace {
 using guest::Cpu;
 using guest::Frame;
+using namespace detail;
 
 constexpr std::uint32_t record_name_copy = 0x1030d6e0;  // RECORD_UTILS.CPP, still generated
 
-using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
-// The unit's assertion report (line `line` of COMP_STATS.CPP), from the original frame's buffers, with the non-volatile
-// registers the original holds there (the report's callees save them: stack bytes of the report while it runs).
-void assertion(Cpu& c, const Frame& frame, std::uint32_t at, std::uint32_t name, std::uint32_t extension, std::uint32_t line,
-               Registers registers) {
-    c.set(registers);
-    const auto pool = c.toc(toc::pool);
-    guest::report_assertion(c, {at, pool + 0x22, pool + 0x31, pool + 0x3e, frame.at(std::int32_t(name)),
-                                frame.at(std::int32_t(extension)), line});
-}
 void set_context(Cpu& c, std::uint32_t stats) { c.put32(c.r(2) + std::uint32_t(toc::context), stats); }
 // The original's sort call (0x10768300 through its C++ owner), which reads its arguments from r3-r6.
 void sort_rows(Cpu& c, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t order, std::uint32_t back) {
@@ -67,11 +58,6 @@ double club_games_sorted(Cpu& c, std::uint32_t stats, std::uint32_t club) {
 struct GamesSite {
     std::uint32_t assertion_at, name, extension, after_lookup, after_value;
 };
-// The registers the original holds at its assertions: the shared values first.
-std::uint32_t flag(Cpu& c) { return c.toc(-0x7bac); }
-std::uint32_t buffer(Cpu& c) { return c.toc(-0x7ba8); }
-std::uint32_t pool(Cpu& c) { return c.toc(toc::pool); }
-std::uint32_t singles(Cpu& c) { return c.toc(-0x4988); }
 // The club's games for a player row, as the original asks for them: an assertion for a null club, the lookup (which
 // sorts the club rows by id when they are not), club kind 1 of the row.
 template <class SetRegisters>

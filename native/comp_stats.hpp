@@ -61,6 +61,28 @@ bool flush_record_news(guest::Cpu&, std::uint32_t stats);
 bool fill_record_news(guest::Cpu&, std::uint32_t competition, std::uint32_t record, std::uint32_t kind, std::uint32_t news);
 bool read_record_news(guest::Cpu&, std::uint32_t news, std::uint32_t competition, std::uint32_t record, std::uint32_t kind);
 
+// Block 3a (comp_stats_lifecycle.cpp): the object's construction, reset and destruction, and the routines they share.
+// 0x104533a0: build the object at `stats` for a competition record (dates, empty arrays and record blocks, the store of
+// kept records made by the first object alive; an allocation failure ends the game's run); `stats`.
+std::uint32_t construct(guest::Cpu&, std::uint32_t stats, std::uint32_t competition);
+// 0x104536c0: free the arrays, the store with the last object and the history table, and the object itself when
+// `release` (a halfword) is positive; `stats` (0 for none).
+std::uint32_t destroy(guest::Cpu&, std::uint32_t stats, std::uint32_t release);
+// 0x104564a0: start over: with `keep` (a byte, non-zero) the best records are first copied out and stored for the
+// competition's season; then the best-record block is cleared, the history table rebuilt and the row arrays freed; 1.
+std::uint32_t reset(guest::Cpu&, std::uint32_t stats, std::uint32_t keep);
+// 0x10456750 .. 0x10456f10 (kind 22 .. 1): copy the fields of the record of `kind` (1..22) from `source` to `dest`;
+// the two blocks of 22 records have the kinds' offsets in common (comp_stats_lifecycle.cpp), a stored entry's too.
+void copy_record(guest::Cpu&, std::uint32_t kind, std::uint32_t dest, std::uint32_t source);
+// 0x104616f0: set a record block to "nothing yet" (ids, counts and the leader's value -1); 1, or 0 after an assertion
+// for a null block.
+std::uint32_t clear_record_block(guest::Cpu&, std::uint32_t block);
+// 0x10456f30: rebuild the history table (one 0x1c-byte entry per club row: its id and four counts with their dates),
+// sorted by id.
+void rebuild_history(guest::Cpu&, std::uint32_t stats);
+// 0x10462a30: the comparator of the history table's entries and of the lookups in it: first word minus first word.
+std::int32_t compare_first_words(guest::Cpu&, std::uint32_t first, std::uint32_t second);
+
 // For the heapsort's native stretch (qsort4x.cpp NativeOrder): the comparators' answer (< 0) on copies of two rows,
 // and whether every comparison of a sort of `count` rows at `rows` can be answered so (no assertion, no sort of the
 // club rows by a lookup, the C++ owner routed).
