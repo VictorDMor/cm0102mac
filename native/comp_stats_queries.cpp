@@ -14,6 +14,7 @@ using guest::Frame;
 using namespace detail;
 
 constexpr std::uint32_t record_name_copy = 0x1030d6e0;  // RECORD_UTILS.CPP, still generated
+constexpr std::uint32_t bsearch_entry = 0x10775600;
 
 void set_context(Cpu& c, std::uint32_t stats) { c.put32(c.r(2) + std::uint32_t(toc::context), stats); }
 // The original's sort call (0x10768300 through its C++ owner), which reads its arguments from r3-r6.
@@ -158,8 +159,10 @@ double player_stat(Cpu& c, std::uint32_t stats, std::uint32_t player, std::uint3
 }
 
 std::uint32_t find_club_row(Cpu& c, std::uint32_t stats, std::uint32_t club) {
-    // The original also sets eight date locals to the default date (0x10715880): stack bytes no reader reads.
     Frame frame(c, 0x10459b50, 0x100, {.first_gpr = 27});
+    // Eight date locals set to the default date (the leaf 0x10715880). One byte of them stays inside a live frame when
+    // ref-week ends (0x700fefe4, a byte its owner never writes), so they are left as the original leaves them.
+    for (const std::uint32_t local : {0x80u, 0x88u, 0x94u, 0x9cu, 0xa8u, 0xb0u, 0xbcu, 0xc4u}) put_default_date(c, frame.at(local));
     if (const auto fixed = c.u32(stats + stats::fixed_club_row)) return fixed;
     if (club == 0) {
         assertion(c, frame, 0x10459be0, 0x40, 0x38, 0xce1,
@@ -173,11 +176,16 @@ std::uint32_t find_club_row(Cpu& c, std::uint32_t stats, std::uint32_t club) {
         set_context(c, stats);
         sort_rows(c, rows, c.u32(stats + stats::club_count), club_row_size, c.toc(toc::club_order), 0x10459c6c);
     }
-    // bsearch's key: a row whose id is the club's.
-    const auto id = c.u32(club);
-    c.put32(frame.at(0x60), id);
+    // bsearch itself, at the original stack pointer: the import bridge 0x10bf7bbc later reads bytes that bsearch and the
+    // comparator glue leave below this frame into a file write (ref-week: 417 bytes of 139 writes).
+    const auto order = c.toc(toc::club_order);
+    c.put32(frame.at(0x60), c.u32(club));  // the key: a row whose id is the club's
     set_context(c, stats);
-    return search_by_id(c, std::int32_t(id), c.u32(stats + stats::club_rows), c.u32(stats + stats::club_count), club_row_size);
+    c.set({{27, stats}, {28, club}, {29, order}, {30, buffer(c)}, {31, pool(c)}});
+    c.set({{3, frame.at(0x60)}, {4, c.u32(stats + stats::club_rows)}, {5, c.u32(stats + stats::club_count)}, {6, club_row_size},
+           {7, order}});
+    c.call(bsearch_entry, 0x10459c90);
+    return c.r(3);
 }
 
 std::uint32_t find_player_row(Cpu& c, std::uint32_t stats, std::uint32_t player) {
@@ -194,11 +202,16 @@ std::uint32_t find_player_row(Cpu& c, std::uint32_t stats, std::uint32_t player)
         set_context(c, stats);
         sort_rows(c, rows, c.u32(stats + stats::player_count), player_row_size, c.toc(toc::player_order), 0x10459d78);
     }
-    // bsearch's key (the import bridge 0x10bf7bbc reads this word later, ref-week's stack audit).
-    const auto id = c.u32(player);
-    c.put32(frame.at(0x60), id);
+    // bsearch itself, at the original stack pointer: the stream-close code (0x10776940/0x10776a40) later reads bytes that
+    // the comparator 0x10460f50 leaves below this frame (ref-week's stack audit). The import bridge 0x10bf7bbc reads the key.
+    const auto order = c.toc(toc::player_order);
+    c.put32(frame.at(0x60), c.u32(player));
     set_context(c, stats);
-    return search_by_id(c, std::int32_t(id), c.u32(stats + stats::player_rows), c.u32(stats + stats::player_count), player_row_size);
+    c.set({{27, stats}, {28, player}, {29, order}, {30, buffer(c)}, {31, pool(c)}});
+    c.set({{3, frame.at(0x60)}, {4, c.u32(stats + stats::player_rows)}, {5, c.u32(stats + stats::player_count)},
+           {6, player_row_size}, {7, order}});
+    c.call(bsearch_entry, 0x10459d9c);
+    return c.r(3);
 }
 
 std::int32_t compare_club_rows(Cpu& c, std::uint32_t first, std::uint32_t second) {
