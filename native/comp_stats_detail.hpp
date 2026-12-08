@@ -167,9 +167,24 @@ inline std::int32_t value_order(double first, double second, bool ascending) {
 }
 inline std::int32_t id_order(std::int32_t first, std::int32_t second) { return first > second ? 1 : first < second ? -1 : 0; }
 
-// What every translation unit of the module shares: the assertion report and the unit's cells.
+// What every translation unit of the module shares: the assertion report, the unit's cells and its date helpers.
 namespace detail {
 using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
+inline std::uint32_t competition_id(guest::Cpu& c, std::uint32_t competition) {
+    return c.u32(c.u32(competition + competition_record::id_cell));
+}
+// A date as DATE.CPP's 0x10715880 sets it (a leaf routine: a halfword 40, a halfword 1972, a byte 1): the default.
+inline void put_default_date(guest::Cpu& c, std::uint32_t at) {
+    c.put16(at, 0x28);
+    c.put16(at + 2, 0x7b4);
+    c.put8(at + 4, 1);
+}
+// A date (a halfword, a halfword and a byte) copied.
+inline void copy_date(guest::Cpu& c, std::uint32_t from, std::uint32_t to) {
+    c.put16(to, c.u16(from));
+    c.put16(to + 2, c.u16(from + 2));
+    c.put8(to + 4, c.u8(from + 4));
+}
 inline std::uint32_t flag(guest::Cpu& c) { return c.toc(-0x7bac); }
 inline std::uint32_t buffer(guest::Cpu& c) { return c.toc(-0x7ba8); }
 inline std::uint32_t pool(guest::Cpu& c) { return c.toc(toc::pool); }

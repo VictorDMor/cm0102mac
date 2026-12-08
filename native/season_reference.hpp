@@ -66,6 +66,9 @@ std::uint64_t season_replay_import_digest();
 // FNV-1a over the bytes, count, fork and position of every file write the replay made, and the byte total:
 // two runs that write the same files byte for byte share it.
 std::pair<std::uint64_t, std::uint64_t> season_replay_written_digest();
+// A synthetic call whose path draws from the RNG where the recording didn't (rng=free): its runs' RNG writes
+// aren't held to the recording's order; the checker compares the RNG state they leave instead.
+void season_replay_free_rng(bool free);
 // With relaxed inputs, one line per import into `file` (null stops): its index, PC, name, the hash of its own
 // inputs, the digest after it and the instruction count, to find where two relaxed runs part (cm-world-replay --relax-trace).
 void season_replay_trace_relaxed_imports(std::FILE* file);

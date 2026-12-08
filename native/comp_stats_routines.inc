@@ -57,3 +57,5 @@ COMP_STATS_ROUTINE(0x1045ec10, 0x1045efcc, R3, "3ee7e0ddfe19d3a7", [](Cpu& c) { 
 COMP_STATS_ROUTINE(0x1045efd0, 0x1045f694, NONE, "bb77caf1ef08c9b6", [](Cpu& c) { comp_stats::copy_record_block(c, c.r(3), c.r(4)); })
 COMP_STATS_ROUTINE(0x1045f6a0, 0x10460230, R3, "17f8bf228af0aefb", [](Cpu& c) { c.set(3, comp_stats::load_from_file(c, c.r(3), c.r(4)) ? 1u : 0u); })
 COMP_STATS_ROUTINE(0x10460230, 0x10460b58, R3, "c936859bfceb4234", [](Cpu& c) { c.set(3, comp_stats::save_to_file(c, c.r(3), c.r(4)) ? 1u : 0u); })
+// Block 2b: the result update (comp_stats_result.cpp); r3 is set as the original leaves it, though no caller reads it (league_base_table_result.cpp, cup_base_result.cpp).
+COMP_STATS_ROUTINE(0x104537b0, 0x10456290, R3, "07079e62dc7ebacd", [](Cpu& c) { c.set(3, comp_stats::apply_result(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7))); })

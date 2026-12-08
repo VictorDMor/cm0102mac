@@ -169,7 +169,11 @@ order (not the recorded heap state), and both sides get the recorded
 outputs. `from=0xRETURN` counts only the trigger's dispatches from one call
 site; `m8=`/`m16=`/`m32=ADDRESS:VALUE` sets memory the call sees (undone
 after it), with `[EXPR]` for the word at EXPR, e.g.
-`m32=[@r2-0x7b74]:0x3e015` for an older save version; `contract=native`
+`m32=[@r2-0x7b74]:0x3e015` for an older save version (terms join with `+ - * &`
+left to right, no precedence, `(EXPR)` groups: `[B]+([@r4+0x10]&0xffff)*0x4c`);
+`rng=free` lets a path draw from the game's RNG where the recording didn't (its
+two runs aren't held to the recorded RNG order; the RNG state they leave is
+compared with the rest of memory); `contract=native`
 compares a native-first target under the native contract, as the routine
 checker does for it. When both children
 stop at the same import with the same message (the first import the
@@ -414,6 +418,14 @@ Three things it needed:
   with `CM_X_ORIGINAL=1` must share. A routine check (`--check-routines`, so
   `--synthetic` too) does not get through save-load: with the other routines
   run as their originals the run faults at call 61 of UTILS 0x107460c0 (TASKS.md).
+  Pair a rewrite on ref-week this way too, and compare the whole end state
+  (`--write-expected` from the original's run, then `--expected FILE
+  --live-diff`): `stack_contract.py module` credits a leftover to the routine
+  that wrote it, so bytes a dropped callee would have left (bsearch and its
+  comparator glue, a leaf like DATE 0x10715880) are listed under the callee,
+  not under the rewrite that stopped calling it. COMP_STATS' lookups showed it
+  (2026-12-07): with a native search, 417 bytes of 139 file writes and one byte
+  of a live frame differed, and the audit named no COMP_STATS writer.
 - **setjmp in a C++ routine.** run() calls setjmp, and fatal_exit()'s
   longjmp (quitting from the start screen takes it) lands back in run()'s
   frame. The transfer runtime would resume the generated body at the setjmp

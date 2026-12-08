@@ -2,6 +2,7 @@
 #include "application_exit.hpp"
 #include "guest_context_transfer.hpp"
 #include "season_reference.hpp"
+#include <string_view>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <algorithm>
@@ -451,7 +452,7 @@ void run_original_body(State& s, std::uint32_t entry, bool& declining) {
 
 namespace cm::aot {
 std::vector<SyntheticCall> read_synthetic_calls(const std::filesystem::path& file) {
-    // One call per line: trigger=0xENTRY[#n] call=0xENTRY [results=r3|r3r4|f1|none] [contract=native|full] r3=VALUE ...
+    // One call per line: trigger=0xENTRY[#n] call=0xENTRY [results=r3|r3r4|f1|none] [contract=native|full] [rng=free] r3=VALUE ...
     std::ifstream input(file);
     if (!input) throw std::runtime_error("Cannot read synthetic calls " + file.string());
     std::vector<SyntheticCall> calls;
@@ -470,6 +471,10 @@ std::vector<SyntheticCall> read_synthetic_calls(const std::filesystem::path& fil
                 if (hash != std::string::npos) call.nth = std::uint32_t(std::stoul(value.substr(hash + 1)));
             } else if (key == "call") call.target = std::uint32_t(std::stoul(value, nullptr, 16));
             else if (key == "from") call.from = std::uint32_t(std::stoul(value, nullptr, 16));
+            else if (key == "rng") {
+                if (value != "free") throw std::runtime_error("Bad synthetic rng: " + line);
+                call.free_rng = true;
+            }
             else if (key == "contract") {
                 if (value != "native" && value != "full") throw std::runtime_error("Bad synthetic contract: " + line);
                 call.native = value == "native";
@@ -555,17 +560,26 @@ private:
         at += used;
         return value;
     }
+    // Terms joined by + - * &, evaluated left to right with no precedence: (EXPR) groups,
+    // e.g. [@r2-0x7b00]+([@r4+0x10]&0xffff)*0x4c+0x40.
     std::uint32_t expression(const std::string& text, std::size_t& at) const {
         auto result = term(text, at);
-        while (at < text.size() && (text[at] == '+' || text[at] == '-')) {
-            const char sign = text[at++];
-            const auto offset = number(text, at);
-            result = sign == '+' ? result + offset : result - offset;
+        while (at < text.size() && std::string_view("+-*&").find(text[at]) != std::string_view::npos) {
+            const char op = text[at++];
+            const auto operand = term(text, at);
+            result = op == '+' ? result + operand : op == '-' ? result - operand : op == '*' ? result * operand : result & operand;
         }
         return result;
     }
     std::uint32_t term(const std::string& text, std::size_t& at) const {
         if (at >= text.size()) throw std::runtime_error("Bad synthetic value: " + text);
+        if (text[at] == '(') {
+            ++at;
+            const auto value = expression(text, at);
+            if (at >= text.size() || text[at] != ')') throw std::runtime_error("Bad synthetic value: " + text);
+            ++at;
+            return value;
+        }
         if (text[at] == '[') {
             ++at;
             const auto address = expression(text, at);
@@ -632,8 +646,12 @@ unsigned run_synthetic_calls(State& s, std::vector<SyntheticCall>& calls, Routin
             for (const auto& [n, v] : registers) s.wr<4>(n * 4, v);
             s.wr<4>(4128, return_sentinel);
             s.pc = call.target;
+            // rng=free: a path that draws from the game's RNG, which the recording never did at this point.
+            // Both children draw freely and their RNG state words are compared with the rest of memory.
+            season_replay_free_rng(call.free_rng);
             const auto expected = fork_run(s, call.target, original, false, true);
             const auto actual = fork_run(s, call.target, rewrite, false, true);
+            season_replay_free_rng(false);
             const bool contract_before = routine_check_native_contract;
             routine_check_native_contract = call.native || (contract_before && !call.full);
             found = compare_reports(s, expected, actual, call.results, sp, strict_volatile, true);
@@ -679,6 +697,7 @@ unsigned run_synthetic_calls(State& s, std::vector<SyntheticCall>& calls, Routin
             }
             if (same_stop(expected, actual)) stop = " (both stopped at " + hex(expected.pc) + ": " + expected.message + ")";
         } catch (const std::exception& error) { found.push_back(error.what()); }
+        season_replay_free_rng(false);
         s.memory.observer = nullptr; s.memory.date_observer = nullptr;
         for (auto it = undo.rbegin(); it != undo.rend(); ++it) s.memory.copy_in(it->first, it->second);
         s.memory.observer = observer; s.memory.date_observer = date_observer;

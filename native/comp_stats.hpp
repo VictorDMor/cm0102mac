@@ -48,6 +48,12 @@ std::uint32_t add_player_row(guest::Cpu&, std::uint32_t stats, std::uint32_t pla
 // 0x10457540: add the lineup of a match record (two sides of 20 slots) to the totals at +0x5d0; 0 for a record that is
 // not a played match (+0x4c set).
 bool add_match_totals(guest::Cpu&, std::uint32_t stats, std::uint32_t match);
+// 0x104537b0: a competition's statistics after one match result (comp_stats_result.cpp): for each side the club's row,
+// the records its figures break (flags +0x5b4.., pending +0x5cb), the club's discipline fines and the players' rows; at the
+// end the match's lineup goes into the totals. `first_points`, `second_points` (r6, r7: halfwords the original also leaves
+// in its caller's parameter area) are the two sides' scores. 1, or 0 after an assertion (a null fixture or match record).
+std::uint32_t apply_result(guest::Cpu&, std::uint32_t stats, std::uint32_t fixture, std::uint32_t extra, std::uint32_t first_points,
+                           std::uint32_t second_points);
 // 0x10461390: count, among the competition's entries of the table at TOC -0x7a34, how often each value occurs; keep
 // the most frequent in the object (+0x2c, +0x30), and say whether it changed.
 bool tally_leading_entry(guest::Cpu&, std::uint32_t stats);

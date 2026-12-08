@@ -25,12 +25,6 @@ constexpr std::uint32_t store_name = 0x10746280, store_construct = 0x10748bb0;  
 constexpr std::uint32_t store_destroy = 0x10748c80, store_put = 0x10748ce0;
 constexpr std::uint32_t store_entry_size = 0x2c0;  // the season (a halfword) and a record block's 22 records, at +4
 
-// A date as DATE.CPP's 0x10715880 sets it (a leaf routine: a halfword 40, a halfword 1972, a byte 1): the default.
-void put_default_date(Cpu& c, std::uint32_t at) {
-    c.put16(at, 0x28);
-    c.put16(at + 2, 0x7b4);
-    c.put8(at + 4, 1);
-}
 // The 25 dates of a record block (offsets in it), which the constructor sets in both blocks.
 constexpr std::uint16_t date_offsets[] = {0x3c,  0x64,  0x94,  0xb8,  0xe0,  0xe8,  0xf8,  0x100, 0x110,
                                           0x118, 0x128, 0x130, 0x150, 0x174, 0x17c, 0x1b4, 0x1d8, 0x200,

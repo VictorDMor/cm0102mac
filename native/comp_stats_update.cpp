@@ -23,18 +23,11 @@ constexpr std::uint32_t memory_allocate = 0x107735f0, memory_release = 0x1077361
 constexpr std::uint32_t date_of_day = 0x107156b0, exit_program = 0x1076f7d0;
 constexpr std::uint32_t news_buffer_offset = 0x38;         // 0x104573c0's news buffer, in its frame
 
-std::uint32_t competition_id(Cpu& c, std::uint32_t competition) { return c.u32(c.u32(competition + competition_record::id_cell)); }
-
 // A date (DATE.CPP 0x107156b0) of the day word `day` (a halfword, sign-extended) and `year` (unsigned), written to `at`:
 // a halfword, a halfword and a byte.
 void date_of(Cpu& c, std::uint32_t at, std::int16_t day, std::uint16_t year, std::uint32_t back) {
     c.set({{3, at}, {4, std::uint32_t(std::int32_t(day))}, {5, year}});
     c.call(date_of_day, back);
-}
-void copy_date(Cpu& c, std::uint32_t from, std::uint32_t to) {
-    c.put16(to, c.u16(from));
-    c.put16(to + 2, c.u16(from + 2));
-    c.put8(to + 4, c.u8(from + 4));
 }
 
 // One array of rows and how it grows: the object's offsets, the row size and the rows added, then the original's

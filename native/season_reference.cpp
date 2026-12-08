@@ -32,6 +32,7 @@ std::uint64_t relaxed_input_digest = 0xcbf29ce484222325;  // FNV-1a over what th
 // (the parameter block's address) don't show.
 std::uint64_t written_digest = 0xcbf29ce484222325;
 std::uint64_t written_bytes = 0;
+bool free_rng = false;  // season_replay_free_rng
 void digest_write(const State& s, bool fork) {
     const auto pb = std::uint32_t(s.r<4>(12));  // r3
     const auto buffer = s.memory.read<4>(pb + 32), count = s.memory.read<4>(pb + 36);
@@ -631,7 +632,7 @@ struct ReplayObserver final : MemoryObserver {
     void mapped(std::uint32_t, std::uint64_t) override {}
     void cleared(std::uint32_t, std::uint64_t) override {}
     void written(std::uint32_t start, const std::uint8_t* bytes, std::size_t size) override {
-        if (std::find(rng_fields.begin(), rng_fields.end(), start) == rng_fields.end()) return;
+        if (free_rng || std::find(rng_fields.begin(), rng_fields.end(), start) == rng_fields.end()) return;
         std::optional<Input> unexpected;
         if (next_event(unexpected) != Event::rng)
             throw std::runtime_error("First divergence: original RNG consumption order");
@@ -803,6 +804,7 @@ void open_season_replay(const std::filesystem::path& directory, bool semantic_ca
     live_pure_imports = false;
     replay = std::make_unique<Stream>(directory / "imports.gz", false);
     written_digest = 0xcbf29ce484222325; written_bytes = 0;  // each run digests its own writes
+    free_rng = false;  // a synthetic call that threw leaves nothing for the next run
     const auto header = replay->take<std::array<char, 8>>();
     if (header != magic && header != magic_v2) { replay.reset(); throw std::runtime_error("Unrecognized private season transcript"); }
     transcript_version = header == magic_v2 ? 2 : 1;
@@ -870,6 +872,7 @@ void season_replay_after_fork() {
 void season_replay_relax_import_inputs() { relaxed_import_inputs = true; }
 std::uint64_t season_replay_import_digest() { return relaxed_input_digest; }
 std::pair<std::uint64_t, std::uint64_t> season_replay_written_digest() { return {written_digest, written_bytes}; }
+void season_replay_free_rng(bool free) { free_rng = free; }
 void season_replay_trace_relaxed_imports(std::FILE* file) { relaxed_trace = file; }
 void close_season_replay() {
     session_replay = false;

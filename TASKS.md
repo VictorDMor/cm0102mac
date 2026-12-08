@@ -5,9 +5,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Decisions for Victor
 
-- COMP_STATS block 2b (2026-12-06): 0x104537b0, the result update after each match, is 2,742 instructions alone;
-  by the skill's rate about 220-550k tokens. Go ahead? Block 2a (the other eleven) is in production.
-- COMP_STATS block 4, the screens (14 routines, 6,437 instructions; ~0.5-1.3M tokens): go ahead after block 3?
 - Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
   The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
   (0x10369080's date padding, BlockMoveData copying struct padding into records) read about 256 bytes below the scan,
@@ -24,7 +21,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 - [x] Block 1: statistic values, record statistics, lookups, comparators, leaders (10 routines, 1,538 instructions),
   native-first, in production; the comparators also answer the sorts' native stretch.
 - [x] Block 2a (11 routines, ~1,900 instructions) in production.
-- [ ] Block 2b: the result update 0x104537b0 (2,742 instructions; waits on Victor, top section).
+- [x] Block 2b: the result update 0x104537b0 (2,742 instructions) in production (2026-12-07). The synthetic checker
+  gained `rng=free` and `+ - * &` value expressions for it.
+- [x] Block 1 fix (2026-12-07): the lookups 0x10459b50/0x10459cb0 call bsearch at the original stack pointer and keep
+  0x10459b50's eight date locals. With the native search, ref-week's written bytes (417 bytes of 139 file writes, read
+  through the import bridge 0x10bf7bbc), one live stack byte and one stream-close read differed from the original;
+  the contract table credited those leftovers to bsearch and DATE, so block 1's audit missed them.
 - 0x10456f30 (sort of the rows, called only by 0x104564a0) moves to block 3.
 - [x] Block 3a (28 routines, ~1,130 instructions) in production; evidence synthetic (no capture reaches the lifecycle).
 - Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of

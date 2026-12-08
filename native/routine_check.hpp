@@ -71,6 +71,7 @@ struct SyntheticCall {
     bool made = false;       // set once the call has run
     unsigned results = RoutineChecker::result_r3;
     bool native = false;     // contract=native: compared under routine_check_native_contract (a native-first target)
+    bool free_rng = false;   // rng=free: the replay doesn't hold the call's RNG writes to the recording's order
     bool full = false;       // contract=full: compared under the full contract whatever the checker's
     std::vector<std::pair<unsigned, std::string>> registers;
     // Memory the call sees (m8=/m16=/m32=ADDRESS:VALUE): made before both
