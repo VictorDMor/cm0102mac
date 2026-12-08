@@ -141,8 +141,8 @@ void negotiation_dialog_builder(const char* path) {
                     if(!adaptive || size.original() || narrow_confirmation)require(s.memory.copy_out(display,0x129da8)==old,"Legacy dialog changed");
                     else {
                         const auto panel=rect(grid(body)),buttons=rect(grid(footer));
-                        require(panel.left>=110 && panel.width()<=960 && panel.right<size.width && panel.bottom<buttons.top &&
-                                buttons.right==panel.right && buttons.bottom==size.height-10 && buttons.width()<=570,
+                        require(panel.left>=110 && panel.width()<=ui::token::dialog_cap && panel.right<size.width && panel.bottom<buttons.top &&
+                                buttons.right==panel.right && buttons.top==panel.bottom+ui::token::section && buttons.bottom<=size.height-10 && buttons.width()<=570,
                                 "Dialog panel/footer bounds invalid");
                         require(panel!=ScreenRect{110,140,780,545} && panel!=ScreenRect{110,165,780,545},"Dialog recipe did not run");
                         if(overflow)require(c.u32(grid(body)+0x1fc)==2 && c.u8(grid(body)+0xbef),"Dialog lost original scrolling");

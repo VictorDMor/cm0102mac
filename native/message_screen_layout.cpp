@@ -31,6 +31,10 @@ namespace cm::aot {
 // choices or fields in a three- and a two-column one, each in its own rows of the shared row space) and may have a
 // button above the panel's right edge ("Select all"). With `layered` the extra grids that share the message's rectangle
 // are moved as one panel: the same rows, the same compaction, their columns carried like the message's.
+//
+// Previous offers (builder 0x10422600) is a message screen with a one-row subtitle grid at 100,80-790,125 (a centered text and
+// its link) and one standalone footer button: the subtitle grid follows the shell's subtitle, its texts carried to the new
+// centre together.
 namespace {
 // The classic button strip, and the narrower one of the national team notices (its one Ok button is panel-wide).
 constexpr ScreenRect footer_box{100, 555, 790, 590}, notice_box{110, 555, 780, 590};
@@ -38,7 +42,7 @@ constexpr std::array<ScreenRect, 3> message_boxes{{{110, 140, 780, 545}, {110, 1
 
 // What binding found: the grids by index, the message's used rows, and the standalone controls the pass moves.
 struct Bound {
-    int message = -1, footer = -1, standalone = -1;
+    int message = -1, footer = -1, standalone = -1, subtitle = -1;
     ScreenRect message_box = message_boxes[0];
     unsigned rows = 0, first = 0, last = 0, buttons = 0;
     std::vector<unsigned> layers, layer_first, layer_last, headers;
@@ -61,6 +65,10 @@ ui::Decline bind(guest::Cpu& c, const GuestScreen& screen, GuiCanvas canvas, boo
             if (b.message >= 0) return {"ambiguous", "message"};
             b.message = int(i); b.message_box = box;
         } else if (layered && is_message_box(box)) b.layers.push_back(i);
+        else if (!layered && box == ScreenLayout{GuiCanvas{}}.subtitle() && screen.rows(grid) == 1 && screen.columns(grid) == 1) {
+            if (b.subtitle >= 0) return {"ambiguous", "subtitle"};
+            b.subtitle = int(i);
+        }
         else if (box == footer_box && screen.rows(grid) == 1 && screen.columns(grid) >= 1 && screen.columns(grid) <= 6) {
             if (b.footer >= 0) return {"ambiguous", "footer"};
             b.footer = int(i);
@@ -160,6 +168,7 @@ void layout_message_panel(State& s, std::uint32_t display, GuiCanvas canvas, boo
         if (!layer_maps[k].read(c, screen, grid, b.message_box.width(), panel)) return ui::note_decline(name, {"columns", "layers"});
     }
     const int header_dy = panel.top - b.message_box.top;
+    const auto subtitle_before = ScreenLayout{GuiCanvas{}}.subtitle(), subtitle_after = shell.subtitle();
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         const int owner = c.i16(at + 0x72), left = c.i32(at + 0x28), right = c.i32(at + 0x2c);
@@ -172,6 +181,11 @@ void layout_message_panel(State& s, std::uint32_t display, GuiCanvas canvas, boo
             else if ((layer >= 0 || columned) && c.u32(at + 0x20) < columns.count()) {
                 const auto [first_x, last_x] = columns.cell(c.u32(at + 0x20));
                 c.put32(at + 0x28, first_x); c.put32(at + 0x2c, last_x);
+            }
+        } else if (b.subtitle >= 0 && owner == b.subtitle) {
+            if (left && right) {
+                const auto moved = DetailsLayout::centered_text({left, 0, right, 0}, subtitle_before, subtitle_after);
+                c.put32(at + 0x28, moved.left); c.put32(at + 0x2c, moved.right);
             }
         } else if (std::find(b.headers.begin(), b.headers.end(), i) != b.headers.end()) {
             // Right-half controls follow the panel's right edge and left-half ones its left edge; both stay as far above it as before.
@@ -191,12 +205,14 @@ void layout_message_panel(State& s, std::uint32_t display, GuiCanvas canvas, boo
         }
     }
     // Rows beyond the compacted table do not exist any more.
-    commit.rows(message_grid, panel, count, b.first + unsigned(row_delta), b.last + unsigned(row_delta));
+    commit.rows(message_grid, panel, count, ui::Commit::UsedRows{b.first + unsigned(row_delta), b.last + unsigned(row_delta)});
     for (unsigned k = 0; k < b.layers.size(); ++k) {
         const bool marked = b.layer_first[k] <= b.layer_last[k];
-        commit.rows(screen.grid(b.layers[k]), panel, count, marked ? unsigned(int(b.layer_first[k]) + row_delta) : 1,
-                    marked ? unsigned(int(b.layer_last[k]) + row_delta) : 0);
+        commit.rows(screen.grid(b.layers[k]), panel, count,
+                    marked ? std::optional(ui::Commit::UsedRows{unsigned(int(b.layer_first[k]) + row_delta), unsigned(int(b.layer_last[k]) + row_delta)})
+                           : std::nullopt);
     }
+    if (b.subtitle >= 0) commit.grid(screen.grid(unsigned(b.subtitle)), subtitle_after);
     if (b.footer >= 0) commit.button_row(unsigned(b.footer), d.row, controls);
 }
 }

@@ -3,7 +3,7 @@
 // openers on a disposable copy of an existing capture. Built with New Screens off and on at six canvases; the
 // adaptive run must keep every control, command, record and RNG draw and only move them: the edit control centered
 // under the title bars at most 800 wide and 60 high in the upper middle of the content area, and equal buttons
-// under it, right-aligned to its edge. Mutants of each promise must be refused by the same checker. Needs
+// under it (the kit's width, ui::button_width), right-aligned to its edge. Mutants of each promise must be refused by the same checker. Needs
 // TransferScene (adaptive_transfer_status_checks.hpp) and require_rejected (adaptive_paged_checks.hpp).
 struct TextEntryShape { int input = -1, footer = -1; std::vector<unsigned> buttons; };
 
@@ -30,7 +30,7 @@ inline void verify_text_entry(TransferScene& t, GuiCanvas size, const TextEntryS
     const auto at = t.control(unsigned(shape.input));
     const auto box = t.rect(at + 0x10), footer = t.rect(t.grid(shape.footer));
     require(footer != ScreenRect{100, 555, 790, 590} && box != ScreenRect{150, 310, 740, 370}, (name + ": layout did not run, the dialog stays at classic coordinates").c_str());
-    require(box.width() == width && box.left == content.left + (content.width() - width) / 2 && box.height() == 60 &&
+    require(box.width() == width && std::abs(box.left - (content.left + (content.width() - width) / 2)) <= 1 && box.height() == 60 &&
             std::abs((box.left + box.right) - (shell.title().left + shell.title().right)) <= 2 + (size.width - 800) % 2,
             (name + ": edit control not centered at its bounded size").c_str());
     require(c.i32(at + 0x28) == box.left && c.i32(at + 0x2c) == box.right && c.i32(at + 0x30) == box.top && c.i32(at + 0x34) == box.bottom,
@@ -41,7 +41,7 @@ inline void verify_text_entry(TransferScene& t, GuiCanvas size, const TextEntryS
     const unsigned count = unsigned(shape.buttons.size());
     require(count >= 2 && count <= 3 && c.u8(t.grid(shape.footer) + 0xbb0) == count, (name + ": footer lost a button").c_str());
     require(footer.right == box.right && footer.top == box.bottom + 10 && footer.bottom == footer.top + 35 &&
-            footer.width() == std::min(box.width(), int(count) * 190), (name + ": footer not compact under the edit control").c_str());
+            footer.width() == std::min(box.width() / int(count), ui::button_width(0)) * int(count), (name + ": footer not compact under the edit control").c_str());
     std::vector<ScreenRect> cells;
     for (const auto i : shape.buttons) cells.push_back(t.rect(t.control(i) + 0x10));
     for (const auto& b : cells)

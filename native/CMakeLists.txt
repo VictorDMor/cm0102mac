@@ -50,7 +50,7 @@ target_sources(cm_aot PRIVATE daily_fixtures_layout.cpp latest_scores_layout.cpp
 target_sources(cm_aot PRIVATE nations_and_clubs_layout.cpp training_layout.cpp training_dialog_layout.cpp staff_profile_layout.cpp)
 target_sources(cm_aot PRIVATE startup_layout.cpp setup_layout.cpp)
 target_sources(cm_aot PRIVATE load_browser_layout.cpp)
-target_sources(cm_aot PRIVATE transfer_status_layout.cpp previous_offers_layout.cpp message_screen_layout.cpp board_confidence_layout.cpp manager_statistics_layout.cpp world_rankings_layout.cpp uefa_coefficients_layout.cpp hall_of_fame_layout.cpp manager_status_layout.cpp job_information_layout.cpp holiday_layout.cpp ui_kit_screen.cpp bid_rejection_layout.cpp friendly_layout.cpp info_pages_layout.cpp text_entry_layout.cpp disciplinary_layout.cpp head_to_head_layout.cpp paged_table_layout.cpp tabbed_page_layout.cpp centered_dialog_layout.cpp squad_numbers_layout.cpp)
+target_sources(cm_aot PRIVATE transfer_status_layout.cpp message_screen_layout.cpp board_confidence_layout.cpp manager_statistics_layout.cpp world_rankings_layout.cpp uefa_coefficients_layout.cpp hall_of_fame_layout.cpp manager_status_layout.cpp job_information_layout.cpp holiday_layout.cpp ui_kit_screen.cpp bid_rejection_layout.cpp friendly_layout.cpp info_pages_layout.cpp text_entry_layout.cpp disciplinary_layout.cpp head_to_head_layout.cpp paged_table_layout.cpp tabbed_page_layout.cpp centered_dialog_layout.cpp squad_numbers_layout.cpp)
 target_sources(cm_aot PRIVATE proposal_players_layout.cpp)
 target_link_libraries(cm_aot PRIVATE cm_form_layout "-framework Accelerate")
 target_sources(cm_aot PRIVATE new_screens.cpp settings_toggle.cpp save_catalog.cpp save_browser.cpp)

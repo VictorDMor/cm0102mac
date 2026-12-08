@@ -311,6 +311,8 @@ void previous_offers_builder(const char* path) {
             try {
                 select_new_screens(adaptive);
                 TransferScene t(path, temp.path);
+                // A message screen of the kit: the message rows compact around their lines.
+                t.rows_may_move = true;
                 auto& c = t.c;
                 const auto offer = allocate(t.s, 0x54, true);
                 t.invoke(0x10411ea0, {offer, t.person, t.managed, 0, 0xffffffffu, 1});
@@ -341,8 +343,10 @@ void previous_offers_builder(const char* path) {
                     if (!on || size.original()) { require(t.s.memory.copy_out(t.display, 0x129da8) == old, "Legacy previous offers changed"); }
                     else {
                         const auto body = t.rect(t.grid(message)), button = t.rect(t.control(footer) + 0x10);
-                        require(body.left >= 110 && body.width() <= 960 && body.right < size.width && body.bottom < button.top &&
-                                button.right == body.right && button.bottom == size.height - 10 && button.width() <= 190 && button.width() >= 100,
+                        // A message screen of the kit (message_screen_layout.cpp): the panel at most 800 wide, the button under it.
+                        require(body.left >= 110 && body.width() <= ui::token::dialog_cap && body.right < size.width && body.bottom < button.top &&
+                                button.right == body.right && button.top == body.bottom + ui::token::section && button.bottom <= size.height - 10 &&
+                                std::abs(button.width() - ui::button_width(0)) <= 1,
                                 "Previous offers panel/footer bounds invalid");
                         require(body != ScreenRect{110, 140, 780, 545} && button != ScreenRect{100, 555, 790, 590},
                                 "Previous offers recipe did not run");

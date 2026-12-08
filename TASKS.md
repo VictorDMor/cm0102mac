@@ -251,7 +251,8 @@ bid_rejection, disciplinary, negotiation_dialog, centered_dialog, previous_offer
 `cm-adaptive-gui-checks` options passing on ref-week's snapshot (the registered ctests point at the lost
 ui/tactics-views snapshot).
 - [x] message_screen (36 builders) and the report requests (3).
-- [ ] text_entry, bid_rejection, disciplinary, negotiation_dialog, centered_dialog, previous_offers.
+- [x] text_entry, bid_rejection, disciplinary (and the role choice that shares it), negotiation_dialog, centered_dialog,
+  previous_offers (folded into message_screen). Next: step 3, the paged-table family.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

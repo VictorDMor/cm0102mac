@@ -3,6 +3,7 @@
 #include "gui_guest_scope.hpp"
 #include "ui_kit.hpp"
 #include <chrono>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -58,10 +59,13 @@ public:
     void place(std::uint32_t control, ScreenRect box) const;
     // A grid's rectangle, then AutoGrid's own measure and publish.
     void grid(std::uint32_t grid, ScreenRect box, bool equal_columns = false) const;
-    // A grid given `count` rows with the used ones at [first, last] (first > last: the builder's marks are kept): rows past
-    // the builder's are shown (they start hidden), the scroll position survives the row table's rebuild, then the
-    // rectangle, measure and publish.
-    void rows(std::uint32_t grid, ScreenRect box, unsigned count, unsigned first, unsigned last) const;
+    // A grid given `count` rows: rows past the builder's are shown (they start hidden), the used-row marks written when given
+    // (+0x10 first, +0x14 last; the row table's rebuild leaves them alone), the scroll position kept through the rebuild,
+    // then the rectangle, measure and publish.
+    struct UsedRows { unsigned first, last; };
+    void rows(std::uint32_t grid, ScreenRect box, unsigned count, std::optional<UsedRows> used) const;
+    // The used-row marks the builder left, to keep through `rows`.
+    UsedRows used_rows(std::uint32_t grid) const { return {c.u32(grid + 0x10), c.u32(grid + 0x14)}; }
     // A footer: equal columns flagged, the group's rectangle, measure and publish, then every button whose text has
     // explicit bounds drawn across its own cell (the hit rectangle and the drawn text must agree). `controls` is the
     // display's control count.

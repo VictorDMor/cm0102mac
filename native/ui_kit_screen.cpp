@@ -74,12 +74,13 @@ void Commit::grid(std::uint32_t grid, ScreenRect box, bool equal_columns) const 
     screen.publish(grid);
 }
 
-void Commit::rows(std::uint32_t area, ScreenRect box, unsigned count, unsigned first, unsigned last) const {
+void Commit::rows(std::uint32_t area, ScreenRect box, unsigned count, std::optional<UsedRows> used) const {
     const auto scroll = c.u32(area + 0x1fc);
     const unsigned built = screen.rows(area);
     screen.set_rows(area, count);
     if (count > built) screen.show_rows(area, int(built), int(count));
-    if (first <= last) { c.put32(area + 0x10, first); c.put32(area + 0x14, last); }
+    if (used) { c.put32(area + 0x10, used->first); c.put32(area + 0x14, used->last); }
+    // 0x107145f0 reads the last used row and the row count and writes only the scroll position, which is put back.
     screen.resize_rows(area);
     c.put32(area + 0x1fc, scroll);
     grid(area, box);

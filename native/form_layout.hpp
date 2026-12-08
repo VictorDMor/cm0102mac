@@ -46,7 +46,6 @@ void layout_contract_negotiation(State&, std::uint32_t display, GuiCanvas);
 void layout_negotiation_dialog(State&, std::uint32_t display, GuiCanvas, bool loan_terms);
 void layout_news_inbox(State&, std::uint32_t display, GuiCanvas);
 void layout_transfer_status(State&, std::uint32_t display, GuiCanvas);
-void layout_previous_offers(State&, std::uint32_t display, GuiCanvas);
 void layout_message_screen(State&, std::uint32_t display, GuiCanvas);
 void layout_report_request(State&, std::uint32_t display, GuiCanvas);
 void layout_proposal_players(State&, std::uint32_t display, GuiCanvas);

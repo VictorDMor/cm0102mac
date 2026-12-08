@@ -1,4 +1,5 @@
 #include "paged_screen_layout.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
 // Disciplinary action on a player (builder 0x1010ff90, opener 0x1010fef0, opened from the player's action menu) and the
@@ -12,56 +13,60 @@ namespace cm::aot {
 // level, reason and command; this pass makes the same kind of dialog as the other transfer screens: both grids as one
 // panel centered under the title bars and at most 800 wide, trailing empty rows dropped so it is only as tall as its
 // content, the wide column of each grid taking the extra width, the full intro line following both edges, and the
-// buttons as equal 190px cells right-aligned under the panel. It declines (classic geometry) any other arrangement.
+// kit's footer row (ui_kit.hpp) right-aligned under the panel. It declines (classic geometry) any other arrangement.
 static void layout_two_panels(State& s, std::uint32_t display, GuiCanvas canvas, unsigned first_columns, unsigned second_columns) {
     using namespace paged_screen;
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
+    const char* const name = first_columns == 7 ? "disciplinary" : "role choice";
     constexpr ScreenRect panel_box{110, 140, 780, 545}, footer_classic{100, 555, 790, 590};
     int wide = -1, narrow = -1, footer = -1;
-    bool ambiguous = false;
-    const auto claim = [&](int& slot, unsigned i) { ambiguous |= slot >= 0; slot = int(i); };
-    const ScreenLayout shell{canvas};
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    const ScreenLayout shell{canvas}, classic{GuiCanvas{}};
+    const unsigned grids = ui::grid_count(screen), controls = ui::control_count(screen);
     for (unsigned i = 0; i < grids; ++i) {
         const auto grid = screen.grid(i);
         const auto box = screen.rect(grid);
         // The two panels are told apart by their order (the screens' first grid holds the intro, heading or action row).
-        if (box == panel_box) claim(wide < 0 ? wide : narrow, i);
-        else if ((box == footer_classic || box == shell.footer()) && screen.rows(grid) == 1 && screen.columns(grid) == 2) claim(footer, i);
+        if (box == panel_box) {
+            if (narrow >= 0) return ui::note_decline(name, {"ambiguous", "panels"});
+            (wide < 0 ? wide : narrow) = int(i);
+        } else if ((box == footer_classic || box == shell.footer()) && screen.rows(grid) == 1 && screen.columns(grid) == 2) {
+            if (footer >= 0) return ui::note_decline(name, {"ambiguous", "footer"});
+            footer = int(i);
+        }
     }
-    if (ambiguous || wide < 0 || narrow < 0 || footer < 0) return;
-    if (screen.columns(screen.grid(unsigned(wide))) != first_columns || screen.columns(screen.grid(unsigned(narrow))) != second_columns) return;
-    const auto wide_grid = screen.grid(wide), narrow_grid = screen.grid(narrow), footer_grid = screen.grid(footer);
+    if (wide < 0 || narrow < 0) return ui::note_decline(name, {"missing", "panels"});
+    if (footer < 0) return ui::note_decline(name, {"missing", "footer"});
+    if (screen.columns(screen.grid(unsigned(wide))) != first_columns || screen.columns(screen.grid(unsigned(narrow))) != second_columns)
+        return ui::note_decline(name, {"columns", "panels"});
+    // The role choice's title text starts after the club badge (125,10-790,70) and stays where it is, as before.
+    const ScreenRect kept[]{shell.title(), shell.subtitle(), classic.title(), classic.subtitle(), {125, 10, 790, 70}};
+    if (const auto decline = ui::bind_standalone(screen, kept)) return ui::note_decline(name, decline);
+    const auto wide_grid = screen.grid(wide), narrow_grid = screen.grid(narrow);
     const unsigned rows = screen.rows(wide_grid);
     // The two grids are one panel: same rows, no scrollbar (it narrows the columns and is not ours to move).
-    if (!rows || rows > 30 || screen.rows(narrow_grid) != rows || c.u8(wide_grid + 0xbef) || c.u8(narrow_grid + 0xbef)) return;
+    if (!rows || rows > 30 || screen.rows(narrow_grid) != rows) return ui::note_decline(name, {"rows", "panels"});
+    if (c.u8(wide_grid + 0xbef) || c.u8(narrow_grid + 0xbef)) return ui::note_decline(name, {"scrollbar", "panels"});
     unsigned last = 0;
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         const int owner = c.i16(at + 0x72);
         if (owner != wide && owner != narrow) continue;
         const unsigned row = c.u32(at + 0x24);
-        if (row >= rows) return;
+        if (row >= rows) return ui::note_decline(name, {"row out of range", "panels"});
         last = std::max(last, row);
     }
     // The rows after the last reason stay out of the panel, with one empty row of padding.
     const unsigned count = std::min(rows, last + 2);
-
-    constexpr int row_height = 28, gap = 10, button_height = 35;
-    auto available = shell.content(panel_box.top);
-    const int width = std::min(800, available.width());
-    available.left += (available.width() - width) / 2; available.right = available.left + width;
-    const int panel_height = int(count) * row_height + 16;
-    // The original row height is about 21 pixels; a panel that cannot keep that stays as built.
-    if (int(count) * 21 + 16 + gap + button_height > available.height()) return;
-    const ScreenRect body{available.left, available.top, available.right, available.top + panel_height};
-    const ScreenRect buttons_box{body.right - std::min(body.width(), 2 * 190), body.bottom + gap, body.right, body.bottom + gap + button_height};
+    const int panel_height = int(count) * ui::token::row_game + 16;
+    const auto d = ui::dialog(canvas, {shell.content(panel_box.top).top, panel_height, ui::token::dialog_cap, {2, 0, 0}});
+    if (const auto reason = ui::problem(d, canvas); !reason.empty()) return ui::note_decline(name, {reason, "dialog"});
+    const auto& body = d.panel;
     const int lead = body.left - panel_box.left, trail = body.right - panel_box.right;
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
     // Read the columns the builder's rectangle produced, not the ones a previous pass left behind.
     screen.measure(wide_grid);
     screen.measure(narrow_grid);
@@ -73,7 +78,7 @@ static void layout_two_panels(State& s, std::uint32_t display, GuiCanvas canvas,
         const auto at = screen.control(i);
         const int owner = c.i16(at + 0x72);
         if ((owner == wide && !wide_columns) || (owner == narrow && !narrow_columns))
-            if (!c.i32(at + 0x28) || !c.i32(at + 0x2c)) return;
+            if (!c.i32(at + 0x28) || !c.i32(at + 0x2c)) return ui::note_decline(name, {"columns", owner == wide ? "wide" : "narrow"});
     }
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
@@ -91,16 +96,9 @@ static void layout_two_panels(State& s, std::uint32_t display, GuiCanvas canvas,
         }
     }
     // Rows beyond the compacted panel do not exist any more; the used-row range and scroll position stay.
-    for (const auto grid : {wide_grid, narrow_grid}) {
-        const auto first_used = c.u32(grid + 0x10), last_used = c.u32(grid + 0x14), scroll = c.u32(grid + 0x1fc);
-        screen.set_rows(grid, count);
-        screen.resize_rows(grid);
-        c.put32(grid + 0x10, first_used); c.put32(grid + 0x14, last_used); c.put32(grid + 0x1fc, scroll);
-        screen.write(grid, body);
-        screen.measure(grid);
-        screen.publish(grid);
-    }
-    place_footer(screen, c, footer_grid, buttons_box);
+    commit.rows(wide_grid, body, count, std::nullopt);
+    commit.rows(narrow_grid, body, count, std::nullopt);
+    commit.button_row(unsigned(footer), d.row, controls);
 }
 
 // The disciplinary action on a player: an intro/action row grid of seven columns over the reasons' grid of two.

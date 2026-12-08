@@ -5,7 +5,7 @@
 // the first, and one pending offer (a No/Yes footer) or two (No/All/Yes). The adaptive run keeps every control, command,
 // record and RNG draw and only moves them: a panel centered under the title bars, at most 800 wide and only as tall
 // as its choices need, the lines and links carried with its edges, the choices in cells that follow its width,
-// and the footer's equal 190px buttons right-aligned under it. Mutants of each promise must be refused by the
+// and the footer's equal buttons of the kit's width right-aligned under it. Mutants of each promise must be refused by the
 // checker. Needs TransferScene (adaptive_transfer_status_checks.hpp) and require_rejected (adaptive_paged_checks.hpp).
 struct BidShape { int panel = -1, footer = -1; unsigned buttons = 0; };
 
@@ -38,7 +38,7 @@ inline void verify_bid_rejection(TransferScene& t, GuiCanvas size, const BidShap
             (name + ": panel not bounded to its choices").c_str());
     // Buttons: equal cells in one row under the panel, right-aligned to it, inside the canvas.
     require(footer.right == panel.right && footer.top == panel.bottom + 10 && footer.bottom == footer.top + 35 && footer.bottom <= size.height - 10 &&
-            footer.width() == std::min(panel.width(), int(shape.buttons) * 190), (name + ": footer not compact under the panel").c_str());
+            footer.width() == std::min(panel.width() / int(shape.buttons), ui::button_width(0)) * int(shape.buttons), (name + ": footer not compact under the panel").c_str());
     std::vector<std::pair<unsigned, ScreenRect>> buttons;
     for (unsigned i = 0; i < t.controls(); ++i) {
         const auto at = t.control(i);
@@ -48,8 +48,8 @@ inline void verify_bid_rejection(TransferScene& t, GuiCanvas size, const BidShap
     require(buttons.size() == shape.buttons, (name + ": footer lost a button").c_str());
     for (std::size_t i = 0; i < buttons.size(); ++i) {
         const auto& b = buttons[i].second;
-        require(b.left >= footer.left && b.right <= footer.right && b.top == footer.top && b.bottom == footer.bottom && std::abs(b.width() - 190) <= 3,
-                (name + ": footer button outside its footer or not 190 wide").c_str());
+        require(b.left >= footer.left && b.right <= footer.right && b.top == footer.top && b.bottom == footer.bottom && std::abs(b.width() - ui::button_width(0)) <= 3,
+                (name + ": footer button outside its footer or not the kit's width").c_str());
         if (i) require(buttons[i - 1].second.right <= b.left, (name + ": footer buttons overlap or are out of order").c_str());
     }
     require(buttons.back().second.right == footer.right && buttons.front().second.left == footer.left, (name + ": footer buttons not flush").c_str());

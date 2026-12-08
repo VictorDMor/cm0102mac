@@ -230,7 +230,11 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
 
 1. Holiday (Yes/No and the 3-button calendar), the first consumer.
 2. The remaining dialogs: message_screen (39 builders in one file), then text_entry, bid_rejection, disciplinary,
-   negotiation_dialog, centered_dialog and previous_offers.
+   negotiation_dialog, centered_dialog and previous_offers. **Delivered 2026-12-08.** All bind, decline (`note_decline`)
+   and commit (`ui::Commit`) through the kit; all but centered_dialog take panel, footer and button row from `ui::dialog`
+   (centered_dialog translates a fixed-size dialog, so it keeps its own geometry). Previous offers is now a message screen
+   with a subtitle grid (`previous_offers_layout.cpp` is gone). Negotiation dialogs and previous offers lost their 960 panel
+   and canvas-bottom buttons: 800 cap, buttons under the panel. `Commit::rows` compacts a grid's rows.
 3. The paged-table family: `paged_screen::` is rebuilt on `table` and `buttons`, so 15 files move with little work each.
 4. Forms, then list plus pane, then grids (squad numbers, choice grids, the calendar content in `holiday_return.cpp`).
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
