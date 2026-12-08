@@ -1,0 +1,10 @@
+// FIX_MAN.CPP block 2 (tools/fix_man_audit.py): entry, end, results, digest of the original body, hook.
+FIX_MAN_ROUTINE(0x10487ff0, 0x104883a8, R3, "19d884b1bc89a78e", [](Cpu& c) { c.set(3, fix_man::season_construct(c, c.r(3), c.r(4), c.r(5), c.r(6))); })
+FIX_MAN_ROUTINE(0x104883b0, 0x10488590, R3, "0d3b1f4eec3cd750", [](Cpu& c) { c.set(3, fix_man::season_destroy(c, c.r(3), c.r(4))); })
+FIX_MAN_ROUTINE(0x10488590, 0x104888ec, R3, "1d7f2f17e4bfb8e5", [](Cpu& c) { c.set(3, fix_man::season_retarget(c, c.r(3), c.r(4)) ? 1u : 0u); })
+FIX_MAN_ROUTINE(0x1048a580, 0x1048a92c, R3, "df9eb7baac79eb04", [](Cpu& c) { c.set(3, fix_man::season_save(c, c.r(3), c.r(4)) ? 1u : 0u); })
+FIX_MAN_ROUTINE(0x1048a930, 0x1048ad04, NONE, "09f356f921600a77", [](Cpu& c) { fix_man::season_load(c, c.r(3)); })
+FIX_MAN_ROUTINE(0x1048e2b0, 0x1048e460, NONE, "22a39e991ad3cd5d", [](Cpu& c) { fix_man::club_dates_allocate(c); })
+FIX_MAN_ROUTINE(0x1048e460, 0x1048e58c, NONE, "41ceed12c52c9914", [](Cpu& c) { fix_man::club_dates_save(c); })
+FIX_MAN_ROUTINE(0x1048e8a0, 0x1048e9ac, NONE, "d699abbc9865c6ed", [](Cpu& c) { fix_man::legs_load(c); })
+FIX_MAN_ROUTINE(0x1048e9b0, 0x1048eab0, NONE, "0ad95b6be587d6cf", [](Cpu& c) { fix_man::legs_save(c); })

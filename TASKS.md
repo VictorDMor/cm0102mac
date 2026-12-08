@@ -16,6 +16,17 @@ the scrollback. Remove ticked items once their commit is pushed.
   it. Gain at most ~5% of the game thread on the multi-league career (score ~10% there, half of the calls usable),
   ~1% on ref-week. Claude recommends (c) unless the multi-league speed matters more than this bit-exactness.
 
+## FIX_MAN.CPP (done 2026-12-08: 35/35 in production; what stays open)
+
+- [ ] Other modules' C++ that `c.call` FIX_MAN entries (cup_base_*, finance_daily, league_base_*, national_teams,
+  euro_champ_qual_*, game_unit_*, simulated_stats, human_manager_schedule, ...): direct typed calls through fix_man.hpp.
+  Each caller must hold the original's r13-r31 at a call that can change year (the import digest hashes them).
+- [ ] With DISCIPLINE.CPP's originals the save-load replay stops at pc 0x10739484 (lr 0x10746118, UTILS 0x107460c0), so
+  `--check-routines` can't run there (`whole_game_equivalence.py scan` names CM_DISCIPLINE_ORIGINAL alone).
+- [ ] No capture reaches 0x1048aea0, 0x1048d460, 0x1048d650, 0x1048a020, the allocation-failure assertions or code 0x15
+  of the clash checks: synthetic calls only. date_has_stadium_fixture keeps its kinds natively (the original fills 11 bytes
+  at sp+0x38): no reader is known.
+
 ## COMP_STATS.CPP (done 2026-12-08: 68/68 in production; what stays open)
 
 - Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of

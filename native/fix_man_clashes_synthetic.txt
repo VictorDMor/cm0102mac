@@ -1,0 +1,167 @@
+# FIX_MAN block 3a: synthetic calls on ref-week (cm-world-replay ref-week 1 --relax --check-routines 0 0 --only 0x1 --synthetic).
+# 0x1048bea0 is dispatched 160 times on ref-week with a real fixture (r4, a copy in the caller's frame), the out word (r5) and the flag (r6, 0 in all).
+# Item addresses are of the ref-week state at the trigger (deterministic replay): at #40 the day-71 lists hold, in scan order, 22bfdc00 / 22bfdc60 /
+# 22bfe6a0 (kind 5, competition 0x3a; the last one is the fixture's own home club's), then kind 8 items; at step -1 201ce5e0 (kind 8, day 70).
+# -- arguments, flag, level, assertions
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=@r4+0x3a:0x17
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m8=@r4+0x3a:0x17
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m8=@r4+0x3a:0x30
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=0x100 m8=@r4+0x3a:0x16
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=0 r5=@r5 r6=@r6
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=0 r6=@r6
+# -- kinds: national home club (club id above the clubs), competition link cleared, stadium cleared, own kind 3 and 5
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=[@r4+0x1c]:0x100000
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x18:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x18:0 m32=@r4+0x0:0x3a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]+0x30:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x20]+0x30:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=@r4+0x0:0x3a
+# -- same pair of clubs in both fixtures (C is the fixture's home club's fixture on the same day)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x1c:[@r4+0x20] m32=0x22bfe6a0+0x20:[@r4+0x1c]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x20:[@r4+0x20]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x1c:[@r4+0x20] m8=0x22bfe6a0+0x43:0x7
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x20:[@r4+0x1c] m8=0x22bfe6a0+0x41:0x3
+# -- a club of both fixtures as another side
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x3f:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x3f:1 m8=0x22bfe6a0+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x3f:1 m8=0x22bfe6a0+0x3a:1 m8=@r4+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x3a:1 m8=@r4+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x1c:[@r4+0x20] m8=0x22bfe6a0+0x40:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x20:[@r4+0x20] m8=0x22bfe6a0+0x41:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x20:[@r4+0x1c] m8=0x22bfe6a0+0x41:2 m8=0x22bfe6a0+0x3f:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfe6a0+0x20:[@r4+0x1c] m8=0x22bfe6a0+0x41:2 m8=0x22bfe6a0+0x3f:1 m8=0x22bfe6a0+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m8=0x22bfe6a0+0x40:2 m8=0x22bfe6a0+0x3f:1 m8=0x22bfe6a0+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x201ce5e0+0x1c:[@r4+0x1c] m8=0x201ce5e0+0x40:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x201ce5e0+0x1c:[@r4+0x20] m8=0x201ce5e0+0x40:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x201ce5e0+0x20:[@r4+0x1c] m8=0x201ce5e0+0x41:2
+# -- the same stadium (A): other slot, levels, played, cup
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=0x22bfdc00+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=0x22bfdc00+0x3f:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=0x22bfdc00+0x3f:1 m8=0x22bfdc00+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=0x22bfdc00+0x3f:1 m8=0x22bfdc00+0x3a:1 m8=@r4+0x3a:1
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=0x22bfdc00+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m32=0x22bfdc00+0x0:[[@r2-0x7ad8]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m32=@r4+0x0:[[@r2-0x7ad8]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x18:[@r4+0x18] m8=@r4+0x3a:1 m8=0x22bfdc00+0x3f:1
+# -- the competition callback (E): an item with the nation's team (hs/as) or a club of kind 0/1; competitions tried
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x3a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x42
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x48
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x49
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x102
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x106
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x108
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x10a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x10c
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x198
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x199
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x20]+0x1ec:0x2000
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m8=0x22bfdc00+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:0x0a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0x3a
+# -- national items against a club (G): the fixture's home club national, an item club of the same nation
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x3a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x42
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x48
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x49
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x102
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x106
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x108
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x10a
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x10c
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x198
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0x199
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc20]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc20]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x20]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc20]+0x2c:[[@r4+0x20]+0x2c] m16=[0x22bfdc20]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m8=0x22bfdc00+0x3a:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m8=0x22bfdc00+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2
+# -- the nation team query (0x102b9e50, which reads the stack the scan left): a national home club with nothing on the day
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m16=@r4+0x2a:250
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=[@r4+0x1c]:0x100000 m16=@r4+0x2a:250
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:250
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m16=@r4+0x2a:300
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=[@r4+0x1c]:0x100000 m16=@r4+0x2a:300
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:300
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m16=@r4+0x2a:250
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=[@r4+0x1c]:0x100000 m32=[0x22bfdc1c]+0x2c:[[@r4+0x1c]+0x2c] m16=[0x22bfdc1c]+0x1ec:0x2000 m8=0x22bfdc00+0x3a:2 m32=0x22bfdc00+0x0:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m32=@r4+0x0:0
+# -- the special competition (F): the item's, then the fixture's
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x0:[[@r2-0x6868]] m32=[[@r4+0x1c]+0x30]:[[@r2-0x7b70]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x0:[[@r2-0x6868]] m32=[[@r4+0x20]+0x30]:[[@r2-0x7b70]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x0:[[@r2-0x6868]] m32=[[@r4+0x1c]+0x30]:0x7777
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=[[0x22bfdc1c]+0x30]:[[@r2-0x7b70]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=[[0x22bfdc20]+0x30]:[[@r2-0x7b70]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=[[0x22bfdc1c]+0x30]:[[@r2-0x7b70]] m8=0x22bfdc00+0x43:0
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=[[0x22bfdc1c]+0x30]:[[@r2-0x7b70]] m8=0x22bfdc00+0x3a:0x20
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=[[0x22bfdc1c]+0x30]:0x7777
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=@r4+0x0:[[@r2-0x6868]] m32=0x22bfdc00+0x1c:0x21fc1a28
+# -- an item without a home club (assertion 0xcc7, then the exit)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0
+# -- dates: the fixture's day, the competition's nation (record word +0x68) in the cell of each special day
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:356
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:357
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:358
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:359
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:357 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7a24]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:358 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7a24]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:58 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:59 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:60 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:61 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:62 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:63 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:64 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:65 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:66 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7578]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:60 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:97 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:98 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:99 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:100 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:101 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:106 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:107 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:108 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:109 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:110 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:130 m32=[[@r4+0x14]+8]+0x68:[[@r2-0x7598]]
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:134 m32=[@r4+0x1c]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:135 m32=[@r4+0x1c]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:136 m32=[@r4+0x1c]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:137 m32=[@r4+0x1c]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:138 m32=[@r4+0x1c]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+trigger=0x1048bea0#40 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m16=@r4+0x2a:136 m32=[@r4+0x20]+0x2c:[[@r2-0x7b98]]+([[@r2-0x7504]]*0x128)
+# -- other triggers: items of kind 1 (the nation's team query: #3), a nation pair that differs (#28), a fixture of the kinds 3 and 5
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x215c2780+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x215c2780+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m8=@r4+0x3a:6
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x215c2780+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000 m8=@r4+0x3a:4
+trigger=0x1048bea0#3 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=0x215c2780+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#28 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fd2510 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#28 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x20:0x21fd2510 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#28 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x1c:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#28 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6 m32=0x22bfdc00+0x20:0x21fc1a28 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#28 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1 m32=0x22bfdc00+0x1c:0x21fd2510 m16=[@r4+0x1c]+0x1ec:0x2000
+trigger=0x1048bea0#23 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#23 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1
+trigger=0x1048bea0#35 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#35 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1
+trigger=0x1048bea0#60 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#60 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1
+trigger=0x1048bea0#97 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#97 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1
+trigger=0x1048bea0#137 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=@r6
+trigger=0x1048bea0#137 call=0x1048bea0 results=r3 contract=native r3=@r3 r4=@r4 r5=@r5 r6=1

@@ -1,0 +1,46 @@
+# FIX_MAN block 2: synthetic calls on ref-week (cm-world-replay ref-week 1 --relax --check-routines 0 0 --only 0x1 --synthetic).
+# State on ref-week at 0x1048a140#5: r3 is the season object of 2002 (0x7d2, primary) with a next object of 2001; r4 a fixture.
+# Every file call of the unit is an import the recording has no output for: a line covers the code before it. Lines that finish
+# need no file: a null or same-year argument, a year before 0x7bc, an empty legs list.
+# Constructor (object, year, previous, primary): previous non-null skips the CD check, a zero primary skips the date array.
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x0 expect16=@r3+0x1130:0x7b0 expect8=@r3+0x1132:0x1 expect8=@r3+0x1183:0x0 expect32=@r3+0x112c:@r3 expect32=@r3+0x1128:0x0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b1 r5=@r3 r6=0x0 expect16=@r3+0x1130:0x7b1 expect8=@r3+0x1132:0x0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x1007b0 r5=@r3 r6=0x100 expect16=@r3+0x1130:0x7b0 expect8=@r3+0x1183:0x0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=0x0 r6=0x0 expect32=@r3+0x112c:0x0 expect16=@r3+0x1130:0x7b0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x0 m8=[@r2-0x73f0]:0x0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x0 m8=[@r2-0x73f0]:0x1 expect16=@r3+0x1130:0x7b0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x0 m8=[@r2-0x73f0]:0x80
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x1
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x1 m32=[@r2-0x6174]:0x0
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=@r3 r6=0x1 m32=[@r2-0x6174]:0x0 m32=[@r2-0x7b50]:0x7fffffff
+trigger=0x1048a140#5 call=0x10487ff0 results=r3 contract=native r3=@r3 r4=0x7b0 r5=0x0 r6=0x1
+# Destructor (object, flags): a null object returns at once; the rest runs up to the save's file open.
+trigger=0x1048a140#5 call=0x104883b0 results=r3 contract=native r3=0x0 r4=0x1
+trigger=0x1048a140#5 call=0x104883b0 results=r3 contract=native r3=@r3 r4=0x1
+trigger=0x1048a140#5 call=0x104883b0 results=r3 contract=native r3=@r3 r4=0x0
+trigger=0x1048a140#5 call=0x104883b0 results=r3 contract=native r3=@r3 r4=0x1 m32=@r3+0x1128:[[@r3+0x0]]
+# Re-target (object, year): the object's own year returns 1; another year runs up to the save's file open.
+trigger=0x1048a140#5 call=0x10488590 results=r3 contract=native r3=@r3 r4=0x7d2
+trigger=0x1048a140#5 call=0x10488590 results=r3 contract=native r3=@r3 r4=0xffff07d2
+trigger=0x1048a140#5 call=0x10488590 results=r3 contract=native r3=@r3 r4=0x7d1 m16=@r3+0x1130:0x7d1
+trigger=0x1048a140#5 call=0x10488590 results=r3 contract=native r3=@r3 r4=0x7d1
+trigger=0x1048a140#5 call=0x10488590 results=r3 contract=native r3=@r3 r4=0x7d3
+# Save (object, recurse): up to the file open.
+trigger=0x1048a140#5 call=0x1048a580 results=r3 contract=native r3=@r3 r4=0x0
+trigger=0x1048a140#5 call=0x1048a580 results=r3 contract=native r3=@r3 r4=0x1
+trigger=0x1048a140#5 call=0x1048a580 results=r3 contract=native r3=@r3 r4=0x100 m16=@r3+0x1130:0x7d1
+# Load (object): a year before 0x7bc only writes the file name.
+trigger=0x1048a140#5 call=0x1048a930 results=none contract=native r3=@r3 m16=@r3+0x1130:0x7bb expect8=@r3+0x1133:0x66
+trigger=0x1048a140#5 call=0x1048a930 results=none contract=native r3=@r3 m16=@r3+0x1130:0x0 expect8=@r3+0x1133:0x66
+trigger=0x1048a140#5 call=0x1048a930 results=none contract=native r3=@r3 m16=@r3+0x1130:0x7bc
+trigger=0x1048a140#5 call=0x1048a930 results=none contract=native r3=@r3
+# The clubs' date array: allocate (an existing array asserts; a failed allocation asserts), write (no array asserts).
+trigger=0x1048a140#5 call=0x1048e2b0 results=none contract=native
+trigger=0x1048a140#5 call=0x1048e2b0 results=none contract=native m32=[@r2-0x6174]:0x0
+trigger=0x1048a140#5 call=0x1048e2b0 results=none contract=native m32=[@r2-0x6174]:0x0 m32=[@r2-0x7b50]:0x7fffffff
+trigger=0x1048a140#5 call=0x1048e460 results=none contract=native
+trigger=0x1048a140#5 call=0x1048e460 results=none contract=native m32=[@r2-0x6174]:0x0
+# The legs: read (clears the list first), write (an empty list writes nothing).
+trigger=0x1048a140#5 call=0x1048e8a0 results=none contract=native
+trigger=0x1048a140#5 call=0x1048e9b0 results=none contract=native
+trigger=0x1048a140#5 call=0x1048e9b0 results=none contract=native m16=[@r2-0x6178]:0x0

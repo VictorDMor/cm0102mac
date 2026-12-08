@@ -3322,6 +3322,37 @@ checker `cm-comp-util-checks`. The neighbour 0x10462b80 has no proof of owner an
   stores a callee could read were reproduced from the listing. The season-day pair needs
   `CM_ENGLISH_RULES_ORIGINAL=1`.
 
+## FIX_MAN.CPP: the fixture manager
+
+35 entries (0x10487ff0..0x1048eb7c, 6,790 instructions; `tools/fix_man_audit.py`), files `native/fix_man*`, switch
+`CM_FIX_MAN_ORIGINAL`. A season object (0x1184 bytes) holds one year's fixtures by day, slot and competition kind; objects chain
+by year through +0x112c, and walking to another year re-targets the next object (saving and loading `fixtures_<year>.tmp` in
+CM3_TEMP) or creates it. Blocks: store (1a), queries (1b), lifecycle and files (2), clashes (3a), scheduling (3b), daily pass (3c).
+The blocks call each other directly; the checker sees only the entries generated code dispatches.
+
+- **Registers reach the import digest.** The relaxed replay hashes r13-r31 at every import (the CarbonLib callees save them on
+  the stack). Any native routine on a path to a file import must hold the original's non-volatile registers at its calls:
+  loop counters after a loop (the original leaves the exit value, e.g. r23 = 0x16e after the day loops, r24 = the count after
+  the load loop), the loop registers inside the save and free loops, and the caller-held registers at every call that can
+  create or re-target another year's object: copy_range_fixtures' and scan_clashes' season_list calls, and the chain walk shared
+  by season_list, remove, add and find (the caller's registers before the re-target and the allocation, then with its result). The list destroy and free calls
+  save the destructor's loop registers on the stack, where they remain as a later frame's leftovers (save-load's end state).
+- **Prologues run before the first test** in every routine with a frame (the destructor's null test, the re-target's same-year
+  test, the null-fixture and negative-id tests): the rewrites build their Frame first, so the prologue image is left on every path.
+- Leftovers read through heap copies: the clash news item (0xe4 bytes, NEWS 0x102bdf90 writes only byte +4 of its word +4) copies
+  bytes +5..+7 from note_clash's buffer, which hold the r31 a DATE callee saved; copy_range_fixtures holds the side byte in r31 and
+  note_clash its arguments in r27-r30 and the pending list in r31, as the original. replan_fixture copies its weekday table into
+  its frame at sp+0x15c for the same reason.
+- COMP 0x10451800 (a fixture's competition kind) reads the fixture as its second argument (r4) besides the record in r3.
+- The destructor frees the pending list without clearing the field; save removes an empty file by its bare name, not the
+  CM3_TEMP path; the date and legs readers carry on after a short read. All kept as in the original.
+- The generator's two hooks at 0x1048aa94 (English rules' named reserves of a loaded Premier League fixture, the retired
+  Inter-American Cup's pending fixtures) are called by season_load in the same order.
+- Evidence: ref-week routine checks on the dispatched entries, 1,227 synthetic calls (`native/fix_man_*_synthetic.txt`, run with
+  `--only 0x1`), and the relaxed pairs on ref-week and save-load (the only capture that saves, loads and re-targets a year).
+  Calls that stop at an import compare r13-r31 there too, which is what found the registers above. No capture reaches 0x1048aea0, 0x1048d460, 0x1048d650, 0x1048a020 or the allocation-failure
+  assertions; those rest on synthetic calls.
+
 ## PLAYER_REGEN.CPP: retirements, newgen players and staff
 
 47 entries (0x102d8230..0x102eb6f8, 19,660 instructions; `tools/player_regen_audit.py`), files `native/player_regen*`, checker
