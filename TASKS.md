@@ -45,8 +45,10 @@ the scrollback. Remove ticked items once their commit is pushed.
   in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen
   open when recording starts keeps rows whose availability changed; the adaptive canvas stays as it was (by design:
   restoring it would change the heap). Test with one session capture before relying on them.
-- [ ] Block 4, screens: 0x1045a9d0, 0x1045c9e0, 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x10459db0, 0x1045a060,
-  0x1045a0a0, 0x1045a3c0, 0x1045a510, 0x1045a8a0, 0x10462870, 0x10462a40.
+- [x] Block 4a (2026-12-08): the tables other modules read (0x10459db0, 0x1045a060, 0x1045a0a0, 0x10462a40, 0x10462870)
+  and the news text 0x1045c9e0, in production.
+- [ ] Block 4b, screens and printouts: 0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x1045a3c0, 0x1045a510, 0x1045a8a0,
+  0x1045a9d0.
 - [ ] Decide 0x10462b80 (no slot, no assertion; tools/comp_util_audit.py AMBIGUOUS_NEIGHBOUR).
 
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")

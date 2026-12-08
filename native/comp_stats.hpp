@@ -108,4 +108,27 @@ std::uint32_t export_records(guest::Cpu&, std::uint32_t stats, std::uint32_t cou
 // failed allocation, a short read or write), which ends the game's run too, except for a null file.
 bool load_from_file(guest::Cpu&, std::uint32_t stats, std::uint32_t file);
 bool save_to_file(guest::Cpu&, std::uint32_t stats, std::uint32_t file);
+
+// Block 4a (comp_stats_tables.cpp): the tables other modules' simulation reads.
+// 0x10459db0: the club rows sorted by statistic `kind` (a byte), at most `limit` (negative: all) and, unless the statistic
+// counts results (3, 4, 5), only those with a value, copied into a new block (new_block; 0 and an assertion when it fails,
+// 0 when there are none); their number goes to `count_at`.
+std::uint32_t club_table(guest::Cpu&, std::uint32_t stats, std::uint32_t kind, std::uint32_t count_at, std::int32_t limit);
+// 0x1045a060: the 0x14-byte statistic group of a club row (the count, two halves of its dates) copied.
+void copy_statistic_group(guest::Cpu&, std::uint32_t to, std::uint32_t from);
+// 0x1045a0a0: the same for the player rows (statistic 17 sorts the club rows by id first), keeping the ones whose person's
+// record has a class in `mask` (a halfword; -1: every one) and a value; the rows of the table are 0x30 bytes.
+std::uint32_t player_table(guest::Cpu&, std::uint32_t stats, std::uint32_t kind, std::uint32_t count_at, std::int32_t limit,
+                           std::uint32_t mask);
+// 0x10462a40: the class of a person record for the nation awards: 1 (a 20 at +0xf), 4, 0x10 or 0x40.
+std::uint32_t player_class(guest::Cpu&, std::uint32_t record);
+// 0x10462870: walk the competition and the ones above it (index +0x30, table +0xc), asking each whether the club belongs to
+// it (virtual +0x88); the first that does fills a row of its own (virtual +0x8c) whose three bytes (+0x77, +0x76, +0x78)
+// go to the outputs, and the answer is 1. Without one, the lookup of the club's row gives the bytes, and the answer is 0.
+std::uint32_t club_bytes_through_chain(guest::Cpu&, std::uint32_t stats, std::uint32_t club, std::uint32_t first_at,
+                                       std::uint32_t second_at, std::uint32_t third_at);
+// 0x1045c9e0: the text of a news item for a record that 0x10461800 wrote, appended to the text object `text` (NEWS.CPP
+// 0x102be040): the sentence of the record's kind (1..22) with the links of its clubs, competition, person and match; 1, or 0 after
+// an assertion (a null text or item, a kind outside 1..22).
+std::uint32_t news_text(guest::Cpu&, std::uint32_t stats, std::uint32_t item, std::uint32_t text);
 }

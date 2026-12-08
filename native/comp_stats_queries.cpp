@@ -16,13 +16,6 @@ using namespace detail;
 constexpr std::uint32_t record_name_copy = 0x1030d6e0;  // RECORD_UTILS.CPP, still generated
 constexpr std::uint32_t bsearch_entry = 0x10775600;
 
-void set_context(Cpu& c, std::uint32_t stats) { c.put32(c.r(2) + std::uint32_t(toc::context), stats); }
-// The original's sort call (0x10768300 through its C++ owner), which reads its arguments from r3-r6.
-void sort_rows(Cpu& c, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t order, std::uint32_t back) {
-    c.set({{3, rows}, {4, count}, {5, width}, {6, order}});
-    c.link(back);
-    qsort4x::sort(c, rows, count, width, order);
-}
 std::uint32_t club_address(Cpu& c, std::uint32_t index) { return c.u32(c.toc(toc::clubs)) + index * club_record_size; }
 
 // bsearch (0x10775600) with the comparators' id order (sort kind -1): row 0 first, then halves of [1, count-1].

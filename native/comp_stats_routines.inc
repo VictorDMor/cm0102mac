@@ -59,3 +59,10 @@ COMP_STATS_ROUTINE(0x1045f6a0, 0x10460230, R3, "17f8bf228af0aefb", [](Cpu& c) { 
 COMP_STATS_ROUTINE(0x10460230, 0x10460b58, R3, "c936859bfceb4234", [](Cpu& c) { c.set(3, comp_stats::save_to_file(c, c.r(3), c.r(4)) ? 1u : 0u); })
 // Block 2b: the result update (comp_stats_result.cpp); r3 is set as the original leaves it, though no caller reads it (league_base_table_result.cpp, cup_base_result.cpp).
 COMP_STATS_ROUTINE(0x104537b0, 0x10456290, R3, "07079e62dc7ebacd", [](Cpu& c) { c.set(3, comp_stats::apply_result(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7))); })
+// Block 4a: the tables other modules read (comp_stats_tables.cpp) and the news text (comp_stats_news.cpp).
+COMP_STATS_ROUTINE(0x10459db0, 0x1045a05c, R3, "270a1dcf7fc0179d", [](Cpu& c) { c.set(3, comp_stats::club_table(c, c.r(3), c.r(4), c.r(5), std::int32_t(c.r(6)))); })
+COMP_STATS_ROUTINE(0x1045a060, 0x1045a09c, NONE, "d32ac0fd75d504ea", [](Cpu& c) { comp_stats::copy_statistic_group(c, c.r(3), c.r(4)); })
+COMP_STATS_ROUTINE(0x1045a0a0, 0x1045a3b8, R3, "da571f92c8d43a9e", [](Cpu& c) { c.set(3, comp_stats::player_table(c, c.r(3), c.r(4), c.r(5), std::int32_t(c.r(6)), c.r(7))); })
+COMP_STATS_ROUTINE(0x10462a40, 0x10462b78, R3, "a393fc6cb1ff03d5", [](Cpu& c) { c.set(3, comp_stats::player_class(c, c.r(3))); })
+COMP_STATS_ROUTINE(0x10462870, 0x10462a28, R3, "794e83cc91b1bb66", [](Cpu& c) { c.set(3, comp_stats::club_bytes_through_chain(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7))); })
+COMP_STATS_ROUTINE(0x1045c9e0, 0x1045ec0c, R3, "9d5b7f0a1e191869", [](Cpu& c) { c.set(3, comp_stats::news_text(c, c.r(3), c.r(4), c.r(5))); })

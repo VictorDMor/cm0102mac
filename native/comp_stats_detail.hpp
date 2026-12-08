@@ -1,6 +1,7 @@
 #pragma once
 // COMP_STATS.CPP's records and constants (tools/comp_stats_audit.py).
 #include "guest_abi.hpp"
+#include "qsort4x.hpp"
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
@@ -52,14 +53,23 @@ constexpr std::int32_t history_order = -0x4990;  // transition vector of compare
 // The competition record's halfword the leaders' flag words take (+0x40) and its id's cell (+4: a pointer to the id).
 namespace competition_record {
 constexpr std::uint32_t season = 0x40, id_cell = 0x04;
+constexpr std::uint32_t chain_table = 0x0c, chain_index = 0x30;  // block 4a: the competitions above it (an array of pointers), the last one's index
 }
 // The record kinds (1..22): the record statistics after_result asks the object about, and the news item and flag
 // byte (stats::record_flags + kind) of each.
 namespace record_kind {
 constexpr std::int8_t tally = 1, club_leader = 8, player_leader = 0x12, last = 22;
 }
+// The 25 dates of a record block (offsets in it), which the constructor sets in both blocks and 0x1045c9e0 in its own copy.
+constexpr std::uint16_t record_date_offsets[] = {0x3c,  0x64,  0x94,  0xb8,  0xe0,  0xe8,  0xf8,  0x100, 0x110,
+                                                 0x118, 0x128, 0x130, 0x150, 0x174, 0x17c, 0x1b4, 0x1d8, 0x200,
+                                                 0x224, 0x234, 0x24c, 0x254, 0x278, 0x290, 0x298};
 constexpr std::int8_t by_id = -1;
 constexpr std::uint32_t club_row_size = 0x7c, player_row_size = 0x30;
+// A club row's three bytes that 0x10462870 hands out (block 4a), in the order of its out parameters.
+namespace club_row {
+constexpr std::uint32_t first_out = 0x77, second_out = 0x76, third_out = 0x78;
+}
 
 // A club row: the record's id at +0; the statistic kinds read the bytes and words club_kind_value lists.
 // A player row: the person's id at +0, the person's index at +4, the club's index at +8, appearances at +0x0c,
@@ -170,6 +180,15 @@ inline std::int32_t id_order(std::int32_t first, std::int32_t second) { return f
 // What every translation unit of the module shares: the assertion report, the unit's cells and its date helpers.
 namespace detail {
 using Registers = std::initializer_list<std::pair<unsigned, std::uint32_t>>;
+// The object the comparators read (TOC -0x3770), and the original's sort call (0x10768300 through its C++ owner), which reads
+// its arguments from r3-r6; `back` is the return address of the original's call.
+inline void set_context(guest::Cpu& c, std::uint32_t stats) { c.put32(c.r(2) + std::uint32_t(toc::context), stats); }
+inline void sort_rows(guest::Cpu& c, std::uint32_t rows, std::uint32_t count, std::uint32_t width, std::uint32_t order,
+                      std::uint32_t back) {
+    c.set({{3, rows}, {4, count}, {5, width}, {6, order}});
+    c.link(back);
+    qsort4x::sort(c, rows, count, width, order);
+}
 inline std::uint32_t competition_id(guest::Cpu& c, std::uint32_t competition) {
     return c.u32(c.u32(competition + competition_record::id_cell));
 }

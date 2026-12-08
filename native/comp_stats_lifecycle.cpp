@@ -25,11 +25,6 @@ constexpr std::uint32_t store_name = 0x10746280, store_construct = 0x10748bb0;  
 constexpr std::uint32_t store_destroy = 0x10748c80, store_put = 0x10748ce0;
 constexpr std::uint32_t store_entry_size = 0x2c0;  // the season (a halfword) and a record block's 22 records, at +4
 
-// The 25 dates of a record block (offsets in it), which the constructor sets in both blocks.
-constexpr std::uint16_t date_offsets[] = {0x3c,  0x64,  0x94,  0xb8,  0xe0,  0xe8,  0xf8,  0x100, 0x110,
-                                          0x118, 0x128, 0x130, 0x150, 0x174, 0x17c, 0x1b4, 0x1d8, 0x200,
-                                          0x224, 0x234, 0x24c, 0x254, 0x278, 0x290, 0x298};
-
 // A single copied through a double (lfs, stfs): the bits, except that a signaling NaN gets its quiet bit.
 std::uint32_t single_bits(std::uint32_t bits) {
     const bool nan = (bits & 0x7f800000) == 0x7f800000 && (bits & 0x007fffff) != 0;
@@ -206,7 +201,7 @@ std::uint32_t construct(Cpu& c, std::uint32_t stats, std::uint32_t competition) 
     Frame frame(c, 0x104533a0, 0x80, {.first_gpr = 27});
     c.set({{27, competition}, {29, buffer(c)}, {30, pool(c)}, {31, stats}});
     for (const auto block : {stats::record_block, stats::best_block})
-        for (const auto offset : date_offsets) put_default_date(c, stats + block + offset);
+        for (const auto offset : record_date_offsets) put_default_date(c, stats + block + offset);
     c.set(28, stats + 0x560);  // the last of the base registers the dates went through
     c.put32(stats + stats::fixed_club_row, 0);
     // The store of the kept records is made by the first object alive and kept until the last one is destroyed.
@@ -286,7 +281,7 @@ std::uint32_t reset(Cpu& c, std::uint32_t stats, std::uint32_t keep) {
     // layout) for the store. The original first sets the entry's 25 dates to the default, whether it keeps or not:
     // the frame's bytes stay as its (its padding is whatever earlier code left, in both).
     const auto season = frame.at(0x38), entry = frame.at(0x3c);
-    for (const auto offset : date_offsets) put_default_date(c, entry + offset);
+    for (const auto offset : record_date_offsets) put_default_date(c, entry + offset);
     c.set({{28, stats}, {29, keep}, {30, entry + 0x278}, {31, entry}});
     if (std::int8_t(keep) != 0) {
         c.put16(season, c.u16(c.u32(stats + stats::competition) + competition_record::season));

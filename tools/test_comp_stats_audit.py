@@ -64,6 +64,8 @@ ROUTED = {
     0x10462a30: ("18546723c157d74c", 4),
     0x1045ec10: ("3ee7e0ddfe19d3a7", 239), 0x1045efd0: ("bb77caf1ef08c9b6", 433), 0x1045f6a0: ("17f8bf228af0aefb", 740),
     0x10460230: ("c936859bfceb4234", 586), 0x104537b0: ("07079e62dc7ebacd", 2742),
+    0x10459db0: ("270a1dcf7fc0179d", 171), 0x1045a060: ("d32ac0fd75d504ea", 15), 0x1045a0a0: ("da571f92c8d43a9e", 198),
+    0x10462a40: ("a393fc6cb1ff03d5", 78), 0x10462870: ("794e83cc91b1bb66", 109), 0x1045c9e0: ("9d5b7f0a1e191869", 2187),
 }
 # The jump tables of the club statistic (TOC -0x499c, 20 kinds) and the player statistic (TOC -0x49a0, 19 kinds).
 CLUB_KINDS = (0x10458200, 0x10457e6c, 0x10457e90, 0x10457ee4, 0x10457f40, 0x10457f9c, 0x10457ff8, 0x10458020, 0x10458048,
