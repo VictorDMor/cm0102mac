@@ -4649,7 +4649,8 @@ if(CM_CUP_BASE_COVERAGE)
 endif()
 
 # COMP_UTIL.CPP (tools/comp_util_audit.py): competition utilities. Every entry is routed (COMPLETE), so the production
-# test requires all 35; comp_util_audit's test is registered with the cup's above.
+# test requires all 36 (the unit's 35 and the claimed neighbour 0x10462b80); comp_util_audit's test is registered with
+# the cup's above.
 file(GLOB CM_COMP_UTIL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/comp_util*.cpp")
 list(FILTER CM_COMP_UTIL_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_COMP_UTIL_SOURCES})

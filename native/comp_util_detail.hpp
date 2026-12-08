@@ -63,8 +63,12 @@ inline constexpr std::uint32_t competition_record = 0x30,  // word: the club's l
                                second_record = 0x38,       // word: a second competition record (inferred)
                                reputation = 0x1ec,         // halfword
                                name = 0x221,               // the club's name (a C string), what the screens' lists compare last
-                               tiebreak = 0x23c;           // signed byte: the last key of the division sort (inferred)
+                               tiebreak = 0x23c,           // signed byte: the last key of the division sort (inferred)
+                               side_key = 0x2c,            // word: what a fixture's side record's linked record keys (0x10462b80)
+                               side_record = 0x3c;         // word: compared with a fixture's +0x18 (0x10462b80)
 }
+// The record at a fixture's +0x18 as 0x10462b80 reads it: a linked record (+0x10, or 0) whose +0x18 is a club's key.
+namespace side_record { inline constexpr std::uint32_t linked = 0x10, key = 0x18; }
 // The 0x6c-byte competition record's reputation, which the division sort compares (comp::record::reputation).
 // A row of the COMP_SCREENS list (0x50 bytes, copied whole): its club and the keys 0x104777c0 sorts by.
 namespace screen_row {
@@ -90,6 +94,7 @@ inline constexpr std::uint32_t competition_id = 0x00,                       // w
                                stats_leg = 0x08, first_club_id = 0x0c, second_club_id = 0x10,  // words: 0x1029eb20 looks the row up by them
                                record = 0x14,                               // word: the competition's record (comp::record)
                                first_leg = 0x18,                            // word: a record with a name (+0x18) and a gender (+0x4b), or 0
+                               side_record = first_leg,                     // the same word, as 0x10462b80 compares it with a club's +0x3c
                                date_a = 0x28, date_b = 0x2a,                // halfwords: the arguments of DATE 0x107156b0
                                round_code_30 = 0x30, round_code_32 = 0x32,  // halfwords (the same codes as comp_util.hpp's round texts)
                                tiebreak_first = 0x3d, tiebreak_second = 0x3e;  // bytes (inferred: each side's tie-break value, signed)
@@ -129,7 +134,8 @@ inline constexpr std::uint32_t allocate = 0x10775130, release = 0x10775170, fill
                                set_item_word = 0x102cb4b0, item_word = 0x102cb570,  // NEWS.CPP (item, index[, value])
                                grow_log = 0x100a4ce0, compare_log_rows = 0x100cde70,  // DATABASE.CPP: grow the history log by n rows; its row comparator
                                sort = 0x10768300, search = 0x10775600, resize = 0x107751b0,  // qsort, bsearch, realloc
-                               reseed = 0x1077b770;  // the pooled generator's refill
+                               reseed = 0x1077b770,  // the pooled generator's refill
+                               club_is_inactive = 0x100c7d00;  // DATABASE.CPP (club): a byte (finance_detail.hpp's name, inferred)
 
 inline constexpr std::uint32_t stats_row = 0x10459b50,       // COMP_STATS.CPP (statistics object, club) -> row, or 0
                                marks_record = 0x104abf40;    // (statistics owner, competition record) -> byte, nonzero: excluded

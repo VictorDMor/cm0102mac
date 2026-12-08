@@ -84,14 +84,15 @@ NEXT_UNIT_FIRST = 0x10477d60                          # CONMEBOL_SEEDING.CPP
 # interpolation (0x10476780), rating_sort (0x10477870, 0x10477b40), comp_screens_list (0x10477490), record_stream
 # (0x10463be0, 0x10463dc0), fixture_log (0x10463990, 0x10463a90, 0x104770c0, 0x10477270) and random_shuffle
 # (0x10462cd0, 0x10463000, 0x104635b0), round_codes (0x1046f1f0, 0x10476ec0) and round_text (0x10469bb0, 0x10476f40,
-# 0x104768a0, 0x104769d0, 0x10469710, 0x104698c0) and result_headline (0x10464d00): all 35.
+# 0x104768a0, 0x104769d0, 0x10469710, 0x104698c0) and result_headline (0x10464d00): all 35; and the claimed neighbour
+# 0x10462b80 (club_queries, 2026-12-08).
 ROUTED = frozenset({0x10464010, 0x10464880, 0x104648c0, 0x104646d0, 0x10464160, 0x10464900,
                     0x10463580, 0x104647a0, 0x104647c0, 0x104647e0, 0x10464830, 0x10477cd0, 0x104777c0,
                     0x10476780, 0x10477870, 0x10477b40, 0x10477490,
                     0x10463be0, 0x10463dc0, 0x10463990, 0x10463a90, 0x104770c0, 0x10477270,
                     0x10462cd0, 0x10463000, 0x104635b0,
                     0x1046f1f0, 0x10476ec0, 0x10469bb0, 0x10476f40, 0x104768a0, 0x104769d0, 0x10469710, 0x104698c0,
-                    0x10464d00})
+                    0x10464d00, 0x10462b80})
 AMBIGUOUS_CALLERS = (0x1002b6d0, 0x10042704, 0x10043190, 0x1005fd2c, 0x102fe7e4, 0x1030b6e0, 0x1030d630)
 
 
@@ -154,6 +155,10 @@ class CompUtilAuditTests(unittest.TestCase):
     def test_exactly_the_routed_blocks_are_routed_and_hooked_and_the_hook_checks_fail_when_they_should(self):
         from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
         pinned = {a: (b, d) for a, b, _, d in CONTRACTS}
+        neighbour, neighbour_end, _, neighbour_digest = audit.AMBIGUOUS_NEIGHBOUR
+        pinned[neighbour] = (neighbour_end, neighbour_digest)
+        claimed = tuple(entry for entry, _ in audit.CLAIMED)
+        self.assertEqual(claimed, (neighbour,))
         self.assertTrue(audit.COMPLETE)
         listed = audit.rewritten(drafts=True)
         for entry, end, expected in listed:
@@ -161,25 +166,27 @@ class CompUtilAuditTests(unittest.TestCase):
         self.assertEqual({entry for entry, _, _ in listed}, ROUTED)
         self.assertEqual({entry for entry, _, _ in audit.rewritten()}, ROUTED)
         self.assertEqual(set(audit.COMP_UTIL_HOOKED), ROUTED)
-        self.assertEqual(ROUTED, set(ENTRIES))
-        for entry in ENTRIES:
+        self.assertEqual(ROUTED, set(ENTRIES) | set(claimed))
+        for entry in ENTRIES + claimed:
             owners = [owner for at, owner in OWNER_REPLACEMENTS if at == entry]
             self.assertEqual(owners, [audit.OWNER] if entry in ROUTED else [], hex(entry))
-        self.assertEqual([owner for at, owner in SEMANTIC_REPLACEMENTS if at in ENTRIES], [])
+        self.assertEqual([owner for at, owner in SEMANTIC_REPLACEMENTS if at in ENTRIES + claimed], [])
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             audit.require_comp_util_index(db)
             audit.require_comp_util_index(db, complete=True)
             # The completeness check fails when an entry is not a production routine.
             with mock.patch.object(audit, 'rewritten', return_value=[r for r in audit.rewritten() if r[0] != 0x10464d00]):
-                with self.assertRaisesRegex(ValueError, 'requires all 35'):
+                with self.assertRaisesRegex(ValueError, 'requires all 36'):
                     audit.require_comp_util_index(db, complete=True)
-        selected = set(self.by_address)
-        # Every page of the unit: its hooked entries carry the hook once, before the first step; the others none.
-        for page in sorted({entry >> 12 for entry in ENTRIES}):
-            part = [r for r in self.records if r['address'] >> 12 == page]
+            records = sorted(self.records + routine_records(db, *audit.CLAIMED[0]), key=lambda r: r['address'])
+        selected = {r['address'] for r in records}
+        # Every page of the unit and of the claimed neighbour: its hooked entries carry the hook once, before the first
+        # step; the others none.
+        for page in sorted({entry >> 12 for entry in ENTRIES + claimed}):
+            part = [r for r in records if r['address'] >> 12 == page]
             normal = generate_page(page, part, selected, userops=self.program['userops'])
             audit.require_comp_util_hooks(page, part, normal)
-            on_page = [entry for entry in ENTRIES if entry >> 12 == page]
+            on_page = [entry for entry in ENTRIES + claimed if entry >> 12 == page]
             hooked = [entry for entry in on_page if entry in ROUTED]
             self.assertEqual('#include "comp_util_adapter.hpp"' in normal, bool(hooked), hex(page))
             for entry in on_page:
@@ -376,6 +383,7 @@ class CompUtilAuditTests(unittest.TestCase):
         entry, end, count, expected = audit.AMBIGUOUS_NEIGHBOUR
         self.assertEqual((entry, end), (0x10462b80, audit.MODULE[0]))
         self.assertNotIn(entry, ENTRIES)
+        self.assertEqual(audit.CLAIMED, ((entry, end),))  # claimed 2026-12-08, outside the proven unit
         with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
             body = routine_records(db, entry, end)
             callers = [a for a, in db.execute(

@@ -41,6 +41,11 @@ std::uint32_t fixture_class(Cpu&, std::uint32_t club, std::uint32_t fixture);
 // (readers in STAFF_CONTRACTS.CPP, SHORTLIST_MANAGER.CPP, SPAIN_RULES.CPP and a boundary routine read them);
 // r4-r10 are not left as the original does (no caller reads them: tools/register_contract.py --after).
 std::uint32_t contenders_class(Cpu&, std::uint32_t first_club, std::uint32_t second_club);
+// 0x10462b80 (the neighbour before the unit, claimed 2026-12-08): 1, 2 or 3 for `club` in `fixture`, from the
+// fixture's +0x18 record against the clubs' +0x3c words, or (when DATABASE 0x100c7d00 answers non-zero for the club)
+// the record's linked key against the clubs' +0x2c words; where it compares the club with the first club it answers
+// 1 for the first club and 2 for the other. Leaves r0, r3-r6, cr0 and XER[CA] as the original does.
+std::uint32_t fixture_side(Cpu&, std::uint32_t club, std::uint32_t fixture);
 
 // Block `comparators` (comp_util_compare.cpp): the unit's qsort comparators. The sort (QSORT4X.CPP 0x10768300)
 // calls each through its transition vector with two pointers to the elements and reads r3 (the three-way

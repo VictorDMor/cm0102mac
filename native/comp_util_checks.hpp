@@ -14,7 +14,7 @@
 
 namespace cm::aot::comp_util_checks {
 inline constexpr std::uint32_t module_start = 0x10462cd0, module_end = 0x10477d54;
-inline constexpr std::size_t module_routines = 35;
+inline constexpr std::size_t module_routines = 36;  // the 35 of the unit and the claimed neighbour 0x10462b80
 // A mapped area outside the game's memory for rows a case builds.
 inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0x100000;
 struct Write { unsigned size; std::uint32_t address, value; };

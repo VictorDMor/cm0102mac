@@ -9,8 +9,9 @@
 - Bounds: COMP.CPP's routine 0x10453390 precedes 0x104533a0. The last routine proven ours is 0x10462a40 (it loads the
   constants -0x498c); 0x10462a30, a four-instruction comparator of the first words, is ours too: its descriptor sits at the
   end of the unit's run and only our code loads its slot -0x4990 (0x104571c8, 0x10457220; tools/comp_util_audit.py). Not
-  decided: 0x10462b80 (84 instructions, no slot, no assertion, callers in CLUB_SCREENS, PLAYER_SEARCH, PRINTOUTS and
-  RECORD_UTILS), which tools/comp_util_audit.py records as AMBIGUOUS_NEIGHBOUR before COMP_UTIL.CPP's 0x10462cd0.
+  decided here: 0x10462b80 (84 instructions, no slot, no assertion, callers in CLUB_SCREENS, PLAYER_SEARCH, PRINTOUTS and
+  RECORD_UTILS), which tools/comp_util_audit.py records as AMBIGUOUS_NEIGHBOUR before COMP_UTIL.CPP's 0x10462cd0 and,
+  since 2026-12-08, claims (CLAIMED).
 - Words inside routines that nothing reaches (the compiler's alignment no-ops after an unconditional branch): 0x104543c4,
   0x10454748 and 0x104628ac.
 - Owners: the routines native/comp_stats_routines.inc lists (COMP_STATS_ROUTINE routes them, COMP_STATS_DRAFT runs them in

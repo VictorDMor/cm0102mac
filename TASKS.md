@@ -30,9 +30,6 @@ the scrollback. Remove ticked items once their commit is pushed.
   in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen
   open when recording starts keeps rows whose availability changed; the adaptive canvas stays as it was (by design:
   restoring it would change the heap). Test with one session capture before relying on them.
-- [ ] 0x10462b80 (decided 2026-12-08: COMP_UTIL.CPP's, a fixture helper: a club's side of a match, 1/2/3; its subject
-  is COMP_UTIL's, and the layout can't tell). Rewrite it as a COMP_UTIL addition, with full checks (RECORD_UTILS
-  calls it).
 
 ## Native data, after the inventory (Victor, 2026-12-04: "sim, prossiga")
 
@@ -563,7 +560,6 @@ Retirements and newgen players and staff: 47 entries, 0x102d8230..0x102eb6f8, 19
 
 Record in the commits and `docs/cpp-rewrites.md` ("COMP_UTIL.CPP: competition utilities"). What stays open:
 
-- [ ] 0x10462b80 (84 instructions, before this module's first entry; callers in CLUB_SCREENS, PLAYER_SEARCH, PRINTOUTS, RECORD_UTILS) has no TOC load, assertion or descriptor; pinned as `AMBIGUOUS_NEIGHBOUR` in `tools/comp_util_audit.py`. Claimed for this module on 2026-12-08 (see COMP_STATS.CPP above).
 - [ ] Captures reach 6 of the 35 entries; the rest rests on fixtures, with no stack audit. A capture that publishes cup result news (0x10464d00) and fixture-round news would close that. Victor's to record, if he wants it.
 - [ ] The round_text cases answer the news appenders 0x1074b830 / 0x1074bab0; the result_headline cases run them for real against a scratch item and the round_text cases could do the same.
 - [ ] The code-review skill returned nothing three times on 2026-11-21 (six seconds, no file read); this module's reviews ran as plain Sonnet agents with the reference paths. Check the skill before relying on it again.

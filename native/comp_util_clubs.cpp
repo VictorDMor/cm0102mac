@@ -96,4 +96,73 @@ std::uint32_t fixture_class(Cpu& c, std::uint32_t club_row, std::uint32_t fixtur
     if ((margin > 1 || b - 6 <= a) && (margin < 3 || b - 2 <= a)) return margin < 2 && a < b - 2 ? 5 : 4;
     return 7;
 }
+
+std::uint32_t fixture_side(Cpu& c, std::uint32_t club_row, std::uint32_t fixture_row) {
+    Frame frame(c, 0x10462b80, 0x40, {.first_gpr = 30});
+    // The original's branch-free `base - (a == b)` (subf, subf, nor, srawi, addi): r0 keeps the nor, -1 when the two
+    // words are equal and a word with a clear sign bit otherwise, and srawi's carry is set exactly when it is -1.
+    const auto pick = [&](std::uint32_t a, std::uint32_t b, std::uint32_t base) {
+        const auto mask = ~((a - b) | (b - a));
+        c.set(0, mask);
+        c.s.wr<1>(guest::reg::xer_ca, mask == 0xffffffffu);
+        return base + std::uint32_t(std::int32_t(mask) >> 31);
+    };
+    const auto record = c.u32(fixture_row + fixture::side_record);
+    c.set(0, record);
+    c.compare_logical(0, record, 0);
+    if (record == 0) {
+        const auto first_club = c.u32(fixture_row + fixture::first_club);
+        c.set(4, first_club);
+        const auto side = c.u32(first_club + club::side_record);
+        c.set(0, side);
+        c.compare_logical(0, side, 0);
+        if (side == 0) return 3;
+        return pick(club_row, first_club, 2);
+    }
+    // r30 and r31 hold the club and the fixture across the call (the callee saves them).
+    c.set({{3, club_row}, {4, fixture_row}, {30, club_row}, {31, fixture_row}});
+    c.call(callee::club_is_inactive, 0x10462bdc);
+    const auto inactive = std::int8_t(c.r(3));
+    c.set(0, std::uint32_t(std::int32_t(inactive)));
+    c.compare(0, inactive, 0);  // extsb.
+    // The fixture's words are read again after the call, as the original does.
+    const auto first_club = c.u32(fixture_row + fixture::first_club);
+    if (inactive != 0) {
+        const auto fixture_record = c.u32(fixture_row + fixture::side_record);
+        const auto linked = c.u32(fixture_record + side_record::linked);
+        c.set({{3, fixture_record}, {4, linked}});
+        // Whether the linked record's key is the club's (+0x2c) word.
+        const auto keyed = [&](std::uint32_t club) {
+            c.compare_logical(0, linked, 0);
+            if (linked == 0) return false;
+            const auto key = c.u32(linked + side_record::key), own = c.u32(club + club::side_key);
+            c.set({{3, key}, {0, own}});
+            c.compare_logical(0, key, own);
+            return key == own;
+        };
+        if (keyed(club_row)) return 1;
+        c.compare_logical(0, first_club, club_row);
+        const auto other = first_club == club_row ? c.u32(fixture_row + fixture::second_club) : first_club;
+        c.set(5, other);
+        return keyed(other) ? 2 : 3;
+    }
+    c.set(4, first_club);
+    c.compare_logical(0, first_club, club_row);
+    const auto other = first_club == club_row ? c.u32(fixture_row + fixture::second_club) : first_club;
+    c.set(3, other);
+    const auto again = c.u32(fixture_row + fixture::side_record);
+    const auto own = c.u32(club_row + club::side_record);
+    c.set({{5, again}, {6, own}});
+    c.compare_logical(0, again, own);
+    if (again == own) {
+        const auto theirs = c.u32(other + club::side_record);
+        c.set(0, theirs);
+        c.compare_logical(0, again, theirs);
+        if (again == theirs) return pick(club_row, first_club, 2);
+        c.compare_logical(0, again, own);
+        return 1;
+    }
+    const auto theirs = c.u32(other + club::side_record);
+    return pick(again, theirs, 3);
+}
 }

@@ -42,6 +42,8 @@ routine and our first, 0x10462cd0. It loads no TOC slot, asserts nothing, has no
 seven callers are CLUB_SCREENS, PLAYER_SEARCH, PRINTOUTS and RECORD_UTILS (none in COMP_STATS or
 here). It takes a club and a fixture and returns 1..4, calling DATABASE.CPP's 0x100c7d00. The unit
 that ends up owning it (COMP_STATS's audit or this one) must pin it; AMBIGUOUS_NEIGHBOUR records it.
+Decided 2026-12-08: this unit claims it (CLAIMED), for its subject (a club's side of a fixture, as the unit's
+fixture queries); the code layout cannot tell. It stays outside MODULE, whose bounds are the proven unit's.
 
 Production: the routed blocks are the pilots and the blocks after them, the rest is not. native/comp_util_routines.inc
 (with its block files) lists each C++ routine with the digest of the original body it replaces (COMP_UTIL_ROUTINE
@@ -51,7 +53,8 @@ routes it, COMP_UTIL_DRAFT only runs it in the check tools); the generator hooks
 0x104647e0, 0x10464830, 0x10477cd0, 0x104777c0), interpolation (0x10476780), rating_sort (0x10477870, 0x10477b40),
 comp_screens_list (0x10477490), record_stream (0x10463be0, 0x10463dc0), fixture_log (0x10463990, 0x10463a90, 0x104770c0,
 0x10477270), random_shuffle (0x10462cd0, 0x10463000, 0x104635b0), round_codes (0x1046f1f0, 0x10476ec0) and round_text
-(0x10469bb0, 0x10476f40, 0x104768a0, 0x104769d0, 0x10469710, 0x104698c0) and result_headline (0x10464d00): all 35 of the 35. A block lands by adding its lines to the .inc; ROUTED in
+(0x10469bb0, 0x10476f40, 0x104768a0, 0x104769d0, 0x10469710, 0x104698c0) and result_headline (0x10464d00): all 35 of the 35,
+and the claimed neighbour 0x10462b80 (club_queries). A block lands by adding its lines to the .inc; ROUTED in
 tools/test_comp_util_audit.py pins the set.
 """
 import re
@@ -74,6 +77,9 @@ ROUTINES = (
 # The routine between COMP_STATS.CPP's last proven one and this unit's first, attributed to neither
 # (entry, end, instructions, digest; see the docstring).
 AMBIGUOUS_NEIGHBOUR = (0x10462b80, 0x10462cd0, 84, "4cb0450decf7fa1e")
+# Routines outside MODULE that this unit owns by decision (entry, end): the neighbour above.
+CLAIMED = (AMBIGUOUS_NEIGHBOUR[:2],)
+OWNED = tuple(sorted(CLAIMED + ROUTINES))
 ROUTINE = re.compile(r'COMP_UTIL_(ROUTINE|DRAFT)\(\s*(0x[0-9a-fA-F]+),\s*(0x[0-9a-fA-F]+),\s*([\w|]+(?: \| [\w]+)*),\s*"([0-9a-f]+)"')
 INCLUDE = re.compile(r'#include "(comp_util_routines_\w+\.inc)"')
 INCLUDES = ROOT / "native" / "comp_util_routines.inc"
@@ -99,7 +105,7 @@ def rewritten(path=INCLUDES, drafts=False):
     drafts also the COMP_UTIL_DRAFT ones, which only check tools run. Empty today."""
     found = sorted((int(entry, 16), int(end, 16), digest) for stage, entry, end, _, digest in
                    ROUTINE.findall(routine_lines(path)) if drafts or stage == "ROUTINE")
-    bounds = dict(ROUTINES)
+    bounds = dict(OWNED)
     for entry, end, _ in found:
         if bounds.get(entry) != end:
             raise ValueError(f"comp_util_routines.inc: {entry:x}-{end:x} is not a routine of COMP_UTIL.CPP")
@@ -115,7 +121,8 @@ COMP_UTIL_HOOKED = tuple(entry for entry, _, _ in rewritten(drafts=True))
 
 
 # Whether the generator requires every entry routed (COMP_UTIL_ROUTINE); False while an entry is still
-# unwritten or a draft. All 35 are routed since result_headline (0x10464d00).
+# unwritten or a draft. All 35 are routed since result_headline (0x10464d00), and the claimed neighbour 0x10462b80
+# since 2026-12-08.
 COMPLETE = True
 
 
@@ -123,8 +130,8 @@ def require_comp_util_index(db, path=INCLUDES, complete=None):
     """Every listed routine's original instructions are still the ones its C++ follows."""
     complete = COMPLETE if complete is None else complete
     registered = rewritten(path, drafts=True)
-    if complete and tuple((entry, end) for entry, end, _ in rewritten(path)) != ROUTINES:
-        raise ValueError("COMP_UTIL.CPP requires all 35 complete production entries")
+    if complete and tuple((entry, end) for entry, end, _ in rewritten(path)) != OWNED:
+        raise ValueError(f"COMP_UTIL.CPP requires all {len(OWNED)} complete production entries")
     for entry, end, expected in registered:
         body = routine_records(db, entry, end)
         if [r['address'] for r in body] != [a for a in range(entry, end, 4) if a not in UNREACHABLE]:
@@ -142,7 +149,7 @@ def comp_util_hook(address):
 def require_comp_util_hooks(page, instructions, code):
     """Each hooked entry on the page carries the hook once, before its first step; an unhooked entry carries none."""
     addresses = {r['address'] for r in instructions}
-    for entry, _ in ROUTINES:
+    for entry, _ in OWNED:
         if entry >> 12 != page or entry not in addresses:
             continue
         hook, step = comp_util_hook(entry), f's.step(0x{entry:x});'
@@ -166,14 +173,14 @@ def main():
                         help="print every entry alone (for cm-world-replay --census)")
     args = parser.parse_args()
     if args.list_entries:
-        for entry, _ in ROUTINES:
+        for entry, _ in OWNED:
             print(f"0x{entry:x}")
         return
     db = sqlite3.connect((args.export / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True)
     wanted = {int(e, 16) for e in args.entries}
     done = {entry for entry, _, _ in rewritten()}
     drafted = {entry for entry, _, _ in rewritten(drafts=True)} - done
-    for entry, end in ROUTINES:
+    for entry, end in OWNED:
         if wanted and entry not in wanted:
             continue
         records = routine_records(db, entry, end)
