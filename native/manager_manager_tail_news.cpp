@@ -4,6 +4,7 @@
 #include "manager_manager_tail.hpp"
 #include "manager_manager_assess_detail.hpp"
 #include "manager_manager_detail.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::manager_manager {
 using guest::Cpu;
@@ -16,7 +17,7 @@ constexpr std::uint32_t clear_message = 0x102bdf90, file_message = 0x102cc140,
                         file_message_b = 0x102cc280, file_message_c = 0x102cc400, apply_effect = 0x100e0410,
                         next_node = 0x10738e00, remove_node = 0x10738e60, append_record = 0x10738d10,
                         init_list = 0x10738c00, release_list = 0x10738c20, announce_prepare = 0x10191fd0,
-                        copy_bytes = 0x10717a10, search_moves = 0x1048b180;
+                        copy_bytes = 0x10717a10;  // FIX_MAN 0x1048b180: fix_man::call_copy_range_fixtures
 }
 // A person record (a manager): the club (+0x24) with its competition (+0x2c, whose id is at +0x68) and the three
 // record links (+0x28, +0x2c, +0x30: each record has its id at +0x20). A club record: its region link (+0x2c), its
@@ -114,9 +115,10 @@ std::uint32_t announce_move(Cpu& c, std::uint32_t list, std::uint32_t club) {
     // The search's two stack arguments (the ninth and tenth words) and its register arguments.
     c.put32(frame.at(args_a), 0xfffffffe);
     c.put32(frame.at(args_b), 1);
-    c.set({{3, c.u32(c.toc(toc_cell::search))}, {4, c.u16(date)}, {5, c.u16(date + 2)}, {6, c.u16(frame.at(second_copy))},
-           {7, year}, {8, c.u32(club)}, {9, frame.at(iterator)}, {10, 0xffffffff}});
-    c.call(callee::search_moves, 0x101c18fc);
+    const std::uint32_t object = c.u32(c.toc(toc_cell::search)), day = c.u16(date), day_year = c.u16(date + 2),
+                        end_day = c.u16(frame.at(second_copy)), id = c.u32(club), target = frame.at(iterator);
+    c.set({{3, object}, {4, day}, {5, day_year}, {6, end_day}, {7, year}, {8, id}, {9, target}, {10, 0xffffffff}});
+    fix_man::call_copy_range_fixtures(c, 0x101c18fc);
     std::uint32_t found = 0;
     if (c.i16(frame.at(iterator)) != 0) {
         c.put32(frame.at(iterator + 0xc), c.u32(frame.at(iterator + 4)));  // the cursor starts at the head

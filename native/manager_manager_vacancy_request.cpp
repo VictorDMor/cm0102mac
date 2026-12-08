@@ -5,6 +5,7 @@
 #include "manager_manager_review.hpp"
 #include "manager_manager_vacancy.hpp"
 #include "manager_manager_vacancy_detail.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::manager_manager {
 using guest::Cpu;
@@ -18,7 +19,7 @@ constexpr std::int32_t clubs_rows = -0x7ab4, searcher = -0x7a64, quarter = -0x7b
 namespace call {
 constexpr std::uint32_t array_new = 0x10773320, list_init = 0x10738c00, date_init = 0x10715880, list_free = 0x10738c20,
                         injured = 0x100c7d00, event = 0x106a15f0, club_state = 0x1014c2e0, scout_note = 0x10103510,
-                        scout_flag = 0x100f70a0, copy_a = 0x10717cb0, copy_b = 0x10717a10, search = 0x1048b180,
+                        scout_flag = 0x100f70a0, copy_a = 0x10717cb0, copy_b = 0x10717a10,
                         next_a = 0x10738e30, next_b = 0x10738e00, interest = 0x102d58c0, interest_byte = 0x102d5880,
                         club_field_a = 0x100c4400, club_field_b = 0x100c4cf0, interest_update = 0x102d51a0,
                         move_slot = 0x10191fd0, date_make = 0x107156b0, job_check = 0x102b7c70, person_find = 0x10082f20,
@@ -125,9 +126,9 @@ private:
     void search_moves(std::uint32_t p4, std::uint32_t p5, std::uint32_t p6, std::uint32_t p7, std::uint32_t back) {
         c.put32(frame.at(0x38), 0xfffffffe);
         c.put32(frame.at(0x3c), 1);
-        c.set({{3, c.u32(c.toc(cell::search))}, {4, p4}, {5, p5}, {6, p6}, {7, p7}, {8, c.u32(person)},
-               {9, frame.at(frame_list)}, {10, 0xffffffff}});
-        c.call(call::search, back);
+        const std::uint32_t object = c.u32(c.toc(cell::search)), id = c.u32(person), target = frame.at(frame_list);
+        c.set({{3, object}, {4, p4}, {5, p5}, {6, p6}, {7, p7}, {8, id}, {9, target}, {10, 0xffffffff}});
+        fix_man::call_copy_range_fixtures(c, back);
     }
     std::uint32_t search_object() const { return c.u32(c.toc(cell::search)); }
 
@@ -306,13 +307,19 @@ private:
         }
         c.set({{3, frame.at(frame_copy)}, {4, found}, {5, 0x50}});
         c.call(call::copy_move, 0x101bebd8);
-        c.set({{3, search_object()}, {4, found}});
-        c.call(call::move_remove, 0x101bebe8);
+        {
+            const auto object = search_object();
+            fix_man::call(c, call::move_remove, 0x101bebe8, {object, found}, [&] { return fix_man::remove_fixture(c, object, found); });
+        }
         answer(0, 0);
-        c.set({{3, search_object()}, {4, frame.at(frame_copy)}});
-        c.call(call::move_add, 0x101bec10);
-        c.set({{3, search_object()}, {4, frame.at(frame_copy)}, {5, 1}});
-        c.call(call::move_apply, 0x101bec24);
+        {
+            const auto object = search_object(), copy = frame.at(frame_copy);
+            fix_man::call(c, call::move_add, 0x101bec10, {object, copy}, [&] { fix_man::replan_fixture(c, object, copy); });
+        }
+        {
+            const auto object = search_object(), copy = frame.at(frame_copy);
+            fix_man::call(c, call::move_apply, 0x101bec24, {object, copy, 1}, [&] { return fix_man::schedule_fixture(c, object, copy, true); });
+        }
         file_vacancy_news(c, found, id, jobs);
         release(0x101bec60);
     }
