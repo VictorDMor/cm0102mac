@@ -2,6 +2,7 @@
 // to rest players (sets side+0x18 and side+0x1c from the two clubs' strength).
 #include "match_man_lineup_a.hpp"
 #include "match_man_lineup_a_detail.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::match_man {
 using namespace guest;
@@ -43,7 +44,7 @@ void ComputerLineup::assess_replacement() {
     c.put32(at(0x3c), 1);
     c.set({{3, c.u32(c.toc(-0x7a60))}, {4, r16 & 0xffff}, {5, r17}, {6, c.u16(at(0xd0))}, {7, c.u16(at(0xd2))},
            {8, c.u32(club())}, {9, at(0x130)}, {10, 0xffffffff}});
-    c.call(0x1048b180, 0x102070fc);
+    fix_man::call_copy_range_fixtures(c, 0x102070fc);
     if (compare(c, std::int32_t(c.r(3) & 0xffff)) == 0) return;
     // r6 as the scan left it: only the same-reference branch below keeps it up to the call at 0x102072a8.
     const auto scan_r6 = c.r(6);

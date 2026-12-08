@@ -4,6 +4,7 @@
 // calls (0x103cb0b0, 0x103c7690).
 #include "tactics_screens_build.hpp"
 #include "tactics_leaves.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::tactics_screens::build {
 using guest::Cpu;
@@ -193,7 +194,7 @@ std::uint32_t construct(Cpu& c, std::uint32_t screen, std::uint32_t club, std::u
             c.put32(frame.at(0x3c), future);
             c.set({{3, c.u32(c.toc(fixtures_slot))}, {4, from_year & 0xffff}, {5, from_day}, {6, to_year}, {7, to_day},
                    {8, club_id()}, {9, fixtures}, {10, 0xffffffffu}});
-            c.call(0x1048b180, 0x103c5100);
+            fix_man::call_copy_range_fixtures(c, 0x103c5100);
         } else {
             shifted(0x40, 0x103c5138);
             to_day = day(frame.at(0x40));
@@ -208,7 +209,7 @@ std::uint32_t construct(Cpu& c, std::uint32_t screen, std::uint32_t club, std::u
             c.put32(frame.at(0x3c), future);
             c.set({{3, c.u32(c.toc(fixtures_slot))}, {4, from_year & 0xffff}, {5, from_day}, {6, to_year}, {7, to_day},
                    {8, club_id()}, {9, fixtures}, {10, 0xffffffffu}});
-            c.call(0x1048b180, 0x103c51bc);
+            fix_man::call_copy_range_fixtures(c, 0x103c51bc);
             c.set(4, c.r(3));
         }
         c.set(3, fixtures);

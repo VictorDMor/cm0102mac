@@ -11,6 +11,7 @@
 // sp+0x240 (0x1074b7c0).
 #include "tactics_screens_main.hpp"
 #include "tactics_leaves.hpp"
+#include "fix_man.hpp"
 #include <array>
 #include <bit>
 #include <cmath>
@@ -807,7 +808,7 @@ std::optional<std::uint32_t> Handler::opposition() {
         put(0x3c, word(0x700));
         c.set({{3, c.u32(c.toc(-0x7a60))}, {4, c.r(15)}, {5, c.r(13)}, {6, word(0x6f8)}, {7, word(0x6f4)},
                {8, c.u32(club)}, {9, list}, {10, 0xffffffffu}});
-        call(0x1048b180, 0x103bcd70);
+        fix_man::call_copy_range_fixtures(c, 0x103bcd70);
     } else {
         const auto national = c.u8(at(0x55));
         if (std::int8_t(national)) {
@@ -829,7 +830,7 @@ std::optional<std::uint32_t> Handler::opposition() {
         put(0x3c, sext8(word(0x708)));
         c.set({{3, c.u32(c.toc(-0x7a60))}, {4, day}, {5, c.r(15)}, {6, c.r(13)}, {7, c.r(14)}, {8, c.u32(club)},
                {9, list}, {10, 0xffffffffu}});
-        call(0x1048b180, 0x103bce44);
+        fix_man::call_copy_range_fixtures(c, 0x103bce44);
         c.set(4, c.r(3));
     }
     // Opens the tactics of the first fixture's opponent the game can show.

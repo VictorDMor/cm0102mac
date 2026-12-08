@@ -1,4 +1,5 @@
 #include "nation_awards_detail.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::nation_awards {
 using namespace detail;
@@ -47,8 +48,9 @@ void select_recent_team(Cpu& c,std::uint32_t competition,std::uint32_t award) {
         leave(c,{{4,c.u8(frame.at(0x6c))},{3,0xfffffffe},{6,c.u16(frame.at(0x6a))},
                  {5,std::uint32_t(c.i16(frame.at(0x68)))},{9,frame.at(0xa8)},{8,missing},{10,competition}});
         date_copy(c,frame.at(0x90),frame.at(0x68)); c.put32(frame.at(0x38),0xfffffffe); c.put32(frame.at(0x3c),missing);
-        p.call(0x1048b180,0x104466b8,{indirect(c,-0x7a60),c.u16(frame.at(0x90)),c.u16(frame.at(0x92)),
-                                    c.u16(frame.at(0x98)),c.u16(frame.at(0x9a))});
+        c.set({{3,indirect(c,-0x7a60)},{4,c.u16(frame.at(0x90))},{5,c.u16(frame.at(0x92))},{6,c.u16(frame.at(0x98))},
+               {7,c.u16(frame.at(0x9a))}});
+        fix_man::call_copy_range_fixtures(c,0x104466b8);
         if (compare_logical(c,c.r(3)&0xffff,1)>0) {
             c.put32(frame.at(0xb4),c.u32(frame.at(0xac))); c.set(24,c.r(20)*12); c.set(16,0);
             while (true) {

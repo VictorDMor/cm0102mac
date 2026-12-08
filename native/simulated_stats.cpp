@@ -2,6 +2,7 @@
 #include "guest_values.hpp"
 #include "guest_range_sampler.hpp"
 #include "simulated_stats_detail.hpp"
+#include "fix_man.hpp"
 #include "routine_check.hpp"
 #include "match_day_driver.hpp"
 #include "play_stretch.hpp"
@@ -991,7 +992,7 @@ void assess_stats_clubs(StatsUpdate& update) {
         c.set(3, c.u32(c.r(3)));
         c.set(7, c.u16(c.sp() + 0x42));
         c.set(6, c.r(0) & 0xffff);
-        c.call(0x1048b180, 0x103716f4);
+        fix_man::call_copy_range_fixtures(c, 0x103716f4);
         block(c, 0x103716f4, 2);
         bool available = record_value(c, 0, std::int32_t(c.r(3) & 0xffff)) == 0;
         if (available) {

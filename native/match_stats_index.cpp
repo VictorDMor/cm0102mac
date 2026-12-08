@@ -11,6 +11,7 @@
 // leaves them, by setting each register where the original does.
 #include "match_stats.hpp"
 #include "match_stats_detail.hpp"
+#include "fix_man.hpp"
 #include "guest_values.hpp"
 
 namespace cm::aot::match_stats {
@@ -148,7 +149,7 @@ std::uint32_t find_fixture(Cpu& c, std::uint32_t index_at, std::int32_t n, std::
            {10, 0xffffffffu}});
     c.put32(frame.at(0x38), 0xfffffffeu);
     c.put32(frame.at(0x3c), 0xffffffffu);
-    c.call(routine::fixture_list, 0x1029f75c);
+    fix_man::call_copy_range_fixtures(c, 0x1029f75c);
     // The iterator's state word 0x5c takes the value of 0x54 before the walk.
     c.put32(frame.at(0x5c), c.u32(frame.at(0x54)));
     for (;;) {
