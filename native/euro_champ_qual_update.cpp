@@ -71,7 +71,9 @@ std::uint32_t update(Cpu& c,std::uint32_t object,std::uint32_t date,std::uint32_
         p.call(0x10775170,0x104fdf58,{c.u32(object+0xec)});
         c.set(3,0); c.put32(object+0xec,0); c.put32(object+0xf0,0); c.put8(object+0x45,1);
     } else {
-        p.call(0x1048d460,0x104fdf88,{c.u32(c.toc(-0x7a60)),f.at(0xbc),c.u32(c.u32(object+4))});
+        const auto manager=c.u32(c.toc(-0x7a60)), date_cell=f.at(0xbc), competition=c.u32(c.u32(object+4));
+        c.set({{3,manager},{4,date_cell},{5,competition}});
+        fix_man::call(c,0x1048d460,0x104fdf88,[&]{ return fix_man::date_has_competition(c,date_cell,competition); });
         if(compare(c,std::int8_t(c.r(3)))!=0) { enter(c,0x104fdf98,{object}); refresh_dates(c,object); }
     }
     return p.call(0x104a1540,0x104fdfa8,{object,date,active});

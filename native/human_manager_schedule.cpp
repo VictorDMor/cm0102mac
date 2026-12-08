@@ -2,6 +2,7 @@
 #include "human_manager_schedule.hpp"
 #include "database_records.hpp"
 #include "date.hpp"
+#include "fix_man.hpp"
 #include "human_manager_detail.hpp"
 #include "human_manager_records.hpp"
 #include "news.hpp"
@@ -235,8 +236,9 @@ std::uint32_t booking_is_free(Cpu& c, std::uint32_t /*humans*/, std::uint32_t ro
         c.set(26, list);
         c.link(0x10149b20);
         date::from_day_and_year(c, frame.at(0x38), std::uint32_t(std::int32_t(c.i16(row + row::day))), c.u16(row + row::year));
-        const auto fixtures = invoke(c, routine::fixture_list, 0x10149b34,
-                                     {c.u32(lists_cell), c.r(3), c.u8(row + row::season), list});
+        const auto day = c.r(3), slot = std::uint32_t(c.u8(row + row::season));
+        c.set({{3, c.u32(lists_cell)}, {4, day}, {5, slot}, {6, list}});
+        const auto fixtures = fix_man::call(c, routine::fixture_list, 0x10149b34, [&] { return fix_man::list_at_date(c, day, slot, list); });
         c.set(25, fixtures);
         if (!fixtures) continue;
         c.put32(fixtures + 0xc, c.u32(fixtures + 4));

@@ -51,7 +51,11 @@ void insert_fixture(Cpu& c,std::uint32_t object,std::uint32_t phase,std::uint32_
     if(cmp==0) { c.set(4,signed_half(c.u16(f.at(0x40)))); future=c.i16(f.at(0x40))>c.i16(f.at(0x38)); }
     compare(c,future?1:0);
     if(future) { c.put8(f.at(0xdb),0xff); c.put8(f.at(0xdc),0xff); }
-    p.call(0x104888f0,0x1050261c,{c.u32(c.toc(-0x7a60)),f.at(0x98),1});
+    {
+        const auto manager=c.u32(c.toc(-0x7a60)), fixture=f.at(0x98);
+        c.set({{3,manager},{4,fixture},{5,1}});
+        fix_man::call(c,0x104888f0,0x1050261c,[&]{ return fix_man::schedule_fixture(c,manager,fixture,true); });
+    }
     if(compare(c,c.i8(f.at(0xdb)),-1)!=0) {
         leave(c,{{3,object},{4,f.at(0x98)},{5,0}}); p.virtual_call(object,0xc,0x10502644);
         const auto actual_stage=c.i8(f.at(0xda));

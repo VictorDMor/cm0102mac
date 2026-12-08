@@ -2,6 +2,7 @@
 // run every day: the fixed day's club moves and the accounts' sanity range (finance_daily.hpp).
 #include "finance_daily.hpp"
 #include "finance_detail.hpp"
+#include "fix_man.hpp"
 #include <stdexcept>
 
 namespace cm::aot::finance {
@@ -17,7 +18,7 @@ constexpr std::uint32_t season_day_maker = 0x107156f0, next_day = 0x10717890, mo
 constexpr std::uint32_t refresh_account = 0x100f4f80, charge_clubs = 0x100fa1f0, pending_deal = 0x100f9d80,
                         settle_deal = 0x100f7270, place_club = 0x101030c0;
 constexpr std::uint32_t list_start = 0x10738c00, list_next = 0x10738e00, list_end = 0x10738c20,
-                        list_find = 0x1048b180, list_remove = 0x1048a140, list_insert = 0x104888f0;
+                        list_remove = 0x1048a140, list_insert = 0x104888f0;  // and 0x1048b180 (fix_man::call_copy_range_fixtures)
 constexpr std::uint32_t row_size = 0x50;
 constexpr std::uint32_t row_name = 0x18, row_money = 0x04;
 constexpr std::uint32_t first_name_at = 0x162, second_name_at = 0x169;  // in the unit's string pool
@@ -93,8 +94,11 @@ void Pass::follow_list_entries(std::uint32_t iterator, std::uint32_t cell, std::
     c.put32(frame.at(0x38), 0xfffffffe);  // the stack arguments of 0x1048b180
     c.put32(frame.at(0x3c), 0xffffffff);
     const std::uint32_t low = c.u16(date + 2);
-    invoke(c, list_find, back_find, {c.u32(c.r(20)), c.u16(date), low, 0xc8, (low + 1) & 0xffff,
-                                     c.u32(c.toc(std::int32_t(cell))), it, 0xffffffff});
+    {
+        const std::uint32_t manager = c.u32(c.r(20)), day = c.u16(date), club = c.u32(c.toc(std::int32_t(cell)));
+        c.set({{3, manager}, {4, day}, {5, low}, {6, 0xc8}, {7, (low + 1) & 0xffff}, {8, club}, {9, it}, {10, 0xffffffff}});
+        fix_man::call_copy_range_fixtures(c, back_find);
+    }
     c.put32(frame.at(std::int32_t(iterator) + 0xc), c.u32(frame.at(std::int32_t(iterator) + 4)));
     Held<EntryReg> entry(c);
     for (;;) {
@@ -102,10 +106,18 @@ void Pass::follow_list_entries(std::uint32_t iterator, std::uint32_t cell, std::
         if (std::uint32_t(entry) == 0) break;
         const auto club_at = c.r(ClubReg);
         if (c.u32(entry + 0x1c) == club_at) {
-            invoke(c, list_remove, back_remove, {c.u32(c.r(20)), entry});
+            {
+                const std::uint32_t manager = c.u32(c.r(20)), fixture = entry;
+                c.set({{3, manager}, {4, fixture}});
+                fix_man::call(c, list_remove, back_remove, [&] { return fix_man::remove_fixture(c, manager, fixture); });
+            }
             c.put32(entry + 0x18, c.u32(club_at + club::ground));
             c.put32(entry + 4, c.u32(c.u32(club_at + club::ground)));
-            invoke(c, list_insert, back_insert, {c.u32(c.r(20)), entry, 1});
+            {
+                const std::uint32_t manager = c.u32(c.r(20)), fixture = entry;
+                c.set({{3, manager}, {4, fixture}, {5, 1}});
+                fix_man::call(c, list_insert, back_insert, [&] { return fix_man::schedule_fixture(c, manager, fixture, true); });
+            }
         }
     }
     invoke(c, list_end, back_done, {it, 0xffffffff});

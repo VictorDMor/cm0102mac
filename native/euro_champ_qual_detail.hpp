@@ -1,5 +1,6 @@
 #pragma once
 #include "euro_champ_qual.hpp"
+#include "fix_man.hpp"
 #include "guest_values.hpp"
 namespace cm::aot::euro_champ_qual::detail {
 using namespace guest;
