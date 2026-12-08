@@ -5,6 +5,7 @@
 // fields and records. Field meanings come from how this module and its derived leagues use them;
 // "(inferred)" marks a name no reader has confirmed.
 #include "comp_detail.hpp"
+#include "fix_man.hpp"
 #include "league_base.hpp"
 #include <array>
 

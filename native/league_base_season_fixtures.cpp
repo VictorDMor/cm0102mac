@@ -93,10 +93,12 @@ void schedule_fixtures(Cpu& c, std::uint32_t league_object, std::uint32_t date_a
     // The list the fixture manager's candidates are read from. A search answering 0 empties it.
     h.publish();
     invoke(c, entry::list_start, 0x104a29bc, {at(local::iterator)});
-    const auto found = invoke(c, entry::find_fixture, 0x104a29e8,
-                              {manager(), c.u16(date_argument + 2), c.u16(date_argument), c.u8(row + 4),
-                               c.u32(c.u32(league_object + field::record)), 0xffffffffu, c.u8(league_object + field::owner),
-                               at(local::iterator)});
+    const std::uint32_t object = manager(), at_year = c.u16(date_argument + 2), at_day = c.u16(date_argument), slot = c.u8(row + 4),
+                        competition_id = c.u32(c.u32(league_object + field::record)), stage = c.u8(league_object + field::owner),
+                        target = at(local::iterator);
+    const auto found = fix_man::call(c, entry::find_fixture, 0x104a29e8, {object, at_year, at_day, slot, competition_id, 0xffffffffu, stage, target}, [&] {
+        return fix_man::copy_day_fixtures(c, object, at_year, at_day, slot, competition_id, 0xffffffffu, stage, target);
+    });
     // The original's `bge` after the record form `rlwinm.` of the result's low half can only take its branch, so
     // the assertion block after 0x104a2a00 (line 0xba0, 0x104a2a04..0x104a2a64) is dead code.
     if ((found & 0xffff) == 0) {
@@ -230,9 +232,10 @@ void schedule_fixtures(Cpu& c, std::uint32_t league_object, std::uint32_t date_a
                     c.put32(at(0x38), 0xfffffffeu);
                     c.put32(at(0x3c), 0xffffffffu);
                     h.publish();
-                    return (invoke(c, entry::date_blocked, back,
-                                   {manager(), c.u16(at(local::from)), c.u16(at(local::from + 2)), c.u16(at(local::to)),
-                                    c.u16(at(local::to + 2)), c.u32(club), 0, 0xffffffffu}) & 0xffff) != 0;
+                    const std::uint32_t object = manager(), day = c.u16(at(local::from)), year = c.u16(at(local::from + 2)),
+                                        end_day = c.u16(at(local::to)), end_year = c.u16(at(local::to + 2)), id = c.u32(club);
+                    c.set({{3, object}, {4, day}, {5, year}, {6, end_day}, {7, end_year}, {8, id}, {9, 0}, {10, 0xffffffffu}});
+                    return (fix_man::call_copy_range_fixtures(c, back) & 0xffff) != 0;
                 };
                 if (blocked(c.u32(candidate + node::home_club), 0x104a2fd0) || blocked(c.u32(candidate + node::away_club), 0x104a3020)) {
                     strength = 0;
@@ -268,14 +271,20 @@ void schedule_fixtures(Cpu& c, std::uint32_t league_object, std::uint32_t date_a
             invoke(c, entry::news_file, 0x104a3298, {c.u32(h.v[13]), item, c.u32(at(0x128))});
             invoke(c, entry::news_file, 0x104a32a8, {c.u32(h.v[13]), item, c.u32(at(0x12c))});
         }
-        invoke(c, entry::remove_fixture, 0x104a32b4, {manager(), copy_at});
+        {
+            const auto object = manager();
+            fix_man::call(c, entry::remove_fixture, 0x104a32b4, {object, copy_at}, [&] { return fix_man::remove_fixture(c, object, copy_at); });
+        }
         c.put16(at(0x136), c.u16(at(local::latest)));
         c.put16(at(0x134), c.u16(at(local::latest + 2)));
         c.put8(at(0x14b), c.u8(slot_at + 0xd));
         c.put8(at(0x147), c.u8(slot_at + 0xe));
         invoke(c, entry::file_fixture, 0x104a32ec,
                {c.u32(c.toc(slot::fixture_cell)), c.u32(slot_at + 8), copy_at, c.u32(league_object + field::owner_word)});
-        invoke(c, entry::add_fixture, 0x104a32fc, {manager(), copy_at, 1});
+        {
+            const auto object = manager();
+            fix_man::call(c, entry::add_fixture, 0x104a32fc, {object, copy_at, 1}, [&] { return fix_man::schedule_fixture(c, object, copy_at, true); });
+        }
         c.put8(slot_at + 0xe, 0xff);
         invoke(c, entry::list_remove, 0x104a3310, {at(local::iterator), h.v[18]});
     }

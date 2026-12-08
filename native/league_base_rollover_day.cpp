@@ -170,9 +170,13 @@ void announce_pairings(Cpu& c, std::uint32_t league, std::uint32_t seen) {
                     c.put32(frame.at(0x58), c.u8(league + competition::owner));
                     c.put32(frame.at(0x5c), 0xffffffffu);
                     c.put32(frame.at(0x60), 1);
-                    const auto drawn = invoke(c, 0x1048b4e0, 0x104a0c64,
-                                              {c.u32(lookup_cell), frame.at(0x6a), frame.at(0x6c), frame.at(0x68), 1,
-                                               c.u32(c.u32(league + competition::record)), 0xffffffffu, 0xffffffffu});
+                    const auto manager = c.u32(lookup_cell), competition_id = c.u32(c.u32(league + competition::record));
+                    c.set({{3, manager}, {4, frame.at(0x6a)}, {5, frame.at(0x6c)}, {6, frame.at(0x68)}, {7, 1}, {8, competition_id},
+                           {9, 0xffffffffu}, {10, 0xffffffffu}});
+                    const auto drawn = fix_man::call(c, 0x1048b4e0, 0x104a0c64, [&] {
+                        return fix_man::club_neighbour_fixture(c, manager, frame.at(0x6a), frame.at(0x6c), frame.at(0x68), 1, competition_id,
+                                                               0xffffffffu, 0xffffffffu, fix_man::neighbour_filters(c, c.sp()));
+                    });
                     if ((drawn & 0xffff) == 3) {
                         std::uint32_t slot = 3;
                         c.set(24, slot);

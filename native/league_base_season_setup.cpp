@@ -259,7 +259,11 @@ bool set_up(Cpu& c, std::uint32_t league_object) {
                 c.put8(at(fixture::round_kind), c.u8(base + offset + 4));
                 put_flag(0x10, std::int32_t(c.i16(at(fixture::round_number))) == std::int32_t(c.i16(league_object + field::schedule_count)) - 1 ||
                                    c.i8(base + offset + 0xe) == 4);
-                invoke(c, entry::add_fixture, 0x104a054c, {c.u32(h.v[24]), at(fixture::competition), 1});
+                {
+                    const auto manager = c.u32(h.v[24]), match = at(fixture::competition);
+                    fix_man::call(c, entry::add_fixture, 0x104a054c, {manager, match, 1},
+                                  [&] { return fix_man::schedule_fixture(c, manager, match, true); });
+                }
             }
         }
         if (const auto array = c.u32(league_object + field::preset_fixtures))
@@ -351,7 +355,11 @@ bool set_up(Cpu& c, std::uint32_t league_object) {
                 c.put16(at(fixture::season_day), c.u16(base + scaled));
                 c.put8(at(fixture::round_kind), c.u8(base + scaled + 4));
                 put_flag(0x10, std::int32_t(c.i16(at(fixture::round_number))) == std::int32_t(c.i16(league_object + field::schedule_count)) - 1);
-                invoke(c, entry::add_fixture, 0x104a09d8, {c.u32(h.v[24]), at(fixture::competition), 1});
+                {
+                    const auto manager = c.u32(h.v[24]), match = at(fixture::competition);
+                    fix_man::call(c, entry::add_fixture, 0x104a09d8, {manager, match, 1},
+                                  [&] { return fix_man::schedule_fixture(c, manager, match, true); });
+                }
             }
         }
     }
