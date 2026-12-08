@@ -1,4 +1,5 @@
 #include "news_action_detail.hpp"
+#include "fix_man.hpp"
 #include "news_random.hpp"
 #include "guest_fpu.hpp"
 
@@ -100,8 +101,9 @@ void Effects::national_selection() const {
     const std::array<std::uint32_t,11> arguments{c.u32(club),0xffffffff,0,0xffffffff,0xffffffff,
         1,frame.at(0xa4),2,0xfffffffe,1,1};
     for(unsigned n=0;n<arguments.size();++n)c.put32(frame.at(0x38+n*4),arguments[n]);
-    program.call(0x1048b4e0,0x102c8c08,{c.u32(c.toc(-0x7a60)),frame.at(0x6c),frame.at(0x6e),
-        frame.at(0x68),1,0xffffffff,0xffffffff,0xffffffff});
+    c.set({{3,c.u32(c.toc(-0x7a60))},{4,frame.at(0x6c)},{5,frame.at(0x6e)},{6,frame.at(0x68)},{7,1},{8,0xffffffff},
+           {9,0xffffffff},{10,0xffffffff}});
+    fix_man::call_club_neighbour_fixture(c,0x102c8c08);
     if(compare(c,c.i16(frame.at(0xa4)))==0) {
         assertion(c,frame,0x102c8c28,0xb4,0x84,0x198b); c.set(4,c.toc(slot::success));
         program.call(0x10738c20,0x102c8c74,{frame.at(0xa4),0xffffffff}); return;

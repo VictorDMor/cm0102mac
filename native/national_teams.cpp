@@ -1,6 +1,7 @@
 #include "national_teams_adapter.hpp"
 #include "guest_abi.hpp"
 #include "guest_saved_registers.hpp"
+#include "fix_man.hpp"
 #include "routine_check.hpp"
 
 #include <array>
@@ -1323,7 +1324,7 @@ bool fixture_conflict(const DutyQuery& q, std::uint32_t national_team) {
     c.set({{4, std::uint16_t(lower_day)}, {6, std::uint16_t(upper_day)}});
     c.set(3, c.u32(fixture_slot));
     c.set(8, c.u32(national_team));
-    c.call(0x1048b180, 0x102b7dd0);
+    fix_man::call_copy_range_fixtures(c, 0x102b7dd0);
 
     block(c, 0x102b7dd0, 2);
     const auto count = std::uint16_t(c.r(3));
@@ -3768,9 +3769,10 @@ void mark_fixture_group(Cpu& c, std::uint32_t calendar, std::uint32_t group, std
         block(c, 0x102ba8a4, 5);
         c.set(3, c.u32(fixtures));
         c.set(4, date);
-        c.set(6, c.u8(group + 0x14));
+        const std::uint32_t kind = c.u8(group + 0x14);
+        c.set(6, kind);
         c.set(5, slot);
-        c.call(0x1048d420, 0x102ba8b8);
+        fix_man::call(c, 0x1048d420, 0x102ba8b8, [&] { return fix_man::list_at_date(c, date, slot, kind); });
         block(c, 0x102ba8b8, 2);
         if (record_nonzero_pointer(c, 23)) {
             const auto list = c.r(23);
@@ -4084,9 +4086,10 @@ void apply_fixture_marks(Cpu& c) {
                 block(c, 0x102bac78, 5);
                 c.set(0, c.u32(clubs));
                 c.set(5, date);
-                c.set(3, c.u32(fixtures));
-                c.set(4, c.r(0) + unsigned(club) * 0x248);
-                c.call(0x1048a020, 0x102bac8c);
+                const auto manager = c.u32(fixtures), record = c.r(0) + unsigned(club) * 0x248;
+                c.set(3, manager);
+                c.set(4, record);
+                fix_man::call(c, 0x1048a020, 0x102bac8c, [&] { fix_man::readd_club_fixtures(c, manager, record, date); });
             }
         }
         block(c, 0x102bac8c, 3);
