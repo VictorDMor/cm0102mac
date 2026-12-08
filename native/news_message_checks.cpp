@@ -80,6 +80,9 @@ bool probe(State& s) {
     else if(target==0x100cb590){cstring(c,c.r(6),"player");c.set(3,1);}
     else if(target==0x100cbde0)c.set(3,active.person_exists);
     else if(target==0x1018c2f0)c.set(3,active.replacement_injury);
+    // INJURY 0x1018c180, the class byte of an injury type (r4): the messages branch on class 0 and 12, so the type picks one
+    // of 0, 12 and 3.
+    else if(target==0x1018c180){const auto type=unsigned(std::int8_t(c.r(4))+128);c.set(3,type%3==0?0u:type%3==1?12u:3u);}
     else if(target==0x1018d140)c.set(3,(c.r(4)&3)+1);
     else if(target==0x1018c560){cstring(c,c.r(5),"injury");c.set(3,1);}
     else if(target==0x1030e880){cstring(c,c.r(4),"duration");c.set(3,1);}

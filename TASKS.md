@@ -23,10 +23,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 - [ ] No capture reaches 0x1048aea0, 0x1048d460, 0x1048d650, 0x1048a020, the allocation-failure assertions or code 0x15
   of the clash checks: synthetic calls only. date_has_stadium_fixture keeps its kinds natively (the original fills 11 bytes
   at sp+0x38): no reader is known.
-- [ ] Known failure, not caused by the direct FIX_MAN calls (2026-12-08): `news_equivalence` fails 1,082 message cases of
-  type 2000, original and rewrite alike stopping at "Unscripted NEWS message helper 0x1018c180" (INJURY's category read,
-  reached from news_message_injuries.cpp; cause not traced). Its action, queue, fixture and storage
-  comparisons pass. Not confirmed against a build without this change (that needs a full cm-news-checks rebuild).
 
 ## COMP_STATS.CPP (done 2026-12-08: 68/68 in production; what stays open)
 
