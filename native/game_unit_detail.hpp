@@ -3,6 +3,7 @@
 // from how this module and its callers use them; "(inferred)" marks a name no reader has confirmed. The person record is the
 // game database's (database_detail.hpp).
 #include "database_detail.hpp"
+#include "fix_man.hpp"
 #include "game_unit.hpp"
 #include "guest_fpu.hpp"
 #include <array>

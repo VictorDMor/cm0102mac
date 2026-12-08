@@ -162,7 +162,11 @@ void notify_competitions(Cpu& c, std::uint32_t flag) {
         c.set(2, c.u32(c.sp() + 0x14));
     }
     k.sync();
-    if (std::int8_t(flag) != 0) invoke(c, dependency::fixture_manager_step, 0x1011b6f8, {cell(c, toc::fixture_manager)});
+    if (std::int8_t(flag) != 0) {
+        const auto manager = cell(c, toc::fixture_manager);
+        c.set(3, manager);
+        fix_man::call(c, dependency::fixture_manager_step, 0x1011b6f8, [&] { fix_man::daily_pass(c, manager); });
+    }
 }
 
 void rescale_club_reputations(Cpu& c) {

@@ -73,7 +73,10 @@ void run_game_loop(Cpu& c) {
     for (;;) {
         // The fixture manager learns each new year.
         if (c.u16(frame.at(0x68)) != c.u16(date + date_layout::year)) {
-            call(0x10488590, 0x1011960c, {cell(c, toc::fixture_manager), c.u16(date + date_layout::year)});
+            const auto manager = cell(c, toc::fixture_manager), year = std::uint32_t(c.u16(date + date_layout::year));
+            k.sync();
+            c.set({{3, manager}, {4, year}});
+            fix_man::call(c, 0x10488590, 0x1011960c, [&] { return fix_man::season_retarget(c, manager, year); });
             c.put16(frame.at(0x68), c.u16(date + date_layout::year));
         }
         // The human managers' screen requests: while the object has any, every manager with a request is shown (r15 the manager) and the screens run.

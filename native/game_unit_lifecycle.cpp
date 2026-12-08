@@ -116,14 +116,22 @@ void play_days(Cpu& c) {
     c.set(6, std::uint32_t(sext16(c.u16(target + date_layout::day))));  // `lha r6,0(r30)`: the first fixture-manager call reads it
     while (date_before(c, date, target)) {
         if ((k[19] & 0xffff) != c.u16(date + date_layout::year)) {
-            call(0x10488590, 0x1011913c, {c.u32(k[29]), c.u16(date + date_layout::year)});
+            const auto manager = c.u32(k[29]), year = std::uint32_t(c.u16(date + date_layout::year));
+            k.sync();
+            c.set({{3, manager}, {4, year}});
+            fix_man::call(c, 0x10488590, 0x1011913c, [&] { return fix_man::season_retarget(c, manager, year); });
             k[19] = c.u16(date + date_layout::year);
         }
         k[15] = call(0x10773520, 0x10119148, {0x3c});
         if (k[15] != 0) call(0x101cb060, 0x10119164, {k[15], date, std::uint32_t(sext8(c.u8(k[28])))});
         c.put32(k[27], k[15]);
         call(0x101cb9d0, 0x10119170, {c.u32(k[27])});
-        call(0x10489280, 0x10119178, {c.u32(k[29])});
+        {
+            const auto manager = c.u32(k[29]);
+            k.sync();
+            c.set(3, manager);
+            fix_man::call(c, 0x10489280, 0x10119178, [&] { fix_man::daily_pass(c, manager); });
+        }
         call(0x103868c0, 0x10119188, {cell(c, -0x7b48), date});
         k.sync();
         enter(c, 0x10119190, {0});
