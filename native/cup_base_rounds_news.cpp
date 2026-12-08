@@ -51,7 +51,9 @@ void draw_news(Cpu& c, std::uint32_t cup, std::uint32_t date, std::uint32_t roun
     o.v[4] = c.u16(o.v[22] + 2);
     o.v[7] = c.u32(o.v[7]);
     o.v[9] = c.u8(cup + 0x44);
-    const auto gathered = o.call(0x1048a2a0, 0x10481f50, {o.v[3], o.v[4], o.v[5], o.v[6], o.v[7], o.v[8], o.v[9], o.v[10]});
+    const auto gathered = o.fixtures(0x1048a2a0, 0x10481f50, {o.v[3], o.v[4], o.v[5], o.v[6], o.v[7], o.v[8], o.v[9], o.v[10]}, [&] {
+        return fix_man::copy_day_fixtures(c, o.v[3], o.v[4], o.v[5], o.v[6], o.v[7], o.v[8], o.v[9], o.v[10]);
+    });
     // 0x10481f68..0x10481fcc (the assertion of source line 0x1018, then the iterator's close) never runs: its `bge` follows the
     // record form `rlwinm.` of a zero-extended halfword, whose result cannot be negative, so it is always taken.
     if ((gathered & 0xffff) == 0) {
@@ -172,7 +174,10 @@ void draw_news(Cpu& c, std::uint32_t cup, std::uint32_t date, std::uint32_t roun
                 file(grant, c.u32(copy + 0x1c), 0x104823a8);
                 file(grant, c.u32(copy + 0x20), 0x104823b8);
             }
-            o.call(0x1048a140, 0x104823c4, {c.u32(o.v[25]), copy});
+            {
+                const auto manager = c.u32(o.v[25]);
+                o.fixtures(0x1048a140, 0x104823c4, {manager, copy}, [&] { return fix_man::remove_fixture(c, manager, copy); });
+            }
             c.put16(copy + fixture::day, c.u16(when));
             c.put16(copy + fixture::year, c.u16(frame.at(0x3a)));
             o.v[3] = round * round_row::size + o.v[22];
@@ -187,7 +192,10 @@ void draw_news(Cpu& c, std::uint32_t cup, std::uint32_t date, std::uint32_t roun
             o.v[4] = c.u32(o.v[7] + round * round_row::size + o.v[22] + 0x28);
             o.v[6] = c.u32(cup + competition::word_24);
             o.call(0x104aff20, 0x10482410, {o.v[3], o.v[4], copy, o.v[6]});
-            o.call(0x104888f0, 0x10482420, {c.u32(o.v[25]), copy, 1});
+            {
+                const auto manager = c.u32(o.v[25]);
+                o.fixtures(0x104888f0, 0x10482420, {manager, copy, 1}, [&] { return fix_man::schedule_fixture(c, manager, copy, true); });
+            }
             o.call(callee::free_object, 0x10482428, {o.v[29]});
             o.v[3] = c.u32(o.v[27]);
             if (c.u32(o.v[3] + (o.v[23] << 2)) == 0) {

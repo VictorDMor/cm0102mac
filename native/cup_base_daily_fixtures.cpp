@@ -1,10 +1,11 @@
-// CUP.CPP, block `daily`: a round's fixtures looked up in the fixture manager (FIX_MAN.CPP 0x1048aea0, still
-// generated: eight register arguments and four stack words at sp+0x38, the last three -1) for the screens (0x1047bbb0)
+// CUP.CPP, block `daily`: a round's fixtures looked up in the fixture manager (FIX_MAN.CPP 0x1048aea0, called
+// directly: eight register arguments and four stack words at sp+0x38, the last three -1) for the screens (0x1047bbb0)
 // and for the manager's own two-leg bookkeeping (0x104864d0). The dates are DATE.CPP's (date.hpp); each routine copies
 // the dates through frame halfwords as the original does, and the copies' stores are kept.
 #include "cup_base_daily.hpp"
 #include "cup_base_detail.hpp"
 #include "date.hpp"
+#include "fix_man.hpp"
 
 namespace cm::aot::cup_base::daily {
 namespace {
@@ -26,8 +27,11 @@ std::uint32_t find_fixture(Cpu& c, const Frame& frame, std::uint32_t cup_object,
     c.put32(frame.at(0x40), 0xffffffffu);
     c.put32(frame.at(0x44), 0xffffffffu);
     c.set(8, c.u32(c.u32(cup_object + competition::record)));
-    const auto manager = c.u32(c.toc(cell::fixtures));
-    return invoke(c, lookup, back, {manager, first, second, third, kind, c.r(8), round, home});
+    const auto manager = c.u32(c.toc(cell::fixtures)), competition = c.r(8);
+    c.set({{3, manager}, {4, first}, {5, second}, {6, third}, {7, kind}, {9, round}, {10, home}});
+    return fix_man::call(c, lookup, back, [&] {
+        return fix_man::find_fixture_near(c, manager, first, second, third, kind, competition, round, home, c.u32(c.sp() + 0x38));
+    });
 }
 }
 

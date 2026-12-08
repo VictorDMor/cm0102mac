@@ -38,11 +38,14 @@ Process::Process(Cpu& cpu, std::uint32_t cup_, std::uint32_t fixture_, std::uint
 void Process::sync() {
     for (unsigned n = 14; n < 32; ++n) c.set(n, held[n]);
 }
-std::uint32_t Process::call(std::uint32_t entry, std::uint32_t bl, std::initializer_list<std::uint32_t> arguments, Leftovers leftovers) {
+void Process::place(std::initializer_list<std::uint32_t> arguments, Leftovers leftovers) {
     sync();
     unsigned n = 3;
     for (const auto argument : arguments) c.set(n++, argument);
     for (const auto& [reg, value] : leftovers) c.set(reg, value);
+}
+std::uint32_t Process::call(std::uint32_t entry, std::uint32_t bl, std::initializer_list<std::uint32_t> arguments, Leftovers leftovers) {
+    place(arguments, leftovers);
     c.call(entry, bl + 4);
     return c.r(3);
 }
@@ -192,9 +195,13 @@ std::uint32_t Process::schedule_replay() {
     c.put8(frame.at(0x48), 0);
     c.put32(frame.at(0x38), c.u32(fixture + fixture::home_id));
     for (const std::int32_t offset : {0x3c, 0x40, 0x44}) c.put32(frame.at(offset), 0xffffffffu);
-    const auto made = call(callee::fixtures_new, 0x1047c5b4,
-                           {c.u32(held[23]), frame.at(0x4c), frame.at(0x4a), frame.at(0x48), 1, c.u32(fixture + fixture::competition_id),
-                            lha(fixture + fixture::half_34), c.u32(fixture + fixture::away_id)});
+    const auto manager = c.u32(held[23]), competition = c.u32(fixture + fixture::competition_id), round = lha(fixture + fixture::half_34),
+               away = c.u32(fixture + fixture::away_id);
+    const auto made = call_fix_man(callee::fixtures_new, 0x1047c5b4,
+                                   {manager, frame.at(0x4c), frame.at(0x4a), frame.at(0x48), 1, competition, round, away}, {}, [&] {
+                                       return fix_man::find_fixture_near(c, manager, frame.at(0x4c), frame.at(0x4a), frame.at(0x48), 1,
+                                                                         competition, round, away, c.u32(c.sp() + 0x38));
+                                   });
     c.set(4, made);
     if (made == 0) return fail(site::no_new_fixture, 3);
     const auto flags = lha(fixture + fixture::flags);

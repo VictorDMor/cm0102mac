@@ -8,6 +8,13 @@
 // (tools/stack_contract.py module FIX_MAN.CPP) reads what a routine leaves.
 #include "guest_abi.hpp"
 #include <cstdint>
+#include <initializer_list>
+#include <type_traits>
+
+namespace cm::aot {
+// fix_man_adapter.hpp: whether FIX_MAN's C++ runs `entry` in this process now (no checker, probe or CM_FIX_MAN_ORIGINAL).
+bool fix_man_owns(std::uint32_t entry);
+}
 
 namespace cm::aot::fix_man {
 // Block 1a (fix_man_store.cpp): the store's core. Arguments are the registers' words where the original uses them whole
@@ -109,6 +116,11 @@ struct NeighbourFilters {
     std::uint8_t side;             // side byte filter (-1 any)
     std::uint8_t mode_b;           // 0: no fixture with a score byte below -1
 };
+// The filters as the caller's parameter area at `sp` holds them.
+inline NeighbourFilters neighbour_filters(guest::Cpu& c, std::uint32_t sp) {
+    return {c.u32(sp + 0x38), c.u32(sp + 0x3c), c.i16(sp + 0x4e), c.u32(sp + 0x50),
+            c.u8(sp + 0x57),  c.u8(sp + 0x5b),  c.u8(sp + 0x5f),  c.u8(sp + 0x63)};
+}
 // The fixtures from the date the cells hold, backward (direction 0) or forward, of the competition or of the up to two clubs'
 // kinds, through the round window, clubs, side byte and modes, copied to `filters.target` until `filters.limit` says stop; the
 // cells take the date where it stopped; how many it copied (assertions 0xa53, 0xaf4). 0x1048b4e0.
@@ -152,4 +164,43 @@ void note_national_absences(guest::Cpu& c, std::uint32_t match);
 // accept it; else the later of its date and today, two days on. 0x10489900; its stack contract: it leaves 4 bytes through its
 // first DATE call and reads add_fixture's leftovers at sp+256 and a DATE call's at sp+120.
 void replan_fixture(guest::Cpu& c, std::uint32_t object, std::uint32_t match);
+
+// A `bl entry` from another module's C++, whose next instruction is `back`, with r3..r10 and the stack words already as the
+// original passes them. While FIX_MAN's C++ runs the entry in this process (fix_man_owns), `typed` calls its typed function
+// directly in the caller's frame, as the dispatcher's hook would (r3 takes a result as the hook sets it); otherwise (a checker
+// that answers or checks the call, a probe, CM_FIX_MAN_ORIGINAL) the call goes through the dispatcher. Returns r3.
+template <class Typed> std::uint32_t call(guest::Cpu& c, std::uint32_t entry, std::uint32_t back, Typed&& typed) {
+    if (!fix_man_owns(entry)) {
+        c.call(entry, back);
+        return c.r(3);
+    }
+    c.link(back);
+    c.s.pc = entry;
+    using Result = std::invoke_result_t<Typed&>;
+    if constexpr (std::is_void_v<Result>) typed();
+    else if constexpr (std::is_same_v<Result, bool>) c.set(3, typed() ? 1u : 0u);
+    else c.set(3, std::uint32_t(typed()));
+    c.finish();
+    return c.r(3);
+}
+// The same with the arguments put in r3 onwards first (`invoke`'s convention).
+template <class Typed>
+std::uint32_t call(guest::Cpu& c, std::uint32_t entry, std::uint32_t back, std::initializer_list<std::uint32_t> arguments, Typed&& typed) {
+    unsigned n = 3;
+    for (const auto argument : arguments) c.set(n++, argument);
+    return call(c, entry, back, typed);
+}
+// `bl 0x1048b180` (copy_range_fixtures) and `bl 0x1048b4e0` (club_neighbour_fixture) with r3..r10 and the caller's parameter
+// area already as the original sets them, read as the dispatcher's hook reads them.
+inline std::uint32_t call_copy_range_fixtures(guest::Cpu& c, std::uint32_t back) {
+    return call(c, 0x1048b180, back, [&c] {
+        return copy_range_fixtures(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8), c.r(9), c.r(10), c.u8(c.sp() + 0x3b),
+                                   c.u8(c.sp() + 0x3f));
+    });
+}
+inline std::uint32_t call_club_neighbour_fixture(guest::Cpu& c, std::uint32_t back) {
+    return call(c, 0x1048b4e0, back, [&c] {
+        return club_neighbour_fixture(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8), c.r(9), c.r(10), neighbour_filters(c, c.sp()));
+    });
+}
 }

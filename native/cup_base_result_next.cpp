@@ -119,14 +119,14 @@ void Process::schedule_next_tie() {
     call(callee::stadium_book, 0x1047df4c,
          {c.u32(c.toc(cell::stadium)), c.u32(next_row() + round_row::word_14), copy(0), c.u32(cup + cup_word_24)}, {{7, rounds()}});
     c.set({{4, next_target * cup::round_row}, {5, rounds()}, {6, lha(cup + competition::year)}});
-    if (two_days_reach_start()) call(callee::fixtures_add, 0x1047df98, {c.u32(held[23]), copy(0)}, {{5, rounds()}, {6, lha(cup + competition::year)}});
+    if (two_days_reach_start()) replan(0x1047df98, {{5, rounds()}, {6, lha(cup + competition::year)}});
     // The fixture manager's entry: no score yet, the stage, and a date not before today.
     clear_score();
     c.put8(copy(fixture::stage), held[20]);
     c.put8(copy(fixture::home_goals), 0);
     c.put8(copy(fixture::away_goals), 0);
     adjust_for_today(0xb0, 0x1047dff8, 0xa8, 0x1047e054, {{6, today_word(1)}, {7, today_word(0)}, {8, 0}, {9, 0xffffffffu}});
-    call(callee::fixtures_update, 0x1047e08c, {c.u32(held[23]), copy(0), 1});
+    schedule(0x1047e08c);
 }
 
 // 0x1047e0ac..0x1047e1f8: when the news is on and either club is one the manager follows, a news item of the tie
@@ -178,7 +178,7 @@ void Process::second_leg() {
     if (date_before(start_day, start_year_after, later_day, later_year)) {
         c.put16(copy(fixture::day), later_day);
         c.put16(copy(fixture::year), later_year);
-        call(callee::fixtures_add, 0x1047e374, {c.u32(held[23]), copy(0)}, {{5, later_year}, {6, sext16(later_day)}});
+        replan(0x1047e374, {{5, later_year}, {6, sext16(later_day)}});
     } else {
         c.put16(copy(fixture::day), start_day);
         c.put16(copy(fixture::year), start_year_after);
@@ -197,7 +197,7 @@ void Process::second_leg() {
     c.put8(copy(fixture::away_goals), 0);
     adjust_for_today(0x80, 0x1047e484, 0x78, 0x1047e4e0,
                      {{6, today_word(1)}, {7, today_word(0)}, {8, bits_cleared}, {9, 0}, {10, 0xffffffffu}});
-    call(callee::fixtures_update, 0x1047e518, {c.u32(held[23]), copy(0), 1});
+    schedule(0x1047e518);
 }
 
 }

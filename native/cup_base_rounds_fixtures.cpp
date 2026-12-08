@@ -259,7 +259,10 @@ std::uint32_t schedule_fixtures(Cpu& c, std::uint32_t cup, std::uint32_t round, 
         }
     };
     unless_later(at(0x78), 0x40, at(0x70), 0x1047f850, 0x1047f8ac, at(0x90));
-    o.call(0x104888f0, 0x1047f8e4, {c.u32(o.v[29]), fixture, 1});
+    {
+        const auto manager = c.u32(o.v[29]);
+        o.fixtures(0x104888f0, 0x1047f8e4, {manager, fixture, 1}, [&] { return fix_man::schedule_fixture(c, manager, fixture, true); });
+    }
     const auto manager = [&] { return c.u32(o.v[31]); };
     const auto enabled = [&](std::uint32_t club, std::uint32_t back) { return std::int8_t(o.call(item::enabled, back, {manager(), club})) != 0; };
     bool announce = enabled(c.u32(at(0xb4)), 0x1047f8f0) || enabled(c.u32(at(0xb8)), 0x1047f904);
@@ -365,7 +368,10 @@ std::uint32_t schedule_fixtures(Cpu& c, std::uint32_t cup, std::uint32_t round, 
     o.v[4] = c.u32(o.v[4] + o.v[0]);
     o.call(0x104aff20, 0x1047fc14, {o.v[3], o.v[4], o.v[5], o.v[6]});
     unless_later(at(0x50), 0x38, at(0x48), 0x1047fc38, 0x1047fc94, at(0x80));
-    o.call(0x104888f0, 0x1047fccc, {c.u32(o.v[29]), fixture, 1});
+    {
+        const auto manager = c.u32(o.v[29]);
+        o.fixtures(0x104888f0, 0x1047fccc, {manager, fixture, 1}, [&] { return fix_man::schedule_fixture(c, manager, fixture, true); });
+    }
     o.v[3] = 1;
     return done(1);
 }

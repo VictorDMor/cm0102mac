@@ -102,7 +102,7 @@ std::uint32_t Process::play_on() {
         c.put16(copy(fixture::year), c.u16(frame.at(0x10a)));
         c.set({{4, frame_extra(0x108)}, {5, c.u16(frame.at(0x10a))}, {6, lha(frame.at(0x108))}});
     }
-    call(callee::fixtures_add, 0x1047c898, {c.u32(held[23]), copy(0)});
+    replan(0x1047c898, {});
     const auto dated = call(callee::date_from, 0x1047c8ac, {frame.at(0x100), sext16(c.u16(copy(fixture::day))), c.u16(copy(fixture::year))});
     c.put8(copy(fixture::day_kind), weekday_kind(dated, 0x1047c8b0));
     {
@@ -141,7 +141,7 @@ std::uint32_t Process::play_on() {
     c.put8(copy(fixture::home_goals), 0);
     c.put8(copy(fixture::away_goals), 0);
     adjust_for_today(0xf8, 0x1047cb0c, 0xf0, 0x1047cb68, {{6, today_word(1)}, {7, today_word(0)}, {8, 0}});
-    call(callee::fixtures_update, 0x1047cba0, {c.u32(held[23]), copy(0), 1});
+    schedule(0x1047cba0);
     return 1;
 }
 
@@ -189,7 +189,7 @@ std::uint32_t Process::postpone() {
     adjust_for_today(0xc8, 0x1047cf8c, 0xc0, 0x1047cfe8,
                      {{6, lha(round_row_at(round_of_fixture()) + round_row::half_12)}, {7, today_word(0)}, {8, bits_without_c0}, {9, 0},
                       {10, round_of_fixture() * cup::round_row}});
-    call(callee::fixtures_update, 0x1047d020, {c.u32(held[23]), copy(0), 1});
+    schedule(0x1047d020);
     return 1;
 }
 

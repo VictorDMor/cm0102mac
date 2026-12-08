@@ -27,7 +27,7 @@ void fix_man_run_original(State& s, std::uint32_t entry);
 void fix_man_run_rewrite(State& s, std::uint32_t entry);
 // Set while every routine runs its original body.
 extern bool fix_man_declining;
-// Whether the entry runs as C++ in this process now (listed as FIX_MAN_ROUTINE, no original switch, no checker): a C++
-// caller may then call the typed function directly in place of c.call.
+// Whether the entry runs as C++ in this process now (listed as FIX_MAN_ROUTINE, no original switch, no checker, no dispatch
+// probe, which must see every call): a C++ caller may then call the typed function directly (fix_man::call in fix_man.hpp).
 bool fix_man_owns(std::uint32_t entry);
 }

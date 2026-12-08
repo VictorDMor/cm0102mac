@@ -115,7 +115,7 @@ bool try_modern_fix_man(State& s, std::uint32_t entry) {
 }
 bool fix_man_owns(std::uint32_t entry) {
     const auto* routine = listed(entry);
-    return !fix_man_declining && !routine_checker && routine && routine->production;
+    return !fix_man_declining && !routine_checker && !dispatch_probe && routine && routine->production;
 }
 void fix_man_run_original(State& s, std::uint32_t entry) { run_original(s, entry); }
 void fix_man_run_rewrite(State& s, std::uint32_t entry) { run_rewrite(s, entry); }

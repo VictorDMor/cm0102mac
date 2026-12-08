@@ -4,6 +4,7 @@
 // Field meanings come from how this routine and its callers use them; "(inferred)" marks a name no reader has
 // confirmed.
 #include "cup_base_detail.hpp"
+#include "fix_man.hpp"
 #include <array>
 #include <initializer_list>
 #include <optional>
@@ -197,6 +198,25 @@ private:
     // `leftovers`: registers the original sets for no argument of the callee but which the callee may leave (or the
     // checker's answer does not touch), written after the arguments.
     std::uint32_t call(std::uint32_t entry, std::uint32_t bl, std::initializer_list<std::uint32_t> arguments, Leftovers leftovers = {});
+    // FIX_MAN 0x10489900 (a new date for the copy) and 0x104888f0 (the copy scheduled, first of its chain), on the manager
+    // in r23's cell.
+    void replan(std::uint32_t bl, Leftovers leftovers) {
+        const auto manager = c.u32(held[23]);
+        call_fix_man(callee::fixtures_add, bl, {manager, copy(0)}, leftovers, [&] { fix_man::replan_fixture(c, manager, copy(0)); });
+    }
+    void schedule(std::uint32_t bl) {
+        const auto manager = c.u32(held[23]);
+        call_fix_man(callee::fixtures_update, bl, {manager, copy(0), 1}, {}, [&] { return fix_man::schedule_fixture(c, manager, copy(0), true); });
+    }
+    // `call`'s registers, without the call.
+    void place(std::initializer_list<std::uint32_t> arguments, Leftovers leftovers);
+    // A call to FIX_MAN.CPP with `call`'s registers: its typed function directly while FIX_MAN's C++ runs (fix_man::call).
+    template <class Typed>
+    std::uint32_t call_fix_man(std::uint32_t entry, std::uint32_t bl, std::initializer_list<std::uint32_t> arguments, Leftovers leftovers,
+                               Typed&& typed) {
+        place(arguments, leftovers);
+        return fix_man::call(c, entry, bl + 4, typed);
+    }
     std::uint32_t vcall(std::uint32_t slot, std::uint32_t bl, std::initializer_list<std::uint32_t> arguments);
     std::uint32_t fail(const cup_base::CheckSite& where, std::uint32_t value);
     // Reads of the object's tables, fresh each time as the original loads them.

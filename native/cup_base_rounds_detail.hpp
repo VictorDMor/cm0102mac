@@ -4,6 +4,7 @@
 #include "cup_base_detail.hpp"
 #include "cup_base_rounds.hpp"
 #include "date.hpp"
+#include "fix_man.hpp"
 #include <array>
 
 namespace cm::aot::cup_base::rounds {
@@ -89,6 +90,16 @@ struct Original {
         publish();
         ::cm::aot::date::call(c, entry, back);
         take();
+    }
+    // The same for one of FIX_MAN.CPP's routines: its typed function directly while FIX_MAN's C++ runs (fix_man::call).
+    template <class Typed>
+    std::uint32_t fixtures(std::uint32_t entry, std::uint32_t back, std::initializer_list<std::uint32_t> arguments, Typed&& typed) {
+        unsigned n = 3;
+        for (const auto argument : arguments) v[n++] = argument;
+        publish();
+        ::cm::aot::fix_man::call(c, entry, back, typed);
+        take();
+        return v[3];
     }
     std::uint32_t virt(std::uint32_t slot, std::uint32_t back, std::initializer_list<std::uint32_t> arguments) {
         unsigned n = 3;

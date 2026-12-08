@@ -3348,6 +3348,9 @@ The blocks call each other directly; the checker sees only the entries generated
   CM3_TEMP path; the date and legs readers carry on after a short read. All kept as in the original.
 - The generator's two hooks at 0x1048aa94 (English rules' named reserves of a loaded Premier League fixture, the retired
   Inter-American Cup's pending fixtures) are called by season_load in the same order.
+- Other modules' C++ calls the entries through `fix_man::call` (fix_man.hpp): the typed function in the caller's frame while
+  `fix_man_owns` (no checker, dispatch probe or CM_FIX_MAN_ORIGINAL), else `c.call`, so their checkers still answer the calls.
+  Callers still set r3-r10 and the parameter area as the original does, so the registers after the call match the hook's path.
 - Evidence: ref-week routine checks on the dispatched entries, 1,227 synthetic calls (`native/fix_man_*_synthetic.txt`, run with
   `--only 0x1`), and the relaxed pairs on ref-week and save-load (the only capture that saves, loads and re-targets a year).
   Calls that stop at an import compare r13-r31 there too, which is what found the registers above. No capture reaches 0x1048aea0, 0x1048d460, 0x1048d650, 0x1048a020 or the allocation-failure
