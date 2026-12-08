@@ -243,6 +243,16 @@ The whole module is 27 routines, 38,933 instructions by the inventory heuristic,
 - Not verified in `develop`: the first call's table build runs in only three cases and its allocation-failure assertions (0x1013166b, 0x1013167a) cannot be made in the checker (written from the listing); the 26 pooled-draw second levels of part B and the 7 of C are never paired by the trace (an in-place owner on the original side; 6 of B's are reached with the large arm and compared by the end state, the other 27 are unreachable); the non-volatile registers r13/r16 the rewrite mirrors are not compared by the call trace (it compares only the argument registers); the return byte tests the halfword of r14 (the word's test is equivalent by the bounds of the raw writers, not by a case); no review yet; not retested in play.
 - Not verified in `helpers`: holiday_return's stop_for and stop_screen inside 0x1011b330 (no-ops without career rules in the checker states); the non-volatile registers kept at calls are compared only by the replay (21 calls); the answered callees (files, sound, graphics, screens) never ran for real in the checker.
 
+## New Screens framework, step 2: the dialogs on the kit (Victor, 2026-12-08: "ok, let's go")
+
+Finish line: the dialog layouts of docs/new-screens-framework.md §5 step 2 (message_screen and report requests, text_entry,
+bid_rejection, disciplinary, negotiation_dialog, centered_dialog, previous_offers) bind, decline and commit through the kit
+(`ui_kit_screen.hpp`), with `dialog`/`buttons` geometry where they are dialogs, their old code gone, and their
+`cm-adaptive-gui-checks` options passing on ref-week's snapshot (the registered ctests point at the lost
+ui/tactics-views snapshot).
+- [x] message_screen (36 builders) and the report requests (3).
+- [ ] text_entry, bid_rejection, disciplinary, negotiation_dialog, centered_dialog, previous_offers.
+
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 
 Inventory (read-only agent; the repo has no address-to-name table, so unnamed builders are identified by each agent first). One agent per family, each committing its own work; shared brief in the session scratchpad.

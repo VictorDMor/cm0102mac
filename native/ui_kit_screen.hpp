@@ -58,8 +58,13 @@ public:
     void place(std::uint32_t control, ScreenRect box) const;
     // A grid's rectangle, then AutoGrid's own measure and publish.
     void grid(std::uint32_t grid, ScreenRect box, bool equal_columns = false) const;
-    // A footer: equal columns flagged, the group's rectangle, measure and publish, then every button's text bounds kept
-    // inside its own cell (the hit rectangle and the drawn text must agree). `controls` is the display's control count.
+    // A grid given `count` rows with the used ones at [first, last] (first > last: the builder's marks are kept): rows past
+    // the builder's are shown (they start hidden), the scroll position survives the row table's rebuild, then the
+    // rectangle, measure and publish.
+    void rows(std::uint32_t grid, ScreenRect box, unsigned count, unsigned first, unsigned last) const;
+    // A footer: equal columns flagged, the group's rectangle, measure and publish, then every button whose text has
+    // explicit bounds drawn across its own cell (the hit rectangle and the drawn text must agree). `controls` is the
+    // display's control count.
     void button_row(unsigned grid_index, const ButtonRow&, unsigned controls) const;
 };
 }

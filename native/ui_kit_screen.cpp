@@ -74,6 +74,17 @@ void Commit::grid(std::uint32_t grid, ScreenRect box, bool equal_columns) const 
     screen.publish(grid);
 }
 
+void Commit::rows(std::uint32_t area, ScreenRect box, unsigned count, unsigned first, unsigned last) const {
+    const auto scroll = c.u32(area + 0x1fc);
+    const unsigned built = screen.rows(area);
+    screen.set_rows(area, count);
+    if (count > built) screen.show_rows(area, int(built), int(count));
+    if (first <= last) { c.put32(area + 0x10, first); c.put32(area + 0x14, last); }
+    screen.resize_rows(area);
+    c.put32(area + 0x1fc, scroll);
+    grid(area, box);
+}
+
 void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned controls) const {
     const auto grid_at = screen.grid(grid_index);
     grid(grid_at, row.trailing, true);
@@ -82,11 +93,8 @@ void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned cont
         if (c.i16(at + 0x72) != int(grid_index)) continue;
         const auto box = screen.rect(at + 0x10);
         if (box.left == box.right) continue;
-        const int left = c.i32(at + 0x28), right = c.i32(at + 0x2c);
-        if (left && right && (left < box.left || right > box.right)) {
-            c.put32(at + 0x28, std::max(left, box.left));
-            c.put32(at + 0x2c, std::min(right, box.right));
-        }
+        // Bounds measured for the classic cell may lie wholly outside the new one: the label is centred in its cell.
+        if (c.i32(at + 0x28) && c.i32(at + 0x2c)) { c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right); }
     }
 }
 }
