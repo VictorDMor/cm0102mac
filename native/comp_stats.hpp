@@ -131,4 +131,29 @@ std::uint32_t club_bytes_through_chain(guest::Cpu&, std::uint32_t stats, std::ui
 // 0x102be040): the sentence of the record's kind (1..22) with the links of its clubs, competition, person and match; 1, or 0 after
 // an assertion (a null text or item, a kind outside 1..22).
 std::uint32_t news_text(guest::Cpu&, std::uint32_t stats, std::uint32_t item, std::uint32_t text);
+
+// Block 4b (comp_stats_screens.cpp): the texts of the competition-statistics screens and printouts (COMP_SCREENS, PRINTOUTS). They
+// keep the original's frames, registers at each call and callees (the formatter, the name and date routines), so the texts and
+// the buffers' leftovers are the original's. Each returns 0 after an assertion (a null buffer or a size under the minimum, a null
+// row or text, a kind outside the table).
+// 0x10457800 / 0x10457a80: the title of club (player) statistic `kind` (1..17) into `buffer` (at least 0x33 bytes); `size` is its size.
+bool club_statistic_title(guest::Cpu&, std::int8_t kind, std::uint32_t buffer, std::int32_t size);
+bool player_statistic_title(guest::Cpu&, std::int8_t kind, std::uint32_t buffer, std::int32_t size);
+// 0x10458c10: the text of statistic `kind` (1..17; the caller's whole word) of a club row into `buffer` (0x33 bytes at least): a
+// default text first ("----", or "0" for the kinds that count nothing); `mode` (a byte) asks kind 12 for its second figure.
+bool club_statistic_text(guest::Cpu&, std::uint32_t row, std::uint32_t kind, std::uint32_t buffer, std::int32_t size, std::uint32_t mode);
+// 0x104591e0: the same for a player row (kinds 1..17: the counts, then the ratios, which ask the player's club for its games).
+bool player_statistic_text(guest::Cpu&, std::uint32_t stats, std::uint32_t row, std::uint32_t kind, std::uint32_t buffer, std::int32_t size,
+                           std::uint32_t mode);
+// 0x1045a3c0: the name of the scope of a record (1: "All Time", 2: "Current") into `buffer` (0x32 bytes at least).
+bool scope_title(guest::Cpu&, std::int8_t kind, std::uint32_t buffer, std::int32_t size);
+// 0x1045a510: the name of record `kind` (1..22) into `buffer` (0x32 bytes at least).
+bool record_title(guest::Cpu&, std::int8_t kind, std::uint32_t buffer, std::int32_t size);
+// 0x1045a8a0: the text of record `kind` of the current records (`which` 1, the block at +0x2c) or the best ones (+0x2e8) into `text`,
+// after the leader's record is made (kinds 8 and 18); 1 (0 after an assertion).
+bool record_text(guest::Cpu&, std::uint32_t stats, std::uint32_t which, std::uint32_t kind, std::uint32_t text);
+// 0x1045a9d0: the sentence of record `kind` (1..22) of the record block `block`, appended to the text object `text` after resetting it,
+// with the links of its clubs, competition, person and match (the news text of block 4a, comp_stats_news.cpp, reads the block from a news
+// item and tells it in the same way).
+bool tell_record(guest::Cpu&, std::uint32_t stats, std::uint32_t block, std::uint32_t kind, std::uint32_t text);
 }

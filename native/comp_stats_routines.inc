@@ -66,3 +66,12 @@ COMP_STATS_ROUTINE(0x1045a0a0, 0x1045a3b8, R3, "da571f92c8d43a9e", [](Cpu& c) { 
 COMP_STATS_ROUTINE(0x10462a40, 0x10462b78, R3, "a393fc6cb1ff03d5", [](Cpu& c) { c.set(3, comp_stats::player_class(c, c.r(3))); })
 COMP_STATS_ROUTINE(0x10462870, 0x10462a28, R3, "794e83cc91b1bb66", [](Cpu& c) { c.set(3, comp_stats::club_bytes_through_chain(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7))); })
 COMP_STATS_ROUTINE(0x1045c9e0, 0x1045ec0c, R3, "9d5b7f0a1e191869", [](Cpu& c) { c.set(3, comp_stats::news_text(c, c.r(3), c.r(4), c.r(5))); })
+// Block 4b: the texts of the competition-statistics screens and printouts (comp_stats_screens.cpp).
+COMP_STATS_ROUTINE(0x10457800, 0x10457a78, R3, "ad348a3253bf96a7", [](Cpu& c) { c.set(3, comp_stats::club_statistic_title(c, std::int8_t(c.r(4)), c.r(5), std::int32_t(c.r(6))) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x10457a80, 0x10457cf8, R3, "f8766f3d803d05d2", [](Cpu& c) { c.set(3, comp_stats::player_statistic_title(c, std::int8_t(c.r(4)), c.r(5), std::int32_t(c.r(6))) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x10458c10, 0x104591e0, R3, "5c6bc5435440f3e2", [](Cpu& c) { c.set(3, comp_stats::club_statistic_text(c, c.r(4), c.r(5), c.r(6), std::int32_t(c.r(7)), c.r(8)) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x104591e0, 0x10459b50, R3, "6dcc082706ee85c6", [](Cpu& c) { c.set(3, comp_stats::player_statistic_text(c, c.r(3), c.r(4), c.r(5), c.r(6), std::int32_t(c.r(7)), c.r(8)) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x1045a3c0, 0x1045a508, R3, "47acc2bba8b6f74b", [](Cpu& c) { c.set(3, comp_stats::scope_title(c, std::int8_t(c.r(4)), c.r(5), std::int32_t(c.r(6))) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x1045a510, 0x1045a7ec, R3, "fb7c06de2517e20a", [](Cpu& c) { c.set(3, comp_stats::record_title(c, std::int8_t(c.r(4)), c.r(5), std::int32_t(c.r(6))) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x1045a8a0, 0x1045a9c4, R3, "6cf740f41f8ef92a", [](Cpu& c) { c.set(3, comp_stats::record_text(c, c.r(3), c.r(4), c.r(5), c.r(6)) ? 1u : 0u); })
+COMP_STATS_ROUTINE(0x1045a9d0, 0x1045c9d4, R3, "a44492a55b64cbec", [](Cpu& c) { c.set(3, comp_stats::tell_record(c, c.r(3), c.r(4), c.r(5), c.r(6)) ? 1u : 0u); })

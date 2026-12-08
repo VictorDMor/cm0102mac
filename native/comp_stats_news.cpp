@@ -14,6 +14,7 @@
 // `bl(address of the original's bl, routine)`; tools in .local/rewrites/comp_stats/work/4a check each pair against the listing.
 #include "comp_stats.hpp"
 #include "comp_stats_detail.hpp"
+#include "comp_stats_text.hpp"
 #include "comp_util.hpp"
 #include <initializer_list>
 
@@ -22,29 +23,14 @@ namespace {
 using guest::Cpu;
 using guest::Frame;
 using namespace detail;
-using u32 = std::uint32_t;
+using namespace text;
 
-namespace fn {
-constexpr u32 text_reset = 0x1074c570, text_append = 0x1074b830, text_link = 0x1074bab0;  // the text object (a sentence at a time)
-constexpr u32 format = 0x10727890, plain_format = 0x1077b720, copy_name = 0x1077dbf0;
-constexpr u32 competition_name = 0x10476f40, competition_count = 0x10476ec0;
-constexpr u32 person_name = 0x100cb590, person_known = 0x100cbde0, date_text = 0x10717270, date_range = 0x100cd7c0;
-constexpr u32 match_known = 0x1029eb20;
-}
-// What 0x1074bab0 links a name to: the kind of object (0x7d5 a club, 0x7d0 a competition, 0x7d7 a person, 0x7d3 a match).
-constexpr u32 link_club = 0x7d5, link_competition = 0x7d0, link_person = 0x7d7, link_match = 0x7d3;
-constexpr std::int32_t cell_match = -0x7b4c, cell_competitions = -0x7bbc, cell_persons = -0x7be0;
 constexpr u32 record_at = 0x2bf0, sentence_at = 0x2808, kind_at = 0x50, competition_at = 0x54;
-constexpr u32 competition_record_size = 0x6c;
-constexpr u32 club_flag = 0x23b, club_name = 0x221;
-constexpr u32 name_size = 0xc8;
 
-// A byte as `extsb` makes it of a register.
-u32 ext(std::uint8_t byte) { return u32(std::int32_t(std::int8_t(byte))); }
-
-class News {
+class News : public Teller<News> {
 public:
-    News(Cpu& cpu, const Frame& frame, u32 stats, u32 item, u32 text) : c(cpu), f(frame), stats(stats), item(item), text(text) {
+    News(Cpu& cpu, const Frame& frame, u32 stats, u32 item, u32 text)
+        : Teller(cpu, frame, stats, text, frame.at(record_at), sentence_at), item(item) {
         r22 = buffer(c);
         r23 = stats;
         r24 = flag(c);
@@ -56,48 +42,6 @@ public:
         c.set({{21, item}, {22, r22}, {23, r23}, {24, r24}, {25, r25}, {26, c.toc(cell_competitions)}, {27, r27},
                {28, f.at(record_at)}, {29, pool(c)}, {30, c.toc(toc::clubs)}, {31, text}});
     }
-    void bl(u32 at, u32 target) {
-        hold();
-        c.call(target, at + 4);
-    }
-    u32 local(u32 offset) const { return f.at(std::int32_t(offset)); }
-    // The record block's fields, by their offset in it (the frame's +0x2bf0).
-    u32 u8(u32 offset) const { return c.u8(local(record_at + offset)); }
-    std::int32_t s8(u32 offset) const { return std::int8_t(u8(offset)); }
-    std::int32_t s16(u32 offset) const { return c.i16(local(record_at + offset)); }
-    u32 u16(u32 offset) const { return c.u16(local(record_at + offset)); }
-    std::int32_t word(u32 offset) const { return c.i32(local(record_at + offset)); }
-    u32 date(u32 offset) const { return local(record_at + offset); }
-    // The record of a club (index), a competition and a person in the game's tables.
-    u32 club(u32 index) const { return c.u32(c.toc(toc::clubs)) + index * club_record_size; }
-    u32 competition(u32 index) const { return c.u32(c.toc(cell_competitions)) + index * competition_record_size; }
-    u32 person(u32 index) const { return c.u32(c.toc(cell_persons)) + index * person_record_size; }
-    u32 flag_of(u32 index) const { return c.u8(club(index) + club_flag); }
-    // The stack words the formatter reads past r10.
-    void argument(u32 slot, u32 value) { c.put32(local(0x38 + 4 * slot), value); }
-
-    // A club's name copied into the buffer at frame offset `buffer`.
-    void copy_club_name(u32 at, u32 buffer, u32 index) {
-        c.set({{3, local(buffer)}, {4, club(index) + club_name}});
-        bl(at, fn::copy_name);
-    }
-    // The sentence: 0x10727890 with the format at pool+`format`; r5.. from `registers`.
-    void format(u32 at, u32 format, std::initializer_list<u32> registers) {
-        c.set({{3, local(sentence_at)}, {4, pool(c) + format}});
-        unsigned n = 5;
-        for (const auto value : registers) c.set(n++, value);
-        bl(at, fn::format);
-    }
-
-    // The sentence into the text, and a link from a name to its object.
-    void append(u32 at) {
-        c.set({{3, text}, {4, local(sentence_at)}});
-        bl(at, fn::text_append);
-    }
-    void link(u32 at, u32 buffer, u32 kind, u32 object) {
-        c.set({{3, text}, {4, local(buffer)}, {5, kind}, {6, object}});
-        bl(at, fn::text_link);
-    }
     // The competition's name of two halfwords at `at_record` into `buffer`; the number it counts (0x10476ec0) comes back.
     u32 competition_name(u32 name_call, u32 count_call, u32 at_record, u32 buffer, u32 count_flag) {
         const auto first = s16(at_record), second = s16(at_record + 2);
@@ -107,25 +51,10 @@ public:
         bl(count_call, fn::competition_count);
         return c.r(3);
     }
-    // A person's name (three words and the person's index) into `buffer`.
-    void person_name(u32 at, u32 first, u32 buffer, u32 index_at) {
-        c.set({{3, u32(word(first))}, {4, u32(word(first + 4))}, {5, u32(word(first + 8))}, {6, local(buffer)}, {7, name_size},
-               {8, 1}, {9, u32(word(index_at))}});
-        bl(at, fn::person_name);
-    }
-    // The link to the person, when the person is known (0x100cbde0 with the name's three words and a date).
-    void link_person_known(u32 call_at, u32 link_at, u32 first, u32 index_at, u32 date_at, u32 buffer) {
-        const auto index = u32(word(index_at));
-        c.set({{3, person(index)}, {4, u32(word(first))}, {5, u32(word(first + 4))}, {6, u32(word(first + 8))}, {7, date(date_at)}});
-        bl(call_at, fn::person_known);
-        if (std::int8_t(c.r(3)) != 0) link(link_at, buffer, link_person, person(index));
-    }
     // The sentence of a kind 1..22 (0 and above 22: false, nothing told).
     bool tell(std::int8_t kind);
 
-    Cpu& c;
-    const Frame& f;
-    u32 stats, item, text;
+    u32 item;
     u32 r22 = 0, r23 = 0, r24 = 0, r25 = 0, r27 = 0;
 
 private:
