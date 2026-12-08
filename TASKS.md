@@ -16,26 +16,11 @@ the scrollback. Remove ticked items once their commit is pushed.
   it. Gain at most ~5% of the game thread on the multi-league career (score ~10% there, half of the calls usable),
   ~1% on ref-week. Claude recommends (c) unless the multi-league speed matters more than this bit-exactness.
 
-## COMP_STATS.CPP (pick 2026-12-06: next by day weight; 68 routines, 15,744 instructions)
+## COMP_STATS.CPP (done 2026-12-08: 68/68 in production; what stays open)
 
-- [x] Block 1: statistic values, record statistics, lookups, comparators, leaders (10 routines, 1,538 instructions),
-  native-first, in production; the comparators also answer the sorts' native stretch.
-- [x] Block 2a (11 routines, ~1,900 instructions) in production.
-- [x] Block 2b: the result update 0x104537b0 (2,742 instructions) in production (2026-12-07). The synthetic checker
-  gained `rng=free` and `+ - * &` value expressions for it.
-- [x] Block 1 fix (2026-12-07): the lookups 0x10459b50/0x10459cb0 call bsearch at the original stack pointer and keep
-  0x10459b50's eight date locals. With the native search, ref-week's written bytes (417 bytes of 139 file writes, read
-  through the import bridge 0x10bf7bbc), one live stack byte and one stream-close read differed from the original;
-  the contract table credited those leftovers to bsearch and DATE, so block 1's audit missed them.
-- 0x10456f30 (sort of the rows, called only by 0x104564a0) moves to block 3.
-- [x] Block 3a (28 routines, ~1,130 instructions) in production; evidence synthetic (no capture reaches the lifecycle).
 - Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of
   stack leftovers from earlier code, in the original as in the rewrite; a native-first routine that ran earlier at
   that depth can change them (the struct-padding class).
-- [x] Block 3b, persistence (0x1045ec10, 0x1045efd0, 0x1045f6a0, 0x10460230; 1,998 instructions) in production.
-  Evidence: `.local/benchmarks/world/save-load` (launch capture: load the test career, save it, quit), strict,
-  with the replay's written digest (every file write's bytes) equal to the original's; synthetic for the export
-  and the history copy (no capture calls them).
 - [ ] `--check-routines` (and `--synthetic`, which runs under it) cannot cover a whole launch capture: with every
   other listed routine run as its original, save-load drifts and faults at call 61 of UTILS 0x107460c0 (r3 a small
   value; `replay stopped at pc 0x10739484 lr 0x10746118`, even with `--only 0x1`), while the plain replay passes.
@@ -45,10 +30,6 @@ the scrollback. Remove ticked items once their commit is pushed.
   in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen
   open when recording starts keeps rows whose availability changed; the adaptive canvas stays as it was (by design:
   restoring it would change the heap). Test with one session capture before relying on them.
-- [x] Block 4a (2026-12-08): the tables other modules read (0x10459db0, 0x1045a060, 0x1045a0a0, 0x10462a40, 0x10462870)
-  and the news text 0x1045c9e0, in production.
-- [x] Block 4b (2026-12-08): screens and printouts (0x10457800, 0x10457a80, 0x10458c10, 0x104591e0, 0x1045a3c0,
-  0x1045a510, 0x1045a8a0, 0x1045a9d0), in production; 68/68.
 - [ ] 0x10462b80 (decided 2026-12-08: COMP_UTIL.CPP's, a fixture helper: a club's side of a match, 1/2/3; its subject
   is COMP_UTIL's, and the layout can't tell). Rewrite it as a COMP_UTIL addition, with full checks (RECORD_UTILS
   calls it).
