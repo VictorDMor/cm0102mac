@@ -327,6 +327,17 @@ std::string_view problem(const CellGrid& g, GuiCanvas canvas) {
     return {};
 }
 
+CellGrid tabs(ScreenRect bar, TabSpec spec) {
+    return grid(bar, {.rows = 1, .columns = spec.count, .row_min = token::tab_height, .column_min = spec.min_width});
+}
+
+std::string_view problem_tabs(const CellGrid& g, GuiCanvas canvas) {
+    if (g.rows != 1) return "tabs not one row";
+    if (g.block.height() != token::tab_height) return "tab bar height";
+    if (g.block.left < 0 || g.block.right > canvas.width || g.block.bottom > canvas.height) return "tab bar outside the canvas";
+    return problem(g, canvas);
+}
+
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to) {
     const auto along = [](int value, int origin, int length, int start, int extent) {
         if (length <= 0) return start;

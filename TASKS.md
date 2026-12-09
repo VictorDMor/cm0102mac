@@ -302,6 +302,11 @@ ui/tactics-views snapshot).
     footers). Training's and the match report's footers have no geometry assertion (the checks pass; the rows are the
     kit's, validated by `ui::buttons`); league selection runs under database_season_new_game_defaults_layout and
     database_season_conversion_and_persistence (ABI/stack/RNG kept).
+  - [x] Tabs: `ui::tabs` (+ `problem_tabs`, bar helpers, sweep, mutants); the tab bars of club information, competition
+    fixtures, league standings, next match, nations and clubs, training, match report, staff profile and the tabbed
+    pages placed by it at the same pixels (13 adaptive_gui checks pass).
+  - Next: `DetailsLayout` for the tabbed profiles and match pages (docs/new-screens-framework.md §5 step 5), the last
+    part of the plan.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

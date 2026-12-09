@@ -197,6 +197,17 @@ void sweep() {
             const auto calendar = ui::grid({130, 250, std::min(size.width - 20, 910) - 20, 535}, {.rows = 8, .columns = 7, .row_min = 21, .column_min = 60});
             require(ui::problem(calendar, size).empty(), "calendar at " + at);
         }
+        // Tab bars: across the canvas (competition, club and next-match screens), across a 960 panel, and under it.
+        {
+            const auto wide = ui::tabs(ui::upper_tab_bar(100, size.width - 10), {6, 60});
+            const auto low = ui::tabs(ui::lower_tab_bar(size, 100, size.width - 10), {4, 60});
+            const int panel = std::min(960, size.width - 130);
+            const auto under = ui::tabs(ui::tab_bar_under({110, 145, 110 + panel, 400}), {4, 60});
+            for (const auto* bar : {&wide, &low, &under})
+                require(ui::problem_tabs(*bar, size).empty(), "tab bar at " + at + ": " + std::string(ui::problem_tabs(*bar, size)));
+            require(wide.block == ScreenRect{100, 80, size.width - 10, 115} && low.block == ScreenRect{100, size.height - 90, size.width - 10, size.height - 55} &&
+                    under.block == ScreenRect{110, 410, 110 + panel, 445}, "tab bars where the original's are at " + at);
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -290,6 +301,16 @@ void mutants() {
         require(!ui::grid({110, 145, 780, 400}, {.rows = 7, .columns = 2, .row_gap = 8, .row_min = 44, .row_max = 66}).fits, "seven rows in 255 px must not fit");
         require(!ui::grid({110, 145, 500, 400}, {.rows = 1, .columns = 25, .column_min = 24}).fits, "25 columns in 390 px must not fit");
     }
+    {
+        const auto bar = ui::tabs(ui::upper_tab_bar(110, 1070), {5, 60});
+        require(ui::problem_tabs(bar, size).empty(), "the unmutated tab bar must pass");
+        const auto bent = [&](auto edit) { auto g = bar; edit(g); return std::string(ui::problem_tabs(g, size)); };
+        require_refused([&] { return bent([](ui::CellGrid& g) { g.block.bottom -= 5; g.row[0].bottom -= 5; for (auto& c : g.column) c.bottom -= 5; }); }, "a tab bar 30 high");
+        require_refused([&] { return bent([](ui::CellGrid& g) { g.column[2].right -= 30; }); }, "a tab narrower than the others");
+        require_refused([&] { return bent([](ui::CellGrid& g) { g.rows = 2; }); }, "tabs in two rows");
+        require_refused([&] { return bent([&](ui::CellGrid& g) { g.block.right = size.width + 20; }); }, "a tab bar past the canvas");
+        require(!ui::tabs(ui::upper_tab_bar(110, 780), {12, 60}).fits, "twelve tabs of 60 in 670 px must not fit");
+    }
     // map: the identity, a doubling and the nearest pixel.
     require(ui::map({120, 130, 140, 150}, {100, 100, 200, 200}, {100, 100, 200, 200}) == ScreenRect{120, 130, 140, 150} &&
             ui::map({150, 150, 200, 200}, {100, 100, 200, 200}, {0, 0, 200, 200}) == ScreenRect{100, 100, 200, 200} &&
@@ -337,7 +358,7 @@ int main() {
         sweep();
         mutants();
         time_and_allocations();
-        std::cout << "ui kit: dialog, table, form, split, grid and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        std::cout << "ui kit: dialog, table, form, split, grid, tabs and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ui kit check failed: " << e.what() << std::endl;

@@ -18,7 +18,7 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
   `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
   panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
-- Not done from section 2: `tabs` (`table`, `form`, `split` and `grid` came in steps 3-4); the text-clipping check (invariant 5); a text-measured
+- Not done from section 2: `DetailsLayout` (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` in step 5); the text-clipping check (invariant 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
@@ -276,6 +276,12 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile, transfer
    history) took the kit's row in step 5 through `ui::place_row` (what `Commit::button_row` does, for passes that hold
    their own guest scope): two 150 cells right-aligned in the band each already used.
+   **Tabs, delivered 2026-12-09.** `ui::tabs` (ui_kit.hpp) is a one-row `grid` of `token::tab_height` (35) with a minimum
+   tab width, `problem_tabs()` adding the height and the canvas; `upper_tab_bar` (80-115), `lower_tab_bar` (the canvas's
+   lower band, h-90 to h-55) and `tab_bar_under` (10 under a panel) are where the original's bars go. AutoGrid still
+   sizes the tabs (by text, or equal where the screen flags them: tabbed pages). The bars of club information,
+   competition fixtures, league standings, next match, nations and clubs, training, match report, staff profile and the
+   tabbed pages are placed by them, at the same pixels as before; the tabbed pages decline on `problem_tabs`.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

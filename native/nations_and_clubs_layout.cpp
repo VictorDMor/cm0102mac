@@ -73,7 +73,7 @@ void layout_nations_and_clubs(State& s, std::uint32_t display, GuiCanvas canvas)
         const auto old = screen.rect(area);
         auto box = old;
         if (area == body) box = list;
-        else if (old == ScreenRect{100, 80, 790, 115}) box = {list.left, 80, list.right, 115};
+        else if (old == ScreenRect{100, 80, 790, 115}) box = ui::upper_tab_bar(list.left, list.right);
         else if (old == ScreenRect{100, 510, 790, 545}) box = lower_tabs;
         else if (old == ScreenRect{100, 555, 790, 590} || old == shell.footer()) {
             ui::place_row(screen, i, buttons, controls);

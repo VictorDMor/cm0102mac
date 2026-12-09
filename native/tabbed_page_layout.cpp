@@ -71,21 +71,21 @@ void layout_tabbed_page(State& s, std::uint32_t display, GuiCanvas canvas) {
     auto available = shell.content(body_box.top);
     const int width = std::min(960, available.width());
     available.left += (available.width() - width) / 2; available.right = available.left + width;
-    const int bar_height = 35, gap = 10;
-    const int reserved = has_lower ? gap + bar_height : 0;
+    const int gap = ui::token::section;
+    const int reserved = has_lower ? gap + ui::token::tab_height : 0;
     available.bottom -= reserved;
     const std::array<FormTrack, 1> sections{{{body_box.height(), 1, int(rows) * 28 + 16}}};
     const auto panel = form_tracks(available, sections, false).front();
-    const ScreenRect lower_box{panel.left, panel.bottom + gap, panel.right, panel.bottom + gap + bar_height};
-    const ScreenRect upper_box{panel.left, bar_top, panel.right, bar_top + bar_height};
+    const auto lower_box = ui::tab_bar_under(panel, gap);
+    const ScreenRect upper_box{panel.left, bar_top, panel.right, bar_top + ui::token::tab_height};
     const int lead = panel.left - body_box.left, trail = panel.right - body_box.right;
     // The tabs: equal cells across each bar.
     const auto tabs_of = [&](const Bar& which, ScreenRect box) {
-        return ui::grid(box, {.rows = 1, .columns = screen.columns(screen.grid(unsigned(which.tabs))), .column_min = 60});
+        return ui::tabs(box, {screen.columns(screen.grid(unsigned(which.tabs))), 60});
     };
-    if (const auto reason = ui::problem(tabs_of(upper, upper_box), canvas); !reason.empty()) return decline(reason, "tabs");
+    if (const auto reason = ui::problem_tabs(tabs_of(upper, upper_box), canvas); !reason.empty()) return decline(reason, "tabs");
     if (has_lower)
-        if (const auto reason = ui::problem(tabs_of(lower, lower_box), canvas); !reason.empty()) return decline(reason, "second tabs");
+        if (const auto reason = ui::problem_tabs(tabs_of(lower, lower_box), canvas); !reason.empty()) return decline(reason, "second tabs");
     const auto row = bottom_row(canvas, panel);
     if (const auto reason = ui::problem(row); !reason.empty()) return decline(reason, "footer");
 

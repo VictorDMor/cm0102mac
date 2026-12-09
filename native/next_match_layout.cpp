@@ -1,4 +1,5 @@
 #include "form_layout.hpp"
+#include "ui_kit.hpp"
 #include "guest_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
@@ -85,8 +86,8 @@ void layout_next_match(State& s,std::uint32_t display,GuiCanvas canvas) {
             }
         } else if(box==ScreenRect{110,125,360,145})box={panel.left,125,panel.left+250,145};
         else if(box==ScreenRect{530,125,780,145})box={panel.right-250,125,panel.right,145};
-        else if(box==ScreenRect{100,80,790,115})box.right=canvas.width-10;
-        else if(box==ScreenRect{100,510,790,545})box={100,canvas.height-90,canvas.width-10,canvas.height-55};
+        else if(box==ScreenRect{100,80,790,115})box=ui::upper_tab_bar(100,canvas.width-10);
+        else if(box==ScreenRect{100,510,790,545})box=ui::lower_tab_bar(canvas,100,canvas.width-10);
         else continue;
         screen.write(screen.grid(i),box);
         screen.measure(screen.grid(i));

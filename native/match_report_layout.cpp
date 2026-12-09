@@ -109,8 +109,8 @@ void layout_match_report(State& s, std::uint32_t display, GuiCanvas canvas) {
     const std::array<FormTrack, 1> body_track{{{375,1,zones ? 675 : 520}}};
     const auto body = form_tracks({left,125,right,canvas.height-100}, body_track, false).front();
     const auto diagram = zones ? fit_zones(body) : ScreenRect{};
-    const ScreenRect upper{title.left,80,title.right,115};
-    const ScreenRect lower{title.left,body.bottom+10,title.right,body.bottom+45};
+    const auto upper = ui::upper_tab_bar(title.left,title.right);
+    const auto lower = ui::tab_bar_under({title.left,body.top,title.right,body.bottom});
     const auto footer = ui::buttons({left,lower.bottom+10,right,lower.bottom+45}, {2, 0, 0});
 
     const int center_shift = (left + right - 890) / 2;

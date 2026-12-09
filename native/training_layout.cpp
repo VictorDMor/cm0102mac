@@ -60,7 +60,7 @@ void layout_training(State& s, std::uint32_t display, GuiCanvas canvas) {
         const auto old = screen.rect(area);
         auto box = old;
         if (area == body && populated) box = list;
-        else if (old == ScreenRect{100,80,790,115}) box = {list.left,80,list.right,115};
+        else if (old == ScreenRect{100,80,790,115}) box = ui::upper_tab_bar(list.left,list.right);
         else if (old == ScreenRect{100,510,790,545}) box = lower_tabs;
         else if (old == ScreenRect{110,125,485,145}) box = {list.left,125,list.left + 375,145};
         else if (old == ScreenRect{530,125,780,145}) box = {list.right - 250,125,list.right,145};

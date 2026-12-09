@@ -180,6 +180,29 @@ CellGrid grid(ScreenRect area, GridSpec);
 // and centered across the area, cells equal (+-1), in order, gaps kept, none smaller than the spec's minimums.
 std::string_view problem(const CellGrid&, GuiCanvas);
 
+// A tab bar: one row of `count` tabs, `token::tab_height` tall, across `bar`. AutoGrid sizes the tabs (by their text, or
+// equal when the screen flags the columns); the cells here are the equal split, and the bar fits when every tab could
+// have `min_width`. The bars sit where the original's do: under the title bars (80) and, for screens with a second bar,
+// either under their panel or in the canvas's lower band (h-90 to h-55), as wide as the screen makes them.
+namespace token {
+inline constexpr int tab_height = 35;
+inline constexpr int tabs_top = 80;
+}
+struct TabSpec {
+    unsigned count = 2;
+    int min_width = 60;
+};
+CellGrid tabs(ScreenRect bar, TabSpec);
+inline ScreenRect upper_tab_bar(int left, int right) { return {left, token::tabs_top, right, token::tabs_top + token::tab_height}; }
+inline ScreenRect lower_tab_bar(GuiCanvas canvas, int left, int right) {
+    return {left, canvas.height - 90, right, canvas.height - 90 + token::tab_height};
+}
+inline ScreenRect tab_bar_under(ScreenRect panel, int gap = token::section) {
+    return {panel.left, panel.bottom + gap, panel.right, panel.bottom + gap + token::tab_height};
+}
+// Empty when the bar is one row of 1-32 tabs, `token::tab_height` tall, inside the canvas, no tab under its minimum.
+std::string_view problem_tabs(const CellGrid&, GuiCanvas);
+
 // `box` carried from the classic rectangle `from` to `to`, each edge in proportion, rounded to the nearest pixel. The
 // decorations and explicit text bounds a builder drew inside a panel follow the panel this way.
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to);

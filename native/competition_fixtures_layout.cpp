@@ -162,8 +162,8 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
         const auto old = screen.rect(at);
         auto box = old;
         if (recognised && at == body) box = list;
-        else if (old == ScreenRect{100, 80, 790, 115}) box.right = canvas.width - 10;
-        else if (old == ScreenRect{100, 510, 790, 545}) box = {100, canvas.height - 90, canvas.width - 10, canvas.height - 55};
+        else if (old == ScreenRect{100, 80, 790, 115}) box = ui::upper_tab_bar(100, canvas.width - 10);
+        else if (old == ScreenRect{100, 510, 790, 545}) box = ui::lower_tab_bar(canvas, 100, canvas.width - 10);
         else if (old == ScreenRect{110, 125, 360, 145}) box = {list.left, 125, list.left + 250, 145};
         else if ((old == ScreenRect{100, 555, 790, 590} || old == footer) &&
                  screen.columns(at) == 2 && screen.rows(at) == 1) {

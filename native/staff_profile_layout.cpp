@@ -69,7 +69,8 @@ void layout_staff_page(State& s, std::uint32_t display, GuiCanvas canvas, unsign
         const auto old = screen.rect(area);
         ScreenRect box = old;
         if (int(i) == body) box = body_box;
-        else if (old == title || old == name || old == tabs || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
+        else if (old == tabs) box = ui::upper_tab_bar(panel.left, panel.right);
+        else if (old == title || old == name || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
         else if (old == menu) box = {panel.left, old.top, panel.left + old.width(), old.bottom};
         else if (old == shell.footer() || old == footer) {
             // The kit's row under the role line, right-aligned to the panel.
