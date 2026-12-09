@@ -119,7 +119,7 @@ void competition_fixtures_builder(const char* path) {
                 if (box == ScreenRect{100,80,canvas.width-10,115} ||
                     box == ScreenRect{100,canvas.height-90,canvas.width-10,canvas.height-55}) ++strips;
                 if (box == ScreenRect{panel.left,125,panel.left+250,145}) ++date_buttons;
-                if (box == ScreenRect{panel.right-340,canvas.height-45,panel.right,canvas.height-10}) {
+                if (box == ScreenRect{panel.right - 2 * ui::button_width(0),canvas.height-45,panel.right,canvas.height-10}) {
                     ++footer;
                     require(c.u8(at+0xbb2) == 1 && c.u8(at+0xbb3) == 1, "Competition footer widths");
                 }

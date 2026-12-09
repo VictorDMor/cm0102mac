@@ -101,9 +101,13 @@ void Commit::rows(std::uint32_t area, ScreenRect box, unsigned count, std::optio
     grid(area, box);
 }
 
-void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned controls) const {
+void place_row(const GuestScreen& screen, unsigned grid_index, const ButtonRow& row, unsigned controls) {
+    auto& c = screen.c;
     const auto grid_at = screen.grid(grid_index);
-    grid(grid_at, row.trailing, true);
+    for (unsigned column = 0; column < screen.columns(grid_at); ++column) c.put8(grid_at + 0xbb2 + column, 1);
+    screen.write(grid_at, row.trailing);
+    screen.measure(grid_at);
+    screen.publish(grid_at);
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         if (c.i16(at + 0x72) != int(grid_index)) continue;
@@ -112,6 +116,10 @@ void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned cont
         // Bounds measured for the classic cell may lie wholly outside the new one: the label is centred in its cell.
         if (c.i32(at + 0x28) && c.i32(at + 0x2c)) { c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right); }
     }
+}
+
+void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned controls) const {
+    place_row(screen, grid_index, row, controls);
 }
 }
 

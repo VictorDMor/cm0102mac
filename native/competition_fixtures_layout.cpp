@@ -1,5 +1,6 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -166,8 +167,9 @@ void layout_competition_list(State& s, std::uint32_t display, GuiCanvas canvas, 
         else if (old == ScreenRect{110, 125, 360, 145}) box = {list.left, 125, list.left + 250, 145};
         else if ((old == ScreenRect{100, 555, 790, 590} || old == footer) &&
                  screen.columns(at) == 2 && screen.rows(at) == 1) {
-            box = {list.right - 340, footer.top, list.right, footer.bottom};
-            c.put8(at + 0xbb2, 1); c.put8(at + 0xbb3, 1);
+            // The kit's Back/Next row, right-aligned to the list.
+            ui::place_row(screen, i, ui::buttons({list.left, footer.top, list.right, footer.bottom}, {2, 0, 0}), ui::control_count(screen));
+            continue;
         } else continue;
         screen.write(at, box);
         screen.measure(at);

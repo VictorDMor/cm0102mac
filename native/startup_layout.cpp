@@ -1,5 +1,6 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -63,10 +64,8 @@ void layout_startup(State& s, std::uint32_t display, GuiCanvas canvas) {
         const auto before = screen.rect(screen.grid(i));
         if ((before != shell.footer() && before != ScreenRect{100,555,790,590}) ||
             screen.columns(screen.grid(i)) != 2 || screen.rows(screen.grid(i)) != 1) continue;
-        screen.write(screen.grid(i), {panel.right - 340, canvas.height - 45, panel.right, canvas.height - 10});
-        c.put8(screen.grid(i) + 0xbb2, 1); c.put8(screen.grid(i) + 0xbb3, 1);
-        screen.measure(screen.grid(i));
-        screen.publish(screen.grid(i));
+        // The kit's row in the canvas's bottom band, right-aligned to the panel.
+        ui::place_row(screen, i, ui::buttons({panel.left, canvas.height - 45, panel.right, canvas.height - 10}, {2, 0, 0}), controls);
     }
 }
 }

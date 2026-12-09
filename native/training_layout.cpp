@@ -1,5 +1,6 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -68,9 +69,10 @@ void layout_training(State& s, std::uint32_t display, GuiCanvas canvas) {
         else if (populated && i + 1 == body_index && old.left == 110 && old.top == frame.top + 8 && old.bottom == list.top - 1)
             box = {list.left,old.top,list.right - (c.i32(body + 0x14) + 1 > screen.rows(body) ? 22 : 0),old.bottom};
         else if (old == ScreenRect{100,555,790,590} || old == shell.footer()) {
-            box = {footer.right - 340,footer.top,footer.right,footer.bottom};
-            c.put8(area + 0xbb2, 1);
-            c.put8(area + 0xbb3, 1);
+            // The kit's row, right-aligned to the footer band.
+            ui::place_row(screen, i, ui::buttons(footer, {std::min(ui::max_buttons, std::max(1u, unsigned(screen.columns(area)))), 0, 0}),
+                          ui::control_count(screen));
+            continue;
         } else continue;
         screen.write(area, box);
         screen.measure(area);

@@ -273,8 +273,9 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    still divides the palette rows, tab bars and calendar into cells (equal flags). Squad numbers and tabbed pages take the
    kit's Back/Next row (two 150 cells in the bottom band, right-aligned to the panel) in place of the 340 block, so
    `paged_screen::footer_box`/`place_footer` are gone; `paged_screen::bottom_row` is the shared row. The other 340 footers
-   (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile; each in
-   its own file) are step 5's.
+   (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile, transfer
+   history) took the kit's row in step 5 through `ui::place_row` (what `Commit::button_row` does, for passes that hold
+   their own guest scope): two 150 cells right-aligned in the band each already used.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

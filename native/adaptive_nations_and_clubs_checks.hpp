@@ -110,7 +110,7 @@ void nations_and_clubs_builder(const char* path) {
             const auto box = rect(area);
             if (box == ScreenRect{panel.left, 80, panel.right, 115} ||
                 box == ScreenRect{panel.left, panel.bottom+10, panel.right, panel.bottom+45}) ++strips;
-            if (box == ScreenRect{panel.right-340, footer_top, panel.right, footer_top+35}) {
+            if (box == ScreenRect{panel.right - 2 * ui::button_width(0), footer_top, panel.right, footer_top+35}) {
                 ++buttons; require(c.u8(area+0xbb2) == 1 && c.u8(area+0xbb3) == 1, "Unequal browser buttons");
             }
         }

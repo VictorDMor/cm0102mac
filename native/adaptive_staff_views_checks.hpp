@@ -63,7 +63,7 @@ inline void verify_staff_page(TransferScene& t, GuiCanvas size, const std::vecto
             require(after == ScreenRect{panel.left, before.top, panel.left + before.width(), before.bottom}, (name + ": menu not at the panel's left").c_str());
         else if (before == classic_footer || before == shell.footer()) {
             footer = true;
-            require(after == ScreenRect{panel.right - 340, role_top + 40, panel.right, role_top + 75}, (name + ": footer not compact under the job title").c_str());
+            require(after == ScreenRect{panel.right - 2 * ui::button_width(0), role_top + 40, panel.right, role_top + 75}, (name + ": footer not compact under the job title").c_str());
         } else
             require(before == after, (name + ": a popup or sidebar grid moved").c_str());
     }
@@ -356,7 +356,7 @@ inline void verify_compare_page(TransferScene& t, GuiCanvas size, const std::vec
             require(after == ScreenRect{panel.left, before.top, panel.right, before.bottom}, (name + ": heading row not in the panel").c_str());
         else if (before == classic_footer || before == shell.footer()) {
             footer = true;
-            require(after == ScreenRect{panel.right - 340, role_top + 40, panel.right, role_top + 75}, (name + ": footer not compact under the positions line").c_str());
+            require(after == ScreenRect{panel.right - 2 * ui::button_width(0), role_top + 40, panel.right, role_top + 75}, (name + ": footer not compact under the positions line").c_str());
         } else
             require(before == after, (name + ": a popup or sidebar grid moved").c_str());
     }

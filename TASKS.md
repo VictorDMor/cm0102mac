@@ -293,8 +293,15 @@ ui/tactics-views snapshot).
     bars and the holiday calendar on it; squad numbers and tabbed pages bind, decline and commit through the kit with its
     Back/Next row (300 in place of 340); `place_footer`/`footer_box` gone. `--setup --squad-numbers --tabbed-pages
     --holiday` pass on ref-week.
-  - Step 4 is done but for the load browser (no fixture). Next: step 5, tabs (`ui::tabs`) and the remaining 340 footers
-    (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile).
+  - Step 4 is done but for the load browser (no fixture).
+- Step 5 (Victor, 2026-12-09: "proceed"). Finish line: the remaining 340 footers on the kit's row; `ui::tabs` in the kit
+  and the hand-placed tab bars on it.
+  - [x] Footers: competition fixtures, nations and clubs, league selection, startup, training, match report, staff
+    profile and transfer history on `ui::buttons` + `ui::place_row` (300 in place of 340). Checks pass; six of them fail
+    with the old 340 expectation (`--staff-profile` reaches no footer assertion; `--staff-pages` covers the profile
+    footers). Training's and the match report's footers have no geometry assertion (the checks pass; the rows are the
+    kit's, validated by `ui::buttons`); league selection runs under database_season_new_game_defaults_layout and
+    database_season_conversion_and_persistence (ABI/stack/RNG kept).
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

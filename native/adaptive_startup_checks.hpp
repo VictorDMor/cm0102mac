@@ -86,7 +86,7 @@ void startup_builder(const char* path) {
             require(panel.width()<=1120 && panel.height()<=360 && panel.left>=110 && panel.right<=canvas.width-20 &&
                 panel.top>=145 && panel.bottom<=canvas.height-65 && c.u8(grid(body)+0xbb1)==5,
                 "Startup choices did not use bounded five-row content");
-            require(rect(grid(footer))==ScreenRect{panel.right-340,canvas.height-45,panel.right,canvas.height-10} &&
+            require(rect(grid(footer))==ScreenRect{panel.right - 2 * ui::button_width(0),canvas.height-45,panel.right,canvas.height-10} &&
                 c.u8(grid(footer)+0xbb2)==1 && c.u8(grid(footer)+0xbb3)==1,"Startup navigation is not compact/equal");
         } else require(panel==ScreenRect{110,145,780,535} && c.u8(grid(body)+0xbb1)==6,"Original startup geometry changed");
         const auto hit=[&](int x,int y) {

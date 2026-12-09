@@ -1,3 +1,4 @@
+#include "ui_kit.hpp"
 #include "transfer_screens_detail.hpp"
 #include "adaptive_gui.hpp"
 #include "form_layout.hpp"
@@ -256,8 +257,10 @@ void render_transfers_browser(Cpu& c) {
     if (adaptive && before_footer < 250 && c.u16(container() + 0x129da4) == before_footer + 1) {
         // The newly emitted Back/Next grid will be measured on first draw.
         const auto buttons = container() + 4 + before_footer * 0xbf0;
-        c.put32(buttons, panel.right - 340); c.put32(buttons + 4, list_bottom + 20);
-        c.put32(buttons + 8, panel.right); c.put32(buttons + 12, list_bottom + 55);
+        // The kit's two-button row, right-aligned to the panel.
+        const auto row = ui::buttons({panel.left, list_bottom + 20, panel.right, list_bottom + 55}, {2, 0, 0}).trailing;
+        c.put32(buttons, row.left); c.put32(buttons + 4, row.top);
+        c.put32(buttons + 8, row.right); c.put32(buttons + 12, row.bottom);
         c.put8(buttons + 0xbb2, 1); c.put8(buttons + 0xbb3, 1);
     }
 }

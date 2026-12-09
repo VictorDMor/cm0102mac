@@ -1,11 +1,19 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <algorithm>
 #include <array>
 #include <vector>
 
 namespace cm::aot {
+namespace {
+// A profile's footer: the kit's row under the role line (40 below its top), right-aligned to the panel, one cell a column.
+ui::ButtonRow staff_footer_row(const GuestScreen& screen, std::uint32_t grid, ScreenRect panel, int role_top) {
+    return ui::buttons({panel.left, role_top + 40, panel.right, role_top + 75},
+                       {std::min(ui::max_buttons, std::max(1u, unsigned(screen.columns(grid)))), 0, 0});
+}
+}
 namespace {
 struct AttributePair {
     std::array<std::uint32_t, 2> controls{};
@@ -64,8 +72,9 @@ void layout_staff_page(State& s, std::uint32_t display, GuiCanvas canvas, unsign
         else if (old == title || old == name || old == tabs || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
         else if (old == menu) box = {panel.left, old.top, panel.left + old.width(), old.bottom};
         else if (old == shell.footer() || old == footer) {
-            box = {panel.right - 340, role_top + 40, panel.right, role_top + 75};
-            c.put8(area + 0xbb2, 1); c.put8(area + 0xbb3, 1);
+            // The kit's row under the role line, right-aligned to the panel.
+            ui::place_row(screen, i, staff_footer_row(screen, area, panel, role_top), ui::control_count(screen));
+            continue;
         } else continue;
         // Texts with explicit bounds (the name and its links, the birth line, a message in the table) are
         // centred in their grid by the builder: carry them with it.
@@ -185,8 +194,9 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
                  old == ScreenRect{100,80,790,115} || old == ScreenRect{110,125,780,155})
             box = {panel.left,old.top,panel.right,old.bottom};
         else if (old == shell.footer() || old == ScreenRect{100,555,790,590}) {
-            box = {panel.right - 340, role_top + 40, panel.right, role_top + 75};
-            c.put8(area + 0xbb2, 1); c.put8(area + 0xbb3, 1);
+            // The kit's row under the role line, right-aligned to the panel.
+            ui::place_row(screen, i, staff_footer_row(screen, area, panel, role_top), ui::control_count(screen));
+            continue;
         } else continue;
 
         if (old == ScreenRect{100,25,790,55} || old == ScreenRect{110,125,780,155}) {
@@ -284,8 +294,9 @@ void layout_compare_players(State& s, std::uint32_t display, GuiCanvas canvas) {
             box = {panel.left, at.top, panel.right, at.bottom};
         } else if (old == title || old == name || old == bio) box = {panel.left, old.top, panel.right, old.bottom};
         else if (old == shell.footer() || old == footer) {
-            box = {panel.right - 340, role_top + 40, panel.right, role_top + 75};
-            c.put8(area + 0xbb2, 1); c.put8(area + 0xbb3, 1);
+            // The kit's row under the role line, right-aligned to the panel.
+            ui::place_row(screen, i, staff_footer_row(screen, area, panel, role_top), ui::control_count(screen));
+            continue;
         } else continue;
         screen.write(area, box);
         screen.measure(area);

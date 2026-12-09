@@ -1,5 +1,6 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -42,7 +43,7 @@ void layout_nations_and_clubs(State& s, std::uint32_t display, GuiCanvas canvas)
     const auto list = boxes[0], lower_tabs = boxes[2], footer = boxes[4];
     const int rows = std::clamp((list.height() - 16) / line_height, int(original_rows), 30);
     const int filter_width = std::clamp(width / 6, 125, 165);
-    const ScreenRect buttons{footer.right - 340, footer.top, footer.right, footer.bottom};
+    const auto buttons = ui::buttons({footer.left, footer.top, footer.right, footer.bottom}, {2, 0, 0});
 
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);
@@ -75,9 +76,8 @@ void layout_nations_and_clubs(State& s, std::uint32_t display, GuiCanvas canvas)
         else if (old == ScreenRect{100, 80, 790, 115}) box = {list.left, 80, list.right, 115};
         else if (old == ScreenRect{100, 510, 790, 545}) box = lower_tabs;
         else if (old == ScreenRect{100, 555, 790, 590} || old == shell.footer()) {
-            box = buttons;
-            c.put8(area + 0xbb2, 1);
-            c.put8(area + 0xbb3, 1);
+            ui::place_row(screen, i, buttons, controls);
+            continue;
         } else continue;
         screen.write(area, box);
         screen.measure(area);

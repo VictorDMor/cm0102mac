@@ -1,5 +1,6 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -30,13 +31,14 @@ void layout_league_selection(State& s, std::uint32_t display, GuiCanvas canvas, 
     screen.set_rows(screen.grid(countries), rows);
     screen.hide_scrollbar_if_fits(screen.grid(countries), rows);
     screen.resize_rows(screen.grid(countries));
-    if(footer>=0) {
-        screen.write(screen.grid(footer),{panel.right-340,canvas.height-45,panel.right,canvas.height-10});
-        for(unsigned col=0;col<screen.columns(screen.grid(footer));++col)c.put8(screen.grid(footer)+0xbb2+col,1);
-    }
-    for(int i:{options,size,countries,footer}) if(i>=0) {
+    for(int i:{options,size,countries}) {
         screen.measure(screen.grid(i));
         screen.publish(screen.grid(i));
     }
+    // The kit's row in the canvas's bottom band, right-aligned to the panel.
+    if(footer>=0)
+        ui::place_row(screen, unsigned(footer), ui::buttons({panel.left, canvas.height-45, panel.right, canvas.height-10},
+                                                            {std::min(ui::max_buttons, unsigned(screen.columns(screen.grid(footer)))), 0, 0}),
+                      ui::control_count(screen));
 }
 }

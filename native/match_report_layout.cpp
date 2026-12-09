@@ -1,6 +1,7 @@
 #include "form_layout.hpp"
 #include "adaptive_gui.hpp"
 #include "guest_screen.hpp"
+#include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include <array>
 
@@ -110,7 +111,7 @@ void layout_match_report(State& s, std::uint32_t display, GuiCanvas canvas) {
     const auto diagram = zones ? fit_zones(body) : ScreenRect{};
     const ScreenRect upper{title.left,80,title.right,115};
     const ScreenRect lower{title.left,body.bottom+10,title.right,body.bottom+45};
-    const ScreenRect footer{right-340,lower.bottom+10,right,lower.bottom+45};
+    const auto footer = ui::buttons({left,lower.bottom+10,right,lower.bottom+45}, {2, 0, 0});
 
     const int center_shift = (left + right - 890) / 2;
     const int bottom_shift = body.bottom - 500;
@@ -190,8 +191,8 @@ void layout_match_report(State& s, std::uint32_t display, GuiCanvas canvas) {
         else if (old == ScreenRect{100,510,790,545}) box = lower;
         else if ((old == ScreenRect{100,555,790,590} || old == ScreenLayout{canvas}.footer()) &&
                  screen.columns(grid) == 2 && screen.rows(grid) == 1) {
-            box = footer;
-            c.put8(grid + 0xbb2, 1); c.put8(grid + 0xbb3, 1);
+            ui::place_row(screen, i, footer, ui::control_count(screen));
+            continue;
         } else if (old == ScreenRect{110,125,780,500}) {
             box = body;
             // Two overlapping grids share the statistic columns. Only row

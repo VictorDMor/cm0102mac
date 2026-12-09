@@ -53,6 +53,11 @@ public:
     ~Stopwatch();
 };
 
+// The kit's button row on a footer grid (equal columns flagged, the trailing group's rectangle, measure, publish, then each
+// button's explicit text bounds across its own cell; decorations untouched), for a pass that already holds the guest scope.
+// `Commit::button_row` is the same for passes on the kit's commit.
+void place_row(const GuestScreen&, unsigned grid_index, const ButtonRow&, unsigned controls);
+
 // The commit point. Constructing it saves the guest's registers and stack and makes room below the stack pointer, as the
 // layouts do; the destructor restores them. Nothing here can fail.
 class Commit {

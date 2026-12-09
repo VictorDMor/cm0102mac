@@ -116,7 +116,7 @@ void transfer_history_builder(const char* path) {
         require(c.u8(body + 0xbb0) == (count ? 5 : 1), "Transfer history column count");
         const auto buttons = grid(grids - 1);
         if (adaptive) {
-            require(rect(buttons) == ScreenRect{list.right-340,list.bottom+20,list.right,list.bottom+55} &&
+            require(rect(buttons) == ScreenRect{list.right - 2 * ui::button_width(0),list.bottom+20,list.right,list.bottom+55} &&
                     c.u8(buttons + 0xbb2) == 1 && c.u8(buttons + 0xbb3) == 1, "Transfer history footer alignment");
             const auto filter = find([&](unsigned at) {
                 const auto box = rect(at + 0x10);
