@@ -1,10 +1,35 @@
 // Existing match-day queue; no match advancement, new capture or career I/O.
+// The queue groups the check exercises, chosen by what they hold rather than by index (the capture decides the
+// order): role 0 and role 1 are competitive groups (sublist ID not 72, the friendlies) with an unplayed fixture of no
+// human club, which carry the result overlays and the Debugging menu; role 0 also takes the overflow rows, the
+// friendly branch and the played-fixture variants. Role 2 is another group, the plain case.
+inline std::vector<std::pair<unsigned,unsigned>> daily_fixture_groups(const char* path) {
+    auto state=std::make_unique<State>(); auto& s=*state;
+    load_match_snapshot(s,path);
+    guest::Cpu c(s); c.set(2,c.u32(c.sp()+0x14));
+    const auto queue=c.u32(c.toc(-0x7420));
+    require(queue,"Existing match-day group missing");
+    const auto groups=c.u32(queue+0x18), entries=c.u32(queue+0x1c), entry_count=c.u32(queue+0x24);
+    std::vector<std::pair<unsigned,unsigned>> chosen;
+    int plain=-1;
+    for(unsigned g=0;g<groups;++g) {
+        const auto group=c.u32(queue+0x10)+g*0x20;
+        const auto first=c.u32(group+4), last=c.u32(group+8);
+        bool eligible=false;
+        for(unsigned i=first;i<=last && i<entry_count;++i) eligible|=debug_match_result_eligible(s,c.u32(entries+i*0x6c));
+        if(eligible && c.u32(group)!=72 && chosen.size()<2) chosen.push_back({g,unsigned(chosen.size())});
+        else if(plain<0) plain=int(g);
+    }
+    require(!chosen.empty(),"No competitive match-day group with an unplayed fixture of no human club");
+    if(plain>=0) chosen.push_back({unsigned(plain),2u});
+    return chosen;
+}
 void daily_fixtures_builder(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path/"Screens.plist"); select_new_screens(true);
     initialize_native_debugging(true);
     const unsigned features=(1u<<unsigned(DebugFeature::match_result))|(1u<<unsigned(DebugFeature::all_draws));
-    for(unsigned group_index:{0u,4u,7u}) {
+    for(const auto [group_index,role]:daily_fixture_groups(path)) {
         Clock clock; clock.idle_input=true;
         auto state=std::make_unique<State>(); auto& s=*state;
         load_match_snapshot(s,path); s.code_fragment_observer=&clock;
@@ -27,6 +52,9 @@ void daily_fixtures_builder(const char* path) {
         require(queue && group_index<c.u32(queue+0x18),"Existing match-day group missing");
         const auto group=c.u32(queue+0x10)+group_index*0x20;
         const auto entries=c.u32(queue+0x1c), entry_count=c.u32(queue+0x24);
+        // Open the screen twice: the node checked then has one before it, so its Back is live whatever screen the capture
+        // was taken on (a capture outside the game's own navigation has no earlier node).
+        invoke(0x1028ad60,{c.u32(ui+4),group});
         invoke(0x1028ad60,{c.u32(ui+4),group});
         const auto history=c.u32(ui+0x10),display=c.u32(ui+0x24);
         const auto setting=[history](unsigned slot){return history+0x14+slot*8;};
@@ -195,7 +223,20 @@ void daily_fixtures_builder(const char* path) {
             require(links && subtitle==1 && title_link==unsigned(has_competition) && competition_button==unsigned(has_competition) && footer==1,
                     "Daily fixture shell controls were not verified");
             require(debug_button==((has_competition && (debug_features&(1u<<unsigned(DebugFeature::all_draws))))?1u:0u),"Daily debugging toolbar missing/unexpected");
-            if(debug_features && group_index!=7)require(overlays,"Daily right-click overlays not exercised");
+            // The overflow builds scroll the list (the resize keeps the original's scroll), so a group's unplayed fixtures can
+            // sit above the visible window there; they are counted in the other builds.
+            bool scrolled_away=false;
+            if(fixture_rows) {
+                const auto area=grid(body); const int scroll=c.i32(area+0x1fc), visible=c.u8(area+0xbb1);
+                scrolled_away=true;
+                for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
+                    const auto at=control(i);
+                    if(c.i16(at+0x72)!=body || c.u32(at+8)<30230 || c.u32(at+8)>30232)continue;
+                    const int row=c.i32(at+0x24);
+                    scrolled_away&=row<scroll || row>=scroll+visible;
+                }
+            }
+            if(debug_features && role!=2)require(overlays || scrolled_away,"Daily right-click overlays not exercised");
         };
         select_new_screens(true);
         const auto saved_gate=records(); const auto gate_registers=s.registers; const auto gate_unique=s.unique; const auto gate_pc=s.pc;
@@ -218,7 +259,7 @@ void daily_fixtures_builder(const char* path) {
                 build(size,true,debug_features);
             build({1280,900},false,debug_features);
         }
-        if(group_index==0) {
+        if(role==0) {
             for(unsigned rows:{22u,39u})for(auto size:{GuiCanvas{1280,900},GuiCanvas{3200,1800}})
                 build(size,true,features,rows);
             // Original friendly-competition branch omits its toolbar and starts
@@ -241,7 +282,7 @@ void daily_fixtures_builder(const char* path) {
             }
         }
         build({1280,900},true,features);
-        if(group_index!=7) {
+        if(role!=2) {
             unsigned fixture=0;
             for(unsigned i=c.u32(group+4);i<=c.u32(group+8);++i)
                 if(debug_match_result_eligible(s,c.u32(entries+i*0x6c))) {fixture=c.u32(entries+i*0x6c);break;}
