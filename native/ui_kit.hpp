@@ -130,6 +130,29 @@ inline constexpr int form_field_inset = 5;
 Form form(FormSpec);
 std::string_view problem(const Form&, GuiCanvas);
 
+// A list and a reading pane (the news inbox): stacked in an area narrower than `side_by_side_from`, side by side from
+// it. Stacked, the list is a bounded band at the top (extra height goes to the reading body) and the pane is the full
+// width under it; side by side, the list is a bounded column at the left, as tall as the area, and the pane fills the
+// rest. The pane holds, top to bottom, a toolbar, a heading and the body.
+// The width from which the panes go side by side: an area that wide is the content area of a 1280 canvas.
+inline constexpr int split_side_by_side = 1280 - token::content_left - token::content_right;
+struct SplitSpec {
+    int side_by_side_from = split_side_by_side;
+    int list_min = 90, list_max = 360;   // the list's height when stacked
+    int list_width_min = 420, list_width_max = 640;
+    int list_share = 42;                 // percent of the area's width for the list when side by side, then clamped
+    int toolbar = 20, heading = 35;
+    int body_min = 215;                  // a shorter body does not fit
+    int gap = 5;                         // between the pane's bands, and between the list and the pane when stacked
+};
+struct Split {
+    bool fits = false;
+    bool side_by_side = false;
+    ScreenRect area{}, list{}, pane{}, toolbar{}, heading{}, body{};
+};
+Split split(ScreenRect area, SplitSpec = {});
+std::string_view problem(const Split&, GuiCanvas);
+
 // `box` carried from the classic rectangle `from` to `to`, each edge in proportion, rounded to the nearest pixel. The
 // decorations and explicit text bounds a builder drew inside a panel follow the panel this way.
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to);

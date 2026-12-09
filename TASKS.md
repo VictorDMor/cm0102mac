@@ -284,8 +284,13 @@ ui/tactics-views snapshot).
       unanswered (Responder, Auto, Enviar, Sim). Transfer bids also hold Continue until answered (Rejeitar).
     - Load browser on the start-screen capture: the builder emits a different shape (grids 110,145-780,357 x2 columns,
       footers 110-280 and 480-780) from the checker's classic one (field 190,195-700,231); not diagnosed.
-  - Next in step 4: list plus pane (`ui::split`, `reading_layout`'s news reader), then the grids (`ui::grid`: squad numbers,
-    the setup choice grid, choice grids, the holiday calendar content), which retire `place_footer`/`footer_box`.
+  - [x] List plus pane: `ui::split` (stacked below 1280, side by side from it) and the news inbox on it; `reading_layout`
+    gone. The load browser waits for a fixture.
+  - Fixtures still missing, found on the way: `news_screens_equivalence` needs ui/contract-offer (lost); run by hand on
+    world/ref-week it reports the same 100 case differences at HEAD and with the split (the fixture's shape, not the
+    split; not diagnosed). `adaptive_gui_group_stage_state` needs world/daily-sort and All-Leagues-21Dec.sav (lost).
+  - Next in step 4: the grids (`ui::grid`: squad numbers, the setup choice grid, choice grids, the holiday calendar
+    content), which retire `place_footer`/`footer_box`.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

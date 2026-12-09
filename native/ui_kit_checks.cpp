@@ -153,6 +153,23 @@ void sweep() {
                     f.row.trailing.width() == 300 && f.row.trailing.right == f.panel.right - 10 && f.body.left == f.panel.left + 20 &&
                     f.fields.height() >= 100, std::string(name) + " form's panel, body and footer at " + at);
         }
+        // List plus pane (the news inbox's area): stacked as the reading layout always was below 1280, side by side from it.
+        {
+            const ScreenRect area{110, 125, size.width - 20, size.height - 100};
+            const auto p = ui::split(area);
+            const auto reason = ui::problem(p, size);
+            if (area.height() >= 90 + 5 + 280) require(reason.empty(), "split at " + at + ": " + std::string(reason));
+            require(p.side_by_side == (size.width >= 1280), "split chooses its arrangement by the width at " + at);
+            if (!p.side_by_side) {
+                const std::array<FormTrack, 7> old{{{90, 1, 360}, {5}, {20}, {5}, {35}, {5}, {215, 2}}};
+                const auto bands = form_tracks(area, old, false);
+                require(p.list == bands[0] && p.toolbar == bands[2] && p.heading == bands[4] && p.body == bands[6],
+                        "stacked split is the reading layout at " + at);
+            } else {
+                require(p.list.width() >= 420 && p.list.width() <= 640 && p.pane.left == p.list.right + 10 &&
+                        p.body.width() >= 500, "side-by-side widths at " + at);
+            }
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -216,6 +233,18 @@ void mutants() {
     require_refused([&] { return reshaped([](ui::Form& f) { f.row.cell[0].right -= 10; }); }, "a form button 10 px narrower");
     require_refused([&] { return reshaped([](ui::Form& f) { f.fits = false; }); }, "form flagged as not fitting");
     require(!ui::form({.area = {110, 30, 790, 200}, .cap = 760, .height = 600, .footer = {2, 0, 0}}).fits, "a form with no room for its fields must not fit");
+    for (const ScreenRect area : {ScreenRect{110, 125, size.width - 20, size.height - 100}, ScreenRect{110, 125, 1100, size.height - 100}}) {
+        const auto split = ui::split(area);
+        require(ui::problem(split, size).empty(), "the unmutated split must pass");
+        const auto moved = [&](auto edit) { auto p = split; edit(p); return std::string(ui::problem(p, size)); };
+        require_refused([&] { return moved([](ui::Split& p) { p.list.right = p.pane.left + 5; }); }, "list over the pane");
+        require_refused([&] { return moved([](ui::Split& p) { p.heading.top = p.toolbar.bottom - 3; }); }, "heading over the toolbar");
+        require_refused([&] { return moved([](ui::Split& p) { p.body.right = p.pane.right + 5; }); }, "body outside the pane");
+        require_refused([&] { return moved([&](ui::Split& p) { p.area.right = size.width; p.pane.right = size.width; }); }, "split at the canvas edge");
+        require_refused([&] { return moved([](ui::Split& p) { p.side_by_side ? void(p.list.bottom -= 30) : void(p.list.right -= 30); }); }, "list short of the area");
+        require_refused([&] { return moved([](ui::Split& p) { p.fits = false; }); }, "split flagged as not fitting");
+    }
+    require(!ui::split({110, 125, 790, 480}).fits, "a split with no room for its body must not fit");
     // map: the identity, a doubling and the nearest pixel.
     require(ui::map({120, 130, 140, 150}, {100, 100, 200, 200}, {100, 100, 200, 200}) == ScreenRect{120, 130, 140, 150} &&
             ui::map({150, 150, 200, 200}, {100, 100, 200, 200}, {0, 0, 200, 200}) == ScreenRect{100, 100, 200, 200} &&

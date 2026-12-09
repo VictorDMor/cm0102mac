@@ -123,10 +123,17 @@ void news_builder(const char* path) {
             const auto list=value(11+3*value(1));
             require(list==6 && c.u8(grid(list)+0xbb1)<=30,"News grid index or row capacity invalid");
             const bool expanded=adaptive && !canvas.original();
-            require(rect(grid(list)).right==(expanded?canvas.width-20:780),"News width ignored gate");
+            // The list and the pane are ui::split's: stacked below 1280 (the list as wide as the screen), side by side from it.
+            const auto split=ui::split({110,125,canvas.width-20,canvas.height-100});
+            require(rect(grid(list)).right==(expanded?split.list.right:780),"News width ignored gate");
             if(expanded) {
+                require(ui::problem(split,canvas).empty(),"News split does not fit");
                 require(rect(grid(4)).bottom==canvas.height-55 && rect(grid(5)).right==canvas.width-10,"News bottom tabs misplaced");
-                require(rect(grid(9)).bottom==canvas.height-100,"News reading region did not reach tabs");
+                require(rect(grid(9)).bottom==canvas.height-100 && rect(grid(9)).left==split.pane.left &&
+                        rect(grid(9)).right==split.pane.right,"News reading region is not the split's pane");
+                require(rect(grid(list)).bottom==split.list.bottom,"News list is not the split's list");
+                if(split.side_by_side)require(rect(grid(7)).top==split.pane.top && rect(grid(7)).right<=split.pane.right,
+                                              "News toolbar is not at the top of the side pane");
                 if(canvas.height>=900)require(c.u8(grid(list)+0xbb1)>5 && c.u8(grid(9)+0xbb1)>9,"Taller news did not add rows");
             }
             for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
@@ -182,7 +189,8 @@ void news_builder(const char* path) {
         command(2,c.u32(value(2)+(value(3)-1)*0xe4+0xdc)); build(canvas);
         if (value(9) != decision_id) { command(2,decision_id); build(canvas); }
         const auto intervention = rect(control(find(3)) + 0x10);
-        require(intervention.left == 110 && intervention.right <= rect(grid(7)).left, "The intervention overlaps the filter");
+        const auto pane = ui::split({110,125,canvas.width-20,canvas.height-100}).pane;
+        require(intervention.left == (adaptive ? pane.left : 110) && intervention.right <= rect(grid(7)).left, "The intervention overlaps the filter");
         require(value(10) > 0, "Read All fixture must start scrolled away from the top");
         const auto newest_id = c.u32(value(2) + 0xdc);
         require(newest_id != decision_id, "Fixture needs a newer story than the pending decision");

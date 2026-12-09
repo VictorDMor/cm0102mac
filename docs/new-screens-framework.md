@@ -18,7 +18,7 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
   `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
   panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
-- Not done from section 2: `table`, `form`, `grid`, `split`, `tabs`; the text-clipping check (invariant 5); a text-measured
+- Not done from section 2: `grid`, `tabs` (`table`, `form` and `split` came in steps 3-4); the text-clipping check (invariant 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
@@ -256,6 +256,14 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    the lists keep their own geometry); `paged_screen::footer_box`/`place_footer` serve only squad numbers and tabbed pages.
    Contract negotiation and transfer proposal keep their field tracks and take the kit's binding, declines, commit and
    row (150 cells in the bottom band, right-aligned to the fields, in place of 190s).
+   **List plus pane, delivered 2026-12-09.** `ui::split` (ui_kit.hpp): below a 1150 area (a 1280 canvas's content area)
+   the list is a band at the top, 90 to 360 high, and the pane is full width under it, sharing extra height with the
+   list 2:1 (exactly the old `reading_layout`, which the sweep checks and which is gone); from 1150 the list is a column
+   at the left, 42% of the width clamped to 420-640 and as tall as the area, with the pane 10 to its right. The pane holds
+   the toolbar (20), heading (35) and body. The news builder (news_screens_draw.cpp) places the list table, the
+   toolbar's buttons and filter, the headline and the story from it; classic keeps the original's constants. The news
+   postpass (news_inbox_layout.cpp) binds and declines through the kit and writes through `Commit`; its headline column
+   needs 200, not 518. The load browser, the other screen of this family, still has no fixture.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

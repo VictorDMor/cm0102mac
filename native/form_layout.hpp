@@ -10,18 +10,6 @@ namespace cm::aot {
 // same primitive lays out stacked sections and label/value/button columns.
 struct FormTrack { int minimum; float grow = 0; int maximum = 0; };
 std::vector<ScreenRect> form_tracks(ScreenRect, std::span<const FormTrack>, bool horizontal);
-// Stacked list and reading area, with a compact toolbar and story heading.
-// Extra height favors reading; the list stops growing at a finite height.
-struct ReadingMetrics {
-    int minimum_list_height=90;
-    int maximum_list_height=360;
-    int minimum_body_height=215;
-    int toolbar_height=20;
-    int headline_height=35;
-    int gap=5;
-};
-struct ReadingLayout { ScreenRect list, toolbar, headline, body; };
-ReadingLayout reading_layout(ScreenRect available, ReadingMetrics = {});
 struct State;
 void layout_startup(State&, std::uint32_t display, GuiCanvas);
 void layout_league_selection(State&, std::uint32_t display, GuiCanvas, bool selector);

@@ -2,6 +2,7 @@
 #include "adaptive_gui.hpp"
 #include "form_layout.hpp"
 #include "holiday_article.hpp"
+#include "ui_kit.hpp"
 #include "news_screens_inline.hpp"
 #include <algorithm>
 #include <array>
@@ -144,15 +145,18 @@ void draw_news(Cpu& c) {
     // The list of headlines: as many rows as fit.
     const auto line = bl(c, line_scale, 0x102cf020, {2});
     const auto top = stack(y);
-    ReadingLayout reading{{110,int(top),int(right),int(top+90)},
-        {110,int(top+95),int(right),int(top+115)},{110,int(top+120),int(right),int(top+155)},
-        {110,int(top+160),int(right),int(stack(bottom))}};
-    if(adaptive)reading=reading_layout({110,int(top),int(right),int(stack(bottom))});
+    // The list and the reading pane (ui::split): stacked as the original below 1280, side by side from it.
+    ui::Split reading{.fits=true,.area={110,int(top),int(right),int(stack(bottom))},.list={110,int(top),int(right),int(top+90)},
+        .pane={110,int(top+95),int(right),int(stack(bottom))},.toolbar={110,int(top+95),int(right),int(top+115)},
+        .heading={110,int(top+120),int(right),int(top+155)},.body={110,int(top+160),int(right),int(stack(bottom))}};
+    if(adaptive)reading=ui::split({110,int(top),int(right),int(stack(bottom))});
+    // The pane's edges; classic, the original's 0x6e and the screen's right.
+    const unsigned pane_left=adaptive?unsigned(reading.pane.left):0x6e, pane_right=adaptive?unsigned(reading.pane.right):right;
     auto rows_fitting = std::uint32_t(divide_signed<4>(unsigned(reading.list.height()), line));
     if(adaptive)rows_fitting=std::clamp(rows_fitting,1u,30u);
     outgoing({0, 1, 0, none});
     value_field = rows_fitting & 0xff;
-    Kept<27> list_table(c, bl(c, add_table, 0x102cf07c, {table_of_screen(), 0x6e, top, right, unsigned(reading.list.bottom), 2, f.at(0x6c), value_field}));
+    Kept<27> list_table(c, bl(c, add_table, 0x102cf07c, {table_of_screen(), 0x6e, top, adaptive ? unsigned(reading.list.right) : right, unsigned(reading.list.bottom), 2, f.at(0x6c), value_field}));
     set_stack(row_y, 0);
     keep(c, {{13, none}, {14, 0}});
     history.set(5, 0, 0x102cf0a4);
@@ -327,9 +331,9 @@ void draw_news(Cpu& c) {
     // The filter box and "next unread".
     constexpr unsigned button_width = 125;
     constexpr unsigned gap = 4;
-    constexpr unsigned action_left = 110;
-    const unsigned action_right = adaptive ? 300 : 235;
-    const unsigned read_all_left = right - button_width;
+    const unsigned action_left = adaptive ? pane_left : 110;
+    const unsigned action_right = adaptive ? pane_left + 190 : 235;
+    const unsigned read_all_left = pane_right - button_width;
     const unsigned next_right = read_all_left - gap;
     const unsigned next_left = next_right - button_width;
     const unsigned filter_right = next_left - gap;
@@ -361,13 +365,13 @@ void draw_news(Cpu& c) {
     const auto headline_y = stack(y) + 0x19;
     set_stack(y, headline_y);
     outgoing({0, 2, 0, none});
-    Kept<15> body_table(c, bl(c, add_table, 0x102cf8fc, {table_of_screen(), 0x6e, headline_y, right, headline_y + 0x23, 1, 0, 1}));
+    Kept<15> body_table(c, bl(c, add_table, 0x102cf8fc, {table_of_screen(), pane_left, headline_y, pane_right, headline_y + 0x23, 1, 0, 1}));
     set_stack(row_y, 0);
     const std::uint32_t shown = c.r(14);
     if (compare_logical(c, shown) != 0) {
         bl(c, render_message, 0x102cf928, {shown, manager, f.at(rendered), 0, 0});
         set_stack(0x38, 0);
-        bl(c, draw_text, 0x102cf958, {f.at(rendered), body_table, 0x78, right-10, f.at(row_y), 3, halfword(c, slot::headline_font), 3});
+        bl(c, draw_text, 0x102cf958, {f.at(rendered), body_table, pane_left + 10, pane_right-10, f.at(row_y), 3, halfword(c, slot::headline_font), 3});
     }
     c.set(4, stack(y));
     set_stack(y, stack(y) + 0x28);
@@ -378,16 +382,16 @@ void draw_news(Cpu& c) {
     auto rows = std::uint32_t(divide_signed<4>(c.r(8), scale));
     if(adaptive)rows=std::clamp(rows,1u,30u);
     outgoing({0, 2, 0, none});
-    body_table = bl(c, add_table, 0x102cf9c8, {table_of_screen(), 0x6e, story_y, right, story_bottom, 1, 0, rows & 0xff});
+    body_table = bl(c, add_table, 0x102cf9c8, {table_of_screen(), pane_left, story_y, pane_right, story_bottom, 1, 0, rows & 0xff});
     set_stack(row_y, 0);
     if (compare_logical(c, shown) != 0) {
         if (!holiday_article::prepare_page(c, shown, f.at(rendered), screens, c.r(13),
-                                           right - (adaptive ? 32 : 10) - 0x78 + 1))
+                                           pane_right - (adaptive ? 32 : 10) - (pane_left + 10) + 1))
             bl(c, render_message, 0x102cf9f4, {shown, manager, f.at(rendered), 1, 0});
         set_stack(0x38, 0);
         // Leave room for the original scrollbar even when a long article
         // overflows; the original rich-text helper measures links and wraps.
-        bl(c, draw_text, 0x102cfa20, {f.at(rendered), body_table, 0x78, right-(adaptive?32:10), f.at(row_y), 3, ink(), 0});
+        bl(c, draw_text, 0x102cfa20, {f.at(rendered), body_table, pane_left + 10, pane_right-(adaptive?32:10), f.at(row_y), 3, ink(), 0});
         bl(c, release_block, 0x102cfa28, {c.u32(f.at(rendered))});
     }
 
@@ -405,7 +409,7 @@ void draw_news(Cpu& c) {
     }
     outgoing({1, ink(), label_buffer, read_all_action, 0});
     bl(c, has_unread ? add_labelled_box : add_box, 0x102cf864,
-       {screens, read_all_left, button_y, right, button_y + 20, 0x30, halfword(c, slot::button_font), has_unread ? 0xcu : 0x2cu});
+       {screens, read_all_left, button_y, pane_right, button_y + 20, 0x30, halfword(c, slot::button_font), has_unread ? 0xcu : 0x2cu});
     body_table = 0;
     if (compare_logical(c, shown) != 0) {
         const auto kind = bl(c, action_label, 0x102cfa4c, {shown, manager, text, 0x7d0, f.at(action_text)});

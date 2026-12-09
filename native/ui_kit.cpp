@@ -216,6 +216,51 @@ std::string_view problem(const Form& f, GuiCanvas canvas) {
     return {};
 }
 
+Split split(ScreenRect area, SplitSpec spec) {
+    Split out;
+    out.area = area;
+    out.side_by_side = area.width() >= spec.side_by_side_from;
+    if (out.side_by_side) {
+        const int width = std::clamp(area.width() * spec.list_share / 100, spec.list_width_min, spec.list_width_max);
+        out.list = {area.left, area.top, area.left + width, area.bottom};
+        out.pane = {out.list.right + token::section, area.top, area.right, area.bottom};
+    } else {
+        // The pane's minimum is its bands', so the list and the body share extra height 1:2 as the bands would.
+        const int pane_min = spec.toolbar + spec.gap + spec.heading + spec.gap + spec.body_min;
+        const std::array<FormTrack, 3> down{{{spec.list_min, 1, spec.list_max}, {spec.gap}, {pane_min, 2}}};
+        const auto bands = track_array(area, down, false);
+        out.list = bands[0];
+        out.pane = {area.left, bands[2].top, area.right, area.bottom};
+    }
+    const std::array<FormTrack, 5> pane{{{spec.toolbar}, {spec.gap}, {spec.heading}, {spec.gap}, {spec.body_min, 1}}};
+    const auto bands = track_array(out.pane, pane, false);
+    out.toolbar = bands[0];
+    out.heading = bands[2];
+    out.body = bands[4];
+    out.fits = out.list.width() > 0 && out.pane.width() > 0 && out.list.height() >= spec.list_min &&
+               out.body.height() >= spec.body_min && out.body.bottom <= area.bottom;
+    return out;
+}
+
+std::string_view problem(const Split& p, GuiCanvas canvas) {
+    if (!p.fits) return "split does not fit";
+    const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (!inside(p.area, canvas_box)) return "split outside the canvas";
+    if (!inside(p.list, p.area) || !inside(p.pane, p.area)) return "list or pane outside the area";
+    for (const auto& part : {p.toolbar, p.heading, p.body})
+        if (!inside(part, p.pane)) return "part outside the pane";
+    if (p.toolbar.bottom > p.heading.top || p.heading.bottom > p.body.top) return "pane bands overlap";
+    if (p.side_by_side) {
+        if (p.list.right + token::section > p.pane.left) return "list touches the pane";
+        if (p.list.top != p.area.top || p.list.bottom != p.area.bottom || p.pane.right != p.area.right) return "panes do not fill the area";
+    } else {
+        if (p.list.bottom > p.pane.top) return "list over the pane";
+        if (p.list.width() != p.area.width() || p.pane.width() != p.area.width()) return "stacked panes not full width";
+    }
+    return {};
+}
+
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to) {
     const auto along = [](int value, int origin, int length, int start, int extent) {
         if (length <= 0) return start;
