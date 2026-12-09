@@ -134,6 +134,40 @@ Dialog dialog(GuiCanvas canvas, DialogSpec spec) {
     return out;
 }
 
+Table table(GuiCanvas canvas, TableSpec spec) {
+    Table out;
+    out.cap = spec.cap;
+    const int right = canvas.width - token::content_right;
+    const int footer_top = canvas.height - token::inset - token::button_height;
+    out.area = {token::content_left, spec.top, right, footer_top - token::section};
+    const int width = std::min(spec.cap, out.area.width());
+    const std::array<FormTrack, 3> across{{{0, 1}, {width}, {0, 1}}};
+    const auto sides = track_array({out.area.left, spec.top, out.area.right, out.area.bottom}, across, true);
+    // At least the builder's height, then as tall as the rows can use, no taller than the area.
+    const int wanted = int(spec.rows) * token::row_game + 16;
+    const int height = std::max(spec.min_height, std::min(wanted, out.area.height()));
+    out.panel = {sides[1].left, spec.top, sides[1].right, spec.top + height};
+    out.footer = {out.panel.left, footer_top, out.panel.right, footer_top + token::button_height};
+    out.row = buttons(out.footer, spec.footer);
+    out.fits = width > 0 && out.panel.bottom <= out.area.bottom && out.row.fits;
+    return out;
+}
+
+std::string_view problem(const Table& t, GuiCanvas canvas) {
+    if (!t.fits) return "table does not fit";
+    const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (!inside(t.panel, canvas_box) || !inside(t.footer, canvas_box)) return "table outside the canvas";
+    if (t.panel.width() > t.cap) return "panel wider than its cap";
+    if (t.footer.top < t.panel.bottom + token::section) return "footer touches the panel";
+    if (t.footer.bottom != canvas.height - token::inset) return "footer not in the bottom band";
+    if (t.footer.left != t.panel.left || t.footer.right != t.panel.right) return "footer not under the panel";
+    if (t.panel.left < token::content_left) return "panel over the career menu";
+    if (std::abs((t.panel.left - t.area.left) - (t.area.right - t.panel.right)) > 1) return "panel not centered";
+    if (const auto reason = problem(t.row); !reason.empty()) return reason;
+    return {};
+}
+
 std::string_view problem(const Dialog& d, GuiCanvas canvas) {
     if (!d.fits) return "dialog does not fit";
     const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};

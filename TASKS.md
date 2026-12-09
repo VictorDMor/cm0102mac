@@ -252,7 +252,10 @@ bid_rejection, disciplinary, negotiation_dialog, centered_dialog, previous_offer
 ui/tactics-views snapshot).
 - [x] message_screen (36 builders) and the report requests (3).
 - [x] text_entry, bid_rejection, disciplinary (and the role choice that shares it), negotiation_dialog, centered_dialog,
-  previous_offers (folded into message_screen). Next: step 3, the paged-table family.
+  previous_offers (folded into message_screen).
+- [x] Step 3 (Victor, 2026-12-09: "proceed"): the paged-table family on `ui::table`/`buttons` (docs/new-screens-framework.md §5).
+  Left for steps 4-5: `paged_screen::footer_box`/`place_footer` (setup, squad numbers, tabbed pages) and the 340 footers of
+  competition tabs/fixtures, nations and clubs, load browser.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

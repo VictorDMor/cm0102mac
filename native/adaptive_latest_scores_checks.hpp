@@ -59,7 +59,7 @@ inline void verify_latest_scores(TransferScene& t, GuiCanvas size, const LatestS
             "Latest Scores: list is not bounded and centered");
     require(panel.height() >= old_panel.height() && panel.height() <= std::max(old_panel.height(), int(c.u8(t.grid(shape.body) + 0xbb1)) * 28 + 16) &&
             panel.bottom <= content.bottom, "Latest Scores: list height invalid");
-    require(footer == ScreenRect{panel.right - 340, size.height - 45, panel.right, size.height - 10} &&
+    require(footer == ScreenRect{panel.right - 2 * ui::button_width(0), size.height - 45, panel.right, size.height - 10} &&
             c.u8(t.grid(shape.footer) + 0xbb2) == 1 && c.u8(t.grid(shape.footer) + 0xbb3) == 1,
             "Latest Scores: footer is not compact, equal and right-aligned to the list");
     // The builder fixes the rows of a page (history slot 15 reads them): the layout may not change capacity or scroll state.

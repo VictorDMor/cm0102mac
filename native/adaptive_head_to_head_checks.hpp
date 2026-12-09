@@ -38,11 +38,13 @@ inline void verify_head_to_head(TransferScene& t, GuiCanvas size, const HeadToHe
     require(summary.top == 170 && summary.height() == 79, (name + ": summary changed height or place").c_str());
     const unsigned rows = c.u8(t.grid(shape.meetings) + 0xbb1);
     require(rows == 15 && c.u8(t.grid(shape.summary) + 0xbb1) == 3, (name + ": a table lost rows").c_str());
-    require(meetings.top == 254 && meetings.height() == std::min(281 + extra, int(rows) * 28 + 16) && meetings.bottom <= size.height - 45,
+    // The kit's table (ui::table): down to a section above the footer band, as tall as the rows can use.
+    require(meetings.top == 254 && meetings.height() == std::min(281 + ui::token::section + extra, int(rows) * 28 + 16) &&
+            meetings.bottom <= size.height - 45 - ui::token::section,
             (name + ": meetings not as tall as their rows can use").c_str());
     // The Back/Next buttons: two equal cells right-aligned to the panel, in the shell's footer row.
     require(footer.right == meetings.right && footer.top == shell.footer().top && footer.bottom == shell.footer().bottom &&
-            footer.width() <= 340 && footer.bottom <= size.height - 10, (name + ": footer not right-aligned to the panel").c_str());
+            footer.width() == 2 * ui::button_width(0) && footer.bottom <= size.height - 10, (name + ": footer not right-aligned to the panel").c_str());
     std::vector<std::pair<unsigned, ScreenRect>> buttons;
     for (unsigned i = 0; i < t.controls(); ++i) {
         const auto at = t.control(i);

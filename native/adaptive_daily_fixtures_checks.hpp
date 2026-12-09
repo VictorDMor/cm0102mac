@@ -187,7 +187,7 @@ void daily_fixtures_builder(const char* path) {
                 const auto at=grid(i); const auto box=rect(at);
                 if(box==ScreenRect{panel.right-252,145,panel.right-127,165})++debug_button;
                 if(box.top==size.height-45 && c.u8(at+0xbb0)==2) {
-                    ++footer; require(box==ScreenRect{panel.right-340,size.height-45,panel.right,size.height-10} &&
+                    ++footer; require(box==ScreenRect{panel.right-2*ui::button_width(0),size.height-45,panel.right,size.height-10} &&
                         c.u8(at+0xbb2)==1 && c.u8(at+0xbb3)==1,"Daily navigation did not become compact/equal");
                 }
             }

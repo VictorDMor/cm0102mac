@@ -127,6 +127,15 @@ void sweep() {
             // Two classic buttons are 150 wide when the text is short and never above 190.
             if (count == 2) require(d.row.width == 150 && d.row.trailing.width() == 300, "two short buttons are 150 wide at " + at);
         }
+        // A paged table: the classic panel at least, the rows' height at most what the canvas leaves, Back/Next at the bottom.
+        for (const unsigned rows : {5u, 19u, 30u}) {
+            const auto t = ui::table(size, {140, 405, rows, ui::token::table_cap, {2, 0, 0}});
+            const auto reason = ui::problem(t, size);
+            require(reason.empty(), "table at " + at + " with " + std::to_string(rows) + " rows: " + std::string(reason));
+            require(t.panel.width() == std::min(960, size.width - 130) && t.panel.height() >= 405 &&
+                    t.panel.height() <= std::max(405, int(rows) * 28 + 16) && t.row.trailing.width() == 300,
+                    "table panel and footer at " + at);
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -165,6 +174,16 @@ void mutants() {
     require_refused([&] { return shifted([&](ui::Dialog& d) { d.row.cell[1].right = size.width + 5; }); }, "a button past the canvas");
     require_refused([&] { return shifted([](ui::Dialog& d) { d.row.cell[0].bottom += 3; }); }, "a button of another height");
     require_refused([&] { return shifted([](ui::Dialog& d) { d.row.count = 0; }); }, "no buttons");
+    const auto table = ui::table(size, {140, 405, 30, ui::token::table_cap, {2, 0, 0}});
+    require(ui::problem(table, size).empty(), "the unmutated table must pass");
+    const auto edited = [&](auto edit) { auto t = table; edit(t); return std::string(ui::problem(t, size)); };
+    require_refused([&] { return edited([](ui::Table& t) { t.panel.left += 5; t.panel.right += 5; t.footer.left += 5; t.footer.right += 5; }); }, "table moved 5 px");
+    require_refused([&] { return edited([](ui::Table& t) { t.panel.left = t.area.left; t.panel.right = t.area.right; t.footer.left = t.area.left; t.footer.right = t.area.right; }); }, "table not capped");
+    require_refused([&] { return edited([](ui::Table& t) { t.footer.top -= 20; t.footer.bottom -= 20; }); }, "footer above the bottom band");
+    require_refused([&] { return edited([](ui::Table& t) { t.panel.bottom = t.footer.top - 2; }); }, "panel touching the footer");
+    require_refused([&] { return edited([](ui::Table& t) { t.footer.left -= 20; }); }, "table footer wider than the panel");
+    require_refused([&] { return edited([](ui::Table& t) { t.row.cell[0].right -= 10; }); }, "a table button 10 px narrower");
+    require(!ui::table({800, 520}, {140, 405, 19, ui::token::table_cap, {2, 0, 0}}).fits, "a canvas too short for the table must not fit");
     // A canvas too short for the dialog and its footer is a decline, not a clipped dialog.
     const auto short_canvas = ui::dialog({800, 580}, {145, 390, ui::token::dialog_cap, {2, 0, 0}});
     require(!short_canvas.fits && !ui::problem(short_canvas, {800, 580}).empty(), "a canvas too short must not fit");
@@ -208,7 +227,7 @@ int main() {
         sweep();
         mutants();
         time_and_allocations();
-        std::cout << "ui kit: dialog and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        std::cout << "ui kit: dialog, table and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ui kit check failed: " << e.what() << std::endl;

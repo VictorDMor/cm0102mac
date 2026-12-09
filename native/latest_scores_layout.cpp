@@ -1,42 +1,51 @@
 #include "form_layout.hpp"
 #include "guest_screen.hpp"
 #include "gui_guest_scope.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
 // MATCH_SCREENS' Latest Scores screen (builder 0x1028ee30, opened by 0x1028eca0 for a group of the match day's queue):
 // title, the competition's name with its link, the sublist switcher and the three pager controls in the subtitle
 // band, one four-column list of the results at 110,145-780,535 (the builder fixes its 17 rows) and the Back/Next
-// footer. The list is bounded and centred; everything else follows its edges.
+// footer. The list is bounded (form_wide_cap) and centred; everything else follows its edges, the Back/Next row is the kit's
+// (ui_kit.hpp) in the canvas's bottom band, right-aligned to the list.
 void layout_latest_scores(State& s, std::uint32_t display, GuiCanvas canvas) {
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
+    const char* const name = "latest scores";
     const ScreenLayout shell{canvas};
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
+    const unsigned grids = ui::grid_count(screen);
     int body = -1, footer_grid = -1;
     for (unsigned i = 0; i < grids; ++i) {
         const auto at = screen.grid(i);
         const auto box = screen.rect(at);
-        if (box == ScreenRect{110,145,780,535} && c.u32(at + 0x18) == 2 && screen.columns(at) == 4) body = int(i);
-        else if ((box == shell.footer() || box == ScreenRect{100,555,790,590}) && c.u32(at + 0x18) == 1 &&
-                 screen.columns(at) == 2 && screen.rows(at) == 1) footer_grid = int(i);
+        int* slot = box == ScreenRect{110,145,780,535} && c.u32(at + 0x18) == 2 && screen.columns(at) == 4 ? &body
+                  : (box == shell.footer() || box == ScreenRect{100,555,790,590}) && c.u32(at + 0x18) == 1 &&
+                    screen.columns(at) == 2 && screen.rows(at) == 1 ? &footer_grid : nullptr;
+        if (!slot) continue;
+        if (*slot >= 0) return ui::note_decline(name, {"ambiguous", slot == &body ? "list" : "footer"});
+        *slot = int(i);
     }
-    if (body < 0 || footer_grid < 0) return;
+    if (body < 0) return ui::note_decline(name, {"missing", "list"});
+    if (footer_grid < 0) return ui::note_decline(name, {"missing", "footer"});
     const auto before = screen.rect(screen.grid(body));
     const int rows = screen.rows(screen.grid(body));
-    if (rows <= 0 || rows > 30) return;
+    if (rows <= 0 || rows > 30) return ui::note_decline(name, {"rows", "list"});
     auto available = shell.content(before.top);
     available.bottom -= 10; // The original 20px gap above the footer, less the footer's own 10px margin.
-    const int width = std::min(1320, available.width());
+    const int width = std::min(ui::token::form_wide_cap, available.width());
     available.left += (available.width() - width) / 2;
     available.right = available.left + width;
     const int height = std::clamp(available.height(), before.height(), std::max(before.height(), rows * 28 + 16));
     const ScreenRect panel{available.left, before.top, available.right, before.top + height};
-    const ScreenRect footer{panel.right - 340, canvas.height - 45, panel.right, canvas.height - 10};
+    const auto row = ui::buttons({panel.left, canvas.height - ui::token::inset - ui::token::button_height, panel.right, canvas.height - ui::token::inset}, {2, 0, 0});
+    if (const auto reason = ui::problem(row); !reason.empty()) return ui::note_decline(name, {reason, "footer"});
     const int lead = panel.left - before.left, trail = panel.right - before.right;
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
+    const unsigned controls = ui::control_count(screen);
     for (unsigned i = 0; i < controls; ++i) {
         const auto control = screen.control(i);
         const int owner = c.i16(control + 0x72);
@@ -63,13 +72,7 @@ void layout_latest_scores(State& s, std::uint32_t display, GuiCanvas canvas) {
         c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right);
         c.put32(control + 0x30, box.top); c.put32(control + 0x34, box.bottom);
     }
-    screen.write(screen.grid(body), panel);
-    screen.measure(screen.grid(body));
-    screen.publish(screen.grid(body));
-    const auto navigation = screen.grid(footer_grid);
-    screen.write(navigation, footer);
-    c.put8(navigation + 0xbb2, 1); c.put8(navigation + 0xbb3, 1);
-    screen.measure(navigation);
-    screen.publish(navigation);
+    commit.grid(screen.grid(body), panel);
+    commit.button_row(unsigned(footer_grid), row, controls);
 }
 }

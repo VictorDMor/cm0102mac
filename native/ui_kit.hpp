@@ -83,4 +83,24 @@ struct Dialog {
 };
 Dialog dialog(GuiCanvas, DialogSpec);
 std::string_view problem(const Dialog&, GuiCanvas);
+
+// A table screen's panel (the paged family: Back/Next history screens): centered, capped, at least the builder's height and
+// as tall as its rows at the game's row height can use, with the footer row in the canvas's bottom band, right-aligned to
+// the panel, so Back and Next stay where the hand expects them whatever the table's length.
+struct TableSpec {
+    int top = 140;               // the panel's top (the builder's, carried by the shell)
+    int min_height = 405;        // the builder's height: a short table keeps the classic panel
+    unsigned rows = 19;          // the grid's rows, at token::row_game each plus the grid's padding
+    int cap = token::table_cap;
+    ButtonSpec footer{};
+};
+struct Table {
+    bool fits = false;           // the panel ends above the footer band
+    ScreenRect area{};           // where the panel may go
+    int cap = token::table_cap;
+    ScreenRect panel{}, footer{};
+    ButtonRow row{};
+};
+Table table(GuiCanvas, TableSpec);
+std::string_view problem(const Table&, GuiCanvas);
 }

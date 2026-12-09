@@ -32,7 +32,7 @@ inline void verify_paged(TransferScene& t, GuiCanvas size, const PagedShape& sha
     const std::string name = what;
     const ScreenLayout shell{size};
     const auto content = shell.content(panel_box.top);
-    const int width = std::min(960, content.width());
+    const int width = std::min(ui::token::table_cap, content.width());
     const auto body = t.rect(t.grid(shape.panel)), footer = t.rect(t.grid(shape.footer));
     require(body != panel_box, (name + ": layout did not run, panel stays at classic coordinates").c_str());
     require(body.width() == width && body.left == content.left + (content.width() - width) / 2 && body.top == panel_box.top,
@@ -41,7 +41,7 @@ inline void verify_paged(TransferScene& t, GuiCanvas size, const PagedShape& sha
             body.height() <= int(c.u8(t.grid(shape.panel) + 0xbb1)) * 28 + 16, (name + ": panel height invalid").c_str());
     // Footer: right-aligned to the panel, on the canvas's bottom row, two equal buttons that fit inside it.
     require(footer.right == body.right && footer.top == size.height - 45 && footer.bottom == size.height - 10 &&
-            footer.width() == std::min(body.width(), 340), (name + ": footer not compact and aligned to the panel").c_str());
+            footer.width() == 2 * ui::button_width(0), (name + ": footer not compact and aligned to the panel").c_str());
     std::vector<ScreenRect> buttons;
     for (unsigned i = 0; i < t.controls(); ++i) {
         const auto at = t.control(i); const int owner = c.i16(at + 0x72);

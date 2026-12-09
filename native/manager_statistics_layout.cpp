@@ -9,32 +9,30 @@ namespace cm::aot {
 // pager and the footer, and lets only the manager column take the extra width.
 void layout_manager_statistics(State& s, std::uint32_t display, GuiCanvas canvas) {
     using namespace paged_screen;
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
+    const char* const name = "manager statistics";
     constexpr ScreenRect panel_box{110, 170, 780, 535};
     const ScreenLayout shell{canvas};
     int table = -1, footer = -1;
-    bool ambiguous = false;
-    const auto claim = [&](int& slot, unsigned i) { ambiguous |= slot >= 0; slot = int(i); };
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
-    for (unsigned i = 0; i < grids; ++i) {
-        const auto grid = screen.grid(i);
-        if (screen.rect(grid) == panel_box && (screen.columns(grid) == 4 || screen.columns(grid) == 1)) claim(table, i);
-        else if (is_footer(screen, grid, shell)) claim(footer, i);
-    }
-    if (ambiguous || table < 0 || footer < 0) return;
-    const auto table_grid = screen.grid(table), footer_grid = screen.grid(footer);
+    if (const auto decline = bind_table(screen, shell, panel_box, [&](std::uint32_t grid) { return screen.columns(grid) == 4 || screen.columns(grid) == 1; }, table, footer))
+        return ui::note_decline(name, decline);
+    const unsigned controls = ui::control_count(screen);
+    const auto table_grid = screen.grid(table);
     const unsigned rows = screen.rows(table_grid);
     // A scrollbar would change the column widths measured below; these pages never have one.
-    if (!rows || rows > 30 || c.u8(table_grid + 0xbef)) return;
-    const auto panel = paged_screen::body(shell, panel_box, rows);
+    if (!rows || rows > 30) return ui::note_decline(name, {"rows", "table"});
+    if (c.u8(table_grid + 0xbef)) return ui::note_decline(name, {"scrollbar", "table"});
+    const auto t = table_for(canvas, panel_box, rows);
+    if (const auto reason = ui::problem(t, canvas); !reason.empty()) return ui::note_decline(name, {reason, "table"});
+    const auto& panel = t.panel;
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
     screen.measure(table_grid);
     ColumnMap columns;
-    if (!columns.read(c, screen, table_grid, panel_box.width(), panel)) return;
+    if (!columns.read(c, screen, table_grid, panel_box.width(), panel)) return ui::note_decline(name, {"columns", "table"});
     const int center = (panel.left + panel.right - panel_box.left - panel_box.right) / 2;
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
@@ -51,9 +49,7 @@ void layout_manager_statistics(State& s, std::uint32_t display, GuiCanvas canvas
         c.put32(at + 0x28, first); c.put32(at + 0x2c, last);
     }
     move_chrome(screen, c, controls, shell, panel_box, panel);
-    screen.write(table_grid, panel);
-    screen.measure(table_grid);
-    screen.publish(table_grid);
-    place_footer(screen, c, footer_grid, footer_box(shell, panel));
+    commit.grid(table_grid, panel);
+    commit.button_row(unsigned(footer), t.row, controls);
 }
 }

@@ -236,6 +236,14 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    with a subtitle grid (`previous_offers_layout.cpp` is gone). Negotiation dialogs and previous offers lost their 960 panel
    and canvas-bottom buttons: 800 cap, buttons under the panel. `Commit::rows` compacts a grid's rows.
 3. The paged-table family: `paged_screen::` is rebuilt on `table` and `buttons`, so 15 files move with little work each.
+   **Delivered 2026-12-09.** `ui::table` (ui_kit.hpp: centered, capped at 960, at least the builder's height and as tall as
+   the rows can use, Back/Next in the canvas's bottom band, right-aligned) with `problem()`, sweep and mutants;
+   `paged_screen::bind_table`/`table_for`; `layout_table_screen` (now in paged_table_layout.cpp) and board confidence,
+   manager statistics, world rankings and head-to-head on them. Latest scores (1320) and daily fixtures (1440, rows grow)
+   keep their list geometry and take the kit's binding, commit and Back/Next row. The footer is two 150 cells (300) in
+   place of the 340 block. `paged_screen::body` is gone; `footer_box`/`place_footer` stay for Game Settings, squad
+   numbers and tabbed pages until steps 4-5, as do the 340 footers of competition tabs/fixtures, nations and clubs and
+   the load browser.
 4. Forms, then list plus pane, then grids (squad numbers, choice grids, the calendar content in `holiday_return.cpp`).
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
