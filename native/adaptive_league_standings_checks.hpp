@@ -143,11 +143,12 @@ void league_standings_builder(const char* path) {
             unsigned top_tabs=0, lower_tabs=0, print=0, view_menu=0;
             for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
                 const auto at=grid(i); const auto box=rect(at);
-                if(box.top==80 && box.left==100) {
-                    ++top_tabs; require(box.right==size.width-10,"Standings top tabs failed to expand");
+                const auto page=ScreenLayout{size}.page(1600);
+                if(box.top==80 && box.bottom==115 && box.left==page.left-10) {
+                    ++top_tabs; require(box.right==page.right+10,"Standings top tabs do not span the page");
                 }
-                if(box.top==size.height-90 && box.left==100) {
-                    ++lower_tabs; require(box.right==size.width-10,"Standings lower tabs failed to expand");
+                if(box.top==size.height-90 && box.left==page.left-10) {
+                    ++lower_tabs; require(box.right==page.right+10,"Standings lower tabs do not span the page");
                 }
             }
             for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
@@ -290,8 +291,8 @@ void league_standings_builder(const char* path) {
                     unsigned top_tabs=0,lower_tabs=0,print=0,heading=0;
                     for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
                         const auto box=rect(grid(i));
-                        if(box==ScreenRect{100,80,size.width-10,115})++top_tabs;
-                        if(box==ScreenRect{100,size.height-90,size.width-10,size.height-55})++lower_tabs;
+                        if(box==ui::upper_tab_bar(ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))++top_tabs;
+                        if(box==ui::lower_tab_bar(size,ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))++lower_tabs;
                     }
                     for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
                         const auto at=control(i); if(c.i16(at+0x72)>=0)continue;

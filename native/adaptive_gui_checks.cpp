@@ -527,16 +527,18 @@ void club_builder(const char* path, unsigned section) {
             const auto grid_index = c.u32(setting(grid_slot));
             require(grid_index < c.u16(display + 0x129da4), "Roster lost its active grid");
             const auto grid = display + 4 + grid_index * 0xbf0;
-            require(c.i32(grid) == 110 && c.i32(grid + 8) == ScreenLayout{canvas}.content().right,
-                    "Roster table does not fill shared content width");
+            // The club pages' panel: the content area up to 1600, centered.
+            const auto page = ScreenLayout{canvas}.page(1600);
+            require(c.i32(grid) == page.left && c.i32(grid + 8) == page.right,
+                    "Roster table does not fill the club pages' panel");
             require(c.u8(grid + 0xbb1) <= 30 && c.u8(grid + 0xbb1) >= original_rows,
                     "Roster visible rows overflow AutoGrid or shrink on a larger canvas");
             if (canvas.height >= 900) require(c.u8(grid + 0xbb1) > original_rows, "Taller roster did not reveal more rows");
             bool print = false, calendar_cancel = false, transfer_menu = false;
             for (unsigned i = 0; i < c.u16(display + 0x129da6); ++i) {
                 const auto control = display + 0xba864 + i * 0x17c;
-                if (section == 4 && c.i16(control + 0x72) == int(grid_index) && c.i32(control + 0x28) == 110) {
-                    require(c.i32(control + 0x2c) == canvas.width - 42 && c.i32(control + 0x18) == canvas.width - 42,
+                if (section == 4 && c.i16(control + 0x72) == int(grid_index) && c.i32(control + 0x28) == page.left) {
+                    require(c.i32(control + 0x2c) == page.right - 22 && c.i32(control + 0x18) == page.right - 22,
                             "Calendar row action retained its original explicit hit width");
                 }
                 if (section == 4 && c.u32(control + 8) == 25) {
@@ -554,8 +556,8 @@ void club_builder(const char* path, unsigned section) {
                     c.put8(c.toc(-0x7bac), primary); c.put8(c.toc(-0x5c0c), secondary);
                 }
                 if (section == 2 && c.i16(control + 0x72) == -1 && c.i32(control + 0x14) == 125 &&
-                    c.i32(control + 0x1c) == 145 && c.i32(control + 0x10) == canvas.width - 145 &&
-                    c.i32(control + 0x18) == canvas.width - 20) transfer_menu = true;
+                    c.i32(control + 0x1c) == 145 && c.i32(control + 0x10) == page.right - 125 &&
+                    c.i32(control + 0x18) == page.right) transfer_menu = true;
                 if (c.i32(control + 0x14) != 15 || c.i32(control + 0x1c) != 35 ||
                     c.i32(control + 0x10) != canvas.width - 90 || c.i32(control + 0x18) != canvas.width - 15) continue;
                 print = true;

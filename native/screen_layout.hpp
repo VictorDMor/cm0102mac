@@ -174,6 +174,28 @@ struct ScreenLayout {
         adapt(original.top, original.bottom, canvas.height - 600, vertical);
         return original;
     }
+    // The content area's columns narrowed to `cap` and centered: the club and competition pages' panel (cap 1600).
+    constexpr ScreenRect page(int cap, int top = 145) const {
+        auto area = content(top);
+        const int width = area.width() < cap ? area.width() : cap;
+        area.left += (area.width() - width) / 2;
+        area.right = area.left + width;
+        return area;
+    }
+    // `anchor` with the horizontal axis taken from `panel` (whose classic columns are 110-780) instead of the canvas: a
+    // rectangle stretching across the panel stretches with it, one at its right edge follows that edge, a centered one
+    // its centre. With the content area as the panel this is `anchor`.
+    constexpr ScreenRect anchor_in(ScreenRect panel, ScreenRect original, LayoutAxis horizontal, LayoutAxis vertical) const {
+        auto box = anchor(original, LayoutAxis::fixed, vertical);
+        const int lead = panel.left - 110, trail = panel.right - 780, middle = (panel.left + panel.right - 890) / 2;
+        switch (horizontal) {
+        case LayoutAxis::fixed: break;
+        case LayoutAxis::stretch: box.left += lead; box.right += trail; break;
+        case LayoutAxis::trailing: box.left += trail; box.right += trail; break;
+        case LayoutAxis::centered: box.left += middle; box.right += middle; break;
+        }
+        return box;
+    }
     constexpr ScreenRect title() const { return anchor({100, 10, 790, 70}, LayoutAxis::stretch, LayoutAxis::fixed); }
     constexpr ScreenRect subtitle() const { return anchor({100, 80, 790, 125}, LayoutAxis::stretch, LayoutAxis::fixed); }
     constexpr ScreenRect content(int top = 145) const {

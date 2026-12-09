@@ -125,8 +125,8 @@ void layout_competition_stage(State& s, std::uint32_t display, GuiCanvas canvas)
                    (screen.columns(screen.grid(i)) == 4 || screen.columns(screen.grid(i)) == 5)) {
             box.left = panel.left;
             box.right = panel.right;
-        } else if (box == ScreenRect{100, 80, 790, 115}) box = ui::upper_tab_bar(100, canvas.width - 10);
-        else if (box == ScreenRect{100, 510, 790, 545}) box = ui::lower_tab_bar(canvas, 100, canvas.width - 10);
+        } else if (box == ScreenRect{100, 80, 790, 115}) box = ui::upper_tab_bar(ScreenLayout{canvas}.page(1600).left - 10, ScreenLayout{canvas}.page(1600).right + 10);
+        else if (box == ScreenRect{100, 510, 790, 545}) box = ui::lower_tab_bar(canvas, ScreenLayout{canvas}.page(1600).left - 10, ScreenLayout{canvas}.page(1600).right + 10);
         else if (box == ScreenRect{100, 555, 790, 590}) box = shell.footer();
         else continue;
         screen.write(screen.grid(i), box);

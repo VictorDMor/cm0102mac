@@ -310,8 +310,12 @@ ui/tactics-views snapshot).
     under the summary; `DetailsLayout::rows` gone. `--player --player-injuries --player-tabs --player-history
     --staff-pages --staff-profile --compare-players` pass (the player checks' expectations rewritten to the page; they
     failed on the new layout with the old ones).
-  - Next: the match pages (match report, next match, club information, league standings, competition fixtures), which
-    still stretch to the canvas width: the last part of the plan.
+  - [x] Club and competition pages: their bodies were already capped (my earlier note that they stretched was wrong);
+    the club squad, transfers and calendar (old anchor recipe) now take the same 1600 page as Next Match and Club
+    Information (`ScreenLayout::page`, `anchor_in`), and the club and competition tab bars span the page. club-lists,
+    club-info, next-match, league-standings, competition-fixtures/tabs/history, knockout-rounds and search pass.
+  - Left of the plan: search on the anchor recipe (it fills the content area, as before); the staff profile's Info page
+    on its own arithmetic; the text-clipping invariant; the load browser and the other screens without fixtures.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

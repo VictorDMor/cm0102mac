@@ -62,8 +62,17 @@ struct TableRecipe {
     std::span<const GridAnchor> cells;
     bool search_report = false;
     bool search_shell = false;
+    // The columns the page's grids follow (zero: the whole content area).
+    ScreenRect panel{};
 };
 void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, TableRecipe recipe) {
+    const auto panel = recipe.panel.width() > 0 ? recipe.panel : layout.content();
+    // The page's own rectangles follow its panel; the title bar's controls (above the tabs) and the areas that cover the
+    // whole classic canvas follow the canvas.
+    const auto place = [&](ScreenRect original, LayoutAxis horizontal, LayoutAxis vertical) {
+        if (original.left < 100 || original.top < 80) return layout.anchor(original, horizontal, vertical);
+        return layout.anchor_in(panel, original, horizontal, vertical);
+    };
     GuiGuestScope preserve(s);
     guest::Cpu c(s);
     // AutoGrid writes its caller's linkage area before allocating its frame.
@@ -96,7 +105,7 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
         if (c.i16(control + 0x72) < 0) continue;
         for (const auto& rule : recipe.cells) {
             if (c.i32(control + 0x28) != rule.left || c.i32(control + 0x2c) != rule.right) continue;
-            const auto bounds = layout.anchor({rule.left,0,rule.right,0}, rule.horizontal, LayoutAxis::fixed);
+            const auto bounds = layout.anchor_in(panel, {rule.left,0,rule.right,0}, rule.horizontal, LayoutAxis::fixed);
             c.put32(control + 0x28, bounds.left); c.put32(control + 0x2c, bounds.right);
             break;
         }
@@ -126,7 +135,7 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
             const auto vertical = recipe.search_shell && original == ScreenRect{100,555,790,590} &&
                                   c.u8(area + 0xbb0) == 2 && c.u8(area + 0xbb1) == 1
                 ? LayoutAxis::trailing : LayoutAxis::fixed;
-            const auto adjusted = layout.anchor(original, description ? LayoutAxis::stretch : rule->horizontal, vertical);
+            const auto adjusted = place(original, description ? LayoutAxis::stretch : rule->horizontal, vertical);
             write_rect(area, adjusted);
             // Let the existing grid publish identical drawing/hit rectangles
             // to its child controls, preserving its data and scroll position.
@@ -165,7 +174,7 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
             for (const auto& rule : rules) if (original == rule.original ||
                 (rule.any_top && original.left == rule.original.left && original.right == rule.original.right &&
                  original.height() == rule.original.height())) {
-                write_rect(bounds, layout.anchor(original, rule.horizontal, rule.vertical));
+                write_rect(bounds, place(original, rule.horizontal, rule.vertical));
                 matched = true; break;
             }
             if (matched) break;
@@ -331,9 +340,11 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     case ScreenTemplate::load_browser: layout_load_browser(s, display, layout.canvas); break;
     case ScreenTemplate::club_tables:
         switch (adaptive_club_section(s)) {
-        case 1: apply_recipe(s, display, layout, {squad_grids, {}, {}}); break;
-        case 2: apply_recipe(s, display, layout, {{}, transfer_controls, {}}); break;
-        case 4: apply_recipe(s, display, layout, {calendar_grids, calendar_controls, calendar_cells}); break;
+        // The squad, transfers and calendar follow the club pages' panel (1600 at most, centered), as Next Match and
+        // Club Information do.
+        case 1: apply_recipe(s, display, layout, {squad_grids, {}, {}, false, false, layout.page(1600)}); break;
+        case 2: apply_recipe(s, display, layout, {{}, transfer_controls, {}, false, false, layout.page(1600)}); break;
+        case 4: apply_recipe(s, display, layout, {calendar_grids, calendar_controls, calendar_cells, false, false, layout.page(1600)}); break;
         case 3: layout_next_match(s, display, layout.canvas); break;
         case 5: layout_club_information(s, display, layout.canvas); break;
         }
