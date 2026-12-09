@@ -1258,6 +1258,7 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_latest_scores_checks.hpp"
 #include "adaptive_setup_checks.hpp"
 #include "adaptive_club_file_checks.hpp"
+#include "adaptive_text_fit.hpp"
 
 void screens_preference() {
     Temporary temp;
@@ -1403,6 +1404,7 @@ void screen_options(const char* path, unsigned language, bool debugging) {
 int main(int argc, char** argv) {
     try {
         checks(); screens_preference();
+        text_fit::install();
         if (argc == 3 && std::string_view(argv[2]) == "--roster") club_builder(argv[1], 1);
         else if (argc == 3 && std::string_view(argv[2]) == "--club-lists") {
             club_builder(argv[1], 2); club_builder(argv[1], 4);
@@ -1480,6 +1482,7 @@ int main(int argc, char** argv) {
             screen_options(argv[1], 9, false);
             for (unsigned language = 0; language < 11; ++language) screen_options(argv[1], language, true);
         }
+        text_fit::report();
         std::cout << "Adaptive buffers, input bounds, tactics state and persistent localized screen options passed\n";
     }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }

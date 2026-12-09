@@ -18,7 +18,20 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
   `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
   panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
-- Not done from section 2: a binding/decline pass for the two recipe screens (club tables, search) (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); the text-clipping check (invariant 5); a text-measured
+- `native/adaptive_text_fit.hpp`: invariant 5, in every check. A checker-only hook (`layout_observer`, null in the game)
+  runs after each pass of `layout_built_screen`, the classic canvas included. It publishes every grid as the draw does (at
+  800x600 the cells have no rectangles until then), reads each drawn label, and puts the display table back. A control's
+  label goes through the text box 0x1076e160 into the control's own rectangle, and the text box does not wrap: the first
+  character that makes a line wider than `right - left + 1` cuts it and the rest of that line is lost. The reference is
+  the cell, not the text (taller canvases show other rows; table rows are 20 px under font 3's 21 px lines): a label that
+  would fit its cell's smallest 800x600 box must fit its box after the layout, in width, and in height with the 2 px of
+  overhang the original's tables have. The cell is keyed by builder, grid count (one builder makes the club screen's five
+  sections), grid, the grid's column count and column; a label whose cell was never shown at 800x600 is counted, not
+  judged. Width is the game's 0x1076d1e0, height 0x1076d470. Publishing leaks a few guest blocks per pass in the checker
+  (the game's object storage sub-allocates, so the heap's books cannot be rolled back with the table). Known findings are
+  listed in the header and reported on every run; `adaptive_gui_text_fit_mutant` narrows every cell to a third and must
+  be refused.
+- Not done from section 2: a binding/decline pass for the two recipe screens (club tables, search) (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still

@@ -234,4 +234,7 @@ struct State;
 // Apply a legacy-table recipe once, after its builder emitted all controls.
 // Native layout consumers (tactics) do not need this second pass.
 void layout_built_screen(State&, std::uint32_t display, std::uint32_t builder);
+// The checker's hook (adaptive_text_fit.hpp): called after every pass of layout_built_screen, including at the classic
+// canvas where no layout runs. Null in the game.
+inline void (*layout_observer)(State&, std::uint32_t display, std::uint32_t builder) = nullptr;
 }

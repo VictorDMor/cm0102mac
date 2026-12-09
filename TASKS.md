@@ -316,8 +316,18 @@ ui/tactics-views snapshot).
     club-info, next-match, league-standings, competition-fixtures/tabs/history, knockout-rounds and search pass.
   - [x] Search (Victor, 2026-12-09: "yes, proceed"): the 1600 page and the kit's Back/Next row; search and recruitment
     pass.
+  - [x] Text-clipping check (invariant 5; Victor, 2026-12-09: "proceed with the text-clipping check"): every
+    adaptive check measures each drawn label against its cell's classic box (`adaptive_text_fit.hpp`); mutant test added.
+  - Text-fit findings (listed as known in `adaptive_text_fit.hpp`; fix, then drop the entry):
+    - [ ] News inbox: the subject column is 519 px at 800x600 but 369-387 at 1280x900, so long headlines are cut.
+    - [ ] Search: a club column 1 px short at 1280x900 ("Milan" loses its last letter).
+    - [ ] Contract: the bonus label column 10 px short at 801x601 ("Prémio por golo marcado").
+    - [ ] Negotiation dialogs (loan terms and the confirmations): rows of 17-18 px under 21 px text at 600 px heights.
+    - [ ] Club information: the facilities column 5 px short at 800x900 ("Manutenção do Campo").
+    - [ ] Next Match: rich-text link spans ("Mineirão", 21 and 51 px) keep the builder's widths; not shown at 800x600, so
+      whether the original cuts them too is not confirmed.
   - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the staff profile's Info page
-    on its own arithmetic; the text-clipping invariant; the load browser and the other screens without fixtures.
+    on its own arithmetic; the load browser and the other screens without fixtures.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

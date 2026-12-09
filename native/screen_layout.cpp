@@ -348,7 +348,8 @@ void apply_player_details(State& s, std::uint32_t display, const ScreenLayout& s
     commit.button_row(unsigned(footer), page.row, controls);
 }
 }
-void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder) {
+namespace {
+void lay_out_built_screen(State& s, std::uint32_t display, std::uint32_t builder) {
     const ScreenLayout layout{gui_canvas(s)};
     if (layout.canvas.original() || !adaptive_screen_available(s, builder)) return;
     switch (screen_template(builder)) {
@@ -441,5 +442,10 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
     }
     case ScreenTemplate::legacy: case ScreenTemplate::tactics: case ScreenTemplate::transfer_history: break;
     }
+}
+}
+void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder) {
+    lay_out_built_screen(s, display, builder);
+    if (layout_observer) layout_observer(s, display, builder);
 }
 }
