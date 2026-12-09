@@ -3,6 +3,12 @@
 // Recruitment population is explicitly controlled in the copied SEARCH_ENG;
 // the saved SEARCH_MGR presets are compared and never intentionally modified.
 void search_builder(const char* path, bool recruitment = false) {
+    // Back/Next: the kit's row in the bottom band, right-aligned to the page (classic at 800x600, where no layout runs).
+    const auto search_footer = [](GuiCanvas canvas) {
+        if (canvas == GuiCanvas{800,600}) return ScreenRect{100,555,790,590};
+        const auto page = ScreenLayout{canvas}.page(1600);
+        return ui::buttons({page.left, canvas.height - 45, page.right, canvas.height - 10}, {2, 0, 0}).trailing;
+    };
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     select_new_screens(true);
@@ -247,13 +253,15 @@ void search_builder(const char* path, bool recruitment = false) {
             refresh();
             require(meanings() == before, "Search layout changed actions, payloads, order, labels, fonts or colours");
             for (const auto& item : descriptions) {
-                const int extra = current_canvas.width - 800;
-                require(rectangle(grid_at(item.grid)) == ScreenRect{item.bounds.left,item.bounds.top,
-                    item.bounds.right+extra,item.bounds.bottom}, "Scout description did not fill its available width");
+                // The page: the content area up to 1600, centered (the club and competition screens' panel).
+                const auto page = ScreenLayout{current_canvas}.page(1600);
+                const int lead = page.left - 110, trail = page.right - 780, middle = (lead + trail) / 2;
+                require(rectangle(grid_at(item.grid)) == ScreenRect{item.bounds.left+lead,item.bounds.top,
+                    item.bounds.right+trail,item.bounds.bottom}, "Scout description did not fill its available width");
                 bool scout_link = false, club_link = false;
                 for (const auto& [index,rect,overrides] : item.spans) {
                     const auto at = control_at(index);
-                    const auto expected = ScreenRect{rect.left+extra/2,rect.top,rect.right+extra/2,rect.bottom};
+                    const auto expected = ScreenRect{rect.left+middle,rect.top,rect.right+middle,rect.bottom};
                     if (rectangle(at + 0x10) != expected) {
                         const auto show = [](ScreenRect r) {
                             return std::to_string(r.left)+","+std::to_string(r.top)+","+
@@ -297,9 +305,10 @@ void search_builder(const char* path, bool recruitment = false) {
                 resize_build(canvas);
                 require(results().empty() && body == absent && header == absent && overlay == absent,
                         "Captured recruitment session is not the expected empty case");
-                require(rectangle(grid_at(background)) == ScreenRect{110,215,canvas.width-20,canvas.height-140} &&
-                        rectangle(grid_at(footer)) == ScreenRect{100,canvas.height-45,canvas.width-10,canvas.height-10},
-                        "Empty recruitment background/footer did not follow the canvas");
+                const auto page = ScreenLayout{canvas}.page(1600);
+                require(rectangle(grid_at(background)) == ScreenRect{page.left,215,page.right,canvas.height-140} &&
+                        rectangle(grid_at(footer)) == search_footer(canvas),
+                        "Empty recruitment background/footer did not follow the page");
             }
             if (preset >= 3)
                 require(bool(invoke(0x10323cb0, {engine,0xffffffffu})) == (preset == 3),
@@ -415,16 +424,20 @@ void search_builder(const char* path, bool recruitment = false) {
                         "Search resize changed filtering, sorting, result order or RNG");
                 verify_page(ordered);
                 const auto rows = unsigned(c.u8(grid_at(body) + 0xbb1));
-                require(rectangle(grid_at(header)) == ScreenRect{110,original_header.top,canvas.width-20,original_header.bottom} &&
-                        rectangle(grid_at(body)) == ScreenRect{110,original_body.top,canvas.width-20,canvas.height-148} &&
+                const auto page = ScreenLayout{canvas}.page(1600);
+                require(rectangle(grid_at(header)) == ScreenRect{page.left,original_header.top,page.right,original_header.bottom} &&
+                        rectangle(grid_at(body)) == ScreenRect{page.left,original_body.top,page.right,canvas.height-148} &&
                         rectangle(grid_at(overlay)) == rectangle(grid_at(body)) &&
                         c.u8(grid_at(overlay) + 0xbb1) == rows &&
-                        rectangle(grid_at(background)) == ScreenRect{110,215,canvas.width-20,canvas.height-140} &&
-                        rectangle(grid_at(footer)) == ScreenRect{100,canvas.height-45,canvas.width-10,canvas.height-10},
-                        "Search table, selection overlay, background or footer failed to follow the canvas");
+                        rectangle(grid_at(background)) == ScreenRect{page.left,215,page.right,canvas.height-140} &&
+                        rectangle(grid_at(footer)) == search_footer(canvas),
+                        "Search table, selection overlay, background or footer failed to follow the page");
+                if (canvas == GuiCanvas{3200,1800})
+                    require(rectangle(grid_at(body)).left == 845 && rectangle(grid_at(body)).right == 2445,
+                            "Search table is not 1600 wide and centered at 3200x1800");
                 unsigned bottom_tabs = 0;
                 for (unsigned i = 0; i < c.u16(display + 0x129da4); ++i)
-                    if (rectangle(grid_at(i)) == ScreenRect{100,canvas.height-90,canvas.width-10,canvas.height-55})
+                    if (rectangle(grid_at(i)) == ui::lower_tab_bar(canvas, page.left - 10, page.right + 10))
                         ++bottom_tabs;
                 require(bottom_tabs == 2, "Search lower preset tabs moved twice or overlapped the footer");
                 if (canvas.height >= 900) require(rows > 11, "Taller Search did not expose more results");

@@ -181,7 +181,9 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
         }
     }
 }
-void apply_search_controls(State& s, std::uint32_t display, const ScreenLayout& layout) {
+// Search's standalone controls: the funds line in the title bar follows the canvas's right edge; the pager row under the
+// toolbar follows the page. Then the Back/Next footer becomes the kit's row in the bottom band, right-aligned to the page.
+void apply_search_controls(State& s, std::uint32_t display, const ScreenLayout& layout, ScreenRect panel) {
     guest::Cpu c(s);
     int pager_top = -1;
     for (unsigned i = 0, count = std::min<unsigned>(250, c.u16(display + 0x129da4)); i < count; ++i) {
@@ -201,9 +203,25 @@ void apply_search_controls(State& s, std::uint32_t display, const ScreenLayout& 
                                 before.left >= 110 && before.right <= 780;
         if (!funds && !pagination) continue;
         const auto horizontal = pagination && before.left == 110 ? LayoutAxis::stretch : LayoutAxis::trailing;
-        const auto after = layout.anchor(before, horizontal, LayoutAxis::fixed);
+        const auto after = funds ? layout.anchor(before, horizontal, LayoutAxis::fixed)
+                                 : layout.anchor_in(panel, before, horizontal, LayoutAxis::fixed);
         c.put32(control + 0x10, after.left); c.put32(control + 0x18, after.right);
     }
+    const GuestScreen screen{c, display};
+    int footer = -1;
+    for (unsigned i = 0, count = ui::grid_count(screen); i < count; ++i) {
+        const auto area = screen.grid(i);
+        const auto box = screen.rect(area);
+        if (screen.columns(area) != 2 || screen.rows(area) != 1 || box.top != layout.footer().top || box.bottom != layout.footer().bottom) continue;
+        if (footer >= 0) return ui::note_decline("search", {"ambiguous", "footer"});
+        footer = int(i);
+    }
+    if (footer < 0) return ui::note_decline("search", {"missing", "footer"});
+    const auto row = ui::buttons({panel.left, layout.footer().top, panel.right, layout.footer().bottom}, {2, 0, 0});
+    if (const auto reason = ui::problem(row); !reason.empty()) return ui::note_decline("search", {reason, "footer"});
+    GuiGuestScope preserve(s);
+    c.set(1, c.sp() - 0x400);
+    ui::place_row(screen, unsigned(footer), row, ui::control_count(screen));
 }
 // A player's profile (builder 0x10389ce0: Info and Attributes, Injuries & Bans, Contract and Status, History): the
 // body table (attributes, or the section's own list) over the seven-row summary, the positions strip and the footer.
@@ -415,8 +433,10 @@ void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder)
         const auto history = c.u32(c.toc(-0x7bb0) + 0x10), engine = c.u32(history + 0x14);
         const auto settings = engine + 4 + c.u8(engine) * 0x2b0 + 0x29c;
         const bool report = (c.u32(settings) & 0x207f) == 0x2000;
-        apply_recipe(s, display, layout, {search_grids, search_controls, {}, report, true});
-        apply_search_controls(s, display, layout);
+        // The same 1600 page as the club and competition screens.
+        const auto page = layout.page(1600);
+        apply_recipe(s, display, layout, {search_grids, search_controls, {}, report, true, page});
+        apply_search_controls(s, display, layout, page);
         break;
     }
     case ScreenTemplate::legacy: case ScreenTemplate::tactics: case ScreenTemplate::transfer_history: break;
