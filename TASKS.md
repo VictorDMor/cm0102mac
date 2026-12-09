@@ -268,17 +268,20 @@ ui/tactics-views snapshot).
   - Fixtures (Victor, 2026-12-09: "you can take captures if you want"): the 49 adaptive_gui ctests that pointed at the
     lost ui/tactics-views snapshot all pass on world/ref-week and now point there; startup runs on a new capture of the
     start screen (`.local/benchmarks/ui/start-screen`, taken at 800x600 with tools/game_driver.py). Still without a
-    fixture: the live match (ui/match-tactics), load browser (ui/game-load), debugging options
+    fixture: load browser (ui/game-load), debugging options
     (ui/game-save), archived commentary (Perf-Pre-Match-10Feb.sav), the ui_replay_* sessions.
     - Daily fixtures: done on world/multi-week (also passes on match-states/setup). The check now picks its groups by
       content (two competitive groups with an unplayed fixture of no human club, plus one other) instead of indexes 0, 4
       and 7, opens the screen twice so Back is live on a capture taken outside the game's navigation, and accepts
       overlays scrolled out of view in its overflow builds (the resize keeps the original's scroll there).
-    - Live match: still no kickoff capture. Driving Multi-Arsenal-14Jul2001.sav to a match failed twice (the line-up
-      confirmation 0x1029cd10 ignored the last listed control and Return/Y/Space on day 205; in real pointer mode Continue
-      on the team screen stopped advancing on day 203), and Perf-Reference.sav (10 Jan 2002) loops on day 33: the inbox
-      offers no Continue, its link (action 2007) opens a player profile whose Continue returns to the same inbox. Not
-      diagnosed; the driven window's screenshots are black, so the blocking message was not seen.
+    - Live match: done on a new capture, `.local/benchmarks/ui/live-kickoff` (Rosenborg v Moss, 6 April 2002, at
+      kickoff), from a new career (Victor, 2026-12-09: "you can create a new save"; Norway only, Rosenborg, saved as
+      `.local/benchmarks/saves/New-Rosenborg-17Mar2002.sav`, the day it starts). Its first half is goalless, so the check
+      now restarts the match at the break through the start button ("Recomeçar Jogo", phase 3) before looking for
+      the first goal. The earlier stalls were two original messages, not driver faults: 0x1029cd10 is the match-day
+      notice handler for any message (here "only ten outfield players chosen": Ok, then `command best_xi`; then "no
+      captain chosen, Proceed to the match?": Sim), and Continue stays disabled while the squad numbers request is
+      unanswered (Responder, Auto, Enviar, Sim). Transfer bids also hold Continue until answered (Rejeitar).
     - Load browser on the start-screen capture: the builder emits a different shape (grids 110,145-780,357 x2 columns,
       footers 110-280 and 480-780) from the checker's classic one (field 190,195-700,231); not diagnosed.
   - Next in step 4: list plus pane (`ui::split`, `reading_layout`'s news reader), then the grids (`ui::grid`: squad numbers,

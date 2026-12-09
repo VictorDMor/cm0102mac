@@ -1,4 +1,4 @@
-// Cruzeiro vs Uberlândia at kickoff, loaded from the existing match-tactics capture.
+// A live match at kickoff (ui/live-kickoff: Rosenborg v Moss, 6 April 2002, goalless first half).
 void live_match_builder(const char* snapshot) {
     Temporary temp;
     initialize_new_screens(temp.path/"Screens.plist");
@@ -72,9 +72,12 @@ void live_match_builder(const char* snapshot) {
             press(slot(4)); build();
             require(label(slot(4)).starts_with("Pausar"), "Kickoff did not start the match");
             // Replay until the first goal is visible, then verify the scoreboard,
-            // the scorer's hit target and the commentary control on the same screen.
-            for (int ticks=0; ticks<3600 && label(2)=="0" && label(5)=="0"; ++ticks)
-                if (call(handler,{0xffffffff})==-11) build();
+            // the scorer's hit target and the commentary control on the same screen. A goalless first half stops at
+            // the break (phase 3, the start button reads "Recomeçar Jogo"): restart it through that button.
+            for (int ticks=0, breaks=0; ticks<7200 && label(2)=="0" && label(5)=="0"; ++ticks) {
+                if (slot(1)==3 && breaks++<2) { press(slot(4)); build(); }
+                else if (call(handler,{0xffffffff})==-11) build();
+            }
             require(c.u16(stats+0x4e)>0 && label(2)==std::to_string(c.u8(stats+0x120)) &&
                     label(5)==std::to_string(c.u8(stats+0x784)) && (label(2)!="0" || label(5)!="0"),
                     "Live scoreboard diverged from the match");

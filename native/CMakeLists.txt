@@ -2721,7 +2721,7 @@ add_test(NAME adaptive_gui_chrome_state COMMAND cm-adaptive-gui-checks "${CM_BEN
 add_test(NAME adaptive_gui_next_match_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --next-match)
 add_test(NAME adaptive_gui_league_standings_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --league-standings)
 add_test(NAME adaptive_gui_group_stage_state COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_group_stage.py" $<TARGET_FILE:cm-adaptive-gui-checks> "${CM_BENCHMARK_DIR}/world/daily-sort/initial.snapshot" "${CM_BENCHMARK_DIR}/saves/All-Leagues-21Dec.sav")
-add_test(NAME adaptive_gui_live_match_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/match-tactics/initial.snapshot" --live-match)
+add_test(NAME adaptive_gui_live_match_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/live-kickoff/initial.snapshot" --live-match)
 add_test(NAME adaptive_gui_archived_commentary_state COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_group_stage.py" $<TARGET_FILE:cm-adaptive-gui-checks> "${CM_BENCHMARK_DIR}/ui/match-tactics/initial.snapshot" "${CM_BENCHMARK_DIR}/saves/Perf-Pre-Match-10Feb.sav" --archived-commentary)
 add_test(NAME adaptive_gui_knockout_rounds_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --knockout-rounds)
 add_test(NAME adaptive_gui_competition_history_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --competition-history)

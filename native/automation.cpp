@@ -292,7 +292,15 @@ void Automation::boundary(const State& s, const CommandContext& context, std::st
         try {
             const Memory::ExactBounds exact_bounds(s.memory);
             for (const auto& control : original_controls(s, context)) {
-                json << (first ? "\n    " : ",\n    ") << "[" << control.index << ", " << control.action << ", " << control.flags << "]";
+                // The control's label (+0x78), ASCII only, so a driver can tell controls of the same action apart.
+                std::string label;
+                for (std::uint32_t at = context.screen + 0xba864 + std::uint32_t(control.index) * 0x17c + 0x78, end = at + 80; at < end; ++at) {
+                    const auto byte = s.memory.read<1>(at);
+                    if (!byte) break;
+                    label += byte >= 0x20 && byte < 0x7f ? char(byte) : '?';
+                }
+                json << (first ? "\n    " : ",\n    ") << "[" << control.index << ", " << control.action << ", " << control.flags
+                     << ", " << quoted(label) << "]";
                 first = false;
             }
         } catch (const std::exception&) {}

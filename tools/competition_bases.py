@@ -54,7 +54,7 @@ def send(request, required=True):
 
 
 def controls(action):
-    return [index for index, found, kind in status()["controls"] if found == action and kind == 2]
+    return [index for index, found, kind, *_ in status()["controls"] if found == action and kind == 2]
 
 
 def wait_for(handler, seconds, what, present=True):

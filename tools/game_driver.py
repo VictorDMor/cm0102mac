@@ -2,7 +2,10 @@
 """Drive an isolated validation copy of the game through its automation channel.
 
 The app reads one request at a time from <run>/Automation/inbox at an original
-interactive event boundary and reports in <run>/Automation/status.json.
+interactive event boundary and reports in <run>/Automation/status.json; its
+controls are [index, action, flags, label] (the label in ASCII, '?' for other
+bytes). The new-game setup screens after the league choice (name,
+nationality, club) do not refresh the status: drive those by sight.
 Requests name original commands, control-table indexes and keys, never screen
 positions. Create the run with:
 
