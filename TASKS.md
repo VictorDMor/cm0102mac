@@ -264,7 +264,9 @@ ui/tactics-views snapshot).
     search filters, Game Settings, training coaches and schedule on it; `form_layout`/`FormMetrics` deleted.
   - [x] Setup screens (choices, name entry, lists) on the kit's binding, commit and rows (name entry on `ui::dialog`);
     `place_footer`/`footer_box` left to squad numbers and tabbed pages.
-  - [ ] Contract negotiation and transfer proposal on the kit's binding, commit and rows.
+  - [x] Contract negotiation and transfer proposal on the kit's binding, commit and rows.
+  - Next in step 4: list plus pane (`ui::split`, `reading_layout`'s news reader), then the grids (`ui::grid`: squad numbers,
+    the setup choice grid, choice grids, the holiday calendar content), which retire `place_footer`/`footer_box`.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

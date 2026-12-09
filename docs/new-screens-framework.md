@@ -254,6 +254,8 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    gone. Their footers are two 150 cells (Search filters' Cancel/OK were a 490/162 split across the panel). The New Game
    setup screens bind, decline and commit through the kit with its rows (Enter Name on `ui::dialog`; the choice grid and
    the lists keep their own geometry); `paged_screen::footer_box`/`place_footer` serve only squad numbers and tabbed pages.
+   Contract negotiation and transfer proposal keep their field tracks and take the kit's binding, declines, commit and
+   row (150 cells in the bottom band, right-aligned to the fields, in place of 190s).
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.
