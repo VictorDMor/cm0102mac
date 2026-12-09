@@ -262,8 +262,8 @@ ui/tactics-views snapshot).
   --training-coaches --training-schedule --contract --proposal` pass on ref-week.
   - [x] `ui::form` (+ `problem`, sweep, mutants, `ui::map`), `Commit::move`/`bounds`, decorations skipped by `button_row`;
     search filters, Game Settings, training coaches and schedule on it; `form_layout`/`FormMetrics` deleted.
-  - [ ] Setup screens (choices, name entry, lists) on the kit's binding, commit and rows; `place_footer` left to squad numbers
-    and tabbed pages.
+  - [x] Setup screens (choices, name entry, lists) on the kit's binding, commit and rows (name entry on `ui::dialog`);
+    `place_footer`/`footer_box` left to squad numbers and tabbed pages.
   - [ ] Contract negotiation and transfer proposal on the kit's binding, commit and rows.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")

@@ -73,7 +73,7 @@ inline SetupShape setup_shape(TransferScene& t, const SetupCase& scenario, GuiCa
     return r;
 }
 
-// The footer's two buttons: equal, flush with the footer rectangle `expected`.
+// The footer's two buttons (the kit's row): equal, flush with the footer rectangle `expected`.
 inline void verify_setup_footer(TransferScene& t, const SetupShape& shape, ScreenRect expected, const std::string& name) {
     const auto footer = t.rect(t.grid(unsigned(shape.footer)));
     require(footer == expected, (name + ": footer is not compact at the panel's right edge: " + std::to_string(footer.left) + "," + std::to_string(footer.top) + "," + std::to_string(footer.right) + "," + std::to_string(footer.bottom) + " expected " + std::to_string(expected.left) + "," + std::to_string(expected.top) + "," + std::to_string(expected.right) + "," + std::to_string(expected.bottom)).c_str());
@@ -126,7 +126,7 @@ inline void verify_setup_choices(TransferScene& t, GuiCanvas size, const SetupSh
             if (bc == oc && br == orow + 1) require(b.top - o.bottom >= 7 && b.top - o.bottom <= 9, (name + ": row gap").c_str());
         }
     }
-    verify_setup_footer(t, shape, {panel.right - 340, size.height - 45, panel.right, size.height - 10}, name);
+    verify_setup_footer(t, shape, {panel.right - 2 * ui::button_width(0), size.height - 45, panel.right, size.height - 10}, name);
 }
 
 inline void verify_setup_name(TransferScene& t, GuiCanvas size, const SetupShape& shape, const std::string& name) {
@@ -140,7 +140,7 @@ inline void verify_setup_name(TransferScene& t, GuiCanvas size, const SetupShape
         require(box == ScreenRect{left, top + int(row) * 62, left + width, top + int(row) * 62 + 52},
                 (name + ": field row " + std::to_string(row) + " is not in the bounded centered column (layout did not run?)").c_str());
     }
-    verify_setup_footer(t, shape, {left + width - 380, top + 4 * 52 + 3 * 10 + 10, left + width, top + 4 * 52 + 3 * 10 + 10 + 35}, name);
+    verify_setup_footer(t, shape, {left + width - 2 * ui::button_width(0), top + 4 * 52 + 3 * 10 + 10, left + width, top + 4 * 52 + 3 * 10 + 10 + 35}, name);
 }
 
 inline void verify_setup_list(TransferScene& t, GuiCanvas size, const SetupShape& shape, const SetupCase& scenario, unsigned original_rows,
@@ -174,7 +174,7 @@ inline void verify_setup_list(TransferScene& t, GuiCanvas size, const SetupShape
         if (b.width() <= 0 || b.top < table.top) continue;
         require(b.left >= table.left && b.right <= table.right, (name + ": a name escaped the table").c_str());
     }
-    verify_setup_footer(t, shape, {table.right - 340, size.height - 45, table.right, size.height - 10}, name);
+    verify_setup_footer(t, shape, {table.right - 2 * ui::button_width(0), size.height - 45, table.right, size.height - 10}, name);
 }
 
 inline void setup_screens(const char* path) {

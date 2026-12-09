@@ -251,7 +251,9 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    right-aligned. `ui::map` carries the pitch the builders draw behind their fields (decorations on the footer grid, with
    explicit bounds) from the classic body to the new one; `Commit::button_row` leaves decorations alone. Search filters
    (cap 1320), Game Settings (760) and both training dialogs (the whole canvas, no toolbar) are on it; `form_layout` is
-   gone. Their footers are two 150 cells (Search filters' Cancel/OK were a 490/162 split across the panel).
+   gone. Their footers are two 150 cells (Search filters' Cancel/OK were a 490/162 split across the panel). The New Game
+   setup screens bind, decline and commit through the kit with its rows (Enter Name on `ui::dialog`; the choice grid and
+   the lists keep their own geometry); `paged_screen::footer_box`/`place_footer` serve only squad numbers and tabbed pages.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

@@ -85,7 +85,7 @@ ui::Decline bind_table(const GuestScreen& screen, const ScreenLayout& shell, Scr
     return {};
 }
 
-// Equal-width buttons for the screens not yet on the kit (Game Settings, squad numbers, tabbed pages): AutoGrid divides
+// Equal-width buttons for the screens not yet on the kit (squad numbers, tabbed pages): AutoGrid divides
 // the rectangle by the columns once they are flagged.
 inline void place_footer(const GuestScreen& screen, guest::Cpu& c, std::uint32_t grid, ScreenRect box) {
     for (unsigned column = 0; column < screen.columns(grid); ++column) c.put8(grid + 0xbb2 + column, 1);
