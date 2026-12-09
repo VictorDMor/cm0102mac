@@ -265,6 +265,19 @@ ui/tactics-views snapshot).
   - [x] Setup screens (choices, name entry, lists) on the kit's binding, commit and rows (name entry on `ui::dialog`);
     `place_footer`/`footer_box` left to squad numbers and tabbed pages.
   - [x] Contract negotiation and transfer proposal on the kit's binding, commit and rows.
+  - Fixtures (Victor, 2026-12-09: "you can take captures if you want"): the 49 adaptive_gui ctests that pointed at the
+    lost ui/tactics-views snapshot all pass on world/ref-week and now point there; startup runs on a new capture of the
+    start screen (`.local/benchmarks/ui/start-screen`, taken at 800x600 with tools/game_driver.py). Still without a
+    fixture: daily fixtures and the live match (ui/match-tactics), load browser (ui/game-load), debugging options
+    (ui/game-save), archived commentary (Perf-Pre-Match-10Feb.sav), the ui_replay_* sessions.
+    - Daily fixtures needs a day with a competition in groups 0 and 4 and *unplayed* eligible fixtures (the result
+      overlays sit on unplayed fixtures; step 3's note said played results, which was wrong). A friendly day (14 Jul
+      Arsenal save, day 198) fails at the Debugging popup: group 0 has no competition.
+    - Driving Multi-Arsenal-14Jul2001.sav to the first league day failed twice: the line-up confirmation (0x1029cd10)
+      ignores the last listed control and Return/Y/Space on day 205 (event-pointer mode), and in real pointer mode
+      Continue on the team screen (0x10036f10, day 203 phase 2) stops advancing. Not diagnosed.
+    - Load browser on the start-screen capture: the builder emits a different shape (grids 110,145-780,357 x2 columns,
+      footers 110-280 and 480-780) from the checker's classic one (field 190,195-700,231); not diagnosed.
   - Next in step 4: list plus pane (`ui::split`, `reading_layout`'s news reader), then the grids (`ui::grid`: squad numbers,
     the setup choice grid, choice grids, the holiday calendar content), which retire `place_footer`/`footer_box`.
 
