@@ -168,6 +168,64 @@ std::string_view problem(const Table& t, GuiCanvas canvas) {
     return {};
 }
 
+Form form(FormSpec spec) {
+    Form out;
+    out.area = spec.area;
+    out.cap = spec.cap;
+    // Centered both ways in the area, as wide as the cap allows and as tall as the rows ask.
+    const int width = std::min(spec.cap, spec.area.width()), height = std::min(spec.height, spec.area.height());
+    const int left = spec.area.left + (spec.area.width() - width) / 2, top = spec.area.top + (spec.area.height() - height) / 2;
+    out.panel = {left, top, left + width, top + height};
+    // Top to bottom: margin, title, gap, toolbar and gap (when there is one), the body, section, buttons, margin.
+    const int toolbar = spec.toolbar > 0 ? spec.toolbar + token::section : 0;
+    const std::array<FormTrack, 7> down{{{token::margin}, {token::title}, {token::section}, {toolbar}, {0, 1},
+                                         {token::section}, {token::button_height + token::margin}}};
+    const auto bands = track_array(out.panel, down, false);
+    out.title = {out.panel.left + token::margin, bands[1].top, out.panel.right - token::margin, bands[1].bottom};
+    if (spec.toolbar > 0) {
+        const int y = bands[3].top;
+        out.toolbar_leading = {out.panel.left + form_body_inset, y, out.panel.left + form_body_inset + spec.toolbar_leading, y + spec.toolbar};  // aligned with the body
+        out.toolbar_trailing = {out.panel.right - token::margin - spec.toolbar_trailing, y, out.panel.right - token::margin, y + spec.toolbar};
+    }
+    out.body = {out.panel.left + form_body_inset, bands[4].top, out.panel.right - form_body_inset, bands[4].bottom};
+    out.fields = {out.body.left + form_field_inset, out.body.top + form_field_inset, out.body.right - form_field_inset,
+                  out.body.bottom - form_field_inset};
+    out.footer = {out.panel.left + token::margin, bands[6].top, out.panel.right - token::margin, bands[6].bottom - token::margin};
+    out.row = buttons(out.footer, spec.footer);
+    out.fits = width > 0 && out.body.height() >= spec.min_body && out.fields.width() > 0 && out.row.fits &&
+               (spec.toolbar <= 0 || out.toolbar_leading.right <= out.toolbar_trailing.left);
+    return out;
+}
+
+std::string_view problem(const Form& f, GuiCanvas canvas) {
+    if (!f.fits) return "form does not fit";
+    const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (!inside(f.panel, canvas_box)) return "form outside the canvas";
+    if (!inside(f.panel, f.area)) return "form outside its area";
+    if (f.panel.width() > f.cap) return "panel wider than its cap";
+    if (std::abs((f.panel.left - f.area.left) - (f.area.right - f.panel.right)) > 1) return "panel not centered";
+    if (std::abs((f.panel.top - f.area.top) - (f.area.bottom - f.panel.bottom)) > 1) return "panel not centered vertically";
+    for (const auto& part : {f.title, f.body, f.footer})
+        if (!inside(part, f.panel)) return "part outside the panel";
+    if (!inside(f.fields, f.body)) return "fields outside the body";
+    if (f.title.bottom > f.body.top || (f.toolbar_leading.height() && f.toolbar_leading.bottom > f.body.top)) return "title or toolbar over the body";
+    if (f.footer.top < f.body.bottom + token::section) return "footer touches the body";
+    if (f.footer.bottom != f.panel.bottom - token::margin || f.footer.right != f.panel.right - token::margin) return "footer not at the panel's corner";
+    if (const auto reason = problem(f.row); !reason.empty()) return reason;
+    return {};
+}
+
+ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to) {
+    const auto along = [](int value, int origin, int length, int start, int extent) {
+        if (length <= 0) return start;
+        const long long offset = (long long)(value - origin) * extent;
+        return start + int((offset >= 0 ? offset + length / 2 : offset - length / 2) / length);
+    };
+    return {along(box.left, from.left, from.width(), to.left, to.width()), along(box.top, from.top, from.height(), to.top, to.height()),
+            along(box.right, from.left, from.width(), to.left, to.width()), along(box.bottom, from.top, from.height(), to.top, to.height())};
+}
+
 std::string_view problem(const Dialog& d, GuiCanvas canvas) {
     if (!d.fits) return "dialog does not fit";
     const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};

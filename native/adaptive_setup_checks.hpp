@@ -360,13 +360,14 @@ inline void verify_settings(TransferScene& t, GuiCanvas size, const SettingsShap
     require(panel.width() == width && panel.height() == height, (name + ": panel is not bounded (layout did not run?)").c_str());
     require(std::abs((panel.left - area.left) - (area.right - panel.right)) <= 1 && std::abs((panel.top - area.top) - (area.bottom - panel.bottom)) <= 1,
             (name + ": panel is not centered in the area right of the menu").c_str());
-    const ScreenRect fields{panel.left + 25, panel.top + 100, panel.right - 25, panel.bottom - 65};
-    const ScreenRect body{panel.left + 20, panel.top + 95, panel.right - 20, panel.bottom - 60};
+    // The kit's form: title 45, the version/Defaults toolbar, the body, then the 35-high buttons 10 above the panel's bottom.
+    const ScreenRect fields{panel.left + 25, panel.top + 100, panel.right - 25, panel.bottom - 60};
+    const ScreenRect body{panel.left + 20, panel.top + 95, panel.right - 20, panel.bottom - 55};
     require(shape.options.size() >= 3, (name + ": the option grids are missing").c_str());
     for (const auto i : shape.options)
         require(t.rect(t.grid(i)) == fields, (name + ": an options grid is not the body of the panel").c_str());
     const auto footer = t.rect(t.grid(unsigned(shape.footer)));
-    require(footer == ScreenRect{panel.right - 310, panel.bottom - 40, panel.right - 10, panel.bottom - 10}, (name + ": footer is not compact at the panel's right edge").c_str());
+    require(footer == ScreenRect{panel.right - 310, panel.bottom - 45, panel.right - 10, panel.bottom - 10}, (name + ": footer is not compact at the panel's right edge").c_str());
     // Standalone controls: the title, the version and Defaults.
     bool title = false, version = false, defaults = false;
     std::vector<ScreenRect> buttons;

@@ -1,4 +1,5 @@
 #include "paged_screen_layout.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
 // New Game setup screens (SETUP.CPP), each opened from the start screen's choices by the history node's builder:
@@ -191,90 +192,65 @@ void layout_setup_list(State& s, std::uint32_t display, GuiCanvas canvas, unsign
 // Game Settings (0x1033d030, opened by 0x1033ce70 or 0x1033cf20 as a modal over the menu or the start screen): a dimming
 // grid over the whole canvas, a 600x500 panel (475 when one language is installed) with a title, the version and the
 // Defaults button, one options grid of five columns by 16 to 19 rows (the original fourteen rows and the host rows
-// added after them) with its pitch stripes behind, and the Cancel/OK footer. The builder draws everything at the
-// classic rectangles; this pass runs at its end, before the host rows' cells are published. It moves the panel to the
-// middle of the area right of the career menu, widens it and gives the rows up to 28px, laying the title, the
-// Defaults row, the body and the footer out in the same vertical tracks the classic panel has (10, 45, 10, 20, 10,
-// body, 20, 30, 10 at 500px). The language, currency, font and auto-save lists open from their cells as before.
+// added after them) with its pitch stripes behind (on the footer grid, with explicit bounds), the option lists' popup
+// grids on the options' rectangle, and the Cancel/OK footer. The builder draws everything at the classic rectangles; this
+// pass runs at its end, before the host rows' cells are published, and puts it on the kit's form: centered right of the
+// career menu, at most 760 wide, rows up to 28px. The language, currency, font and auto-save lists open from their cells
+// as before. The modal is built into the page underneath, so the page's own controls are not the skeleton's business.
 void layout_game_settings(State& s, GuiCanvas canvas) {
     if (canvas.original()) return;
     guest::Cpu c(s);
     const auto root = c.toc(-0x7bb0);
     const auto display = c.u32(root + 0x24 + c.i16(root + 0x2c58) * 0x2c0);
     const GuestScreen screen{c, display};
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
-    if (grids < 4) return;
+    ui::Stopwatch stopwatch;
+    const auto decline = [](std::string_view reason, std::string_view slot) { ui::note_decline("game settings", {reason, slot}); };
+    const unsigned grids = ui::grid_count(screen);
+    if (grids < 4) return decline("missing", "panel");
     const bool dimmed = screen.rect(screen.grid(0)) == ScreenRect{0, 0, 799, 599};
     const unsigned first = dimmed ? 1 : 0;
-    if (grids < first + 3) return;
+    if (grids < first + 3) return decline("missing", "options");
     const auto panel_grid = screen.grid(first), footer_grid = screen.grid(first + 1), options_grid = screen.grid(first + 2);
     const auto classic = screen.rect(panel_grid);
     const int height = classic.bottom - classic.top + 1;
     if (classic.left != 145 || classic.right != 744 || (height != 500 && height != 475) ||
-        classic.top != (height == 500 ? 50 : 63)) return;
+        classic.top != (height == 500 ? 50 : 63)) return decline("missing", "panel");
     const ScreenRect fields{170, classic.top + 100, 719, classic.bottom - 65};
     const ScreenRect pitch{165, classic.top + 95, 724, classic.bottom - 60};
-    if (screen.rect(footer_grid) != ScreenRect{155, classic.bottom - 40, 734, classic.bottom - 10} ||
-        screen.rect(options_grid) != fields || screen.columns(options_grid) != 5) return;
+    if (screen.rect(footer_grid) != ScreenRect{155, classic.bottom - 40, 734, classic.bottom - 10} || screen.rows(footer_grid) != 1 ||
+        screen.columns(footer_grid) != 2) return decline("missing", "footer");
+    if (screen.rect(options_grid) != fields || screen.columns(options_grid) != 5) return decline("missing", "options");
     const unsigned rows = screen.rows(options_grid);
-    if (!rows || rows > 30) return;
+    if (!rows || rows > 30) return decline("rows", "options");
 
-    // The area right of the career menu, as Debugging Options uses.
-    const ScreenRect area{110, 30, canvas.width - 20, canvas.height - 30};
-    FormMetrics metrics;
-    metrics.maximum_width = 760;
-    metrics.maximum_height = int(rows) * 28 + 165;
-    const auto panel = form_layout(area, metrics).panel;
-    const std::array<FormTrack, 9> down{{{10}, {45}, {10}, {20}, {10}, {0, 1}, {20}, {30}, {10}}};
-    const auto bands = form_tracks(panel, down, false);
-    const ScreenRect title{panel.left + 10, bands[1].top, panel.right - 10, bands[1].bottom};
-    const ScreenRect version{panel.left + 20, bands[3].top, panel.left + 410, bands[3].bottom};
-    const ScreenRect defaults{panel.right - 135, bands[3].top, panel.right - 10, bands[3].bottom};
-    const ScreenRect body{panel.left + 20, bands[5].top, panel.right - 20, bands[5].bottom};
-    const ScreenRect list{body.left + 5, body.top + 5, body.right - 5, body.bottom - 5};
-    const ScreenRect footer{panel.right - 310, bands[7].top, panel.right - 10, bands[7].bottom};
-    const auto transform = [&](ScreenRect rect) {
-        const auto x = [&](int value) { return body.left + (value - pitch.left) * body.width() / pitch.width(); };
-        const auto y = [&](int value) { return body.top + (value - pitch.top) * body.height() / pitch.height(); };
-        return ScreenRect{x(rect.left), y(rect.top), x(rect.right), y(rect.bottom)};
-    };
+    const auto f = ui::form({.area = {ui::token::content_left, 30, canvas.width - ui::token::content_right, canvas.height - 30},
+                             .cap = 760, .height = int(rows) * 28 + 165, .toolbar_leading = 390, .footer = {2, 0, 0}});
+    if (const auto reason = ui::problem(f, canvas); !reason.empty()) return decline(reason, "form");
+    const ScreenRect title{155, classic.top + 10, 734, classic.top + 55};
+    const ScreenRect version{165, classic.top + 65, 555, classic.top + 85};
+    const ScreenRect defaults{609, classic.top + 65, 734, classic.top + 85};
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
+    const unsigned controls = ui::control_count(screen);
     for (unsigned i = 0; i < controls; ++i) {
         const auto control = screen.control(i);
         const int owner = c.i16(control + 0x72);
         const auto before = screen.rect(control + 0x10);
-        ScreenRect after = before;
         if (owner < 0) {
-            if (before == ScreenRect{155, classic.top + 10, 734, classic.top + 55}) after = title;
-            else if (before == ScreenRect{165, classic.top + 65, 555, classic.top + 85}) after = version;
-            else if (before == ScreenRect{609, classic.top + 65, 734, classic.top + 85}) after = defaults;
-            else continue;
-            screen.write(control + 0x10, after);
-            c.put32(control + 0x28, after.left); c.put32(control + 0x2c, after.right);
-            c.put32(control + 0x30, after.top); c.put32(control + 0x34, after.bottom);
-        } else if (owner == int(first + 1) && !c.u32(control + 8) && !c.u8(control + 0x78) &&
+            if (before == title) commit.move(control, f.title);
+            else if (before == version) commit.move(control, f.toolbar_leading);
+            else if (before == defaults) commit.move(control, f.toolbar_trailing);
+        } else if (owner == int(first + 1) && ui::decoration(screen, control) &&
                    before.left >= pitch.left && before.right <= pitch.right && before.top >= pitch.top && before.bottom <= pitch.bottom) {
-            // The pitch stripes and lines the original draws behind the options carry explicit bounds.
-            after = transform(before);
-            screen.write(control + 0x10, after);
-            c.put32(control + 0x28, after.left); c.put32(control + 0x2c, after.right);
-            c.put32(control + 0x30, after.top); c.put32(control + 0x34, after.bottom);
+            commit.move(control, ui::map(before, pitch, f.body));
         }
     }
-    std::vector<unsigned> moved{first, first + 1};
-    if (dimmed) { screen.write(screen.grid(0), {0, 0, canvas.width - 1, canvas.height - 1}); moved.push_back(0); }
-    screen.write(panel_grid, panel);
-    screen.write(footer_grid, footer);
-    c.put8(footer_grid + 0xbb2, 1); c.put8(footer_grid + 0xbb3, 1);
+    if (dimmed) commit.grid(screen.grid(0), {0, 0, canvas.width - 1, canvas.height - 1});
+    commit.grid(panel_grid, f.panel);
+    commit.button_row(first + 1, f.row, controls);
+    // The option lists' popups have no bounds of their own until they open; the grids on the options' rectangle follow it.
     for (unsigned i = first + 2; i < grids; ++i)
-        if (screen.rect(screen.grid(i)) == fields) { screen.write(screen.grid(i), list); moved.push_back(i); }
-    // The language, currency, font and auto-save lists have no bounds of their own until they open.
-    for (const auto i : moved) {
-        screen.measure(screen.grid(i));
-        screen.publish(screen.grid(i));
-    }
+        if (screen.rect(screen.grid(i)) == fields) commit.grid(screen.grid(i), f.fields);
 }
 }

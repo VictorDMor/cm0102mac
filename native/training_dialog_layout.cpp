@@ -1,83 +1,79 @@
 #include "form_layout.hpp"
-#include "guest_screen.hpp"
-#include "gui_guest_scope.hpp"
+#include "ui_kit_screen.hpp"
 #include <array>
 
 namespace cm::aot {
 namespace {
-// Both training dialogs use the same shell. Grids 0..2 are the backdrop,
-// panel and footer. Each field grid covers the same pitch, while any popup
-// grids after them are positioned by the original picker when they open.
-void layout_training_dialog(State& s, const GuestScreen& screen, const FormLayout& layout, GuiCanvas canvas,
-                            ScreenRect original_title, ScreenRect pitch, unsigned field_grids) {
-    auto& c = screen.c;
+// Both training dialogs use the same shell: grids 0..2 are the backdrop, the panel and the two-button footer, then the
+// field grids on one pitch; any popup grids after them are placed by the original picker when they open. The pitch
+// markings belong to the footer grid, each with an absolute rectangle that overrides its cell. The title is the only
+// standalone control. The dialog spans the canvas (it has no career menu), on the kit's form without a toolbar.
+struct TrainingShell {
+    std::string_view name;
+    ScreenRect title, pitch;
+    unsigned field_grids;
+    int cap, height;
+};
+bool bind_training(const GuestScreen& screen, const TrainingShell& shell) {
+    const auto decline = [&](std::string_view reason, std::string_view slot) { ui::note_decline(shell.name, {reason, slot}); return false; };
     const auto footer = screen.grid(2);
-    const auto position = [](int value, int origin, int length, int start, int extent) {
-        return start + ((value - origin) * extent + length / 2) / length;
-    };
-    const auto x = [&](int v) { return position(v, pitch.left, pitch.width(), layout.body.left, layout.body.width()); };
-    const auto y = [&](int v) { return position(v, pitch.top, pitch.height(), layout.body.top, layout.body.height()); };
+    if (screen.rows(footer) != 1 || screen.columns(footer) != 2) return decline("missing", "footer");
+    const std::array<ScreenRect, 1> kept{shell.title};
+    if (const auto d = ui::bind_standalone(screen, kept)) { ui::note_decline(shell.name, d); return false; }
+    return true;
+}
+void layout_training_dialog(State& s, const GuestScreen& screen, GuiCanvas canvas, const TrainingShell& shell,
+                            ui::Stopwatch& stopwatch, auto&& weights) {
+    auto& c = screen.c;
+    const auto f = ui::form({.area = {24, 20, canvas.width - 24, canvas.height - 20}, .cap = shell.cap, .height = shell.height,
+                             .toolbar = 0, .footer = {2, 0, 0}});
+    if (const auto reason = ui::problem(f, canvas); !reason.empty()) return ui::note_decline(shell.name, {reason, "form"});
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
-    const auto controls = std::min<unsigned>(1200, c.u16(screen.display + 0x129da6));
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
+    weights(commit);
+    const unsigned controls = ui::control_count(screen);
     for (unsigned i = 0; i < controls; ++i) {
         const auto control = screen.control(i);
         const auto old = screen.rect(control + 0x10);
-        ScreenRect box;
-        if (c.i16(control + 0x72) == -1 && old == original_title) {
-            box = layout.title;
-        } else if (c.i16(control + 0x72) == 2 && !c.u32(control + 8) &&
-                   old.left >= pitch.left && old.right <= pitch.right && old.top >= pitch.top && old.bottom <= pitch.bottom) {
-            // The original pitch markings belong to the footer grid, but each
-            // has an absolute rectangle that overrides its grid cell.
-            box = {x(old.left), y(old.top), x(old.right), y(old.bottom)};
-        } else continue;
-        screen.write(control + 0x10, box);
-        c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right);
-        c.put32(control + 0x30, box.top); c.put32(control + 0x34, box.bottom);
+        const int owner = c.i16(control + 0x72);
+        if (owner == -1 && old == shell.title) commit.move(control, f.title);
+        else if (owner == 2 && !c.u32(control + 8) && old.left >= shell.pitch.left && old.right <= shell.pitch.right &&
+                 old.top >= shell.pitch.top && old.bottom <= shell.pitch.bottom)
+            commit.move(control, ui::map(old, shell.pitch, f.body));
     }
-
-    c.put8(footer + 0xbb2, 1);
-    c.put8(footer + 0xbb3, 1);
-    const auto apply = [&](unsigned index, ScreenRect box) {
-        const auto area = screen.grid(index);
-        screen.write(area, box);
-        screen.measure(area);
-        screen.publish(area);
-    };
-    apply(0, {0, 0, canvas.width - 1, canvas.height - 1});
-    apply(1, layout.panel);
-    apply(2, layout.footer);
-    for (unsigned i = 0; i < field_grids; ++i) apply(3 + i, layout.fields);
+    commit.grid(screen.grid(0), {0, 0, canvas.width - 1, canvas.height - 1});
+    commit.grid(screen.grid(1), f.panel);
+    commit.button_row(2, f.row, controls);
+    for (unsigned i = 0; i < shell.field_grids; ++i) commit.grid(screen.grid(3 + i), f.fields);
 }
 }
 
 void layout_training_coaches(State& s, std::uint32_t display, GuiCanvas canvas) {
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
+    ui::Stopwatch stopwatch;
+    const TrainingShell shell{"training coaches", {130, 150, 759, 195}, {140, 215, 749, 399}, 1, 1120, 400};
     const auto matrix = screen.grid(3);
-    if (c.u16(display + 0x129da4) != 4 || screen.columns(screen.grid(2)) != 2 ||
-        screen.columns(matrix) != 6 || screen.rows(matrix) != 6) return;
-    const auto layout = form_layout({24, 20, canvas.width - 24, canvas.height - 20},
-        {.maximum_width = 1120, .maximum_height = 400, .toolbar_height = 0, .footer_width = 340});
-    c.put8(matrix + 0xbb2, 14);
-    layout_training_dialog(s, screen, layout, canvas, {130, 150, 759, 195}, {140, 215, 749, 399}, 1);
+    if (ui::grid_count(screen) != 4 || screen.columns(matrix) != 6 || screen.rows(matrix) != 6)
+        return ui::note_decline(shell.name, {"missing", "matrix"});
+    if (!bind_training(screen, shell)) return;
+    layout_training_dialog(s, screen, canvas, shell, stopwatch, [&](const ui::Commit& commit) { commit.c.put8(matrix + 0xbb2, 14); });
 }
 
 void layout_training_schedule(State& s, std::uint32_t display, GuiCanvas canvas) {
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
-    if (c.u16(display + 0x129da4) < 6 || screen.columns(screen.grid(2)) != 2 ||
-        screen.columns(screen.grid(3)) != 4 || screen.columns(screen.grid(4)) != 5 ||
-        screen.columns(screen.grid(5)) != 5) return;
-    const auto layout = form_layout({24, 20, canvas.width - 24, canvas.height - 20},
-        {.maximum_width = 1000, .maximum_height = 480, .toolbar_height = 0, .footer_width = 340});
-    // Align the editable name with the first intensity and give it the
-    // width of three intensity choices. All three grids total 34 units.
-    const auto name_weights = screen.grid(3) + 0xbb2;
-    constexpr std::array<unsigned char, 4> weights{9, 1, 18, 6};
-    for (unsigned i = 0; i < weights.size(); ++i) c.put8(name_weights + i, weights[i]);
-    layout_training_dialog(s, screen, layout, canvas, {170, 135, 719, 180}, {180, 200, 709, 414}, 3);
+    ui::Stopwatch stopwatch;
+    const TrainingShell shell{"training schedule", {170, 135, 719, 180}, {180, 200, 709, 414}, 3, 1000, 480};
+    if (ui::grid_count(screen) < 6 || screen.columns(screen.grid(3)) != 4 || screen.columns(screen.grid(4)) != 5 ||
+        screen.columns(screen.grid(5)) != 5) return ui::note_decline(shell.name, {"missing", "fields"});
+    if (!bind_training(screen, shell)) return;
+    // Align the editable name with the first intensity and give it the width of three intensity choices. All three grids
+    // total 34 units.
+    layout_training_dialog(s, screen, canvas, shell, stopwatch, [&](const ui::Commit& commit) {
+        constexpr std::array<unsigned char, 4> weights{9, 1, 18, 6};
+        for (unsigned i = 0; i < weights.size(); ++i) commit.c.put8(screen.grid(3) + 0xbb2 + i, weights[i]);
+    });
 }
 }

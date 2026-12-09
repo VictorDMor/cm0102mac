@@ -245,6 +245,13 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    numbers and tabbed pages until steps 4-5, as do the 340 footers of competition tabs/fixtures, nations and clubs and
    the load browser.
 4. Forms, then list plus pane, then grids (squad numbers, choice grids, the calendar content in `holiday_return.cpp`).
+   **Forms, first part, delivered 2026-12-09.** `ui::form` (ui_kit.hpp): a panel centered in the screen's own area and
+   capped, title 45, an optional toolbar (leading cell aligned with the body, trailing cell at the panel's right margin),
+   the body 20 in from the panel's sides with the fields 5 inside it, and the buttons 10 above the panel's bottom,
+   right-aligned. `ui::map` carries the pitch the builders draw behind their fields (decorations on the footer grid, with
+   explicit bounds) from the classic body to the new one; `Commit::button_row` leaves decorations alone. Search filters
+   (cap 1320), Game Settings (760) and both training dialogs (the whole canvas, no toolbar) are on it; `form_layout` is
+   gone. Their footers are two 150 cells (Search filters' Cancel/OK were a 490/162 split across the panel).
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

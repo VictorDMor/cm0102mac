@@ -136,6 +136,23 @@ void sweep() {
                     t.panel.height() <= std::max(405, int(rows) * 28 + 16) && t.row.trailing.width() == 300,
                     "table panel and footer at " + at);
         }
+        // Forms: the search filters' (wide, with a toolbar), Game Settings' (760) and a training dialog's (no toolbar, the
+        // whole canvas). Each centered, capped, with the Cancel/OK pair of 150s at the panel's corner.
+        struct FormCase { const char* name; ui::FormSpec spec; };
+        const FormCase forms[]{
+            {"filters", {.area = {110, 50, size.width - 20, size.height - 50}, .cap = ui::token::form_wide_cap,
+                         .height = std::min(499 + size.height - 600, 14 * 32 + 170), .footer = {2, 0, 0}}},
+            {"settings", {.area = {110, 30, size.width - 20, size.height - 30}, .cap = 760, .height = 19 * 28 + 165,
+                          .toolbar_leading = 390, .footer = {2, 0, 0}}},
+            {"training", {.area = {24, 20, size.width - 24, size.height - 20}, .cap = 1120, .height = 400, .toolbar = 0, .footer = {2, 0, 0}}}};
+        for (const auto& [name, spec] : forms) {
+            const auto f = ui::form(spec);
+            const auto reason = ui::problem(f, size);
+            require(reason.empty(), std::string(name) + " form at " + at + ": " + std::string(reason));
+            require(f.panel.width() == std::min(spec.cap, spec.area.width()) && f.panel.height() == std::min(spec.height, spec.area.height()) &&
+                    f.row.trailing.width() == 300 && f.row.trailing.right == f.panel.right - 10 && f.body.left == f.panel.left + 20 &&
+                    f.fields.height() >= 100, std::string(name) + " form's panel, body and footer at " + at);
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -184,6 +201,25 @@ void mutants() {
     require_refused([&] { return edited([](ui::Table& t) { t.footer.left -= 20; }); }, "table footer wider than the panel");
     require_refused([&] { return edited([](ui::Table& t) { t.row.cell[0].right -= 10; }); }, "a table button 10 px narrower");
     require(!ui::table({800, 520}, {140, 405, 19, ui::token::table_cap, {2, 0, 0}}).fits, "a canvas too short for the table must not fit");
+    const auto form = ui::form({.area = {110, 30, size.width - 20, size.height - 30}, .cap = 760, .height = 19 * 28 + 165,
+                                .toolbar_leading = 390, .footer = {2, 0, 0}});
+    require(ui::problem(form, size).empty(), "the unmutated form must pass");
+    const auto reshaped = [&](auto edit) { auto f = form; edit(f); return std::string(ui::problem(f, size)); };
+    require_refused([&] { return reshaped([](ui::Form& f) { f.panel.left += 5; f.panel.right += 5; }); }, "form moved 5 px");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.panel.top -= 5; f.panel.bottom -= 5; }); }, "form moved up 5 px");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.panel.left = f.area.left; f.panel.right = f.area.right; }); }, "form not capped");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.footer.top -= 15; f.footer.bottom -= 15; }); }, "footer off the panel's corner");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.body.bottom = f.footer.top - 2; }); }, "body touching the footer");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.fields.left = f.body.left - 4; }); }, "fields outside the body");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.title.bottom = f.body.top + 10; }); }, "title over the body");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.body.right = f.panel.right + 5; }); }, "body outside the panel");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.row.cell[0].right -= 10; }); }, "a form button 10 px narrower");
+    require_refused([&] { return reshaped([](ui::Form& f) { f.fits = false; }); }, "form flagged as not fitting");
+    require(!ui::form({.area = {110, 30, 790, 200}, .cap = 760, .height = 600, .footer = {2, 0, 0}}).fits, "a form with no room for its fields must not fit");
+    // map: the identity, a doubling and the nearest pixel.
+    require(ui::map({120, 130, 140, 150}, {100, 100, 200, 200}, {100, 100, 200, 200}) == ScreenRect{120, 130, 140, 150} &&
+            ui::map({150, 150, 200, 200}, {100, 100, 200, 200}, {0, 0, 200, 200}) == ScreenRect{100, 100, 200, 200} &&
+            ui::map({101, 100, 101, 100}, {100, 100, 103, 103}, {0, 0, 2, 2}) == ScreenRect{1, 0, 1, 0}, "map");
     // A canvas too short for the dialog and its footer is a decline, not a clipped dialog.
     const auto short_canvas = ui::dialog({800, 580}, {145, 390, ui::token::dialog_cap, {2, 0, 0}});
     require(!short_canvas.fits && !ui::problem(short_canvas, {800, 580}).empty(), "a canvas too short must not fit");
@@ -227,7 +263,7 @@ int main() {
         sweep();
         mutants();
         time_and_allocations();
-        std::cout << "ui kit: dialog, table and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        std::cout << "ui kit: dialog, table, form and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ui kit check failed: " << e.what() << std::endl;

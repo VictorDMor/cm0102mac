@@ -31,6 +31,12 @@ Decline bind_grids(const GuestScreen&, std::span<const GridSlot> slots, std::spa
 Decline bind_standalone(const GuestScreen&, std::span<const ScreenRect> kept);
 // Declines are logged (stderr with CM_UI_DECLINES=1) and the latest one is kept for the checker.
 void note_decline(std::string_view screen, Decline);
+// A control's explicit text bounds (zero on an axis AutoGrid fills from the cell).
+inline ScreenRect text_bounds(const GuestScreen& screen, std::uint32_t control) {
+    return {screen.c.i32(control + 0x28), screen.c.i32(control + 0x30), screen.c.i32(control + 0x2c), screen.c.i32(control + 0x34)};
+}
+// A control that draws but neither acts nor says anything: a form's pitch stripes and lines.
+bool decoration(const GuestScreen&, std::uint32_t control);
 struct DeclineRecord { std::string_view screen, reason, slot; };
 DeclineRecord last_decline();
 void clear_last_decline();
@@ -57,6 +63,10 @@ public:
     Commit(State&, guest::Cpu&, const GuestScreen&);
     // A standalone control's rectangle; its text bounds follow when they mirrored the old rectangle.
     void place(std::uint32_t control, ScreenRect box) const;
+    // A standalone control moved with its text: the rectangle and all four text bounds.
+    void move(std::uint32_t control, ScreenRect box) const;
+    // Explicit text bounds, axis by axis. An axis the builder left at zero (AutoGrid's sentinel for "the cell's") stays zero.
+    void bounds(std::uint32_t control, ScreenRect box) const;
     // A grid's rectangle, then AutoGrid's own measure and publish.
     void grid(std::uint32_t grid, ScreenRect box, bool equal_columns = false) const;
     // A grid given `count` rows: rows past the builder's are shown (they start hidden), the used-row marks written when given
@@ -67,8 +77,8 @@ public:
     // The used-row marks the builder left, to keep through `rows`.
     UsedRows used_rows(std::uint32_t grid) const { return {c.u32(grid + 0x10), c.u32(grid + 0x14)}; }
     // A footer: equal columns flagged, the group's rectangle, measure and publish, then every button whose text has
-    // explicit bounds drawn across its own cell (the hit rectangle and the drawn text must agree). `controls` is the
-    // display's control count.
+    // explicit bounds drawn across its own cell (the hit rectangle and the drawn text must agree). Decorations (no action,
+    // no text: the pitch lines forms draw on their footer grid) keep their bounds. `controls` is the display's control count.
     void button_row(unsigned grid_index, const ButtonRow&, unsigned controls) const;
 };
 }

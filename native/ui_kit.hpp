@@ -103,4 +103,34 @@ struct Table {
 };
 Table table(GuiCanvas, TableSpec);
 std::string_view problem(const Table&, GuiCanvas);
+
+// A form panel (search filters, Game Settings, the training dialogs): centered in its area and capped, holding top to bottom
+// a title band, an optional toolbar band (a leading and a trailing cell), the body with the fields inset in it, and the
+// footer's buttons inside the panel's bottom edge, right-aligned. The field rows are the builder's AutoGrid rows; the form
+// only gives them their rectangle.
+struct FormSpec {
+    ScreenRect area{};            // where the panel may go (the screen's own: modals take more of the canvas than pages)
+    int cap = token::form_cap;    // the panel's width
+    int height = 500;             // the panel's wanted height (its rows decide it); the area clamps it
+    int toolbar = 20;             // the toolbar band's height, 0 for none
+    int toolbar_leading = 250, toolbar_trailing = 125;
+    int min_body = 100;           // a shorter body does not fit (the area clamps the height)
+    ButtonSpec footer{};
+};
+struct Form {
+    bool fits = false;            // the body is at least `min_body` tall and the buttons fit
+    ScreenRect area{};
+    int cap = token::form_cap;
+    ScreenRect panel{}, title{}, toolbar_leading{}, toolbar_trailing{}, body{}, fields{}, footer{};
+    ButtonRow row{};
+};
+// The body's inset from the panel's sides, and the fields' inset in the body.
+inline constexpr int form_body_inset = 2 * token::margin;
+inline constexpr int form_field_inset = 5;
+Form form(FormSpec);
+std::string_view problem(const Form&, GuiCanvas);
+
+// `box` carried from the classic rectangle `from` to `to`, each edge in proportion, rounded to the nearest pixel. The
+// decorations and explicit text bounds a builder drew inside a panel follow the panel this way.
+ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to);
 }

@@ -4,22 +4,8 @@
 #include <vector>
 
 namespace cm::aot {
-// A renderer-independent form shell. All dimensions are logical pixels; the
-// original controls still own typography, colors, text, actions and input.
-struct FormMetrics {
-    int maximum_width = 1320;
-    int maximum_height = 600;
-    int title_height = 45;
-    int toolbar_height = 20;
-    int toolbar_leading_width = 250;
-    int toolbar_trailing_width = 125;
-    int footer_height = 30;
-    int footer_width = 654;
-};
-struct FormLayout {
-    ScreenRect panel, title, toolbar_leading, toolbar_trailing, body, fields, footer;
-};
-FormLayout form_layout(ScreenRect available, FormMetrics);
+// Renderer-independent layout primitives (logical pixels); the original controls still own typography, colors, text,
+// actions and input. The New Screens kit (ui_kit.hpp) builds its blocks on these.
 // A track has a minimum size, optional growth and a finite size limit. The
 // same primitive lays out stacked sections and label/value/button columns.
 struct FormTrack { int minimum; float grow = 0; int maximum = 0; };

@@ -45,6 +45,10 @@ Decline bind_standalone(const GuestScreen& screen, std::span<const ScreenRect> k
     return {};
 }
 
+bool decoration(const GuestScreen& screen, std::uint32_t control) {
+    return !screen.c.u32(control + 8) && !screen.c.u8(control + 0x78);
+}
+
 void note_decline(std::string_view screen, Decline decline) {
     latest = {screen, decline.reason, decline.slot};
     static const bool log = std::getenv("CM_UI_DECLINES") != nullptr;
@@ -64,6 +68,17 @@ void Commit::place(std::uint32_t control, ScreenRect box) const {
     const bool mirrored = c.i32(control + 0x28) == old.left && c.i32(control + 0x2c) == old.right;
     screen.write(control + 0x10, box);
     if (mirrored) { c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right); }
+}
+
+void Commit::move(std::uint32_t control, ScreenRect box) const {
+    screen.write(control + 0x10, box);
+    c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right);
+    c.put32(control + 0x30, box.top); c.put32(control + 0x34, box.bottom);
+}
+
+void Commit::bounds(std::uint32_t control, ScreenRect box) const {
+    if (c.i32(control + 0x28) && c.i32(control + 0x2c)) { c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right); }
+    if (c.i32(control + 0x30) && c.i32(control + 0x34)) { c.put32(control + 0x30, box.top); c.put32(control + 0x34, box.bottom); }
 }
 
 void Commit::grid(std::uint32_t grid, ScreenRect box, bool equal_columns) const {
@@ -93,7 +108,7 @@ void Commit::button_row(unsigned grid_index, const ButtonRow& row, unsigned cont
         const auto at = screen.control(i);
         if (c.i16(at + 0x72) != int(grid_index)) continue;
         const auto box = screen.rect(at + 0x10);
-        if (box.left == box.right) continue;
+        if (box.left == box.right || decoration(screen, at)) continue;
         // Bounds measured for the classic cell may lie wholly outside the new one: the label is centred in its cell.
         if (c.i32(at + 0x28) && c.i32(at + 0x2c)) { c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right); }
     }

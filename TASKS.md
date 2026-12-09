@@ -256,6 +256,15 @@ ui/tactics-views snapshot).
 - [x] Step 3 (Victor, 2026-12-09: "proceed"): the paged-table family on `ui::table`/`buttons` (docs/new-screens-framework.md §5).
   Left for steps 4-5: `paged_screen::footer_box`/`place_footer` (setup, squad numbers, tabbed pages) and the 340 footers of
   competition tabs/fixtures, nations and clubs, load browser.
+- Step 4, forms (Victor, 2026-12-09: "proceed"). Finish line: `ui::form` in the kit; search filters, Game Settings and the
+  training dialogs on it (bind, decline, commit), `form_layout()` gone; the New Game setup screens and the contract and
+  transfer proposal forms bind, decline and commit through the kit with its button rows; `--filters --setup --training
+  --training-coaches --training-schedule --contract --proposal` pass on ref-week.
+  - [x] `ui::form` (+ `problem`, sweep, mutants, `ui::map`), `Commit::move`/`bounds`, decorations skipped by `button_row`;
+    search filters, Game Settings, training coaches and schedule on it; `form_layout`/`FormMetrics` deleted.
+  - [ ] Setup screens (choices, name entry, lists) on the kit's binding, commit and rows; `place_footer` left to squad numbers
+    and tabbed pages.
+  - [ ] Contract negotiation and transfer proposal on the kit's binding, commit and rows.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 
