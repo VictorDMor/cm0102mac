@@ -53,14 +53,15 @@ void layout_staff_page(State& s, std::uint32_t display, GuiCanvas canvas, unsign
     const int rows = body < 0 ? 16 : screen.rows(screen.grid(body));
     if (!rows || rows > 30) return;
 
-    auto panel = shell.content(160);
-    const int width = std::min(1500, panel.width());
-    panel.left += (panel.width() - width) / 2;
-    panel.right = panel.left + width;
-    // The classic page leaves 35px under the table for the job title.
-    const int line = std::min(32, (panel.bottom - 35 - old_body.top - 5) / rows);
-    const ScreenRect body_box{panel.left, old_body.top, panel.right, old_body.top + rows * line};
-    const int role_top = body_box.bottom + 5;
+    // The kit's profile page: one table, the job title 5 under it, the buttons 10 under that (40 kept under the table).
+    const auto content = shell.content(160);
+    ui::DetailsSpec spec{.area = {content.left, old_body.top, content.right, content.bottom}, .count = 1, .reserve = 40};
+    spec.rows[0] = rows;
+    const auto page = ui::details(spec);
+    if (const auto reason = ui::problem(page, canvas); !reason.empty()) return ui::note_decline("staff page", {reason, "details"});
+    const auto panel = page.panel;
+    const ScreenRect body_box = page.table[0];
+    const int role_top = page.line.top;
 
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);
@@ -251,33 +252,28 @@ void layout_compare_players(State& s, std::uint32_t display, GuiCanvas canvas) {
         else same->rows = std::max(same->rows, rows);
     }
     std::sort(bands.begin(), bands.end(), [](const Band& a, const Band& b) { return a.top < b.top; });
-    if (bands.empty() || bands.size() > 8) return;
-    int total_rows = 0, gaps = 0;
+    if (bands.empty() || bands.size() > ui::details_max) return ui::note_decline("compare players", {"count", "tables"});
     for (std::size_t i = 0; i < bands.size(); ++i) {
-        if (bands[i].rows < 1 || bands[i].rows > 30 || bands[i].bottom <= bands[i].top) return;
-        total_rows += bands[i].rows;
-        if (i + 1 < bands.size()) {
-            const int gap = bands[i + 1].top - bands[i].bottom;
-            if (gap < 0) return;
-            gaps += gap;
-        }
+        if (bands[i].rows < 1 || bands[i].rows > 30 || bands[i].bottom <= bands[i].top) return ui::note_decline("compare players", {"rows", "tables"});
+        if (i + 1 < bands.size() && bands[i + 1].top < bands[i].bottom) return ui::note_decline("compare players", {"overlap", "tables"});
     }
     constexpr ScreenRect job_line{110,515,780,545};
     const int job_gap = job_line.top - bands.back().bottom;
-    if (job_gap < 0) return;
-    auto panel = shell.content(115);
-    const int width = std::min(1500, panel.width());
-    panel.left += (panel.width() - width) / 2;
-    panel.right = panel.left + width;
-    const int line = std::min(32, (panel.bottom - 30 - job_gap - gaps - bands.front().top) / total_rows);
-    if (line < 1) return;
-    std::vector<Band> placed = bands;
-    for (std::size_t i = 0, cursor = std::size_t(bands[0].top); i < bands.size(); ++i) {
-        placed[i].top = int(cursor);
-        placed[i].bottom = placed[i].top + bands[i].rows * line;
-        cursor = std::size_t(placed[i].bottom + (i + 1 < bands.size() ? bands[i + 1].top - bands[i].bottom : 0));
+    if (job_gap < 0) return ui::note_decline("compare players", {"shape", "positions line"});
+    // The kit's profile page: the stack in its classic order and gaps, the positions line where the classic one is.
+    const auto content = shell.content(115);
+    ui::DetailsSpec spec{.area = {content.left, bands.front().top, content.right, content.bottom}, .count = unsigned(bands.size()),
+                         .reserve = 30 + job_gap, .line_gap = job_gap};
+    for (std::size_t i = 0; i < bands.size(); ++i) {
+        spec.rows[i] = bands[i].rows;
+        spec.gap[i] = i ? bands[i].top - bands[i - 1].bottom : 0;
     }
-    const int role_top = placed.back().bottom + job_gap;
+    const auto page = ui::details(spec);
+    if (const auto reason = ui::problem(page, canvas); !reason.empty()) return ui::note_decline("compare players", {reason, "details"});
+    const auto panel = page.panel;
+    std::vector<Band> placed = bands;
+    for (std::size_t i = 0; i < bands.size(); ++i) { placed[i].top = page.table[i].top; placed[i].bottom = page.table[i].bottom; }
+    const int role_top = page.line.top;
 
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);

@@ -203,6 +203,41 @@ inline ScreenRect tab_bar_under(ScreenRect panel, int gap = token::section) {
 // Empty when the bar is one row of 1-32 tabs, `token::tab_height` tall, inside the canvas, no tab under its minimum.
 std::string_view problem_tabs(const CellGrid&, GuiCanvas);
 
+// A profile page (player and staff profiles, Compare Players): a panel centered in the content area and capped, its tables
+// stacked from `area.top` in the classic order with the classic gaps between them, every row one pitch (the room the rows
+// share, at most `max_pitch`), then a line (the job title, the positions) `line_gap` under the last table and the footer's
+// buttons `footer_gap` under that line, right-aligned to the panel. `reserve` is the room kept under the tables when the
+// pitch is chosen (the line and what the screen keeps free above the canvas's bottom band).
+inline constexpr unsigned details_max = 8;
+namespace token {
+inline constexpr int details_cap = 1500;
+inline constexpr int details_pitch = 32;
+}
+struct DetailsSpec {
+    ScreenRect area{};                       // left/right: where the panel may go; top: the first table's; bottom: the content's
+    std::array<int, details_max> rows{};     // each table's rows
+    std::array<int, details_max> gap{};      // the classic gap above each table but the first
+    unsigned count = 1;
+    int cap = token::details_cap, max_pitch = token::details_pitch;
+    int reserve = 35;
+    int line_gap = 5, line = 30, footer_gap = 10;
+    unsigned buttons = 2;
+};
+struct Details {
+    bool fits = false;
+    ScreenRect area{}, panel{};              // panel: the tables' width, from the first table's top to the line's bottom
+    int pitch = 0, cap = token::details_cap, max_pitch = token::details_pitch;
+    unsigned count = 0;
+    std::array<ScreenRect, details_max> table{};
+    ScreenRect line{};
+    ButtonRow row{};
+};
+Details details(DetailsSpec);
+// Empty when the page is well formed: 1-8 tables across the panel, in order, gaps kept, each its rows at one pitch of at
+// least a pixel and at most the cap, the panel capped, centered, inside the canvas, the line under the last table and the
+// buttons a well-formed row under the line.
+std::string_view problem(const Details&, GuiCanvas);
+
 // `box` carried from the classic rectangle `from` to `to`, each edge in proportion, rounded to the nearest pixel. The
 // decorations and explicit text bounds a builder drew inside a panel follow the panel this way.
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to);

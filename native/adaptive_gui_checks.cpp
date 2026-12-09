@@ -874,24 +874,51 @@ void player_builder(const char* path, unsigned section = 1) {
             require(c.u16(display + 0x129da4) == grid_count && c.u16(display + 0x129da6) == control_count,
                     "Profile layout changed its original grid/control counts");
             const ScreenLayout screen{canvas};
-            const DetailsLayout details{screen};
-            require(rectangle(grid_at(attributes)) == details.rows(attribute_bounds, 0, 12, 19),
-                    "Player attribute panel did not share available width/height");
+            // The kit's profile page: the body and the summary at one pitch in a panel of at most 1500, the positions
+            // strip under them and the footer's buttons under it.
+            const auto content = screen.content(attribute_bounds.top);
+            ui::DetailsSpec spec{.area = {content.left, attribute_bounds.top, content.right, content.bottom}, .count = 2,
+                                 .buttons = c.u8(grid_at(footer) + 0xbb0)};
+            spec.rows = {12, 7};
+            spec.gap = {0, summary_bounds.top - attribute_bounds.bottom};
+            // The classic canvas runs no layout pass: the builder's own rectangles stay.
+            const bool classic = canvas == GuiCanvas{800,600};
+            auto page = ui::details(spec);
+            require(ui::problem(page, canvas).empty(), "Player profile page does not fit at a checked canvas");
+            if (classic) {
+                page.table[0] = attribute_bounds; page.table[1] = summary_bounds;
+                page.line = {110,515,780,545}; page.row.trailing = {100,555,790,590};
+            }
+            const auto panel = classic ? ScreenRect{110, 160, 780, 545} : page.panel;
+            require(classic || (panel.width() == std::min(1500, content.width()) &&
+                    std::abs((panel.left + panel.right) - (screen.title().left + screen.title().right)) <= 2),
+                    "Player profile panel not capped and centered under the title bars");
+            {
+                const auto got = rectangle(grid_at(attributes)), want = page.table[0];
+                require(got == want, ("Player attribute panel is not the page's first table at " + std::to_string(canvas.width) + "x" +
+                        std::to_string(canvas.height) + ": " + std::to_string(got.left) + "," + std::to_string(got.top) + "," +
+                        std::to_string(got.right) + "," + std::to_string(got.bottom) + " expected " + std::to_string(want.left) + "," +
+                        std::to_string(want.top) + "," + std::to_string(want.right) + "," + std::to_string(want.bottom)).c_str());
+            }
             for (const auto i : summary_panels)
-                require(rectangle(grid_at(i)) == details.rows(summary_bounds, 12, 7, 19),
+                require(rectangle(grid_at(i)) == page.table[1],
                         "Player summary panel/background disagrees with its rows");
-            const auto expected_position = screen.anchor({110,515,780,545}, LayoutAxis::stretch, LayoutAxis::trailing);
+            const auto expected_position = page.line;
             require(rectangle(control_at(position) + 0x10) == expected_position &&
                     rectangle(grid_at(summary)).bottom + 5 == expected_position.top &&
                     rectangle(grid_at(attributes)).bottom + 5 == rectangle(grid_at(summary)).top,
                     "Player details panels overlap the position strip or lose their gutters");
-            require(rectangle(grid_at(footer)) == screen.footer(), "Player footer did not follow the canvas bottom");
+            require(rectangle(grid_at(footer)) == page.row.trailing && (classic || page.row.trailing.width() == int(spec.buttons) * 150),
+                    "Player footer is not the kit's row under the positions strip");
             uniform_rows(attributes, 12); uniform_rows(summary, 7); uniform_rows(footer, 1);
             // Independent known-size expectations reject a broken shared helper.
             if (canvas == GuiCanvas{1280,900})
-                require(rectangle(grid_at(attributes)) == ScreenRect{110,160,1260,568} &&
-                        rectangle(grid_at(summary)) == ScreenRect{110,573,1260,810},
-                        "Profile no longer distributes extra height evenly across all nineteen rows");
+                require(rectangle(grid_at(attributes)) == ScreenRect{110,160,1260,544} &&
+                        rectangle(grid_at(summary)) == ScreenRect{110,549,1260,773},
+                        "Profile rows are not 32 px at 1280x900");
+            if (canvas == GuiCanvas{3200,1800})
+                require(rectangle(grid_at(attributes)) == ScreenRect{895,160,2395,544},
+                        "Profile panel is not 1500 wide and centered at 3200x1800");
             for (const auto& item : centered) {
                 const auto shift = (canvas.width - 800) / 2;
                 const ScreenRect expected{item.text.left + shift, item.text.top, item.text.right + shift, item.text.bottom};
@@ -913,8 +940,9 @@ void player_builder(const char* path, unsigned section = 1) {
                 const auto grid = display + 4 + i * 0xbf0;
                 require(c.u8(grid + 0xbb0) <= 30 && c.u8(grid + 0xbb1) <= 30,
                         "Player profile exceeded AutoGrid capacity");
-                if (c.i32(grid) == 100 && c.i32(grid + 4) == 80) {
-                    require(c.i32(grid + 8) == canvas.width - 10, "Player section tabs retained original width");
+                if (c.i32(grid + 4) == 80 && c.i32(grid + 12) == 115) {
+                    require(c.i32(grid) == panel.left - (classic ? 10 : 0) && c.i32(grid + 8) == panel.right + (classic ? 10 : 0),
+                            "Player section tabs do not span the panel");
                     tabs = true;
                 }
             }
@@ -938,8 +966,8 @@ void player_builder(const char* path, unsigned section = 1) {
                 require(found != 0xffffffffu, "Original profile Action/history menu disappeared");
                 const auto at = display + 0xba864 + found * 0x17c;
                 if (menu == 0)
-                    require(rectangle(at + 0x10) == screen.anchor({660,4,785,24}, LayoutAxis::trailing, LayoutAxis::fixed),
-                            "Profile Action menu did not follow its right edge");
+                    require(rectangle(at + 0x10) == (classic ? ScreenRect{660,4,785,24} : ScreenRect{panel.right - 130, 4, panel.right - 5, 24}),
+                            "Profile Action menu did not follow the panel's right edge");
                 else require(rectangle(at + 0x10) == ScreenRect{105,15,120,35},
                              "Profile history menu moved from its original left edge");
                 const auto x = c.u32(c.toc(-0x5c10)), y = c.u32(c.toc(-0x5c14));

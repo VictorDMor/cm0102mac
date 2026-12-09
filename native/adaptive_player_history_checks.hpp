@@ -239,25 +239,41 @@ void player_history_builder(const char* path) {
                     throw std::runtime_error("Resized original History changed control semantics");
                 }
                 layout_pass(); refresh();
-                const int extra = canvas.height - 600, shift = extra * rows / (rows + 7);
-                require(rectangle(grid_at(body)) == ScreenRect{110,body_original.top,canvas.width-20,379+shift} &&
+                // The kit's profile page (ui::details): the body and the summary at one pitch of at most 32 in a panel of
+                // at most 1500, centered; the positions strip under them and the footer's buttons under it. The classic
+                // canvas runs no layout pass.
+                const bool classic = canvas == GuiCanvas{800,600};
+                const ScreenLayout screen{canvas};
+                const auto content = screen.content(body_original.top);
+                ui::DetailsSpec spec{.area = {content.left, body_original.top, content.right, content.bottom}, .count = 2,
+                                     .buttons = c.u8(grid_at(footer) + 0xbb0)};
+                spec.rows = {int(rows), 7};
+                spec.gap = {0, summary_original.top - body_original.bottom};
+                const auto page = ui::details(spec);
+                require(ui::problem(page, canvas).empty(), "History page does not fit at a checked canvas");
+                const auto panel = page.panel;
+                require(rectangle(grid_at(body)) == (classic ? body_original : page.table[0]) &&
                         c.u8(grid_at(body) + 0xbb1) == rows && c.u8(grid_at(body) + 0xbb0) ==
                         (view == 2 ? 14 : view == 4 ? 4 : 3), "History body geometry/capacity changed");
                 for (const auto i : summary_panels)
-                    require(rectangle(grid_at(i)) == ScreenRect{110,384+shift,canvas.width-20,510+extra},
+                    require(rectangle(grid_at(i)) == (classic ? summary_original : page.table[1]),
                             "History summary panels no longer align");
                 require(rectangle(grid_at(toolbar)) == ScreenRect{110,125,360,145} &&
-                        rectangle(control_at(title) + 0x10) == ScreenRect{110,150,canvas.width-20,180} &&
-                        rectangle(control_at(position) + 0x10) == ScreenRect{110,515+extra,canvas.width-20,545+extra} &&
-                        rectangle(grid_at(footer)) == ScreenRect{100,555+extra,canvas.width-10,590+extra},
+                        rectangle(control_at(title) + 0x10) == (classic ? ScreenRect{110,150,780,180} : ScreenRect{panel.left,150,panel.right,180}) &&
+                        rectangle(control_at(position) + 0x10) == (classic ? ScreenRect{110,515,780,545} : page.line) &&
+                        rectangle(grid_at(footer)) == (classic ? ScreenRect{100,555,790,590} : page.row.trailing),
                         "History toolbar/title/position/footer lost its anchor");
                 if (header != absent)
-                    require(rectangle(grid_at(header)) == ScreenRect{110,185,header_original.right+canvas.width-800,204},
+                    require(rectangle(grid_at(header)) == (classic ? header_original :
+                            ScreenRect{panel.left,185,panel.right - (780 - header_original.right),204}),
                             "Career header changed its fixed height or scrollbar gutter");
                 if (canvas == GuiCanvas{1280,900})
-                    require(c.i32(grid_at(body) + 12) == (view == 2 ? 547 : 555) &&
-                            c.i32(grid_at(summary) + 4) == (view == 2 ? 552 : 560) &&
-                            c.i32(grid_at(summary) + 12) == 810, "History wide-canvas golden boundaries changed");
+                    require(c.i32(grid_at(body) + 12) == (view == 2 ? 492 : 505) &&
+                            c.i32(grid_at(summary) + 4) == (view == 2 ? 497 : 510) &&
+                            c.i32(grid_at(summary) + 12) == (view == 2 ? 721 : 734), "History wide-canvas golden boundaries changed");
+                if (canvas == GuiCanvas{3200,1800})
+                    require(rectangle(grid_at(body)).left == 895 && rectangle(grid_at(body)).right == 2395,
+                            "History panel is not 1500 wide and centered at 3200x1800");
                 require(c.u16(display + 0x129da4) == grid_count && c.u16(display + 0x129da6) == control_count &&
                         meanings() == original_meanings, "History layout added/removed controls or changed their meaning");
                 // Verify every visible cell is inside its owner and all cells
@@ -352,7 +368,7 @@ void player_history_builder(const char* path) {
                     layout_pass();
                     const auto delta = c.i32(area) + c.i32(area + 0x24) - old_column;
                     const auto row = rectangle(control_at(last_cell) + 0x10);
-                    const auto expected_right = canvas.width-20-(overflow ? 22 : 0);
+                    const auto expected_right = (classic ? 780 : panel.right)-(overflow ? 22 : 0);
                     require(rectangle(control_at(label) + 0x10) == ScreenRect{left+delta,row.top,expected_right,row.bottom} &&
                             rectangle(control_at(link) + 0x10) == ScreenRect{left+12+delta,row.top,left+62+delta,row.bottom},
                             "Achievements rich text/link lost column alignment, gutter or scrolled Y");
@@ -364,9 +380,9 @@ void player_history_builder(const char* path) {
                     unsigned page_buttons = 0;
                     for (unsigned i = first_page_control; i < first_page_control+3; ++i) {
                         const auto bounds = page_bounds[i-first_page_control];
-                        require(rectangle(control_at(i) + 0x10) == ScreenRect{
-                            bounds.left+canvas.width-800,bounds.top,bounds.right+canvas.width-800,bounds.bottom},
-                            "History pagination button/counter did not follow the right edge");
+                        const int trail = classic ? 0 : panel.right - 780;
+                        require(rectangle(control_at(i) + 0x10) == ScreenRect{bounds.left+trail,bounds.top,bounds.right+trail,bounds.bottom},
+                            "History pagination button/counter did not follow the panel's right edge");
                         const auto action = c.u32(control_at(i) + 8);
                         if (action == 33 || action == 34) {
                             require(hit(i) == int(i), "History pagination button lost its hit rectangle");
@@ -406,8 +422,8 @@ void player_history_builder(const char* path) {
                                 c.u8(area+0xbef) && c.u32(area+0x1fc) == 3 && c.i32(area+0x14) >= 12,
                                 "Original Career cache did not exercise its header gutter and scroll branch");
                         layout_pass();
-                        require(rectangle(head) == ScreenRect{110,185,canvas.width-40,204} &&
-                                rectangle(area) == ScreenRect{110,204,canvas.width-20,379+shift} &&
+                        require(rectangle(head) == (classic ? ScreenRect{110,185,760,204} : ScreenRect{panel.left,185,panel.right-20,204}) &&
+                                rectangle(area) == (classic ? ScreenRect{110,204,780,379} : page.table[0]) &&
                                 c.u32(area+0x1fc) == 3 && c.u8(area+0xbb1) == 9 &&
                                 s.memory.copy_out(private_cache,cache_bytes.size()) == cache_bytes,
                                 "Career overflow layout changed the header gutter, scroll or borrowed cache");

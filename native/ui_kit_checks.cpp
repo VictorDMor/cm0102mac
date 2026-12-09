@@ -208,6 +208,23 @@ void sweep() {
             require(wide.block == ScreenRect{100, 80, size.width - 10, 115} && low.block == ScreenRect{100, size.height - 90, size.width - 10, size.height - 55} &&
                     under.block == ScreenRect{110, 410, 110 + panel, 445}, "tab bars where the original's are at " + at);
         }
+        // Profile pages: the player profile (12 + 7 rows, gap 5) and a staff page (one table of 16, 40 kept under it).
+        {
+            const ScreenRect content{110, 160, size.width - 20, size.height - 55};
+            ui::DetailsSpec player{.area = content, .count = 2};
+            player.rows = {12, 7}; player.gap = {0, 5};
+            const auto p = ui::details(player);
+            if (size.height >= 600)
+                require(ui::problem(p, size).empty(), "player profile at " + at + ": " + std::string(ui::problem(p, size)));
+            if (p.fits)
+                require(p.panel.width() == std::min(1500, content.width()) && p.pitch == std::min(32, (content.height() - 35 - 5) / 19) &&
+                        p.table[1].top == p.table[0].bottom + 5 && p.line.top == p.table[1].bottom + 5 &&
+                        p.row.trailing.top == p.line.bottom + 10, "player profile's tables, line and buttons at " + at);
+            ui::DetailsSpec staff{.area = content, .count = 1, .reserve = 40};
+            staff.rows[0] = 16;
+            const auto st = ui::details(staff);
+            if (size.height >= 600) require(ui::problem(st, size).empty(), "staff page at " + at);
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -311,6 +328,23 @@ void mutants() {
         require_refused([&] { return bent([&](ui::CellGrid& g) { g.block.right = size.width + 20; }); }, "a tab bar past the canvas");
         require(!ui::tabs(ui::upper_tab_bar(110, 780), {12, 60}).fits, "twelve tabs of 60 in 670 px must not fit");
     }
+    {
+        ui::DetailsSpec spec{.area = {110, 160, 1260, 845}, .count = 2};
+        spec.rows = {12, 7}; spec.gap = {0, 5};
+        const auto good = ui::details(spec);
+        require(ui::problem(good, size).empty() && good.pitch == 32, "the unmutated profile page must pass");
+        const auto bent = [&](auto edit) { auto d = good; edit(d); return std::string(ui::problem(d, size)); };
+        require_refused([&] { return bent([](ui::Details& d) { d.table[1].top -= 10; }); }, "a table over the one above");
+        require_refused([&] { return bent([](ui::Details& d) { d.table[0].bottom += 7; }); }, "a table off the row pitch");
+        require_refused([&] { return bent([](ui::Details& d) { d.table[1].right -= 40; }); }, "a table short of the panel");
+        require_refused([&] { return bent([](ui::Details& d) { d.line.top = d.table[1].bottom - 10; }); }, "the line over the tables");
+        require_refused([&] { return bent([](ui::Details& d) { d.pitch = 40; }); }, "rows taller than the cap");
+        require_refused([&] { return bent([](ui::Details& d) { d.panel.left -= 30; d.panel.right += 30; for (auto& t : d.table) { t.left -= 30; t.right += 30; } }); }, "panel off centre");
+        require_refused([&] { return bent([](ui::Details& d) { d.row.trailing.top = d.line.bottom - 5; }); }, "buttons over the line");
+        ui::DetailsSpec cramped{.area = {110, 160, 780, 300}, .count = 1, .reserve = 400};
+        cramped.rows[0] = 10;
+        require(!ui::details(cramped).fits, "a page with no room for a row must not fit");
+    }
     // map: the identity, a doubling and the nearest pixel.
     require(ui::map({120, 130, 140, 150}, {100, 100, 200, 200}, {100, 100, 200, 200}) == ScreenRect{120, 130, 140, 150} &&
             ui::map({150, 150, 200, 200}, {100, 100, 200, 200}, {0, 0, 200, 200}) == ScreenRect{100, 100, 200, 200} &&
@@ -358,7 +392,7 @@ int main() {
         sweep();
         mutants();
         time_and_allocations();
-        std::cout << "ui kit: dialog, table, form, split, grid, tabs and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        std::cout << "ui kit: dialog, table, form, split, grid, tabs, details and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ui kit check failed: " << e.what() << std::endl;

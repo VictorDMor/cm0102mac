@@ -2,6 +2,7 @@
 #include "adaptive_gui.hpp"
 #include "gui_guest_scope.hpp"
 #include "form_layout.hpp"
+#include "ui_kit_screen.hpp"
 #include <array>
 #include <span>
 
@@ -195,72 +196,96 @@ void apply_search_controls(State& s, std::uint32_t display, const ScreenLayout& 
         c.put32(control + 0x10, after.left); c.put32(control + 0x18, after.right);
     }
 }
+// A player's profile (builder 0x10389ce0: Info and Attributes, Injuries & Bans, Contract and Status, History): the
+// body table (attributes, or the section's own list) over the seven-row summary, the positions strip and the footer.
+// On the kit's profile page (ui::details), as the staff profiles are: a panel centered and at most 1500 wide, the two
+// tables in their order with their classic gap, every row at one pitch of at most 32, the positions strip 5 under the
+// summary and the footer's buttons 10 under it, right-aligned to the panel. The title, tabs and other full-width grids
+// span the panel; their rich text and links keep their widths and move with its centre; the body's value-column texts
+// keep their offsets from the column AutoGrid measures. A page of another shape declines (classic geometry).
 void apply_player_details(State& s, std::uint32_t display, const ScreenLayout& screen) {
-    GuiGuestScope preserve(s);
-    guest::Cpu c(s); c.set(1, c.sp() - 0x400);
-    const DetailsLayout layout{screen};
+    ui::Stopwatch stopwatch;
+    guest::Cpu c(s);
+    const GuestScreen guest{c, display};
+    const auto decline = [](std::string_view reason, std::string_view slot) { ui::note_decline("player profile", {reason, slot}); };
     const auto history = c.u32(c.toc(-0x7bb0) + 0x10);
     const auto section = c.u32(history + 0x14 + 8);
     const bool playing_attributes = section == 1, player_history = section == 5;
     const auto history_view = c.u32(history + 0x14 + 5 * 8);
     const unsigned body_columns = !player_history ? (playing_attributes ? 6 : 2) :
         history_view == 2 ? 14 : history_view == 4 ? 4 : history_view == 16 ? 2 : 3;
-    const auto read_rect = [&](std::uint32_t at) {
-        return ScreenRect{c.i32(at), c.i32(at + 4), c.i32(at + 8), c.i32(at + 12)};
-    };
-    const auto write_rect = [&](std::uint32_t at, ScreenRect rect) {
-        c.put32(at, rect.left); c.put32(at + 4, rect.top);
-        c.put32(at + 8, rect.right); c.put32(at + 12, rect.bottom);
-    };
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
-    unsigned body = grids, summary = grids;
+    const unsigned grids = ui::grid_count(guest), controls = ui::control_count(guest);
+    int body = -1, summary = -1, footer = -1;
     for (unsigned i = 0; i < grids; ++i) {
-        const auto at = display + 4 + i * 0xbf0;
-        if (c.i32(at) != 110 || c.i32(at + 8) != 780) continue;
-        if (c.u8(at + 0xbb0) == body_columns) body = i;
-        if (c.u8(at + 0xbb0) == 12 && c.u8(at + 0xbb1) == 7) summary = i;
+        const auto at = guest.grid(i);
+        const auto box = guest.rect(at);
+        if ((box == screen.footer() || box == ScreenRect{100, 555, 790, 590}) && guest.rows(at) == 1 &&
+            guest.columns(at) >= 1 && guest.columns(at) <= ui::max_buttons) {
+            if (footer >= 0) return decline("ambiguous", "footer");
+            footer = int(i);
+        }
+        if (box.left != 110 || box.right != 780) continue;
+        if (guest.columns(at) == body_columns) body = int(i);
+        if (guest.columns(at) == 12 && guest.rows(at) == 7) summary = int(i);
     }
-    if (body == grids || summary == grids) return;
-    const auto body_area = display + 4 + body * 0xbf0;
-    const auto body_rect = read_rect(body_area);
-    const auto summary_rect = read_rect(display + 4 + summary * 0xbf0);
-    const unsigned body_rows = c.u8(body_area + 0xbb1), total_rows = body_rows + 7;
+    if (body < 0) return decline("missing", "body");
+    if (summary < 0) return decline("missing", "summary");
+    if (footer < 0) return decline("missing", "footer");
+    const auto body_rect = guest.rect(guest.grid(unsigned(body)));
+    const auto summary_rect = guest.rect(guest.grid(unsigned(summary)));
+    const int body_rows = guest.rows(guest.grid(unsigned(body)));
+    if (summary_rect.top < body_rect.bottom) return decline("shape", "summary");
+
+    // The page: the body and the summary, the positions strip under them.
+    const auto content = screen.content(body_rect.top);
+    ui::DetailsSpec spec{.area = {content.left, body_rect.top, content.right, content.bottom}, .count = 2,
+                         .buttons = guest.columns(guest.grid(unsigned(footer)))};
+    spec.rows = {body_rows, 7};
+    spec.gap = {0, summary_rect.top - body_rect.bottom};
+    const auto page = ui::details(spec);
+    if (const auto reason = ui::problem(page, screen.canvas); !reason.empty()) return decline(reason, "details");
+    const auto panel = page.panel;
+    const int trail = panel.right - 780;
+
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, guest);
     for (unsigned i = 0; i < grids; ++i) {
-        const auto area = display + 4 + i * 0xbf0;
-        const auto before = read_rect(area);
+        if (int(i) == footer) continue;
+        const auto area = guest.grid(i);
+        const auto before = guest.rect(area);
         const bool career_header = player_history && history_view == 2 &&
-            c.u8(area + 0xbb0) == 12 && before.left == 110 && before.bottom == body_rect.top &&
+            guest.columns(area) == 12 && before.left == 110 && before.bottom == body_rect.top &&
             (before.right == 780 || before.right == 760);
         if (!((before.left == 100 && before.right == 790) || (before.left == 110 && before.right == 780) ||
               career_header)) continue;
-        auto after = screen.anchor(before, LayoutAxis::stretch, LayoutAxis::fixed);
-        if (i == body) after = layout.rows(before, 0, body_rows, total_rows);
-        else if (before == summary_rect) after = layout.rows(before, body_rows, 7, total_rows);
+        // Full-width grids span the panel (a header that stopped short of the scrollbar keeps its gutter).
+        ScreenRect after{panel.left, before.top, panel.right - (career_header ? 780 - before.right : 0), before.bottom};
+        if (int(i) == body) after = page.table[0];
+        else if (before == summary_rect) after = page.table[1];
         int previous_value_start = 0;
         const unsigned text_column = player_history ? 2 : 1;
-        if (i == body && !playing_attributes && (!player_history || history_view == 1)) {
+        if (int(i) == body && !playing_attributes && (!player_history || history_view == 1)) {
             // Details and achievement text use explicit left edges relative
             // to their value column, including its scrollbar gutter.
-            c.set(3, area); c.call(0x10714630, 0xfffffff0);
+            guest.measure(area);
             previous_value_start = before.left + c.i32(area + 0x1c + text_column * 4);
         }
-        write_rect(area, after);
-        c.set(3, area); c.call(0x10714630, 0xfffffff0);
+        guest.write(area, after);
+        guest.measure(area);
         // The title, biography and loan message contain individually clickable
         // rich-text fragments with explicit X overrides. Keep each fragment's
         // width and move the whole group with its original alignment.
         for (unsigned j = 0; j < controls; ++j) {
-            const auto control = display + 0xba864 + j * 0x17c;
+            const auto control = guest.control(j);
             if (c.i16(control + 0x72) != int(i)) continue;
             auto text = ScreenRect{c.i32(control + 0x28), 0, c.i32(control + 0x2c), 0};
             if (text.left <= 0 || text.right <= 0) continue;
-            if (i == body && playing_attributes) {
+            if (int(i) == body && playing_attributes) {
                 const auto left = after.left + c.i32(area + 0x1c + 4 * 4);
                 const auto right = after.left + c.i32(area + 0x10c + 5 * 4);
                 if (text.left == 558 && text.right == 780) text = {left,0,right,0};
                 else text = DetailsLayout::centered_text(text, {568,0,780,0}, {left+10,0,right,0});
-            } else if (i == body && (!player_history || history_view == 1)) {
+            } else if (int(i) == body && (!player_history || history_view == 1)) {
                 const int shift = after.left + c.i32(area + 0x1c + text_column * 4) - previous_value_start;
                 // Achievements retain their original wrapping and explicit
                 // 22px text gutter; links keep their individual widths.
@@ -273,25 +298,27 @@ void apply_player_details(State& s, std::uint32_t display, const ScreenLayout& s
             } else text = DetailsLayout::centered_text(text, before, after);
             c.put32(control + 0x28, text.left); c.put32(control + 0x2c, text.right);
         }
-        c.set({{3, area}, {4, 0}}); c.call(0x10714110, 0xfffffff0);
+        guest.publish(area);
     }
     for (unsigned i = 0; i < controls; ++i) {
-        const auto control = display + 0xba864 + i * 0x17c;
+        const auto control = guest.control(i);
         if (c.i16(control + 0x72) >= 0) continue;
-        const auto before = read_rect(control + 0x10);
+        const auto before = guest.rect(control + 0x10);
         if (before == ScreenRect{660,4,785,24})
-            write_rect(control + 0x10, screen.anchor(before, LayoutAxis::trailing, LayoutAxis::fixed));
+            // The Action menu at the panel's right, as on the staff profiles.
+            guest.write(control + 0x10, {panel.right - 130, 4, panel.right - 5, 24});
         else if (player_history && history_view == 1 && before.top == body_rect.top - 60 &&
                  before.height() == 20 && before.left >= 360 && before.right <= 780)
             // The original >100-event pager is three standalone controls,
             // including its counter and disabled arrows with action zero.
-            write_rect(control + 0x10, screen.anchor(before, LayoutAxis::trailing, LayoutAxis::fixed));
+            guest.write(control + 0x10, {before.left + trail, before.top, before.right + trail, before.bottom});
         else if (before.left == 110 && before.right == 780 && before.top == summary_rect.bottom + 5 && before.height() == 30)
-            write_rect(control + 0x10, screen.anchor(before, LayoutAxis::stretch, LayoutAxis::trailing));
+            guest.write(control + 0x10, page.line);
         else if (player_history && before.left == 110 && before.right == 780 &&
                  before.height() == 30 && before.bottom + 5 <= body_rect.top)
-            write_rect(control + 0x10, screen.anchor(before, LayoutAxis::stretch, LayoutAxis::fixed));
+            guest.write(control + 0x10, {panel.left, before.top, panel.right, before.bottom});
     }
+    commit.button_row(unsigned(footer), page.row, controls);
 }
 }
 void layout_built_screen(State& s, std::uint32_t display, std::uint32_t builder) {

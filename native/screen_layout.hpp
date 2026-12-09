@@ -198,18 +198,8 @@ struct ScreenLayout {
         return {area.right - width, area.top, area.right, area.top + width * aspect_height / aspect_width};
     }
 };
-// Details pages keep their original labels, values and number of rows. Share
-// extra height between stacked panels by row count, so attributes and summary
-// tables gain the same spacing while fixed-height metadata retains its size.
+// Text moved with the grid it belongs to (the profile pages' stacking is the kit's `ui::details`).
 struct DetailsLayout {
-    ScreenLayout screen;
-    constexpr ScreenRect rows(ScreenRect original, int first, int count, int total) const {
-        const int extra = screen.canvas.height - 600;
-        auto result = screen.anchor(original, LayoutAxis::stretch, LayoutAxis::fixed);
-        result.top += extra * first / total;
-        result.bottom += extra * (first + count) / total;
-        return result;
-    }
     // Rich text owns separate rectangles for its label and each hyperlink.
     // Move them together without regenerating text or changing its wrapping.
     static constexpr ScreenRect centered_text(ScreenRect text, ScreenRect before, ScreenRect after) {

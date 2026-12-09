@@ -305,8 +305,13 @@ ui/tactics-views snapshot).
   - [x] Tabs: `ui::tabs` (+ `problem_tabs`, bar helpers, sweep, mutants); the tab bars of club information, competition
     fixtures, league standings, next match, nations and clubs, training, match report, staff profile and the tabbed
     pages placed by it at the same pixels (13 adaptive_gui checks pass).
-  - Next: `DetailsLayout` for the tabbed profiles and match pages (docs/new-screens-framework.md §5 step 5), the last
-    part of the plan.
+  - [x] Profile pages: `ui::details` (+ sweep, mutants); staff pages and Compare Players on it at the same pixels; the
+    player profile (four sections) on it, capped at 1500 and centered with rows at most 32, positions strip and kit row
+    under the summary; `DetailsLayout::rows` gone. `--player --player-injuries --player-tabs --player-history
+    --staff-pages --staff-profile --compare-players` pass (the player checks' expectations rewritten to the page; they
+    failed on the new layout with the old ones).
+  - Next: the match pages (match report, next match, club information, league standings, competition fixtures), which
+    still stretch to the canvas width: the last part of the plan.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

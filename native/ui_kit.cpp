@@ -338,6 +338,59 @@ std::string_view problem_tabs(const CellGrid& g, GuiCanvas canvas) {
     return problem(g, canvas);
 }
 
+Details details(DetailsSpec spec) {
+    Details out;
+    out.area = spec.area;
+    out.cap = spec.cap;
+    out.max_pitch = spec.max_pitch;
+    out.count = std::min(spec.count, details_max);
+    if (!out.count) return out;
+    const int width = std::min(spec.cap, spec.area.width());
+    const int left = spec.area.left + (spec.area.width() - width) / 2;
+    int rows = 0, gaps = 0;
+    for (unsigned i = 0; i < out.count; ++i) {
+        rows += spec.rows[i];
+        if (i) gaps += spec.gap[i];
+        if (spec.rows[i] < 1 || spec.rows[i] > 30 || (i && spec.gap[i] < 0)) return out;
+    }
+    out.pitch = std::min(spec.max_pitch, (spec.area.bottom - spec.reserve - gaps - spec.area.top) / rows);
+    int top = spec.area.top;
+    for (unsigned i = 0; i < out.count; ++i) {
+        if (i) top += spec.gap[i];
+        out.table[i] = {left, top, left + width, top + spec.rows[i] * out.pitch};
+        top = out.table[i].bottom;
+    }
+    out.line = {left, top + spec.line_gap, left + width, top + spec.line_gap + spec.line};
+    const int band = out.line.bottom + spec.footer_gap;
+    out.row = buttons({left, band, left + width, band + token::button_height}, {std::max(1u, std::min(spec.buttons, max_buttons)), 0, 0});
+    out.panel = {left, spec.area.top, left + width, out.line.bottom};
+    out.fits = width > 0 && out.pitch >= 1 && out.row.fits;
+    return out;
+}
+
+std::string_view problem(const Details& d, GuiCanvas canvas) {
+    if (!d.count || d.count > details_max) return "details count";
+    if (!d.fits) return "details do not fit";
+    const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (!inside(d.panel, canvas_box) || !inside(d.row.trailing, canvas_box)) return "details outside the canvas";
+    if (d.panel.width() > d.cap) return "panel wider than its cap";
+    if (d.panel.left < token::content_left) return "panel over the career menu";
+    if (std::abs((d.panel.left - d.area.left) - (d.area.right - d.panel.right)) > 1) return "panel not centered";
+    if (d.pitch < 1 || d.pitch > d.max_pitch) return "row pitch";
+    for (unsigned i = 0; i < d.count; ++i) {
+        const auto& t = d.table[i];
+        if (t.left != d.panel.left || t.right != d.panel.right) return "table not across the panel";
+        if (t.height() < d.pitch || t.height() % d.pitch) return "table not at the row pitch";
+        if (i ? t.top < d.table[i - 1].bottom : t.top != d.panel.top) return "tables overlap or out of order";
+    }
+    if (d.line.left != d.panel.left || d.line.right != d.panel.right || d.line.top < d.table[d.count - 1].bottom) return "line not under the tables";
+    if (d.row.trailing.top < d.line.bottom) return "buttons over the line";
+    if (d.row.trailing.right != d.panel.right) return "buttons not at the panel's right";
+    if (const auto reason = problem(d.row); !reason.empty()) return reason;
+    return {};
+}
+
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to) {
     const auto along = [](int value, int origin, int length, int start, int extent) {
         if (length <= 0) return start;

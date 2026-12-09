@@ -18,7 +18,7 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
   `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
   panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
-- Not done from section 2: `DetailsLayout` (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` in step 5); the text-clipping check (invariant 5); a text-measured
+- Not done from section 2: the match pages' own block (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); the text-clipping check (invariant 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
@@ -282,6 +282,16 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    sizes the tabs (by text, or equal where the screen flags them: tabbed pages). The bars of club information,
    competition fixtures, league standings, next match, nations and clubs, training, match report, staff profile and the
    tabbed pages are placed by them, at the same pixels as before; the tabbed pages decline on `problem_tabs`.
+   **Profile pages, delivered 2026-12-09.** `ui::details` (ui_kit.hpp) replaces `DetailsLayout::rows`: a panel centered
+   and capped at 1500, the tables stacked from the first one's top in their classic order and gaps, every row one
+   pitch (the room the rows share after `reserve`, at most 32), the line (job title, positions) under the last table and
+   the button row 10 under it, right-aligned. Staff pages and Compare Players are on it at the same pixels (staff pages
+   reserve 40, Compare 30 plus the classic gap above its line). The player profile (all four sections, `apply_player_details`)
+   moved from proportional full-width stretching to it: capped and centered like the staff profiles, rows at most 32,
+   the positions strip and the kit's Back/Next row under the summary, the tabs and the Action menu at the panel; it binds,
+   declines and commits through the kit. `DetailsLayout` keeps only `centered_text`. The staff profile's Info page keeps
+   its own two-column arithmetic. Left: the match pages (match report, next match, club information, league standings,
+   competition fixtures), which still stretch to the canvas.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.
