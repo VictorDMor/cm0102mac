@@ -57,11 +57,10 @@ inline ui::Table table_for(GuiCanvas canvas, ScreenRect panel_box, unsigned rows
     return ui::table(canvas, {ScreenLayout{canvas}.content(panel_box.top).top, panel_box.height(), rows, ui::token::table_cap, {2, 0, 0}});
 }
 
-// The Back/Next footer of the screens not yet on the kit: both buttons together, right-aligned to the panel.
-inline ScreenRect footer_box(const ScreenLayout& shell, ScreenRect panel) {
-    auto box = shell.buttons(std::min(panel.width(), 340));
-    box.left -= box.right - panel.right; box.right = panel.right;
-    return box;
+// The kit's two-button row (Back/Next) in the canvas's bottom band, right-aligned to `panel`.
+inline ui::ButtonRow bottom_row(GuiCanvas canvas, ScreenRect panel) {
+    return ui::buttons({panel.left, canvas.height - ui::token::inset - ui::token::button_height, panel.right, canvas.height - ui::token::inset},
+                       {2, 0, 0});
 }
 inline bool is_footer(const GuestScreen& screen, std::uint32_t grid, const ScreenLayout& shell) {
     const auto box = screen.rect(grid);
@@ -83,15 +82,6 @@ ui::Decline bind_table(const GuestScreen& screen, const ScreenLayout& shell, Scr
     if (table < 0) return {"missing", "table"};
     if (footer < 0) return {"missing", "footer"};
     return {};
-}
-
-// Equal-width buttons for the screens not yet on the kit (squad numbers, tabbed pages): AutoGrid divides
-// the rectangle by the columns once they are flagged.
-inline void place_footer(const GuestScreen& screen, guest::Cpu& c, std::uint32_t grid, ScreenRect box) {
-    for (unsigned column = 0; column < screen.columns(grid); ++column) c.put8(grid + 0xbb2 + column, 1);
-    screen.write(grid, box);
-    screen.measure(grid);
-    screen.publish(grid);
 }
 
 // Standalone controls (owner < 0): the subtitle follows the shell, and a toolbar between the subtitle

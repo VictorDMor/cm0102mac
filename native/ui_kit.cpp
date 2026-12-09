@@ -261,6 +261,72 @@ std::string_view problem(const Split& p, GuiCanvas canvas) {
     return {};
 }
 
+namespace {
+// `count` equal spans of [start, start + length) with `gap` between them, the first ones a pixel longer when it does not divide.
+template <class Make>
+void equal_spans(int start, int length, unsigned count, int gap, Make make) {
+    const int room = length - int(count - 1) * gap;
+    const int each = room / int(count), extra = room % int(count);
+    for (unsigned i = 0, at = 0; i < count; ++i) {
+        const int size = each + (int(i) < extra ? 1 : 0);
+        make(i, start + int(at), start + int(at) + size);
+        at += unsigned(size + gap);
+    }
+}
+}
+
+CellGrid grid(ScreenRect area, GridSpec spec) {
+    CellGrid out;
+    out.area = area;
+    out.rows = spec.rows;
+    out.columns = spec.columns;
+    out.row_min = spec.row_min;
+    out.column_min = spec.column_min;
+    out.cap = spec.cap;
+    if (!spec.rows || !spec.columns || spec.rows > grid_max || spec.columns > grid_max) return out;
+    const int width = spec.cap ? std::min(spec.cap, area.width()) : area.width();
+    const int gaps_down = int(spec.rows - 1) * spec.row_gap;
+    const int height = spec.row_max ? std::min(area.height(), int(spec.rows) * spec.row_max + gaps_down) : area.height();
+    const int left = area.left + (area.width() - width) / 2;
+    const int top = area.top + (spec.center_vertically ? (area.height() - height) / 2 : 0);
+    out.block = {left, top, left + width, top + height};
+    equal_spans(top, height, spec.rows, spec.row_gap, [&](unsigned i, int from, int to) { out.row[i] = {out.block.left, from, out.block.right, to}; });
+    equal_spans(left, width, spec.columns, spec.column_gap, [&](unsigned i, int from, int to) { out.column[i] = {from, out.block.top, to, out.block.bottom}; });
+    out.fits = width > 0 && out.row[spec.rows - 1].height() >= std::max(1, spec.row_min) &&
+               out.column[spec.columns - 1].width() >= std::max(1, spec.column_min);
+    return out;
+}
+
+std::string_view problem(const CellGrid& g, GuiCanvas canvas) {
+    if (!g.rows || !g.columns || g.rows > grid_max || g.columns > grid_max) return "grid count";
+    if (!g.fits) return "grid does not fit";
+    const ScreenRect canvas_box{token::inset, token::inset, canvas.width - token::inset, canvas.height - token::inset};
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (!inside(g.block, g.area) || !inside(g.block, canvas_box)) return "grid outside its area";
+    if (g.cap && g.block.width() > g.cap) return "grid wider than its cap";
+    if (std::abs((g.block.left - g.area.left) - (g.area.right - g.block.right)) > 1) return "grid not centered";
+    const auto check = [](const auto& spans, unsigned count, bool across, int minimum, int start, int end) -> std::string_view {
+        const auto low = [&](const ScreenRect& r) { return across ? r.left : r.top; };
+        const auto high = [&](const ScreenRect& r) { return across ? r.right : r.bottom; };
+        if (low(spans[0]) != start || high(spans[count - 1]) != end) return "cells do not fill the grid";
+        for (unsigned i = 0; i < count; ++i) {
+            const int size = high(spans[i]) - low(spans[i]);
+            if (size < std::max(1, minimum)) return "cell too small";
+            if (std::abs(size - (high(spans[0]) - low(spans[0]))) > 1) return "cells unequal";
+            if (i && high(spans[i - 1]) > low(spans[i])) return "cells overlap or out of order";
+            if (i && low(spans[i]) - high(spans[i - 1]) != low(spans[1]) - high(spans[0])) return "gaps unequal";
+        }
+        return {};
+    };
+    if (const auto r = check(g.column, g.columns, true, g.column_min, g.block.left, g.block.right); !r.empty()) return r;
+    if (const auto r = check(g.row, g.rows, false, g.row_min, g.block.top, g.block.bottom); !r.empty()) return r;
+    for (unsigned i = 0; i < g.rows; ++i)
+        if (g.row[i].left != g.block.left || g.row[i].right != g.block.right) return "row not across the grid";
+    for (unsigned i = 0; i < g.columns; ++i)
+        if (g.column[i].top != g.block.top || g.column[i].bottom != g.block.bottom) return "column not down the grid";
+    return {};
+}
+
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to) {
     const auto along = [](int value, int origin, int length, int start, int extent) {
         if (length <= 0) return start;

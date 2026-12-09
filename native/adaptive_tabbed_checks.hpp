@@ -54,9 +54,9 @@ inline void verify_tabbed(TransferScene& t, GuiCanvas size, const TabbedShape& s
     } else {
         require(panel.bottom <= content.bottom && panel.bottom < footer.top, (name + ": body runs into the footer").c_str());
     }
-    // Footer: two equal buttons flush with the panel's right edge on the canvas's bottom row.
-    require(footer.right == panel.right && footer.top == size.height - 45 && footer.bottom == size.height - 10 && footer.width() == std::min(panel.width(), 340),
-            (name + ": footer not compact and aligned to the panel").c_str());
+    // Footer: the kit's two 150 cells, flush with the panel's right edge on the canvas's bottom row.
+    require(footer.right == panel.right && footer.top == size.height - 45 && footer.bottom == size.height - 10 && footer.width() == 2 * ui::button_width(0),
+            (name + ": footer not the kit's row aligned to the panel").c_str());
     // Filter pair: its size and place at the panel's left edge.
     if (shape.filter >= 0) {
         const auto before = ScreenRect{display_word(old, 4 + unsigned(shape.filter) * 0xbf0), display_word(old, 8 + unsigned(shape.filter) * 0xbf0),

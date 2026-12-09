@@ -29,11 +29,6 @@ ui::Decline bind_setup(const GuestScreen& screen, const ScreenLayout& shell, std
     if (footer < 0) return {"missing", "footer"};
     return {};
 }
-// The kit's two-button row in the canvas's bottom band, right-aligned to `panel`.
-ui::ButtonRow bottom_row(GuiCanvas canvas, ScreenRect panel) {
-    return ui::buttons({panel.left, canvas.height - ui::token::inset - ui::token::button_height, panel.right, canvas.height - ui::token::inset},
-                       {2, 0, 0});
-}
 }
 
 void layout_setup_choices(State& s, std::uint32_t display, GuiCanvas canvas) {
@@ -61,28 +56,14 @@ void layout_setup_choices(State& s, std::uint32_t display, GuiCanvas canvas) {
     }
     if (!buttons) return decline("empty", "choices");
 
-    constexpr int gap = 8, minimum_row = 44, maximum_row = 66;
+    // The choices: equal cells up to 1120 wide, rows 44 to 66 high, the block centered in the content area.
     auto available = shell.content();
     available.bottom -= ui::token::section;
-    const int width = std::min(1120, available.width());
-    available.left += (available.width() - width) / 2;
-    available.right = available.left + width;
-    const int lowest = int(used) * minimum_row + int(used - 1) * gap;
-    if (lowest > available.height()) return decline("does not fit", "choices");
-    const int height = std::min(available.height(), int(used) * maximum_row + int(used - 1) * gap);
-    ScreenRect panel{available.left, available.top, available.right, available.top + height};
-    const int shift = (available.height() - height) / 2;
-    panel.top += shift; panel.bottom += shift;
-    std::vector<FormTrack> down, across;
-    for (unsigned row = 0; row < used; ++row) {
-        if (row) down.push_back({gap});
-        down.push_back({minimum_row, 1, maximum_row});
-    }
-    for (unsigned column = 0; column < columns; ++column) {
-        if (column) across.push_back({10});
-        across.push_back({0, 1});
-    }
-    const auto row_boxes = form_tracks(panel, down, false), column_boxes = form_tracks(panel, across, true);
+    const auto cells = ui::grid(available, {.rows = used, .columns = columns, .row_gap = 8, .column_gap = 10, .row_min = 44,
+                                            .row_max = 66, .column_min = 100, .cap = 1120, .center_vertically = true});
+    if (!cells.fits) return decline("does not fit", "choices");
+    if (const auto reason = ui::problem(cells, canvas); !reason.empty()) return decline(reason, "choices");
+    const auto panel = cells.block;
     const auto row = bottom_row(canvas, panel);
     if (const auto reason = ui::problem(row); !reason.empty()) return decline(reason, "footer");
 
@@ -92,9 +73,9 @@ void layout_setup_choices(State& s, std::uint32_t display, GuiCanvas canvas) {
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         if (c.i16(at + 0x72) != found_body) continue;
-        const auto column = column_boxes[unsigned(c.i32(at + 0x20)) * 2], cell_row = row_boxes[unsigned(c.i32(at + 0x24)) * 2];
-        c.put32(at + 0x28, column.left); c.put32(at + 0x2c, column.right);
-        c.put32(at + 0x30, cell_row.top); c.put32(at + 0x34, cell_row.bottom);
+        const auto cell = cells.cell(unsigned(c.i32(at + 0x24)), unsigned(c.i32(at + 0x20)));
+        c.put32(at + 0x28, cell.left); c.put32(at + 0x2c, cell.right);
+        c.put32(at + 0x30, cell.top); c.put32(at + 0x34, cell.bottom);
     }
     commit.grid(body, panel);
     commit.button_row(unsigned(found_footer), row, controls);

@@ -25,7 +25,7 @@ HolidayGeometry holiday_geometry(GuiCanvas canvas, unsigned buttons) {
 // full line follows its right edge), and the footer's buttons as one row of equal cells right-aligned under the panel.
 // The rows keep their height, so the panel keeps its classic height.
 // In calendar mode (holiday_return.hpp) the list is a grid of seven columns and the footer holds three buttons: the grid
-// keeps its classic top and bottom and takes the panel's width in seven equal columns.
+// keeps its classic top and bottom and takes the panel's width in seven equal columns (the kit's `grid` checks them).
 void layout_holiday(State& s, std::uint32_t display, GuiCanvas canvas) {
     ui::Stopwatch stopwatch;
     guest::Cpu c(s);
@@ -54,6 +54,10 @@ void layout_holiday(State& s, std::uint32_t display, GuiCanvas canvas) {
     const auto g = holiday_geometry(canvas, buttons);
     if (!g.dialog.fits) return ui::note_decline(screen_name, {"canvas too small", "dialog"});
     if (const auto reason = ui::problem(g.dialog, canvas); !reason.empty()) return ui::note_decline(screen_name, {reason, "dialog"});
+    // The calendar: seven equal day columns by its rows, in the list's rectangle (AutoGrid divides it, the columns flagged equal).
+    if (list_columns == 7)
+        if (const auto reason = ui::problem(ui::grid(g.list, {.rows = rows, .columns = 7, .row_min = 21, .column_min = 60}), canvas); !reason.empty())
+            return ui::note_decline(screen_name, {reason, "calendar"});
     const unsigned controls = ui::control_count(screen);
 
     // Commit.

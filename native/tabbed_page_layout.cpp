@@ -1,4 +1,5 @@
 #include "paged_screen_layout.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
 // Pages with a tab bar: the transfer rules article of the news (builder 0x106ff680, opener 0x106ff550: four tabs at 140,
@@ -11,17 +12,19 @@ namespace cm::aot {
 //
 // Here they become one centered panel of at most 960: the tab bar spans it with equal tabs, the body takes the height
 // its rows can use (the second bar, when there is one, under it), the filter pair and the controls of the row above the
-// body keep their side of the panel (a summary line spans it) and the footer is right-aligned to it. The original builders
+// body keep their side of the panel (a summary line spans it) and the footer is the kit's Back/Next row in the bottom band,
+// right-aligned to it. The original builders
 // keep every text, link, command and row; the body's columns keep their size except the widest, and a line with measured
 // text bounds (the article's) is carried with the panel's left edge. A page whose shape differs (a second body, a
 // scrollbar with an unusual column map) stays as built.
 void layout_tabbed_page(State& s, std::uint32_t display, GuiCanvas canvas) {
     using namespace paged_screen;
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
     const ScreenLayout shell{canvas};
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    const auto decline = [](std::string_view reason, std::string_view slot) { ui::note_decline("tabbed page", {reason, slot}); };
+    const unsigned grids = ui::grid_count(screen), controls = ui::control_count(screen);
     struct Bar { int backdrop = -1, tabs = -1; };
     Bar upper, lower;
     int body = -1, footer = -1, filter = -1;
@@ -50,16 +53,19 @@ void layout_tabbed_page(State& s, std::uint32_t display, GuiCanvas canvas) {
             ambiguous = true;
         }
     }
-    if (ambiguous || upper.backdrop < 0 || upper.tabs < 0 || body < 0 || footer < 0) return;
-    if ((lower.backdrop < 0) != (lower.tabs < 0)) return;
+    if (ambiguous) return decline("ambiguous", "grids");
+    if (upper.backdrop < 0 || upper.tabs < 0) return decline("missing", "tabs");
+    if (body < 0) return decline("missing", "body");
+    if (footer < 0) return decline("missing", "footer");
+    if ((lower.backdrop < 0) != (lower.tabs < 0)) return decline("missing", "second tabs");
     const bool has_lower = lower.tabs >= 0;
-    const auto body_grid = screen.grid(body), footer_grid = screen.grid(footer);
+    const auto body_grid = screen.grid(unsigned(body));
     const auto body_box = screen.rect(body_grid);
     const unsigned rows = screen.rows(body_grid);
-    if (!rows || rows > 30) return;
+    if (!rows || rows > 30) return decline("rows", "body");
     const int lower_top = has_lower ? screen.rect(screen.grid(lower.tabs)).top : 0;
     // The body sits right under the bar (or the controls of the row above it) and, with a second bar, above that.
-    if (body_box.top < bar_top + 35 || (has_lower && body_box.bottom > lower_top)) return;
+    if (body_box.top < bar_top + 35 || (has_lower && body_box.bottom > lower_top)) return decline("shape", "body");
 
     // The panel: the content area's width up to 960, the body's rows as tall as they can be, the second bar under it.
     auto available = shell.content(body_box.top);
@@ -73,13 +79,23 @@ void layout_tabbed_page(State& s, std::uint32_t display, GuiCanvas canvas) {
     const ScreenRect lower_box{panel.left, panel.bottom + gap, panel.right, panel.bottom + gap + bar_height};
     const ScreenRect upper_box{panel.left, bar_top, panel.right, bar_top + bar_height};
     const int lead = panel.left - body_box.left, trail = panel.right - body_box.right;
+    // The tabs: equal cells across each bar.
+    const auto tabs_of = [&](const Bar& which, ScreenRect box) {
+        return ui::grid(box, {.rows = 1, .columns = screen.columns(screen.grid(unsigned(which.tabs))), .column_min = 60});
+    };
+    if (const auto reason = ui::problem(tabs_of(upper, upper_box), canvas); !reason.empty()) return decline(reason, "tabs");
+    if (has_lower)
+        if (const auto reason = ui::problem(tabs_of(lower, lower_box), canvas); !reason.empty()) return decline(reason, "second tabs");
+    const auto row = bottom_row(canvas, panel);
+    if (const auto reason = ui::problem(row); !reason.empty()) return decline(reason, "footer");
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
-    // Read the columns the builder's rectangle produced, not the ones a previous pass left behind.
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
+    // Read the columns the builder's rectangle produced, not the ones a previous pass left behind. This measure of the
+    // unchanged rectangle is the one guest call before the layout's first write, so declining here leaves the screen as built.
     screen.measure(body_grid);
     ColumnMap map;
-    if (!map.read(c, screen, body_grid, body_box.width(), panel)) return;
+    if (!map.read(c, screen, body_grid, body_box.width(), panel)) return decline("columns", "body");
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
         const int owner = c.i16(at + 0x72);
@@ -107,25 +123,19 @@ void layout_tabbed_page(State& s, std::uint32_t display, GuiCanvas canvas) {
             if (mirrored) { c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right); }
         }
     }
-    screen.write(body_grid, panel);
-    screen.measure(body_grid);
-    screen.publish(body_grid);
+    commit.grid(body_grid, panel);
     // The tabs: equal cells across the bar, the backdrop under them.
     const auto bar = [&](const Bar& which, ScreenRect box) {
-        screen.write(screen.grid(which.backdrop), box);
-        screen.measure(screen.grid(which.backdrop));
-        screen.publish(screen.grid(which.backdrop));
-        place_footer(screen, c, screen.grid(which.tabs), box);
+        commit.grid(screen.grid(unsigned(which.backdrop)), box);
+        commit.grid(screen.grid(unsigned(which.tabs)), box, true);
     };
     bar(upper, upper_box);
     if (has_lower) bar(lower, lower_box);
     if (filter >= 0) {
         // The filter pair keeps its size at the panel's left edge.
-        const auto old = screen.rect(screen.grid(filter));
-        screen.write(screen.grid(filter), {old.left + lead, old.top, old.right + lead, old.bottom});
-        screen.measure(screen.grid(filter));
-        screen.publish(screen.grid(filter));
+        const auto old = screen.rect(screen.grid(unsigned(filter)));
+        commit.grid(screen.grid(unsigned(filter)), {old.left + lead, old.top, old.right + lead, old.bottom});
     }
-    place_footer(screen, c, footer_grid, footer_box(shell, panel));
+    commit.button_row(unsigned(footer), row, controls);
 }
 }

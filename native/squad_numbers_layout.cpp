@@ -1,4 +1,5 @@
 #include "paged_screen_layout.hpp"
+#include "ui_kit_screen.hpp"
 
 namespace cm::aot {
 // Squad Numbers and the European Squad (CLUB_SCREENS.CPP, builder 0x1004a4a0, handler 0x10052740, opened by 0x10049f80 and
@@ -12,17 +13,19 @@ namespace cm::aot {
 //
 // This pass keeps every control, text, command and record of the builder and moves their rectangles. The panel is centered
 // and at most 960 wide; the menus keep the left edge and the buttons the right edge of one header row; the fifty numbers are
-// one palette of two rows (1-25 over 26-50) directly under that row; the heading and the list follow, and the list shows as
+// one palette of two rows (1-25 over 26-50, the kit's equal-cell grid) directly under that row; the heading and the list follow, and the list shows as
 // many of its rows as the canvas can hold, up to the whole squad (the scrollbar goes when everything fits); the footer is the
-// shared compact Back/Submit pair at the panel's right edge. Rows are 21 to 24 px apart, equal across the list. Each half of
-// a row (number box, marker, name, positions) keeps the classic widths of its boxes, a name takes the width the panel adds, and
+// kit's Back/Submit row in the canvas's bottom band, right-aligned to the panel. Rows are 21 to 24 px apart, equal across the
+// list. Each half of a row (number box, marker, name, positions) keeps the classic widths of its boxes, a name takes the width the panel adds, and
 // a gap grows between the two halves. The European squad is the same without the palette, and its counter follows the list.
 // The pass declines (classic geometry) when a grid or the heading is missing or duplicated, when a list cell already has
 // explicit bounds, when the panel is too narrow to keep a name 100 px wide, or when the canvas is too short for twelve rows.
 void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
     using namespace paged_screen;
+    ui::Stopwatch stopwatch;
     guest::Cpu c(s);
     const GuestScreen screen{c, display};
+    const auto decline = [](std::string_view reason, std::string_view slot) { ui::note_decline("squad numbers", {reason, slot}); };
     constexpr ScreenRect menus_box{110, 145, 360, 165}, buttons_box{530, 145, 780, 165}, heading_box{110, 170, 780, 205},
                          low_strip_box{110, 210, 780, 230}, high_strip_box{110, 515, 780, 535},
                          numbers_list_box{110, 235, 780, 510}, european_list_box{110, 210, 780, 495}, counter_box{110, 500, 780, 535};
@@ -30,8 +33,7 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
     int menus = -1, buttons = -1, low_strip = -1, high_strip = -1, list = -1, footer = -1, heading = -1, counter = -1;
     bool ambiguous = false, european = false;
     const auto claim = [&](int& slot, unsigned i) { ambiguous |= slot >= 0; slot = int(i); };
-    const unsigned grids = std::min<unsigned>(250, c.u16(display + 0x129da4));
-    const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
+    const unsigned grids = ui::grid_count(screen), controls = ui::control_count(screen);
     for (unsigned i = 0; i < grids; ++i) {
         const auto grid = screen.grid(i);
         const auto box = screen.rect(grid);
@@ -51,8 +53,10 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
         if (box == heading_box && c.i32(at + 0x28) == heading_box.left && c.i32(at + 0x2c) == heading_box.right) claim(heading, i);
         else if (box == counter_box && c.i32(at + 0x28) == counter_box.left && c.i32(at + 0x2c) == counter_box.right) claim(counter, i);
     }
-    if (ambiguous || menus < 0 || buttons < 0 || list < 0 || footer < 0 || heading < 0) return;
-    if (european ? (low_strip >= 0 || high_strip >= 0 || counter < 0) : (low_strip < 0 || high_strip < 0 || counter >= 0)) return;
+    if (ambiguous) return decline("ambiguous", "grids");
+    if (menus < 0 || buttons < 0 || list < 0 || footer < 0 || heading < 0) return decline("missing", "grids");
+    if (european ? (low_strip >= 0 || high_strip >= 0 || counter < 0) : (low_strip < 0 || high_strip < 0 || counter >= 0))
+        return decline("shape", "palette");
     const auto list_grid = screen.grid(list);
     const int original_rows = screen.rows(list_grid);
     // The builder made cells for rows+1 up to its last scrolled row; those are the rows the canvas may show.
@@ -71,7 +75,7 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
     const int heading_top = european ? heading_box.top : y;
     const int list_top = european ? european_list_box.top : y + heading_height;
     const int list_room = bottom - list_top - (european ? 5 + counter_height : 0);
-    if (list_room < original_rows * minimum_pitch + frame) return;
+    if (list_room < original_rows * minimum_pitch + frame) return decline("canvas too short", "list");
     const int rows = std::clamp((list_room - frame) / preferred_pitch, original_rows, std::max(original_rows, total_rows));
     const int pitch = std::clamp((list_room - frame) / rows, minimum_pitch, preferred_pitch);
     const ScreenRect panel{available.left, list_top, available.right, list_top + rows * pitch + frame};
@@ -82,7 +86,7 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
     const int halves_gap = cell_gap + std::clamp((inner - 2 * 321 - cell_gap) / 4, 0, 22);
     const int half = (inner - halves_gap) / 2;
     const int name_width = half - number_width - marker_width - positions_width - 3 * cell_gap;
-    if (name_width < 100) return;
+    if (name_width < 100) return decline("narrow", "list");
     // Each column's [left, right) as offsets from the grid's left edge.
     std::array<std::pair<int, int>, 8> column{};
     for (int side = 0, left = 2; side < 2; ++side, left += half + halves_gap) {
@@ -95,21 +99,25 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
     // Cells of the list start without bounds of their own; a screen that gave them some is not this recipe's.
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
-        if (c.i16(at + 0x72) == list && (c.i32(at + 0x28) || c.i32(at + 0x2c) || c.u32(at + 0x20) >= 8)) return;
+        if (c.i16(at + 0x72) == list && (c.i32(at + 0x28) || c.i32(at + 0x2c) || c.u32(at + 0x20) >= 8)) return decline("bounds", "list");
     }
+    // The palette: two rows of 25 equal numbers; AutoGrid divides each row grid into its cells.
+    const auto palette = ui::grid({panel.left, low_strip_top, panel.right, high_strip_top + strip_height},
+                                  {.rows = 2, .columns = 25, .row_gap = strip_gap, .row_min = strip_height, .row_max = strip_height, .column_min = 24});
+    if (!european) {
+        if (const auto reason = ui::problem(palette, canvas); !reason.empty()) return decline(reason, "palette");
+    }
+    const auto row = bottom_row(canvas, panel);
+    if (const auto reason = ui::problem(row); !reason.empty()) return decline(reason, "footer");
 
-    GuiGuestScope preserve(s);
-    c.set(1, c.sp() - 0x400);
-    const auto place = [&](int grid, ScreenRect box) {
-        screen.write(screen.grid(unsigned(grid)), box);
-        screen.measure(screen.grid(unsigned(grid)));
-        screen.publish(screen.grid(unsigned(grid)));
-    };
+    stopwatch.commit_starts();
+    const ui::Commit commit(s, c, screen);
+    const auto place = [&](int grid, ScreenRect box) { commit.grid(screen.grid(unsigned(grid)), box); };
     place(menus, {panel.left, menus_box.top, panel.left + menus_box.width(), menus_box.bottom});
     place(buttons, {panel.right - buttons_box.width(), buttons_box.top, panel.right, buttons_box.bottom});
     if (!european) {
-        place(low_strip, {panel.left, low_strip_top, panel.right, low_strip_top + strip_height});
-        place(high_strip, {panel.left, high_strip_top, panel.right, high_strip_top + strip_height});
+        place(low_strip, palette.row[0]);
+        place(high_strip, palette.row[1]);
     }
     const auto retitle = [&](int control, int top, int height) {
         const auto at = screen.control(unsigned(control));
@@ -132,6 +140,6 @@ void layout_squad_numbers(State& s, std::uint32_t display, GuiCanvas canvas) {
         c.put32(at + 0x28, panel.left + first); c.put32(at + 0x2c, panel.left + last);
     }
     screen.publish(list_grid);
-    place_footer(screen, c, screen.grid(unsigned(footer)), footer_box(shell, panel));
+    commit.button_row(unsigned(footer), row, controls);
 }
 }

@@ -289,8 +289,12 @@ ui/tactics-views snapshot).
   - Fixtures still missing, found on the way: `news_screens_equivalence` needs ui/contract-offer (lost); run by hand on
     world/ref-week it reports the same 100 case differences at HEAD and with the split (the fixture's shape, not the
     split; not diagnosed). `adaptive_gui_group_stage_state` needs world/daily-sort and All-Leagues-21Dec.sav (lost).
-  - Next in step 4: the grids (`ui::grid`: squad numbers, the setup choice grid, choice grids, the holiday calendar
-    content), which retire `place_footer`/`footer_box`.
+  - [x] Grids: `ui::grid` (+ `problem`, sweep, mutants); setup choices, the squad numbers palette, the tabbed pages' tab
+    bars and the holiday calendar on it; squad numbers and tabbed pages bind, decline and commit through the kit with its
+    Back/Next row (300 in place of 340); `place_footer`/`footer_box` gone. `--setup --squad-numbers --tabbed-pages
+    --holiday` pass on ref-week.
+  - Step 4 is done but for the load browser (no fixture). Next: step 5, tabs (`ui::tabs`) and the remaining 340 footers
+    (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile).
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

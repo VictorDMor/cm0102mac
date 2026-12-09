@@ -86,8 +86,8 @@ inline void verify_squad_numbers(TransferScene& t, GuiCanvas size, const SquadSh
         if (t.rect(counter_at + 0x10) != ScreenRect{list.left, list.bottom + 5, list.right, list.bottom + 40} || c.i32(counter_at + 0x28) != list.left || c.i32(counter_at + 0x2c) != list.right)
             fail("the counter does not follow the list");
     }
-    // The footer: Back and Submit, equal, flush, right-aligned to the panel on the bottom row.
-    if (footer.right != list.right || footer.bottom != size.height - 10 || footer.height() != 35 || footer.width() != std::min(list.width(), 340)) fail("footer is not compact under the panel");
+    // The footer: Back and Submit, the kit's two 150 cells, equal, flush, right-aligned to the panel on the bottom row.
+    if (footer.right != list.right || footer.bottom != size.height - 10 || footer.height() != 35 || footer.width() != 2 * ui::button_width(0)) fail("footer is not the kit's row under the panel");
     std::vector<ScreenRect> buttons_row;
     for (unsigned i = 0; i < t.controls(); ++i)
         if (c.i16(t.control(i) + 0x72) == shape.footer) buttons_row.push_back(t.rect(t.control(i) + 0x10));

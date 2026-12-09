@@ -18,7 +18,7 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   overlaps, button rows with text bounds inside their cells, primary present, ran-or-declined), `audit_refresh_stable`,
   `audit_canvases`, `audit_mutants` (button moved/narrowed/overlapped/past the canvas/hidden/swapped, text bounds at classic,
   panel at classic, an undeclared control hidden) and `audit_layout_time`. Holiday uses all of it.
-- Not done from section 2: `grid`, `tabs` (`table`, `form` and `split` came in steps 3-4); the text-clipping check (invariant 5); a text-measured
+- Not done from section 2: `tabs` (`table`, `form`, `split` and `grid` came in steps 3-4); the text-clipping check (invariant 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
@@ -253,7 +253,7 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    (cap 1320), Game Settings (760) and both training dialogs (the whole canvas, no toolbar) are on it; `form_layout` is
    gone. Their footers are two 150 cells (Search filters' Cancel/OK were a 490/162 split across the panel). The New Game
    setup screens bind, decline and commit through the kit with its rows (Enter Name on `ui::dialog`; the choice grid and
-   the lists keep their own geometry); `paged_screen::footer_box`/`place_footer` serve only squad numbers and tabbed pages.
+   the lists keep their own geometry).
    Contract negotiation and transfer proposal keep their field tracks and take the kit's binding, declines, commit and
    row (150 cells in the bottom band, right-aligned to the fields, in place of 190s).
    **List plus pane, delivered 2026-12-09.** `ui::split` (ui_kit.hpp): below a 1150 area (a 1280 canvas's content area)
@@ -264,6 +264,17 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    toolbar's buttons and filter, the headline and the story from it; classic keeps the original's constants. The news
    postpass (news_inbox_layout.cpp) binds and declines through the kit and writes through `Commit`; its headline column
    needs 200, not 518. The load browser, the other screen of this family, still has no fixture.
+   **Grids, delivered 2026-12-09.** `ui::grid` (ui_kit.hpp): `rows` by `columns` equal cells (the first ones a pixel
+   larger when the width does not divide), row and column gaps, rows bounded by `row_min`/`row_max`, the block capped and
+   centered across its area and optionally down it; `problem()` checks counts, fill, equality, order, gaps, centring and
+   the minimums. The setup choices take their cells from it (1120 cap, rows 44-66, centered; the same tracks as before
+   to a pixel); squad numbers take the palette's two rows from it and now bind, decline and commit through the kit; the
+   tabbed pages check their tab bars with it; the holiday calendar is gated by it (seven columns of at least 60). AutoGrid
+   still divides the palette rows, tab bars and calendar into cells (equal flags). Squad numbers and tabbed pages take the
+   kit's Back/Next row (two 150 cells in the bottom band, right-aligned to the panel) in place of the 340 block, so
+   `paged_screen::footer_box`/`place_footer` are gone; `paged_screen::bottom_row` is the shared row. The other 340 footers
+   (competition fixtures, nations and clubs, league selection, startup, training, match report, staff profile; each in
+   its own file) are step 5's.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

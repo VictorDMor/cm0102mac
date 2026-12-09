@@ -153,6 +153,33 @@ struct Split {
 Split split(ScreenRect area, SplitSpec = {});
 std::string_view problem(const Split&, GuiCanvas);
 
+// Equal cells (choice grids, the number palette, a calendar, a tab bar): `rows` by `columns` in an area, `row_gap` and
+// `column_gap` apart. The block is the area's width up to `cap`, centered across it; its height is the rows' at `row_max`
+// each (0: the rows share the area's whole height), no taller than the area, at the area's top or centered down it. Cells
+// are equal to a pixel: the first `width % columns` columns (and rows) take the extra one.
+inline constexpr unsigned grid_max = 32;
+struct GridSpec {
+    unsigned rows = 1, columns = 1;
+    int row_gap = 0, column_gap = 0;
+    int row_min = 0, row_max = 0;   // a row's height bounds; a row lower than `row_min` does not fit
+    int column_min = 0;             // a narrower column does not fit
+    int cap = 0;                    // the block's widest, 0 for the area's width
+    bool center_vertically = false;
+};
+struct CellGrid {
+    bool fits = false;
+    ScreenRect area{}, block{};
+    unsigned rows = 0, columns = 0;
+    int row_min = 0, column_min = 0, cap = 0;
+    // row[r] spans the block's width, column[c] its height; a cell is where they cross.
+    std::array<ScreenRect, grid_max> row{}, column{};
+    ScreenRect cell(unsigned r, unsigned c) const { return {column[c].left, row[r].top, column[c].right, row[r].bottom}; }
+};
+CellGrid grid(ScreenRect area, GridSpec);
+// Empty when the grid is well formed: 1-32 rows and columns, inside the area and the canvas's inset, no wider than its cap
+// and centered across the area, cells equal (+-1), in order, gaps kept, none smaller than the spec's minimums.
+std::string_view problem(const CellGrid&, GuiCanvas);
+
 // `box` carried from the classic rectangle `from` to `to`, each edge in proportion, rounded to the nearest pixel. The
 // decorations and explicit text bounds a builder drew inside a panel follow the panel this way.
 ScreenRect map(ScreenRect box, ScreenRect from, ScreenRect to);

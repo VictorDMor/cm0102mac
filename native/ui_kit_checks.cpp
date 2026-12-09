@@ -170,6 +170,33 @@ void sweep() {
                         p.body.width() >= 500, "side-by-side widths at " + at);
             }
         }
+        // Equal cells: the setup choices (up to 1120 wide, rows 44-66, centered down the content area), the squad numbers'
+        // palette (two rows of 25 across a 960 panel) and the holiday calendar (seven by eight in the dialog's list).
+        {
+            ScreenRect content{110, 145, size.width - 20, size.height - 10 - 35 - 10 - 10};
+            for (const unsigned used : {1u, 5u, 7u}) {
+                const auto g = ui::grid(content, {.rows = used, .columns = 3, .row_gap = 8, .column_gap = 10, .row_min = 44, .row_max = 66,
+                                                  .column_min = 100, .cap = 1120, .center_vertically = true});
+                const auto reason = ui::problem(g, size);
+                require(reason.empty(), "choice grid at " + at + ": " + std::string(reason));
+                require(g.block.width() == std::min(1120, content.width()) &&
+                        g.block.height() == std::min(content.height(), int(used) * 66 + int(used - 1) * 8) &&
+                        std::abs((g.block.top - content.top) - (content.bottom - g.block.bottom)) <= 1, "choice grid's block at " + at);
+                // Equal to the tracks it replaces, to a pixel.
+                std::vector<FormTrack> across{{0, 1}, {10}, {0, 1}, {10}, {0, 1}};
+                const auto old = form_tracks(g.block, across, true);
+                for (unsigned c = 0; c < 3; ++c)
+                    require(std::abs(old[c * 2].left - g.column[c].left) <= 1 && std::abs(old[c * 2].right - g.column[c].right) <= 1,
+                            "choice grid's columns are the old tracks at " + at);
+            }
+            const int panel = std::min(960, size.width - 130);
+            const ScreenRect strip{110, 171, 110 + panel, 171 + 50};
+            const auto palette = ui::grid(strip, {.rows = 2, .columns = 25, .row_gap = 2, .row_min = 24, .row_max = 24, .column_min = 24});
+            require(ui::problem(palette, size).empty() && palette.row[0] == ScreenRect{strip.left, 171, strip.right, 195} &&
+                    palette.row[1] == ScreenRect{strip.left, 197, strip.right, 221}, "number palette at " + at);
+            const auto calendar = ui::grid({130, 250, std::min(size.width - 20, 910) - 20, 535}, {.rows = 8, .columns = 7, .row_min = 21, .column_min = 60});
+            require(ui::problem(calendar, size).empty(), "calendar at " + at);
+        }
         // Text asks for width: 100 px of text is 148 -> 150, 140 px is 188, 300 px clamps to 190.
         require(ui::button_width(0) == 150 && ui::button_width(100) == 150 && ui::button_width(140) == 188 && ui::button_width(300) == 190, "button width from text");
         // A leading cluster stays left of the trailing group, in order.
@@ -245,6 +272,24 @@ void mutants() {
         require_refused([&] { return moved([](ui::Split& p) { p.fits = false; }); }, "split flagged as not fitting");
     }
     require(!ui::split({110, 125, 790, 480}).fits, "a split with no room for its body must not fit");
+    {
+        const auto good = ui::grid({110, 145, 1260, 820}, {.rows = 5, .columns = 2, .row_gap = 8, .column_gap = 10, .row_min = 44, .row_max = 66,
+                                                          .column_min = 100, .cap = 1120, .center_vertically = true});
+        require(ui::problem(good, size).empty(), "the unmutated grid must pass");
+        const auto changed = [&](auto edit) { auto g = good; edit(g); return std::string(ui::problem(g, size)); };
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.column[1].left += 5; }); }, "a column 5 px narrower");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.column[0].right += 20; }); }, "two columns overlapping");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.row[2].top += 3; }); }, "a row lower than the others");
+        require_refused([&] { return changed([](ui::CellGrid& g) { std::swap(g.row[0], g.row[1]); }); }, "two rows swapped");
+        require_refused([&] { return changed([](ui::CellGrid& g) { for (auto& c : g.column) { c.left += 7; c.right += 7; } g.block.left += 7; g.block.right += 7; }); }, "grid off centre");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.block.left = g.area.left; g.block.right = g.area.right; }); }, "grid not capped");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.row[4].bottom = g.block.bottom - 6; }); }, "cells short of the grid");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.row[1].right -= 40; }); }, "a row not across the grid");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.rows = 0; }); }, "no rows");
+        require_refused([&] { return changed([](ui::CellGrid& g) { g.fits = false; }); }, "grid flagged as not fitting");
+        require(!ui::grid({110, 145, 780, 400}, {.rows = 7, .columns = 2, .row_gap = 8, .row_min = 44, .row_max = 66}).fits, "seven rows in 255 px must not fit");
+        require(!ui::grid({110, 145, 500, 400}, {.rows = 1, .columns = 25, .column_min = 24}).fits, "25 columns in 390 px must not fit");
+    }
     // map: the identity, a doubling and the nearest pixel.
     require(ui::map({120, 130, 140, 150}, {100, 100, 200, 200}, {100, 100, 200, 200}) == ScreenRect{120, 130, 140, 150} &&
             ui::map({150, 150, 200, 200}, {100, 100, 200, 200}, {0, 0, 200, 200}) == ScreenRect{100, 100, 200, 200} &&
@@ -292,7 +337,7 @@ int main() {
         sweep();
         mutants();
         time_and_allocations();
-        std::cout << "ui kit: dialog, table, form and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
+        std::cout << "ui kit: dialog, table, form, split, grid and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "ui kit check failed: " << e.what() << std::endl;
