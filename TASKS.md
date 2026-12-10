@@ -326,8 +326,9 @@ ui/tactics-views snapshot).
       non-scrolling reference; the audit now keys cells by scroll state.
     - Kept as known, the original's own widths (the layout moves both edges by the same amount): the search report's
       club links ("Milan", 39 px for 40) and Next Match's rich-text spans ("Mineirão").
-  - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the staff profile's Info page
-    on its own arithmetic; the load browser and the other screens without fixtures.
+  - [x] Staff profile Info page on `ui::details` (pixel-identical; declines logged).
+  - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the
+    load browser and the other screens without fixtures.
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

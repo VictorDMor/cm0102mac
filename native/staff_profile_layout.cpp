@@ -126,7 +126,7 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
     if (attributes == count) return layout_staff_page(s, display, canvas, 1);
     const auto stats = screen.grid(attributes), prefs = screen.grid(attributes + 1);
     const int rows = screen.rows(stats), pref_rows = screen.rows(prefs);
-    if (!rows || rows > 30 || !pref_rows || pref_rows > 30) return;
+    if (!rows || rows > 30 || !pref_rows || pref_rows > 30) return ui::note_decline("staff profile", {"rows", "attributes"});
     const auto original_stats = screen.rect(stats), original_prefs = screen.rect(prefs);
     const auto controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
     std::array<AttributePair, 60> pairs{};
@@ -134,29 +134,41 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
         const auto at = screen.control(i);
         if (c.i16(at + 0x72) != int(attributes)) continue;
         const auto col = c.u32(at + 0x20), row = c.u32(at + 0x24);
-        if (col >= 4 || row >= unsigned(rows)) return;
+        if (col >= 4 || row >= unsigned(rows)) return ui::note_decline("staff profile", {"cell", "attributes"});
         pairs[(col / 2) * rows + row].controls[col % 2] = at;
     }
     int descriptions = 0;
     for (int i = 0; i < 2 * rows; ++i) {
         const auto [label, value] = pairs[i].controls;
-        if (!label || !value) return;
+        if (!label || !value) return ui::note_decline("staff profile", {"pair", "attributes"});
         if (!is_rating(c, value)) ++descriptions;
     }
 
-    auto panel = shell.content(original_stats.top);
-    const int width = std::min(1500, panel.width());
-    panel.left += (panel.width() - width) / 2;
-    panel.right = panel.left + width;
-    panel.bottom -= 35; // Leave space for the original job title below the preferences.
-    auto stats_box = panel, prefs_box = panel;
-    const bool wide = width >= 1020;
+    // The kit's profile page (ui::details): the panel at most 1500 and centered, rows at most 32, the job title 5 under the
+    // tables. Narrow, the ratings table and the preferences 5 under it. Wide (a 1020 panel), the ratings on the left and the
+    // descriptions then the preferences on the right: one stack of the taller side's lines, its gap in the reserve.
+    const auto content = shell.content(original_stats.top);
+    const bool wide = std::min(ui::token::details_cap, content.width()) >= 1020;
     const int lines = wide ? std::max(2 * rows - descriptions, descriptions + pref_rows) : rows + pref_rows;
-    const int line = std::min(32, (panel.height() - 5) / lines);
-    const int split = wide ? descriptions : rows;
-    prefs_box.top += split * line + 5;
-    prefs_box.bottom = prefs_box.top + pref_rows * line;
-    stats_box.bottom = wide ? panel.top + (2 * rows - descriptions) * line : prefs_box.top - 5;
+    ui::DetailsSpec spec{.area = {content.left, original_stats.top, content.right, content.bottom}};
+    if (wide) {
+        spec.count = lines > 30 ? 2 : 1; spec.reserve = 40;
+        spec.rows[0] = std::min(lines, 30); spec.rows[1] = lines - 30;
+    } else {
+        spec.count = 2; spec.rows[0] = rows; spec.rows[1] = pref_rows; spec.gap[1] = 5;
+    }
+    const auto page = ui::details(spec);
+    if (const auto reason = ui::problem(page, canvas); !reason.empty()) return ui::note_decline("staff profile", {reason, "details"});
+    const auto panel = page.panel;
+    const int line = page.pitch;
+    auto stats_box = panel, prefs_box = panel;
+    if (wide) {
+        prefs_box.top += descriptions * line + 5;
+        prefs_box.bottom = prefs_box.top + pref_rows * line;
+        stats_box.bottom = panel.top + (2 * rows - descriptions) * line;
+    } else {
+        stats_box = page.table[0]; prefs_box = page.table[1];
+    }
     const int role_top = std::max(stats_box.bottom, prefs_box.bottom) + 5;
 
     if (wide) {

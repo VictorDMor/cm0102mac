@@ -303,8 +303,10 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    reserve 40, Compare 30 plus the classic gap above its line). The player profile (all four sections, `apply_player_details`)
    moved from proportional full-width stretching to it: capped and centered like the staff profiles, rows at most 32,
    the positions strip and the kit's Back/Next row under the summary, the tabs and the Action menu at the panel; it binds,
-   declines and commits through the kit. `DetailsLayout` keeps only `centered_text`. The staff profile's Info page keeps
-   its own two-column arithmetic.
+   declines and commits through the kit. `DetailsLayout` keeps only `centered_text`. The staff profile's Info page takes
+   its panel and pitch from `ui::details` too: narrow, two tables (ratings, then preferences 5 under); wide (a 1020
+   panel), one stack of the taller side's lines (two tables past 30) that the ratings and the descriptions-then-
+   preferences columns share. Identical to its former arithmetic in 12,450,900 swept cases.
    **Club and competition pages, 2026-12-09.** Their bodies were already capped (1600; the match report 1420) and
    centered; what still reached the canvas's edges were their tab bars and the club screen's squad, transfers and
    calendar, which the old anchor recipe (`apply_recipe`) stretched across the whole canvas. `ScreenLayout::page(cap)`
