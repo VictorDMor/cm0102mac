@@ -976,7 +976,7 @@ std::vector<Case> all_cases() {
     {
         std::vector<Person> managers;
         for (std::uint8_t at = 0; at < 16; ++at) managers.push_back({std::uint8_t(at % 3 ? 1 : 0), at % 2u, 0});
-        save("managers", {.managers = managers, .background = "Serie A"});
+        save("managers", {.background = "Serie A", .managers = managers});
     }
 
     // save_info_action
@@ -1036,7 +1036,7 @@ std::vector<Case> all_cases() {
         for (std::uint32_t at = 0; at < 16; ++at) all.push_back({std::uint8_t(at % 5 == 4 ? 0 : 1), at % 2, (at >> 1) % 2});
         add({.entry = fill_summary, .label = "people", .arguments = {data + 0x10000}, .managers = all, .league_flags = 0x030303});
         for (const std::uint32_t manager : {0u, 2u, 0x101u})
-            add({.entry = fill_summary, .label = "byte", .arguments = {data + 0x10000}, .managers = {{std::uint8_t(manager), 1, 1}}, .person_count = 20});
+            add({.entry = fill_summary, .label = "byte", .arguments = {data + 0x10000}, .person_count = 20, .managers = {{std::uint8_t(manager), 1, 1}}});
         add({.entry = fill_summary, .label = "clock wraps", .arguments = {data + 0x10000}, .now = 5, .last_time = 0xfffffff0, .total_time = 0x7fffffff});
     }
     return cases;

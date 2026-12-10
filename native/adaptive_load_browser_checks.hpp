@@ -2,10 +2,12 @@
 struct LoadBrowserFiles {
     unsigned count=0, next=0, opened=0;
     bool (*previous)(State&)=nullptr;
+    bool native_callers=false;   // the folder search and filter also answer native callers (save_browser.cpp's scan)
     static inline LoadBrowserFiles* active=nullptr;
     static bool probe(State& s) {
         auto& files=*active; guest::Cpu c(s);
-        if (s.pc != 0x10355820 && (c.lr()<0x100ee220 || c.lr()>=0x100ef7d0))
+        const bool search=s.pc==0x10739690 || s.pc==0x107397d0 || s.pc==0x10739d60;
+        if (s.pc != 0x10355820 && (c.lr()<0x100ee220 || c.lr()>=0x100ef7d0) && !(files.native_callers && search))
             return files.previous && files.previous(s);
         const auto emit=[&](unsigned at) {
             if (files.next==files.count) return 1u;

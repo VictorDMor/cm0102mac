@@ -94,6 +94,8 @@ void open_file_dialog(Cpu& c, const FileDialog& d) {
     p.store(0x100ee1d8, screens, v_unused, std::uint32_t(std::int32_t(std::int8_t(unused))));
     p.store(0x100ee1ec, screens, v_plain_cancel, std::uint32_t(std::int32_t(std::int8_t(plain_cancel))));
     p.store(0x100ee200, screens, v_info_button, std::uint32_t(std::int32_t(std::int8_t(info_button))));
+    // New Screens: Save proposes "<club>-YYYYMMDD" (save_browser.hpp).
+    propose_save_name(c, name, d.mode);
 }
 
 void render_file_dialog(Cpu& c) {

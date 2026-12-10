@@ -211,14 +211,81 @@ bool saved_game_browser(Cpu& c) {
     return c.s.platform && new_screens_enabled() && adaptive_screen_available(c.s, classic_builder);
 }
 
+namespace {
+// Words of the browser the game's pool lacks, for its languages (the byte at TOC-0x35ac; Latin-1). The status line's
+// texts take the save's name and when it was saved.
+struct Words { const char *club, *unemployed, *fresh, *replaces, *saved, *deletes; };
+constexpr std::array<Words, 11> words{{
+    {"Club", "Unemployed", "New save", "Replaces", "saved", "Deletes"},
+    {"Club", "Unemployed", "New save", "Replaces", "saved", "Deletes"},
+    {"Club", "Sans club", "Nouvelle sauvegarde", "Remplace", "sauvegard\351", "Supprime"},
+    {"Verein", "Arbeitslos", "Neuer Spielstand", "Ersetzt", "gespeichert", "L\366scht"},
+    {"Squadra", "Disoccupato", "Nuovo salvataggio", "Sostituisce", "salvato", "Elimina"},
+    {"Club", "Desempleado", "Nueva partida", "Sustituye", "guardada", "Elimina"},
+    {"Klub", "Arbejdsl\370s", "Nyt gemt spil", "Erstatter", "gemt", "Sletter"},
+    {"Club", "Werkloos", "Nieuw opgeslagen spel", "Vervangt", "opgeslagen", "Verwijdert"},
+    {"Klubb", "Arbeidsledig", "Nytt lagret spill", "Erstatter", "lagret", "Sletter"},
+    {"Clube", "Desempregado", "Novo jogo gravado", "Substitui", "gravado", "Apaga"},
+    {"Klubb", "Arbetsl\366s", "Nytt sparat spel", "Ers\344tter", "sparat", "Raderar"}}};
+const Words& words_for(Cpu& c) {
+    const auto language = c.u8(c.r(2) - 0x35ac);
+    return words[language < words.size() ? language : 0];
+}
+}
+
+std::string default_save_name(Cpu& c) {
+    // The human in play: the game record's current human (its signed halfword at +0x2c58) and that human's staff record.
+    const auto game = c.toc(slot::screens);
+    const auto human = c.i16(game + 0x2c58);
+    if (human < 0 || human > 15) return {};
+    const auto staff = c.u32(game + std::uint32_t(human) * 0x2c0 + 4);
+    const auto people = c.u32(c.toc(slot::people)), count = c.u32(c.toc(slot::person_count));
+    if (!staff || !people || staff < people || (staff - people) % 0x70 || (staff - people) / 0x70 >= count) return {};
+    std::string club;
+    if (const auto record = c.u32(staff + 0x24)) club = guest_string(c, record + 0x221, 0x1a);
+    else club = words_for(c).unemployed;
+    // The game date: day of the year and year, and the month starts its leap byte selects (DATE.CPP's table).
+    const auto date = c.toc(slot::game_date);
+    const int day = c.i16(date), year = c.u16(date + 2);
+    const auto starts = c.toc(c.u8(date + 4) ? -0x3fa4 : -0x3fa8);
+    int month = 11;
+    std::int16_t start = 0;
+    for (; month >= 0; --month) {
+        start = c.i16(starts + std::uint32_t(month) * 2);
+        if (start < day) break;
+    }
+    if (month < 0 || day - start < 1 || day - start > 31) return {};
+    std::string name;
+    for (const auto ch : club) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (byte >= 0x20 && ch != ':' && ch != '/' && ch != '.' && ch != '\\') name.push_back(ch);
+    }
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    if (name.empty()) return {};
+    const auto two = [](int v) { return std::string(v < 10 ? "0" : "") + std::to_string(v); };
+    const std::string suffix = "-" + std::to_string(year) + two(month + 1) + two(day - start);
+    if (name.size() + suffix.size() > 30) name.resize(30 - suffix.size());
+    return name + suffix;
+}
+
+void propose_save_name(Cpu& c, std::uint32_t name_buffer, std::uint32_t mode) {
+    if (!name_buffer || (mode & 0xff) != 1 || !saved_game_browser(c)) return;
+    if (const auto name = default_save_name(c); !name.empty()) put_string(c, name_buffer, name, 0x1f);
+}
+
 void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInput& in) {
     const auto mode = call(c, history_value, {in.screens, mode_value}) & 0xff;
-    const bool save_mode = mode == 1;
+    const bool save_mode = mode == 1, delete_mode = mode == 2;
     Builder b{c, f, in, c.toc(slot::plain_colour), c.toc(slot::marked_colour), c.toc(slot::folder_colour), c.toc(slot::row_colour),
               c.toc(slot::list_colour), window(c, in.screens), f.at(0x174)};
     // `plain` and the other colour slots are the addresses of 16-bit colours, as in the classic builder.
     const int line_height = c.i32(c.toc(-0x740c)) != -1 ? 21 : c.i32(c.toc(-0x3bdc) + 3 * 0x1404);
-    auto g = saved_game_geometry(gui_canvas(c.s), std::max(line_height, 1), save_mode);
+    const auto g = saved_game_geometry(gui_canvas(c.s), std::max(line_height, 1), save_mode, save_mode || delete_mode);
+    const auto& w = words_for(c);
+    // The browser's surfaces: one dark family, so the list, its header, the field and the details read as one dialog.
+    const auto colour = [&](unsigned r, unsigned gr, unsigned bl) { return call(c, make_colour, {r, gr, bl, 0}); };
+    const auto surface = colour(0x12, 0x1a, 0x2e), stripe = colour(0x1c, 0x26, 0x40), heading = colour(0x0a, 0x10, 0x20),
+               input = colour(0x04, 0x06, 0x10);
 
     // The saves, most recent first. The scan is the classic builder's; the order is the only change.
     std::vector<save_catalog::Entry> entries;
@@ -247,35 +314,59 @@ void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInpu
     int selected = -1;
     for (std::size_t i = 0; i < entries.size(); ++i)
         if (!current.empty() && same_name(entries[i].name, current)) { selected = int(i); break; }
+    const auto text_px = [](const ScreenRect& r, int share) { return r.width() * share / 100; };
+    const auto pad = [](const std::string& text) { return " " + text; };
 
-    // The list is as tall as its saves (at least four), up to what the canvas allows.
-    {
-        const int wanted = std::max(4, int(entries.size())) * g.lines_per_save;
-        if (wanted < g.visible_rows) {
-            g.visible_rows = wanted;
-            g.list.bottom = g.list.top + wanted * g.row_height + 4;
-        }
-    }
-
-    // The Save name field.
+    // Save: the name field, its label beside a dark input box.
     if (save_mode) {
-        const auto field = b.table(g.field, 2, b.widths({22, 78}), 1, {0, 2, 0, none});
+        b.table(g.field, 1, 0, 1, {0, 0x30, input, none});
+        const ScreenRect row{g.label.left, g.label.top, g.field.right, g.field.bottom};
+        const unsigned label_share = unsigned(std::clamp((g.field.left - g.label.left) * 100 / std::max(1, row.width()), 1, 99));
+        const auto field = b.table(row, 2, b.widths({label_share, 100 - label_share}), 1, {0, 2, 0, none});
         call(c, localized_text, {in.label, in.pool + text::file_label});
         stack(c, f, {c.u16(b.plain), in.label});
         call(c, add_cell, {in.screens, field, 0, 0, 1, 0, 0xc, 3});
         stack(c, f, {1, 0, 0, 1, 3, c.u16(b.list_colour), in.name_buffer, 0x1e, 0, 0, field});
         call(c, add_table_field, {b.window, 0x18, 0, 0, 0, 0, 1, 0});
     }
+    // The status line: what the primary button will do to the save the name stands for.
+    if (save_mode || delete_mode) {
+        std::string status;
+        std::uint32_t ink = b.plain;
+        if (selected >= 0) {
+            const auto& entry = entries[std::size_t(selected)];
+            const auto when = saved_short(b, entry.saved_at());
+            status = std::string(delete_mode ? w.deletes : w.replaces) + " \"" + entry.name + "\"" +
+                     (when.empty() || delete_mode ? std::string() : " (" + std::string(w.saved) + " " + when + ")");
+            ink = b.marked;
+        } else if (save_mode && !current.empty()) {
+            status = w.fresh;
+        }
+        const auto line = b.table(g.status, 1, 0, 1, {0, 1, 0, none});
+        if (!status.empty()) b.cell(line, 0, 0, fit(status, g.status.width(), 7), ink, 0, 1, small_font, 2);
+    }
 
-    // The list: one table row per save on wide canvases (name, club, game date, last saved), two on compact ones.
+    // The list: a header row, then one table row per save on wide canvases (name, club, game date, last saved), two on
+    // compact ones; the whole list area is one surface, so short lists leave no hole.
     const bool two_lines = g.lines_per_save == 2;
+    const auto label_text = [&](std::uint32_t id) { call(c, localized_text, {in.label, in.pool + id}); return guest_string(c, in.label); };
+    {
+        const auto head = two_lines ? b.table(g.header, 2, b.widths({62, 38}), 1, {0, 0x30, heading, none})
+                                    : b.table(g.header, 4, b.widths({30, 26, 19, 25}), 1, {0, 0x30, heading, none});
+        const std::vector<std::string> titles = two_lines
+            ? std::vector<std::string>{label_text(text::file_name), label_text(text::last_saved)}
+            : std::vector<std::string>{label_text(text::file_name), w.club, label_text(text::date), label_text(text::last_saved)};
+        const std::array<int, 4> shares = two_lines ? std::array<int, 4>{62, 38, 0, 0} : std::array<int, 4>{30, 26, 19, 25};
+        for (unsigned i = 0; i < titles.size(); ++i)
+            b.cell(head, i, 0, pad(fit(titles[i], text_px(g.header, shares[i]) - 8, 7)), b.plain, 0, 1, small_font, 2);
+    }
+    b.table(g.list, 1, 0, 1, {0, 0x30, surface, none});
     const auto list = two_lines ? b.table(g.list, 2, b.widths({62, 38}), unsigned(g.visible_rows), {0, 1, 0, none})
                                 : b.table(g.list, 4, b.widths({30, 26, 19, 25}), unsigned(g.visible_rows), {0, 1, 0, none});
-    const int width = g.list.width();
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto& entry = entries[i];
         const bool on = int(i) == selected;
-        const auto background = on ? b.folder_colour : b.row_colour;
+        const auto background = on ? c.u16(b.folder_colour) : (i % 2 ? stripe : surface);
         const unsigned flags = on ? 0x30 : 0x22;
         const auto first_ink = entries[i].flagged ? b.marked : b.plain;
         const unsigned row = unsigned(i) * unsigned(g.lines_per_save);
@@ -285,50 +376,52 @@ void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInpu
         const std::string date = entry.summary ? game_date_short(b, *entry.summary) : std::string();
         const std::string saved = saved_short(b, entry.saved_at());
         const auto item = std::uint32_t(i);
+        const auto put = [&](unsigned column, unsigned r, const std::string& value, int share, std::uint32_t ink) {
+            b.text(pad(fit(value, text_px(g.list, share) - 8, 7)));
+            b.args({c.u16(ink), b.scratch, std::uint32_t(saved_game_pick_action), item});
+            call(c, add_button, {in.screens, list, column, r, flags, background, small_font, 2});
+        };
         if (!two_lines) {
-            b.button(list, 0, row, fit(entry.name, width * 30 / 100, 7), first_ink, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 1, row, fit(club, width * 26 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 2, row, fit(date, width * 19 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 3, row, fit(saved, width * 25 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
+            put(0, row, entry.name, 30, first_ink);
+            put(1, row, club, 26, b.marked);
+            put(2, row, date, 19, b.marked);
+            put(3, row, saved, 25, b.marked);
         } else {
-            b.button(list, 0, row, fit(entry.name, width * 62 / 100, 7), first_ink, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 1, row, fit(saved, width * 38 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 0, row + 1, fit(club, width * 62 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
-            b.button(list, 1, row + 1, fit(date, width * 38 / 100, 7), b.marked, background, flags, small_font, 2, saved_game_pick_action, item);
+            put(0, row, entry.name, 62, first_ink);
+            put(1, row, saved, 38, b.marked);
+            put(0, row + 1, club, 62, b.marked);
+            put(1, row + 1, date, 38, b.marked);
         }
     }
-    // The panel: the selected save's summary, as the Info screen lists it.
-    const auto background = call(c, make_colour, {0, 0x38, 0, 0});
-    b.table(g.panel, 1, 0, 1, {0, 0x30, background, none});
+    // The details: the selected save's summary, as the Info screen lists it, labels in a fixed column.
+    b.table(g.panel, 1, 0, 1, {0, 0x30, surface, none});
     if (selected >= 0) {
         const auto& entry = entries[std::size_t(selected)];
         const auto* summary = entry.summary ? &*entry.summary : nullptr;
         struct Row { std::string label, value; };
         std::vector<Row> rows;
-        const auto label = [&](std::uint32_t id) { call(c, localized_text, {in.label, in.pool + id}); return guest_string(c, in.label); };
-        rows.push_back({label(text::file_name), entry.name});
+        rows.push_back({label_text(text::file_name), entry.name});
         const auto when = entry.saved_at();
-        if (when > 0) rows.push_back({label(text::last_saved), saved_long(b, when)});
+        if (when > 0) rows.push_back({label_text(text::last_saved), saved_long(b, when)});
         if (summary) {
-            if (!g.compact) rows.push_back({label(text::version), summary->game_version});
-            rows.push_back({label(text::date), game_date_long(b, *summary)});
-            rows.push_back({label(text::game_time), played_text(b, summary->played)});
-            if (!summary->foreground.empty()) rows.push_back({label(text::foreground_leagues), summary->foreground});
-            if (!summary->background.empty()) rows.push_back({label(text::background_leagues), summary->background});
+            if (!g.compact) rows.push_back({label_text(text::version), summary->game_version});
+            rows.push_back({label_text(text::date), game_date_long(b, *summary)});
+            rows.push_back({label_text(text::game_time), played_text(b, summary->played)});
+            if (!summary->foreground.empty()) rows.push_back({label_text(text::foreground_leagues), summary->foreground});
+            if (!summary->background.empty()) rows.push_back({label_text(text::background_leagues), summary->background});
             bool first = true;
             for (const auto& manager : summary->managers) {
-                rows.push_back({first ? label(text::managers) : std::string(), manager_text(b, manager)});
+                rows.push_back({first ? label_text(text::managers) : std::string(), manager_text(b, manager)});
                 first = false;
             }
         }
         if (int(rows.size()) > g.detail_rows) rows.resize(std::size_t(g.detail_rows));
-        const ScreenRect inner{g.panel.left + 8, g.panel.top + 8, g.panel.right - 8, g.panel.top + 8 + int(rows.size()) * g.detail_row_height};
-        const auto grid = b.table(inner, 2, b.widths({34, 66}), unsigned(rows.size()), {0, 1, 0, none});
-        const auto font = small_font;
-        const int per_char = 7;
+        const ScreenRect inner{g.panel.left + 12, g.panel.top + 8, g.panel.right - 12, g.panel.top + 8 + int(rows.size()) * g.detail_row_height};
+        const unsigned label_share = unsigned(std::clamp(g.detail_label * 100 / std::max(1, inner.width()), 10, 60));
+        const auto grid = b.table(inner, 2, b.widths({label_share, 100 - label_share}), unsigned(rows.size()), {0, 1, 0, none});
         for (std::size_t i = 0; i < rows.size(); ++i) {
-            b.cell(grid, 0, unsigned(i), rows[i].label, b.plain, 0, 1, font, 2);
-            b.cell(grid, 1, unsigned(i), fit(rows[i].value, inner.width() * 66 / 100, per_char), b.marked, 0, 1, font, 2);
+            b.cell(grid, 0, unsigned(i), fit(rows[i].label, g.detail_label - 8, 7), b.plain, 0, 1, small_font, 2);
+            b.cell(grid, 1, unsigned(i), fit(rows[i].value, inner.width() - g.detail_label - 8, 7), b.marked, 0, 1, small_font, 2);
         }
     }
 
@@ -340,17 +433,16 @@ void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInpu
     if (table_id != -1) call(c, select_row, {controls + std::uint32_t(table_id) * 0xbf0 + 4, row});
     call(c, set_history_value, {in.screens, 15, std::uint32_t(table_id), 0});
 
-    // Cancel apart, and the primary button at the panel's foot (the footer in compact mode).
-    const auto word = [&](const char* Captions::* member) { 
+    // Cancel, then the primary button: the kit's button row, right-aligned to the dialog in the footer band.
+    const auto word = [&](const char* Captions::* member) {
         const auto language = c.u8(c.r(2) - 0x35ac);
         return std::string(captions[language < captions.size() ? language : 0].*member);
     };
-    const auto cancel_grid = b.table(g.cancel, 1, 0, 1, {0, 1, 0, none});
+    const auto row_grid = b.table(g.buttons, 2, 0, 1, {0, 1, 0, none});
     call(c, localized_text, {in.label, in.pool + text::cancel});
     stack(c, f, {c.u16(b.plain), in.label, 3, 0});
-    call(c, add_button, {in.screens, cancel_grid, 0, 0, 0x30, c.u16(b.folder_colour), 0xc, 3});
-    const auto primary_grid = b.table(g.primary, 1, 0, 1, {0, 1, 0, none});
-    b.button(primary_grid, 0, 0, word(mode == 1 ? &Captions::save : mode == 2 ? &Captions::erase : &Captions::load), b.plain,
+    call(c, add_button, {in.screens, row_grid, 0, 0, 0x30, c.u16(b.folder_colour), 0xc, 3});
+    b.button(row_grid, 1, 0, word(save_mode ? &Captions::save : delete_mode ? &Captions::erase : &Captions::load), b.plain,
              b.folder_colour, 0x30, 0xc, 3, 4, 0);
 }
 
