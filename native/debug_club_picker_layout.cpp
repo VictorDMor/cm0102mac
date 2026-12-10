@@ -90,4 +90,51 @@ ClubPickerLayout club_picker_layout(GuiCanvas canvas, ClubPickerMetrics m) {
     out.message = cells[4]; out.cancel = row.cell[0]; out.select = row.cell[1];
     return out;
 }
+
+ForcedResultsLayout forced_results_layout(GuiCanvas canvas) {
+    ForcedResultsLayout out;
+    out.background = {0, 0, canvas.width - 1, canvas.height - 1};
+    if (canvas.original()) {
+        out.panel = {110, 50, 789, 549};
+    } else {
+        const ScreenRect area{110, 30, canvas.width - 10, canvas.height - 30};
+        const int width = std::min(area.width(), 1000), height = std::min(area.height(), 900);
+        const int left = area.left + (area.width() - width) / 2, top = area.top + (area.height() - height) / 2;
+        out.panel = {left, top, left + width, top + height};
+    }
+    const auto& p = out.panel;
+    out.title = {p.left + 10, p.top + 10, p.right - 10, p.top + 55};
+    out.add = {p.left + 15, p.top + 65, p.left + 205, p.top + 95};
+    out.count = {p.left + 215, p.top + 65, p.right - 15, p.top + 95};
+    out.hint = {p.left + 20, p.top + 97, p.right - 20, p.top + 120};
+    out.pitch = {p.left + 15, p.top + 125, p.right - 15, p.bottom - 64};
+    out.heading = {p.left + 20, p.top + 127, p.right - 20, p.top + 149};
+    out.body = {p.left + 20, p.top + 151, p.right - 20, p.bottom - 66};
+    out.rows = canvas.original() ? 12u : unsigned(std::clamp(out.body.height() / 24, 1, 30));
+    out.pair_hint = {p.left + 20, p.bottom - 63, p.right - 20, p.bottom - 43};
+    out.footer = {p.left + 15, p.bottom - 40, p.right - 15, p.bottom - 10};
+    const int middle = (out.pitch.top + out.pitch.bottom) / 2;
+    out.empty_title = {p.left + 35, middle - 85, p.right - 35, middle - 50};
+    out.empty_text = {p.left + 35, middle - 40, p.right - 35, middle + 25};
+    out.confirm_question = {p.left + 30, p.top + 130, p.right - 30, p.top + 165};
+    out.confirm_name = {p.left + 30, p.top + 175, p.right - 30, p.top + 220};
+    out.confirm_text = {p.left + 30, p.top + 235, p.right - 30, p.top + 275};
+    const int centre = (p.left + p.right) / 2;
+    out.confirm_yes = {centre - 204, p.top + 300, centre - 14, p.top + 330};
+    out.confirm_no = {centre + 16, p.top + 300, centre + 206, p.top + 330};
+    return out;
+}
+
+std::string_view forced_results_problem(const ForcedResultsLayout& l, GuiCanvas canvas) {
+    const auto inside = [](ScreenRect a, ScreenRect b) { return a.left >= b.left && a.top >= b.top && a.right <= b.right && a.bottom <= b.bottom; };
+    if (l.background != ScreenRect{0, 0, canvas.width - 1, canvas.height - 1}) return "background is not the canvas";
+    if (!canvas.original() && (!inside(l.panel, {110, 10, canvas.width - 10, canvas.height - 10}))) return "panel outside the canvas";
+    for (const auto part : {l.title, l.add, l.count, l.hint, l.pitch, l.heading, l.body, l.pair_hint, l.footer, l.empty_title,
+                            l.empty_text, l.confirm_question, l.confirm_name, l.confirm_text, l.confirm_yes, l.confirm_no})
+        if (part.width() <= 0 || part.height() <= 0 || !inside(part, l.panel)) return "a part outside the panel";
+    if (!inside(l.heading, l.pitch) || !inside(l.body, l.pitch) || l.body.top < l.heading.bottom) return "table outside the pitch";
+    if (l.add.right > l.count.left || l.confirm_yes.right > l.confirm_no.left) return "parts overlap";
+    if (l.rows < 1 || l.rows > 30 || l.body.height() < int(l.rows) * 20) return "rows";
+    return {};
+}
 }

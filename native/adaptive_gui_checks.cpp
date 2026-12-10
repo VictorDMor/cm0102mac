@@ -1265,7 +1265,8 @@ void screens_preference() {
     const auto path = temp.path / "Screens.plist";
     initialize_new_screens(path);
     require(new_screens_enabled() && !std::filesystem::exists(path), "Missing preference must retain the current interface");
-    require(adaptive_screen_enabled(0x103b3c50) && adaptive_screen_enabled(0x103baec0) && !adaptive_screen_enabled(0x1033d030),
+    require(adaptive_screen_enabled(0x103b3c50) && adaptive_screen_enabled(0x103baec0) && !adaptive_screen_enabled(0x10337ca0) &&
+            screen_template(0x1033d030) == ScreenTemplate::god_mode_page,
             "Central screen registration did not respect eligible builders");
     select_new_screens(false); initialize_new_screens(path);
     require(!new_screens_enabled() && !adaptive_screen_enabled(0x103b3c50) && !adaptive_screen_enabled(0x103baec0),

@@ -356,6 +356,8 @@ void lay_out_built_screen(State& s, std::uint32_t display, std::uint32_t builder
     case ScreenTemplate::startup: layout_startup(s, display, layout.canvas); break;
     // Season controls and their layout are applied together after this pass.
     case ScreenTemplate::league_selection: break;
+    // God Mode's pages lay themselves out from the canvas while they build.
+    case ScreenTemplate::god_mode_page: break;
     case ScreenTemplate::load_browser: layout_load_browser(s, display, layout.canvas); break;
     case ScreenTemplate::club_tables:
         switch (adaptive_club_section(s)) {

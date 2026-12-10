@@ -54,7 +54,12 @@ and text bounds (`+0x28/+0x2c`, `+0x30/+0x34`). It then calls AutoGrid's own `me
 There are two other routes. Rewritten C++ builders (`transfer_screens_browser.cpp`, `news_screens_draw.cpp`) call
 `form_tracks` while they build. Host-only screens (God Mode, club picker) compute pure geometry and emit real game
 controls through the original control routines (`match_debugging.cpp`: grid 0x107198c0, cell button 0x107444e0, label
-0x107445a0, text 0x10744390).
+0x107445a0, text 0x10744390). God Mode's navigable pages (Forced Results, history mode 5; the club picker, mode 6) are
+built by the preferences builder 0x1033d030, so that builder maps to `god_mode_page`: available only for those two modes
+(`debugging_page_adaptive`), with no layout pass, because the pages draw from `gui_canvas` themselves. Without it the
+canvas stayed 800x600 and the pages were scaled up. Game Settings (mode 0) and the God Mode switches (mode 4)
+keep the classic canvas, as before. Forced Results (`forced_results_layout`) keeps every classic rectangle at 800x600 and, on a larger canvas,
+centres a panel of up to 1000x900 whose extra height becomes rows (24 px each, at most 30); the page size follows the canvas.
 
 **Inventory.** There are 44 screen layout files; `form_layout`, `screen_layout` and `shortlist_manager_squads_layout`
 (game data, not a screen) are excluded.
@@ -67,7 +72,7 @@ controls through the original control routines (`match_debugging.cpp`: grid 0x10
 | Tabbed profile / multi-tab page | 8 | ~15 | staff_profile (17 KB), match_report (14 KB, 9 live tabs), tabbed_page, club_information, competition_fixtures, league_standings, next_match, nations_and_clubs | `ScreenLayout::anchor`, `DetailsLayout` proportional rows, ad-hoc tracks. The largest and most bespoke |
 | Grid / palette / calendar | 3 (+2) | ~5 | squad_numbers (numbers 1-50), startup and setup choice grids, training schedule. Holiday calendar content is emitted by `holiday_return.cpp`; tactics is its own pilot | Hand arithmetic (squad_numbers) or tracks (startup) |
 | List plus reading pane | 2 (+1) | 3 | news_inbox (`reading_layout`), load_browser; transfer history is built in `transfer_screens_browser.cpp` | Tracks |
-| Host-only modal | 2 | — | debug_options (God Mode), debug_club_picker | Pure geometry over `form_tracks`, named rectangles, `layout_problem` validator with mutants |
+| Host-only modal | 3 | — | debug_options (God Mode), debug_club_picker, forced results | Pure geometry over `form_tracks`, named rectangles, `layout_problem` validator with mutants |
 
 **Why God Mode and the club picker came out well.** Each one is a pure function `layout(GuiCanvas, metrics) -> struct of
 named ScreenRects`, with no guest access. It is built only from Yoga tracks. The panel is clamped to `area` and capped

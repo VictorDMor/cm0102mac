@@ -23,6 +23,8 @@ void select_native_debugging_features(std::uint32_t);
 void append_debugging_sidebar(State&);
 bool dispatch_debugging_sidebar(State&);
 bool build_debugging_options_screen(State&);
+// Whether a preferences-builder page with this history mode is one of God Mode's own pages that follow the canvas.
+bool debugging_page_adaptive(std::uint32_t mode);
 
 // The club picker both Add team and Move to... use: one God Mode page (history mode 6) with a continent and nation
 // stepper, a club-name search, a paged table of clubs and Cancel/Select. Opening pushes the page; the caller returns -4.

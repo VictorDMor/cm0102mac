@@ -329,6 +329,11 @@ ui/tactics-views snapshot).
   - [x] Staff profile Info page on `ui::details` (pixel-identical; declines logged).
   - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the
     load browser and the other screens without fixtures.
+  - [x] God Mode's Forced Results and club picker pages were drawn at 800x600 and scaled up (Victor's screenshot,
+    2026-12-10): their builder 0x1033d030 had no template. Now `god_mode_page` for history modes 5 and 6; Forced Results
+    has its own geometry (`forced_results_layout`, classic rectangles at 800x600, rows follow the height).
+  - [x] Xcode update (macOS 27 SDK): AVAudioEngine `connect:to:format:` deprecated -> `connect:to:format:error:`; clang now
+    errors on out-of-order designated initializers (2 production files, 10 check files fixed).
 
 ## New Screens: the screens still classic, in parallel (Victor, 2026-11-28: "quais telas faltam... vamos redesenhando em paralelo")
 

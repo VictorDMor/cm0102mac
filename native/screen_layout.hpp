@@ -14,10 +14,13 @@ struct ScreenRect {
 };
 enum class LayoutAxis { fixed, stretch, trailing, centered };
 enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, latest_scores, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers,
-    setup_choices, setup_name, setup_list };
+    setup_choices, setup_name, setup_list, god_mode_page };
 constexpr ScreenTemplate screen_template(std::uint32_t builder) {
     switch (builder) {
     case 0x10334550: return ScreenTemplate::startup;
+    // The preferences builder also builds God Mode's own navigable pages (Forced Results, the club picker); they draw
+    // from the canvas themselves. The preferences modal stays classic (modal groups keep 800x600).
+    case 0x1033d030: return ScreenTemplate::god_mode_page;
     // SETUP.CPP's New Game screens: Select Start Season and Network Play (a list of choices), Enter Name, Select Nationality and Select
     // Team (tables), Enter Password (the text entry dialog). Enter Network Game Name (0x10337ca0) and Select Network Game (0x10338370)
     // open the network session while they build, so they keep the classic geometry.

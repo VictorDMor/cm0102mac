@@ -6,6 +6,7 @@
 #include "screen_layout.hpp"
 #include "transfer_screens_adapter.hpp"
 #include "club_control.hpp"
+#include "match_debugging.hpp"
 #include <algorithm>
 #include <vector>
 
@@ -217,6 +218,10 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
     case ScreenTemplate::setup_list:
         // New Game setup comes before a career exists; the layouts read no record, and a network session never gets here.
         return true;
+    case ScreenTemplate::god_mode_page:
+        // Only the non-modal pages God Mode pushes (Forced Results, the club picker); the options modal never reaches
+        // here, and the preferences screen itself is modal.
+        return debugging_page_adaptive(value(1));
     case ScreenTemplate::credits:
     case ScreenTemplate::web_sites:
         // Plain text pages of the Game menu, also reached from the start menu before any career exists.

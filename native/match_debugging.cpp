@@ -322,7 +322,6 @@ void build_club_picker(State&);
 void dispatch_club_picker(State&, std::uint32_t control, unsigned action);
 constexpr unsigned options_previous_action = 30060, options_next_action = 30061, options_all_on_action = 30062;
 constexpr unsigned all_off_action = 39;  // the original options reset control: the modal's "All Off"
-constexpr unsigned clubs_per_page = 12;
 std::optional<std::uint32_t> pending_features;
 unsigned options_page = 0;
 // The Debugging Options screen groups its switches by what they act on, in this order.
@@ -404,18 +403,21 @@ std::vector<std::uint32_t> displayed_fixtures(const State& s, std::uint32_t grou
     return fixtures;
 }
 
-void draw_debugging_panel(GuestCall& call, std::uint32_t ui, std::uint32_t page,
-                          std::uint32_t left, std::uint32_t right, std::uint32_t title_color,
-                          std::uint32_t title_ink, std::string_view title) {
+// The dimming grid over the canvas, the panel and its title.
+void draw_debugging_panel(GuestCall& call, std::uint32_t ui, std::uint32_t page, const ForcedResultsLayout& layout,
+                          std::uint32_t title_color, std::uint32_t title_ink, std::string_view title) {
+    const auto u = [](int v) { return std::uint32_t(v); };
     call.call(0x10712e60, {0});
     call.args({0, 2, 0, 0xffffffffu});
-    call.call(0x107198c0, {page, 0, 0, 799, 599, 1, 0, 1});
+    call.call(0x107198c0, {page, 0, 0, u(layout.background.right), u(layout.background.bottom), 1, 0, 1});
     const auto panel_color = call.call(0x1076bb20, {0, 0x38, 0, 0});
     call.args({0, 0x30, panel_color, 0xffffffffu});
-    call.call(0x107198c0, {page, left, 50, right, 549, 1, 0, 1});
+    call.call(0x107198c0, {page, u(layout.panel.left), u(layout.panel.top), u(layout.panel.right), u(layout.panel.bottom), 1, 0, 1});
     call.args({4, title_ink, call.text(title)});
-    call.call(0x10744390, {ui, left + 10, 60, right - 10, 105, 0x30, title_color, 12});
+    call.call(0x10744390, {ui, u(layout.title.left), u(layout.title.top), u(layout.title.right), u(layout.title.bottom), 0x30, title_color, 12});
 }
+// The rows a page of Forced Results shows at the current canvas.
+unsigned forced_results_rows(State& s) { return forced_results_layout(gui_canvas(s)).rows; }
 
 void close_debugging_modal(State& s) {
     GuestCall call(s);
@@ -450,48 +452,52 @@ void build_club_results(State& s) {
     const bool portuguese = s.memory.read<1>(toc - 0x35ac) == 9;
     const auto color = [&](unsigned offset) { return std::uint32_t(s.memory.read<2>(s.memory.read<4>(toc - offset))); };
     const auto text = [&](DebugText label) { return debug_text(s, label); };
-    draw_debugging_panel(call, ui, page, 110, 789, color(0x7bd4), color(0x7bc8), text(DebugText::forced_clubs));
+    const auto layout = forced_results_layout(gui_canvas(s));
+    const auto clubs_per_page = layout.rows;
+    const auto u = [](int v) { return std::uint32_t(v); };
+    draw_debugging_panel(call, ui, page, layout, color(0x7bd4), color(0x7bc8), text(DebugText::forced_clubs));
     call.call(0x1073ede0, {ui, call.text(text(DebugText::forced_clubs))});
-    const auto label = [&](unsigned left, unsigned top, unsigned right, unsigned bottom,
-                           std::string_view value, unsigned font = 2) {
+    const auto label = [&](ScreenRect r, std::string_view value, unsigned font = 2) {
         call.args({font, color(0x7bc8), call.text(value)});
-        call.call(0x10744390, {ui, left, top, right, bottom, 1, 0, 12});
+        call.call(0x10744390, {ui, u(r.left), u(r.top), u(r.right), u(r.bottom), 1, 0, 12});
     };
-    const auto button = [&](unsigned left, unsigned top, unsigned right, std::string_view value,
-                            unsigned action) {
+    const auto button = [&](ScreenRect r, std::string_view value, unsigned action) {
         call.args({1, color(0x7bc8), call.text(value), action, 0});
-        call.call(0x10744430, {ui, left, top, right, top + 30, 0x30, color(0x7bc4), 12});
+        call.call(0x10744430, {ui, u(r.left), u(r.top), u(r.right), u(r.bottom), 0x30, color(0x7bc4), 12});
+    };
+    const auto grid_at = [&](ScreenRect r, unsigned columns, unsigned rows) {
+        call.args({0, 1, 0, 0xffffffffu});
+        return call.call(0x107198c0, {page, u(r.left), u(r.top), u(r.right), u(r.bottom), columns, call.stack + 0xc0, rows});
     };
     if (choices.confirm_removal) {
         const auto name = result_club_name(s, call, *choices.confirm_removal);
-        label(140, 180, 759, 215, portuguese ? "Remover este time da lista?" : "Remove this team from the list?", 4);
-        label(140, 225, 759, 270, name, 4);
-        label(140, 285, 759, 325, portuguese ? "O resultado deste time deixar\341 de ser for\347ado por esta regra."
+        label(layout.confirm_question, portuguese ? "Remover este time da lista?" : "Remove this team from the list?", 4);
+        label(layout.confirm_name, name, 4);
+        label(layout.confirm_text, portuguese ? "O resultado deste time deixar\341 de ser for\347ado por esta regra."
             : "This team's results will no longer be forced by this rule.");
-        button(245, 350, 435, text(DebugText::remove), club_yes_action);
+        button(layout.confirm_yes, text(DebugText::remove), club_yes_action);
         // Use the original Cancel translation, including languages other than Portuguese.
         const auto pool = std::uint32_t(s.memory.read<4>(toc - 0x4e18));
         const auto buffer = std::uint32_t(s.memory.read<4>(toc - 0x7bb8));
         call.call(0x10727890, {buffer, pool + 0x544});
-        button(465, 350, 655, original_text(s, buffer), club_no_action);
+        button(layout.confirm_no, original_text(s, buffer), club_no_action);
         return;
     }
     call.call(0x102a1070, {4, 0});
-    button(125, 115, 315, portuguese ? "Adicionar time" : "Add team", add_club_action);
+    button(layout.add, portuguese ? "Adicionar time" : "Add team", add_club_action);
     const unsigned count = unsigned(choices.clubs.size());
     const unsigned pages = std::max(1u, (count + clubs_per_page - 1) / clubs_per_page);
     choices.club_page = std::min(choices.club_page, pages - 1);
     const unsigned begin = choices.club_page * clubs_per_page, end = std::min(count, begin + clubs_per_page);
     const auto range = pages > 1 ? std::to_string(begin + 1) +
         (begin + 1 == end ? "" : "-" + std::to_string(end)) + (portuguese ? " de " : " of ") : "";
-    label(325, 115, 774, 145, range + std::to_string(count) +
+    label(layout.count, range + std::to_string(count) +
         (portuguese ? (count == 1 ? " time" : " times") : (count == 1 ? " team" : " teams")));
-    label(130, 147, 769, 170, portuguese ? "Escolha o resultado de cada time. As altera\347\365es valem na hora."
+    label(layout.hint, portuguese ? "Escolha o resultado de cada time. As altera\347\365es valem na hora."
         : "Choose each team's result. Changes apply immediately.");
     // Stable footer positions, explicit page count and inert unavailable arrows.
     s.memory.copy_in(call.stack + 0xc0, std::vector<std::uint8_t>{22, 30, 24, 24});
-    call.args({0, 1, 0, 0xffffffffu});
-    const auto footer = call.call(0x107198c0, {page, 125, 509, 774, 539, 4, call.stack + 0xc0, 1});
+    const auto footer = grid_at(layout.footer, 4, 1);
     const auto muted = call.call(0x1076bb20, {0x80, 0x80, 0x80, 0});
     const auto footer_button = [&](unsigned column, DebugText value, unsigned action, bool enabled) {
         call.args({enabled ? color(0x7bc8) : muted, call.text(text(value)), enabled ? action : 0, 0});
@@ -507,19 +513,18 @@ void build_club_results(State& s) {
     footer_button(3, DebugText::next, club_next_action, choices.club_page + 1 < pages);
     s.wr<8>(0x4010, float_bits<8>(float_value<4>(s.memory.read<4>(s.memory.read<4>(toc - 0x4ec4)))));
     call.args({1, footer});
-    call.call(0x103cbb30, {125, 175, 774, 485, call.stack + 0xd0,
+    call.call(0x103cbb30, {u(layout.pitch.left), u(layout.pitch.top), u(layout.pitch.right), u(layout.pitch.bottom), call.stack + 0xd0,
         call.stack + 0xd4, call.stack + 0xd8, call.stack + 0xdc});
     if (!count) {
-        label(145, 245, 754, 280, portuguese ? "Nenhum time adicionado" : "No teams added", 4);
-        label(145, 290, 754, 355, portuguese
+        label(layout.empty_title, portuguese ? "Nenhum time adicionado" : "No teams added", 4);
+        label(layout.empty_text, portuguese
             ? "Clique em Adicionar time, abra o clube desejado e escolha For\347ar Resultados."
             : "Click Add team, open a club and choose Force Results.");
         return;
     }
     // Heading and body share column boundaries. Names are labels, not inert links.
     s.memory.copy_in(call.stack + 0xc0, std::vector<std::uint8_t>{44, 42, 14});
-    call.args({0, 1, 0, 0xffffffffu});
-    const auto heading = call.call(0x107198c0, {page, 130, 177, 769, 199, 3, call.stack + 0xc0, 1});
+    const auto heading = grid_at(layout.heading, 3, 1);
     const std::array headings{portuguese ? "Time" : "Team", portuguese ? "Resultado for\347ado" : "Forced result",
         portuguese ? "A\347\343o" : "Action"};
     for (unsigned column = 0; column < headings.size(); ++column) {
@@ -527,8 +532,7 @@ void build_club_results(State& s) {
         call.call(0x107445a0, {ui, heading, column, 0, 1, 0, 12, 2});
     }
     s.memory.copy_in(call.stack + 0xc0, std::vector<std::uint8_t>{44, 14, 14, 14, 14});
-    call.args({0, 1, 0, 0xffffffffu});
-    const auto grid = call.call(0x107198c0, {page, 130, 201, 769, 483, 5, call.stack + 0xc0, clubs_per_page});
+    const auto grid = grid_at(layout.body, 5, clubs_per_page);
     const auto available_ink = call.call(0x1076bb20, {0, 0xc0, 0, 0});
     for (unsigned i = begin; i < end; ++i) {
         const auto& rule = choices.clubs[i];
@@ -546,7 +550,7 @@ void build_club_results(State& s) {
         call.args({color(0x7bc8), call.text(text(DebugText::remove)), remove_club_action, rule.club});
         call.call(0x107444e0, {ui, grid, 4, row, 0x30, color(0x7bc4), 12, 2});
     }
-    label(130, 486, 769, 506, text(DebugText::club_rule_pair_hint));
+    label(layout.pair_hint, text(DebugText::club_rule_pair_hint));
 }
 
 bool dispatch_club_results(State& s, std::uint32_t control, unsigned action) {
@@ -577,7 +581,8 @@ bool dispatch_club_results(State& s, std::uint32_t control, unsigned action) {
         set_debug_club_result(s, s.memory.read<4>(control + 0x48), ForcedClubResult(action - club_result_action));
     } else if (action == club_prev_action && choices.club_page) --choices.club_page;
     else if (action == club_next_action) {
-        const auto pages = std::max(1u, (unsigned(choices.clubs.size()) + clubs_per_page - 1) / clubs_per_page);
+        const auto rows = forced_results_rows(s);
+        const auto pages = std::max(1u, (unsigned(choices.clubs.size()) + rows - 1) / rows);
         if (choices.club_page + 1 < pages) ++choices.club_page;
     }
     else if (action == club_back_action) {
@@ -643,6 +648,10 @@ bool dispatch_debugging_sidebar(State& s) {
     }
     s.wr<4>(12, std::uint32_t(-11)); s.pc = s.r<4>(4128);
     return true;
+}
+
+bool debugging_page_adaptive(std::uint32_t mode) {
+    return native_debugging_available() && (mode == club_results_mode || mode == picker_mode);
 }
 
 bool build_debugging_options_screen(State& s) {
@@ -1441,7 +1450,7 @@ bool dispatch_best_xi_control(State& s) {
             if (accepted) {
                 choices.choosing_club = false;
                 choices.club_page = unsigned(std::ranges::find(choices.clubs, club, &ClubResultRule::club) -
-                    choices.clubs.begin()) / clubs_per_page;
+                    choices.clubs.begin()) / forced_results_rows(s);
                 open_club_results(s);
             }
         }
@@ -2250,7 +2259,7 @@ void dispatch_club_picker(State& s, std::uint32_t control, unsigned action) {
                     auto& choices = match_result_debugging(s);
                     if (add_debug_result_club(s, picker.selected)) {
                         choices.club_page = unsigned(std::ranges::find(choices.clubs, picker.selected, &ClubResultRule::club) -
-                            choices.clubs.begin()) / clubs_per_page;
+                            choices.clubs.begin()) / forced_results_rows(s);
                         picker = {};
                         result = -2;
                     }

@@ -241,7 +241,31 @@ void sweep() {
                 picker.cancel.width() == picker.select.width() && picker.cancel.width() >= ui::token::button_floor &&
                 picker.cancel.width() <= ui::token::button_max && picker.cancel.right == picker.select.left, "club picker footer is the kit's row at " + at);
         if (size.width >= 960 + 130) require(picker.cancel.width() == 150, "the wide picker's buttons are 150 wide at " + at);
+        // Forced Results: sound at every size, the classic rectangles at 800x600, more rows when there is height.
+        const auto forced = forced_results_layout(size);
+        require(forced_results_problem(forced, size).empty(), "Forced Results at " + at + ": " + std::string(forced_results_problem(forced, size)));
+        if (size.original())
+            require(forced.panel == ScreenRect{110, 50, 789, 549} && forced.add == ScreenRect{125, 115, 315, 145} &&
+                    forced.count == ScreenRect{325, 115, 774, 145} && forced.hint == ScreenRect{130, 147, 769, 170} &&
+                    forced.pitch == ScreenRect{125, 175, 774, 485} && forced.heading == ScreenRect{130, 177, 769, 199} &&
+                    forced.body == ScreenRect{130, 201, 769, 483} && forced.pair_hint == ScreenRect{130, 486, 769, 506} &&
+                    forced.footer == ScreenRect{125, 509, 774, 539} && forced.title == ScreenRect{120, 60, 779, 105} &&
+                    forced.empty_title == ScreenRect{145, 245, 754, 280} && forced.empty_text == ScreenRect{145, 290, 754, 355} &&
+                    forced.confirm_question == ScreenRect{140, 180, 759, 215} && forced.confirm_name == ScreenRect{140, 225, 759, 270} &&
+                    forced.confirm_text == ScreenRect{140, 285, 759, 325} && forced.confirm_yes == ScreenRect{245, 350, 435, 380} &&
+                    forced.confirm_no == ScreenRect{465, 350, 655, 380} && forced.rows == 12, "Forced Results keeps its classic rectangles");
+        if (size.height >= 900) require(forced.rows > 12, "Forced Results gains rows at " + at);
     }
+    // The Forced Results check fails when the layout is wrong.
+    const GuiCanvas wide{1920, 1080};
+    auto forced = forced_results_layout(wide);
+    require(forced_results_problem(forced, wide).empty(), "unmutated Forced Results");
+    auto outside = forced; outside.footer.right = forced.panel.right + 30;
+    require(!forced_results_problem(outside, wide).empty(), "Forced Results footer outside the panel accepted");
+    auto crowded = forced; crowded.rows = 40;
+    require(!forced_results_problem(crowded, wide).empty(), "Forced Results with 40 rows accepted");
+    auto overlap = forced; overlap.add.right = forced.count.left + 10;
+    require(!forced_results_problem(overlap, wide).empty(), "Forced Results Add over the count accepted");
 }
 
 void mutants() {
