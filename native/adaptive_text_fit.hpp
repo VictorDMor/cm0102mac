@@ -30,8 +30,9 @@ namespace text_fit {
 // a screen (builder), a grid (-2: any), a column (-1: any) and a text prefix ("": any).
 struct Known { std::uint32_t builder; int owner; int column; const char* prefix; const char* why; };
 inline constexpr Known known_findings[] = {
-    {0x1031af20, 29, 7, "", "search: a club column 1 px short at 1280x900 (\"Milan\" loses its last letter)"},
-    {0x10096c60, 4, 2, "", "contract: the bonus label column 10 px short at 801x601"},
+    // The original's, not the layout's: rich-text link controls keep the builder's measured widths, and the layout moves
+    // both their edges by the same amount (apply_recipe's report links, ScreenLayout::centered_text).
+    {0x1031af20, 29, 7, "", "search report: a club link keeps the builder's width (39 px for \"Milan\"'s 40); moved only"},
     // One finding: the negotiation dialogs' rows (the loan terms, the confirmations) are 17-18 px under font 3's 21 px lines
     // at 600 px heights (801x601, 1440x600); 20 at 800x600.
     {0x1042ca40, -2, -1, "", "negotiation dialogs: rows of 17-18 px under font 3's 21 px lines at 600 px heights"},
@@ -39,8 +40,7 @@ inline constexpr Known known_findings[] = {
     {0x1041eb10, -2, -1, "", "negotiation dialogs: rows of 17-18 px under font 3's 21 px lines at 600 px heights"},
     {0x1042efa0, -2, -1, "", "negotiation dialogs: rows of 17-18 px under font 3's 21 px lines at 600 px heights"},
     {0x1001e2b0, 25, 0, "  Manuten", "club information: the facilities column 5 px short at 800x900"},
-    {0x1001e2b0, 25, 0, "Mineir", "next match: rich-text link spans keep the builder's widths (21, 51 px; the layout moves them "
-                                  "only); not shown at 800x600, so not proved the original's"},
+    {0x1001e2b0, 25, 0, "Mineir", "next match: rich-text link spans keep the builder's widths (21, 51 px); moved only"},
 };
 
 struct Key {

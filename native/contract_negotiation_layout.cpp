@@ -52,7 +52,9 @@ void layout_contract_negotiation(State& s, std::uint32_t display, GuiCanvas canv
                      (amounts>=0 && c.i32(screen.grid(amounts)+0x14)+1>int(rows)))?22:0;
     auto field_space=body; field_space.right-=gutter;
     const std::array<FormTrack,7> basic{{{32},{335-gutter,1},{32},{168},{32},{32},{32}}};
-    const std::array<FormTrack,9> detailed{{{32},{18},{236-gutter,1},{32},{144},{32},{32},{16},{128}}};
+    // The detailed tab's gutter comes out of the last column (128 holds the original's 102 with room to spare), not out of
+    // the clause labels: their column stays 236, which the original's longest label (222 px) needs.
+    const std::array<FormTrack,9> detailed{{{32},{18},{236,1},{32},{144},{32},{32},{16},{128-gutter}}};
     const auto tracks=tab==1?form_tracks(field_space,basic,true):form_tracks(field_space,detailed,true);
     // The kit's row in the canvas's bottom band, right-aligned to the fields.
     const auto row=ui::buttons({body.left,canvas.height-ui::token::inset-ui::token::button_height,body.right,canvas.height-ui::token::inset},
