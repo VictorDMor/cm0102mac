@@ -35,12 +35,11 @@ void startup_builder(const char* path) {
         s.platform=std::make_shared<NativePlatform>(temp.path/"game",temp.path/"user",AudioMode::offline,EventMode::isolated);
         const auto scratch=allocate(s,32,true); world(s,scratch,scratch+16);
         require(s.platform->resize_gui_canvas(s,{801,601}) && s.platform->resize_gui_canvas(s,canvas),"Startup canvas allocation");
-        // One case with a save in the start screen's save folder (data_folder_path, as its Load): the Continue card.
+        // One case with a save in the folder Retomar's Load lists (the preferences record + 0xc): the Continue card.
         // The benchmark save is linked, not copied; only its summary is read.
         std::filesystem::path linked;
         if (rebuild && canvas==GuiCanvas{1440,900}) {
-            const auto strings=c.toc(-0x4e18);
-            const auto folder=invoke(0x10746280,{strings+2,strings+0x130});
+            const auto folder=c.u32(c.toc(-0x7ac8))+0xc;   // the preferences' folder, as Retomar's Load lists
             std::string guest; for (unsigned k=0;k<255 && c.u8(folder+k);++k) guest+=char(c.u8(folder+k));
             const auto host=s.platform->guest_file_path(guest);
             require(host.has_value(),"Startup save folder has no host path");

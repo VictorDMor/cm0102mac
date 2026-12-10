@@ -16,7 +16,7 @@ namespace cm::aot::start_screen {
 namespace {
 constexpr std::uint32_t game_toc = 0x108bba90;
 constexpr std::uint32_t startup_builder = 0x10334550, startup_handler = 0x10334940, file_handler = 0x100ee9d0;
-constexpr std::uint32_t add_label = 0x10744390, add_button = 0x10744430, short_date = 0x107168a0, data_folder_path = 0x10746280;
+constexpr std::uint32_t add_label = 0x10744390, add_button = 0x10744430, short_date = 0x107168a0;
 
 // Words the game's pool lacks (Windows-1252, the controls' encoding), by the language byte at TOC-0x35ac.
 struct Words { const char *play, *manage, *extras, *resume, *saved; };
@@ -65,19 +65,21 @@ struct Pending {
 } pending;
 std::optional<Newest> newest;   // found by prepare_continue (the layout pass), used by the additions of the same build
 
+// A label (add_label, style 2: the medium left-aligned text of the save browser's details) or a button drawn as the
+// original choices are (flags 0x22, style 3: large, centred).
 std::int16_t make(guest::Cpu& c, ScreenRect box, const std::string& text, bool button, std::uint32_t colour, unsigned font) {
     const auto manager = c.toc(-0x7bb0);
     const auto at = c.sp() + 0x100;
     const auto bytes = text.substr(0, 240);
     for (std::size_t i = 0; i <= bytes.size(); ++i) c.put8(at + std::uint32_t(i), i == bytes.size() ? 0 : std::uint8_t(bytes[i]));
-    c.put32(c.sp() + 0x38, 1);
+    c.put32(c.sp() + 0x38, button ? 3 : 2);
     c.put32(c.sp() + 0x3c, colour);
     c.put32(c.sp() + 0x40, at);
     c.put32(c.sp() + 0x44, button ? 0x7101 : 0);
     c.put32(c.sp() + 0x48, 0);
     unsigned reg = 3;
     for (const auto value : {manager, unsigned(box.left), unsigned(box.top), unsigned(box.right), unsigned(box.bottom),
-                             button ? 0x30u : 1u, button ? unsigned(c.u16(c.toc(-0x7bc4))) : 0u, font})
+                             button ? 0x22u : 1u, button ? unsigned(c.u16(c.toc(-0x7bc4))) : 0u, font})
         c.set(reg++, value);
     c.call(button ? add_button : add_label, 0xfffffff0);
     return std::int16_t(c.r(3));
@@ -166,15 +168,12 @@ unsigned choice_at(int column, int row) {
 std::optional<Newest> newest_save(State& s) {
     if (!s.platform) return std::nullopt;
     guest::Cpu c(s);
-    // The folder the start screen's Load lists: the handler copies data_folder_path(strings + 2, strings + 0x130) into
-    // its folder (0x10334e64); here only the routine's result is read. The caller holds a GuiGuestScope.
-    const auto strings = c.toc(-0x4e18);
-    if (!strings) return std::nullopt;
-    c.set(3, strings + 2);
-    c.set(4, strings + 0x130);
-    c.call(data_folder_path, 0xfffffff0);
-    const auto folder_address = c.r(3);
-    if (!folder_address) return std::nullopt;
+    // The folder Retomar Jogo Gravado's Load lists: the preferences record's folder (the handler passes record + 0xc,
+    // 0x10334f40-0x10334fa4; the record is the word at the preferences slot, TOC-0x7ac8).
+    const auto preferences = c.toc(-0x7ac8);
+    const auto record = preferences ? c.u32(preferences) : 0;
+    if (!record) return std::nullopt;
+    const auto folder_address = record + 0xc;
     std::string folder;
     for (unsigned i = 0; i < 255 && s.memory.read<1>(folder_address + i); ++i) folder += char(s.memory.read<1>(folder_address + i));
     if (folder.empty()) return std::nullopt;
@@ -218,7 +217,7 @@ void start_screen_after_build(State& s, std::uint32_t builder) {
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);
     const auto ink = c.u16(c.toc(-0x7bc8)), highlight = c.u16(c.toc(-0x7bd0));
-    for (unsigned i = 0; i < 3; ++i) make(c, g.labels[i], i == 0 ? w.play : i == 1 ? w.manage : w.extras, false, highlight, 12);
+    for (unsigned i = 0; i < 3; ++i) make(c, g.labels[i], i == 0 ? w.play : i == 1 ? w.manage : w.extras, false, highlight, 1);
     if (!newest || g.continue_card.width() <= 0) return;
     // The card: "Continue", the save's name and club, its game date and when it was saved.
     const auto summary = save_catalog::cached_summary(newest->path);

@@ -358,25 +358,29 @@ struct Builder {
     explicit Builder(State& state) : s(state), c(state), manager(c.toc(-0x7bb0)), display(c.u32(manager + 0x24)),
         ink(c.u16(c.toc(-0x7bc8))), background(c.u16(c.toc(-0x7bc4))), highlight(c.u16(c.toc(-0x7bd0))), lang(language(state)) {}
 
-    std::int16_t make(ScreenRect box, const std::string& text, bool button, bool enabled, std::uint32_t colour) {
+    // `look`: 0 for the editor's own controls; else the (flags, style) of an enabled button, as the New Screens start
+    // screen draws its choices (0x22, 3).
+    std::int16_t make(ScreenRect box, const std::string& text, bool button, bool enabled, std::uint32_t colour,
+                      std::pair<unsigned, unsigned> look = {0, 0}) {
         const auto at = c.sp() + 0x100;
         const auto bytes = text.substr(0, 200);
         for (std::size_t i = 0; i <= bytes.size(); ++i) c.put8(at + std::uint32_t(i), i == bytes.size() ? 0 : std::uint8_t(bytes[i]));
-        c.put32(c.sp() + 0x38, 1);
+        c.put32(c.sp() + 0x38, look.first ? look.second : 1);
         c.put32(c.sp() + 0x3c, colour);
         c.put32(c.sp() + 0x40, at);
         c.put32(c.sp() + 0x44, button ? 0x7100 : 0);
         c.put32(c.sp() + 0x48, 0);
         unsigned reg = 3;
         for (const auto value : {manager, unsigned(box.left), unsigned(box.top), unsigned(box.right), unsigned(box.bottom),
-                                 button ? (enabled ? 0x30u : 0x830u) : 1u, button ? background : 0u, 12u})
+                                 button ? (look.first ? look.first : enabled ? 0x30u : 0x830u) : 1u, button ? background : 0u, 12u})
             c.set(reg++, value);
         c.call(button ? 0x10744430 : 0x10744390, 0xfffffff0);
         return std::int16_t(c.r(3));
     }
     void label(ScreenRect box, const std::string& text, bool marked = false) { make(box, text, false, true, marked ? highlight : ink); }
-    void button(ScreenRect box, const std::string& text, std::optional<Action> action, bool marked = false) {
-        const auto index = make(box, text, true, action.has_value(), marked ? highlight : ink);
+    void button(ScreenRect box, const std::string& text, std::optional<Action> action, bool marked = false,
+                std::pair<unsigned, unsigned> look = {0, 0}) {
+        const auto index = make(box, text, true, action.has_value(), marked ? highlight : ink, look);
         if (action && index >= 0) editor.actions[index] = *action;
     }
     std::string tr(T text) const { return game_text(editor_text(lang, text)); }
@@ -623,9 +627,9 @@ void build_start_button(Builder& b) {
                      content.left + (content.width() - std::min(1120, content.width())) / 2 + width, canvas.height - 10};
     // The New Screens start screen: its slot among the Manage choices (start_screen.hpp; the side column does not
     // depend on the Continue card).
-    if (!canvas.original() && adaptive_screen_available(b.s, startup_builder))
-        box = start_screen::geometry(canvas, false).buttons[start_screen::editor_slot];
-    b.button(box, b.tr(T::window_title), Action{Action::Kind::open});
+    const bool start = !canvas.original() && adaptive_screen_available(b.s, startup_builder);
+    if (start) box = start_screen::geometry(canvas, false).buttons[start_screen::editor_slot];
+    b.button(box, b.tr(T::window_title), Action{Action::Kind::open}, false, start ? std::pair{0x22u, 3u} : std::pair{0u, 0u});
 }
 
 // As the season selector: only the local start screen, never a network session or a running career.
