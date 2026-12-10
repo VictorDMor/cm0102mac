@@ -26,10 +26,10 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   the cell, not the text (taller canvases show other rows; table rows are 20 px under font 3's 21 px lines): a label that
   would fit its cell's smallest 800x600 box must fit its box after the layout, in width, and in height with the 2 px of
   overhang the original's tables have. The cell is keyed by builder, grid count (one builder makes the club screen's five
-  sections), grid, the grid's column count and column; a label whose cell was never shown at 800x600 is counted, not
+  sections), grid, the grid's column count, whether it scrolls (AutoGrid's 22 px gutter) and column; a label whose cell was never shown at 800x600 is counted, not
   judged. Width is the game's 0x1076d1e0, height 0x1076d470. Publishing leaks a few guest blocks per pass in the checker
-  (the game's object storage sub-allocates, so the heap's books cannot be rolled back with the table). Known findings are
-  listed in the header and reported on every run; `adaptive_gui_text_fit_mutant` narrows every cell to a third and must
+  (the game's object storage sub-allocates, so the heap's books cannot be rolled back with the table). Known findings (two,
+  both the original's own link widths) are listed in the header and reported on every run; `adaptive_gui_text_fit_mutant` narrows every cell to a third and must
   be refused.
 - Not done from section 2: a binding/decline pass for the two recipe screens (club tables, search) (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented

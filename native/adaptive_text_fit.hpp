@@ -12,8 +12,8 @@
 // check compares). A label is cut when a line is wider than its box, or overflows it when its lines are taller than the box.
 // The original cuts some labels itself (narrow columns, and table rows of 20 px under a 21 px font), and a taller canvas
 // shows rows the classic one did not, so the reference is the cell, not the text: the smallest box of the label's screen
-// (builder, grid count: one builder makes the club screen's five sections), grid, grid's column count and column at
-// 800x600. A label that would fit that box must fit its box after the layout, in width and in height (2 px of overhang
+// (builder, grid count: one builder makes the club screen's five sections), grid, grid's column count, whether it scrolls
+// (AutoGrid's 22 px gutter) and column at 800x600. A label that would fit that box must fit its box after the layout, in width and in height (2 px of overhang
 // allowed, as the original's tables have). A label whose cell the check never showed at 800x600 is counted, not judged.
 //
 // The cells get their rectangles when AutoGrid publishes (0x10714110, after its measure 0x10714630); the hook publishes
@@ -33,14 +33,14 @@ inline constexpr Known known_findings[] = {
     // The original's, not the layout's: rich-text link controls keep the builder's measured widths, and the layout moves
     // both their edges by the same amount (apply_recipe's report links, ScreenLayout::centered_text).
     {0x1031af20, 29, 7, "", "search report: a club link keeps the builder's width (39 px for \"Milan\"'s 40); moved only"},
-    {0x1001e2b0, 25, 0, "  Manuten", "club information: the facilities column 5 px short at 800x900"},
     {0x1001e2b0, 25, 0, "Mineir", "next match: rich-text link spans keep the builder's widths (21, 51 px); moved only"},
 };
 
 struct Key {
     // One builder can make several screens (the club screen's five sections): the grid count and the owner's column count
     // tell them apart.
-    std::uint32_t builder; unsigned grids; int owner; unsigned columns; std::uint32_t column;
+    // A grid that scrolls gives its columns 22 px less (AutoGrid's gutter): a different cell.
+    std::uint32_t builder; unsigned grids; int owner; unsigned columns; bool scrolls; std::uint32_t column;
     auto operator<=>(const Key&) const = default;
 };
 struct Room { int width, height; };
@@ -138,8 +138,11 @@ inline void observe_pass(cm::aot::State& s, std::uint32_t display, std::uint32_t
         const int needed = int(lines.size()) * measure_height(c, font);
         const int owner = c.i16(at + 0x72);
         const unsigned grids = c.u16(display + 0x129da4);
-        const unsigned columns = owner >= 0 && unsigned(owner) < grids ? c.u8(display + 4 + unsigned(owner) * 0xbf0 + 0xbb0) : 0;
-        const Key key{builder, grids, owner, columns, c.u32(at + 0x20)};
+        const bool grid_owned = owner >= 0 && unsigned(owner) < grids;
+        const auto area = display + 4 + unsigned(grid_owned ? owner : 0) * 0xbf0;
+        const unsigned columns = grid_owned ? c.u8(area + 0xbb0) : 0;
+        const bool scrolls = grid_owned && c.i32(area + 0x14) + 1 > int(c.u8(area + 0xbb1));
+        const Key key{builder, grids, owner, columns, scrolls, c.u32(at + 0x20)};
         ++audit.labels;
         if (std::getenv("CM_TEXT_FIT_TRACE") != nullptr) std::cerr << "fit " << hex(builder) << ' ' << canvas.width << 'x' << canvas.height << " i" << i << " g" << key.owner << " c" << key.column << " f" << font << " box " << box.left << ',' << box.top << ',' << box.right << ',' << box.bottom << " w" << widest_width << " h" << needed  << " " << text << '\n';
         if (classic) {

@@ -318,14 +318,14 @@ ui/tactics-views snapshot).
     pass.
   - [x] Text-clipping check (invariant 5; Victor, 2026-12-09: "proceed with the text-clipping check"): every
     adaptive check measures each drawn label against its cell's classic box (`adaptive_text_fit.hpp`); mutant test added.
-  - Text-fit findings (listed as known in `adaptive_text_fit.hpp`; fix, then drop the entry):
-    - [ ] News inbox: the subject column is 519 px at 800x600 but 369-387 at 1280x900, so long headlines are cut.
-    - [ ] Search: a club column 1 px short at 1280x900 ("Milan" loses its last letter).
-    - [ ] Contract: the bonus label column 10 px short at 801x601 ("Prémio por golo marcado").
-    - [ ] Negotiation dialogs (loan terms and the confirmations): rows of 17-18 px under 21 px text at 600 px heights.
-    - [ ] Club information: the facilities column 5 px short at 800x900 ("Manutenção do Campo").
-    - [ ] Next Match: rich-text link spans ("Mineirão", 21 and 51 px) keep the builder's widths; not shown at 800x600, so
-      whether the original cuts them too is not confirmed.
+  - Text-fit findings (2026-12-09, Victor: "proceed"):
+    - [x] News inbox: side by side only from a 1480 canvas, each pane at least the classic 670 (d11626fe).
+    - [x] Contract: the scrollbar gutter comes out of the last column, not the clause labels (9e859daf).
+    - [x] Negotiation dialogs: the panel never shorter than the original's 405 (32bf6ec3).
+    - [x] Club information ledger: not a cut. The check's overflow state scrolls (22 px gutter) and was compared with a
+      non-scrolling reference; the audit now keys cells by scroll state.
+    - Kept as known, the original's own widths (the layout moves both edges by the same amount): the search report's
+      club links ("Milan", 39 px for 40) and Next Match's rich-text spans ("Mineirão").
   - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the staff profile's Info page
     on its own arithmetic; the load browser and the other screens without fixtures.
 
