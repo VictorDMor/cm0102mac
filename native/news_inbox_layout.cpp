@@ -6,7 +6,7 @@
 
 namespace cm::aot {
 // The news inbox. Its builder (news_screens_draw.cpp) owns the geometry: the list and the reading pane come from
-// `ui::split` (stacked below 1280, side by side from it) and the row capacity and rich-text wrapping are its own. This
+// `ui::split` (stacked below a 1480 canvas, side by side from it) and the row capacity and rich-text wrapping are its own. This
 // pass gives the headline list a compact date column, widens the title and the shared tab strips to the canvas, and
 // measures and publishes them.
 void layout_news_inbox(State& s, std::uint32_t display, GuiCanvas canvas) {
@@ -25,7 +25,7 @@ void layout_news_inbox(State& s, std::uint32_t display, GuiCanvas canvas) {
         return ui::note_decline(name, {"shape", "list"});
     auto usable = panel;
     if (c.i32(screen.grid(list) + 0x14) + 1 > rows) usable.right -= 22;  // the scrollbar's gutter
-    // The date column is 130; the headline takes the rest, at least 200 (a side-by-side list is narrower than the classic).
+    // The date column is 130; the headline takes the rest, at least 200 (side by side, the list is at least the classic 670).
     const std::array<FormTrack, 2> columns{{{130}, {200, 1}}};
     const auto tracks = form_tracks(usable, columns, true);
     if (tracks.size() != 2 || tracks[1].right > usable.right) return ui::note_decline(name, {"narrow", "list"});

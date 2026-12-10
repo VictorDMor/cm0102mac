@@ -145,7 +145,7 @@ void draw_news(Cpu& c) {
     // The list of headlines: as many rows as fit.
     const auto line = bl(c, line_scale, 0x102cf020, {2});
     const auto top = stack(y);
-    // The list and the reading pane (ui::split): stacked as the original below 1280, side by side from it.
+    // The list and the reading pane (ui::split): stacked as the original below a 1480 canvas, side by side from it.
     ui::Split reading{.fits=true,.area={110,int(top),int(right),int(stack(bottom))},.list={110,int(top),int(right),int(top+90)},
         .pane={110,int(top+95),int(right),int(stack(bottom))},.toolbar={110,int(top+95),int(right),int(top+115)},
         .heading={110,int(top+120),int(right),int(top+155)},.body={110,int(top+160),int(right),int(stack(bottom))}};

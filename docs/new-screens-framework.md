@@ -269,10 +269,11 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    the lists keep their own geometry).
    Contract negotiation and transfer proposal keep their field tracks and take the kit's binding, declines, commit and
    row (150 cells in the bottom band, right-aligned to the fields, in place of 190s).
-   **List plus pane, delivered 2026-12-09.** `ui::split` (ui_kit.hpp): below a 1150 area (a 1280 canvas's content area)
+   **List plus pane, delivered 2026-12-09.** `ui::split` (ui_kit.hpp): below a 1350 area (a 1480 canvas's content area;
+   until the text-fit audit it was 1150, where the side-by-side list cut the original's headlines)
    the list is a band at the top, 90 to 360 high, and the pane is full width under it, sharing extra height with the
    list 2:1 (exactly the old `reading_layout`, which the sweep checks and which is gone); from 1150 the list is a column
-   at the left, 42% of the width clamped to 420-640 and as tall as the area, with the pane 10 to its right. The pane holds
+   at the left, 42% of the width clamped to 670-760 (never narrower than the classic list) and as tall as the area, with the pane 10 to its right. The pane holds
    the toolbar (20), heading (35) and body. The news builder (news_screens_draw.cpp) places the list table, the
    toolbar's buttons and filter, the headline and the story from it; classic keeps the original's constants. The news
    postpass (news_inbox_layout.cpp) binds and declines through the kit and writes through `Commit`; its headline column
@@ -354,7 +355,7 @@ checker keeps only its states, and the commit records the measured postpass time
    last), right-aligned. Utility buttons ("None", All On/All Off, the pager) go in a separate leading cluster.
 3. **How adventurous on wide canvases.** *Recommend:* centered panels at the token caps. Extra height shows more rows,
    up to AutoGrid's 30. Extra width reveals only data the original already computed (as the tactics pilot shows extra
-   views). Never add new queries, which could reach RNG. Side-by-side split panes start at width >= 1280.
+   views). Never add new queries, which could reach RNG. Side-by-side split panes start at width >= 1480.
 4. **Should classic 800x600 use the skeleton too?** *Recommend:* no for original builders, since classic stays
    byte-identical to the original (the equivalence target); yes for host-only screens. A rewritten builder's classic
    profile must reproduce the original rectangles exactly.

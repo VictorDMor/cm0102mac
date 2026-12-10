@@ -123,7 +123,7 @@ void news_builder(const char* path) {
             const auto list=value(11+3*value(1));
             require(list==6 && c.u8(grid(list)+0xbb1)<=30,"News grid index or row capacity invalid");
             const bool expanded=adaptive && !canvas.original();
-            // The list and the pane are ui::split's: stacked below 1280 (the list as wide as the screen), side by side from it.
+            // The list and the pane are ui::split's: stacked below 1480 (the list as wide as the screen), side by side from it.
             const auto split=ui::split({110,125,canvas.width-20,canvas.height-100});
             require(rect(grid(list)).right==(expanded?split.list.right:780),"News width ignored gate");
             if(expanded) {

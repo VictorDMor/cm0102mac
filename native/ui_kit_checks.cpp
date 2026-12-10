@@ -153,21 +153,22 @@ void sweep() {
                     f.row.trailing.width() == 300 && f.row.trailing.right == f.panel.right - 10 && f.body.left == f.panel.left + 20 &&
                     f.fields.height() >= 100, std::string(name) + " form's panel, body and footer at " + at);
         }
-        // List plus pane (the news inbox's area): stacked as the reading layout always was below 1280, side by side from it.
+        // List plus pane (the news inbox's area): stacked as the reading layout always was below a 1480 canvas, side by side
+        // from it with both panes at least the classic list's 670.
         {
             const ScreenRect area{110, 125, size.width - 20, size.height - 100};
             const auto p = ui::split(area);
             const auto reason = ui::problem(p, size);
             if (area.height() >= 90 + 5 + 280) require(reason.empty(), "split at " + at + ": " + std::string(reason));
-            require(p.side_by_side == (size.width >= 1280), "split chooses its arrangement by the width at " + at);
+            require(p.side_by_side == (size.width >= 1480), "split chooses its arrangement by the width at " + at);
             if (!p.side_by_side) {
                 const std::array<FormTrack, 7> old{{{90, 1, 360}, {5}, {20}, {5}, {35}, {5}, {215, 2}}};
                 const auto bands = form_tracks(area, old, false);
                 require(p.list == bands[0] && p.toolbar == bands[2] && p.heading == bands[4] && p.body == bands[6],
                         "stacked split is the reading layout at " + at);
             } else {
-                require(p.list.width() >= 420 && p.list.width() <= 640 && p.pane.left == p.list.right + 10 &&
-                        p.body.width() >= 500, "side-by-side widths at " + at);
+                require(p.list.width() >= 670 && p.list.width() <= 760 && p.pane.left == p.list.right + 10 &&
+                        p.body.width() >= 670, "side-by-side widths at " + at);
             }
         }
         // Equal cells: the setup choices (up to 1120 wide, rows 44-66, centered down the content area), the squad numbers'

@@ -30,7 +30,6 @@ namespace text_fit {
 // a screen (builder), a grid (-2: any), a column (-1: any) and a text prefix ("": any).
 struct Known { std::uint32_t builder; int owner; int column; const char* prefix; const char* why; };
 inline constexpr Known known_findings[] = {
-    {0x102cea30, 6, 1, "", "news inbox: the subject column is 519 px at 800x600, 369-387 at 1280x900"},
     {0x1031af20, 29, 7, "", "search: a club column 1 px short at 1280x900 (\"Milan\" loses its last letter)"},
     {0x10096c60, 4, 2, "", "contract: the bonus label column 10 px short at 801x601"},
     // One finding: the negotiation dialogs' rows (the loan terms, the confirmations) are 17-18 px under font 3's 21 px lines
