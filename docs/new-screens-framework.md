@@ -322,8 +322,10 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    calendar, which the old anchor recipe (`apply_recipe`) stretched across the whole canvas. `ScreenLayout::page(cap)`
    (the content columns narrowed and centered) and `anchor_in(panel, …)` (`anchor` with the horizontal axis taken from
    a panel; with the content area as the panel it is `anchor`) now give the club sections 1, 2 and 4 the same 1600
-   panel as Next Match and Club Information, and every club and competition tab bar spans its page (10 past it each
-   side, as classic). The title bar's controls (Print, the club action, Force Results) and the areas covering the
+   panel as Next Match and Club Information. Every club and competition tab bar (upper and lower, and Search's lower
+   tabs) spans the title bar (`ScreenLayout::tabs_left/right`), as Back/Next does (Victor, 2026-12-10; it had spanned
+   the page, 10 past it each side), and the left toolbars (View, Criteria, season) follow the page's left edge
+   (`LayoutAxis::leading`). The title bar's controls (Print, the club action, Force Results) and the areas covering the
    whole canvas still follow the canvas. Search (player and staff search, shortlist, scouting) takes the same page:
    its tables, toolbars, pager row and lower tabs follow it, the funds line stays in the title bar, and Back/Next is the
    kit's row in the bottom band, right-aligned to the page. `apply_recipe` stays as the rule table for these two screens

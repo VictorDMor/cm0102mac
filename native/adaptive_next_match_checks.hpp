@@ -268,8 +268,8 @@ void next_match_builder(const char* path) {
                     const auto box=rect(grid(i));
                     if(box==ScreenRect{panel.left,125,panel.left+250,145})left_nav=true;
                     if(box==ScreenRect{panel.right-250,125,panel.right,145})right_nav=true;
-                    if(box==ui::upper_tab_bar(ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))top_tabs=true;
-                    if(box==ui::lower_tab_bar(size,ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))bottom_tabs=true;
+                    if(box==ui::upper_tab_bar(ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))top_tabs=true;
+                    if(box==ui::lower_tab_bar(size,ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))bottom_tabs=true;
                     if(box==ScreenLayout{size}.footer())footer=true;
                 }
                 for(unsigned i=0;i<c.u16(display+0x129da6);++i)

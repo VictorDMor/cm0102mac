@@ -143,12 +143,12 @@ void league_standings_builder(const char* path) {
             unsigned top_tabs=0, lower_tabs=0, print=0, view_menu=0;
             for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
                 const auto at=grid(i); const auto box=rect(at);
-                const auto page=ScreenLayout{size}.page(1600);
-                if(box.top==80 && box.bottom==115 && box.left==page.left-10) {
-                    ++top_tabs; require(box.right==page.right+10,"Standings top tabs do not span the page");
+                const ScreenLayout shell{size};
+                if(box.top==80 && box.bottom==115 && box.left==shell.tabs_left()) {
+                    ++top_tabs; require(box.right==shell.tabs_right(),"Standings top tabs do not span the title bar");
                 }
-                if(box.top==size.height-90 && box.left==page.left-10) {
-                    ++lower_tabs; require(box.right==page.right+10,"Standings lower tabs do not span the page");
+                if(box.top==size.height-90 && box.left==shell.tabs_left()) {
+                    ++lower_tabs; require(box.right==shell.tabs_right(),"Standings lower tabs do not span the title bar");
                 }
             }
             for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
@@ -291,8 +291,8 @@ void league_standings_builder(const char* path) {
                     unsigned top_tabs=0,lower_tabs=0,print=0,heading=0;
                     for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
                         const auto box=rect(grid(i));
-                        if(box==ui::upper_tab_bar(ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))++top_tabs;
-                        if(box==ui::lower_tab_bar(size,ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))++lower_tabs;
+                        if(box==ui::upper_tab_bar(ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))++top_tabs;
+                        if(box==ui::lower_tab_bar(size,ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))++lower_tabs;
                     }
                     for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
                         const auto at=control(i); if(c.i16(at+0x72)>=0)continue;

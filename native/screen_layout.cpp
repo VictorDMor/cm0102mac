@@ -19,7 +19,9 @@ struct ControlAnchor {
 // Shared table panels. Popup grids keep their original links and bounds;
 // their placement is calculated when the original opens them.
 constexpr GridAnchor club_grids[]{
-    {100, 790, LayoutAxis::stretch},      // section tabs
+    {100, 790, LayoutAxis::stretch},      // section tabs (across the title bar, not the page)
+    {110, 332, LayoutAxis::leading},      // View / Criteria (squad)
+    {110, 360, LayoutAxis::leading},      // View / season (transfers, calendar)
     {110, 780, LayoutAxis::stretch},      // roster, non-scrolling headings
     {110, 758, LayoutAxis::stretch},      // heading with 22px scrollbar gutter
 };
@@ -71,6 +73,11 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
     // whole classic canvas follow the canvas.
     const auto place = [&](ScreenRect original, LayoutAxis horizontal, LayoutAxis vertical) {
         if (original.left < 100 || original.top < 80) return layout.anchor(original, horizontal, vertical);
+        // The tab bars (and a footer of the same span) run across the title bar's width, as on every tabbed page.
+        if (original.left == 100 && original.right == 790) {
+            const auto box = layout.anchor(original, LayoutAxis::fixed, vertical);
+            return ScreenRect{layout.tabs_left(), box.top, layout.tabs_right(), box.bottom};
+        }
         return layout.anchor_in(panel, original, horizontal, vertical);
     };
     GuiGuestScope preserve(s);

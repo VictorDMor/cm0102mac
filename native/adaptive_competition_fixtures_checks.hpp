@@ -116,8 +116,8 @@ void competition_fixtures_builder(const char* path) {
             for (unsigned i = 0; i < count; ++i) {
                 const auto at = grid(i);
                 const auto box = rect(at);
-                if (box == ui::upper_tab_bar(ScreenLayout{canvas}.page(1600).left-10,ScreenLayout{canvas}.page(1600).right+10) ||
-                    box == ui::lower_tab_bar(canvas,ScreenLayout{canvas}.page(1600).left-10,ScreenLayout{canvas}.page(1600).right+10)) ++strips;
+                if (box == ui::upper_tab_bar(ScreenLayout{canvas}.tabs_left(),ScreenLayout{canvas}.tabs_right()) ||
+                    box == ui::lower_tab_bar(canvas,ScreenLayout{canvas}.tabs_left(),ScreenLayout{canvas}.tabs_right())) ++strips;
                 if (box == ScreenRect{panel.left,125,panel.left+250,145}) ++date_buttons;
                 if (box == ScreenRect{panel.right - 2 * ui::button_width(0),canvas.height-45,panel.right,canvas.height-10}) {
                     ++footer;

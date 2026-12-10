@@ -12,7 +12,8 @@ struct ScreenRect {
     constexpr int height() const { return bottom - top; }
     bool operator==(const ScreenRect&) const = default;
 };
-enum class LayoutAxis { fixed, stretch, trailing, centered };
+// leading: at the left edge of its panel (`anchor_in`); the canvas's left edge does not move, so for `anchor` it is fixed.
+enum class LayoutAxis { fixed, stretch, trailing, centered, leading };
 enum class ScreenTemplate { legacy, startup, league_selection, load_browser, tactics, club_tables, competition, competition_history, match_report, daily_fixtures, latest_scores, nations_and_clubs, player_details, search_tables, search_filters, transfer_history, transfer_proposal, contract_negotiation, loan_terms, negotiation_confirmation, news_inbox, training, training_coaches, training_schedule, transfer_status, previous_offers, message_screen, board_confidence, manager_statistics, world_rankings, uefa_coefficients, hall_of_fame, manager_status, job_information, holiday, bid_rejection, friendly_countries, friendly_dates, friendly_clubs, report_request, proposal_players, credits, web_sites, text_entry, disciplinary, role_choice, head_to_head, paged_table, tabbed_page, centered_dialog, squad_numbers,
     setup_choices, setup_name, setup_list, god_mode_page };
 constexpr ScreenTemplate screen_template(std::uint32_t builder) {
@@ -167,7 +168,7 @@ struct ScreenLayout {
     constexpr ScreenRect anchor(ScreenRect original, LayoutAxis horizontal, LayoutAxis vertical) const {
         const auto adapt = [](int& first, int& last, int extra, LayoutAxis axis) {
             switch (axis) {
-            case LayoutAxis::fixed: break;
+            case LayoutAxis::fixed: case LayoutAxis::leading: break;
             case LayoutAxis::stretch: last += extra; break;
             case LayoutAxis::trailing: first += extra; last += extra; break;
             case LayoutAxis::centered: first += extra / 2; last += extra / 2; break;
@@ -196,10 +197,15 @@ struct ScreenLayout {
         case LayoutAxis::stretch: box.left += lead; box.right += trail; break;
         case LayoutAxis::trailing: box.left += trail; box.right += trail; break;
         case LayoutAxis::centered: box.left += middle; box.right += middle; break;
+        case LayoutAxis::leading: box.left += lead; box.right += lead; break;
         }
         return box;
     }
     constexpr ScreenRect title() const { return anchor({100, 10, 790, 70}, LayoutAxis::stretch, LayoutAxis::fixed); }
+    // A page's tab bars (upper and lower) span the title bar, whatever the width of the page under them (Victor,
+    // 2026-12-10: the club pages' tabs stopped at the 1600 page while the title and Back/Next spanned the window).
+    constexpr int tabs_left() const { return title().left; }
+    constexpr int tabs_right() const { return title().right; }
     constexpr ScreenRect subtitle() const { return anchor({100, 80, 790, 125}, LayoutAxis::stretch, LayoutAxis::fixed); }
     constexpr ScreenRect content(int top = 145) const {
         return anchor({110, top, 780, 545}, LayoutAxis::stretch, LayoutAxis::stretch);

@@ -531,6 +531,20 @@ void club_builder(const char* path, unsigned section) {
             const auto page = ScreenLayout{canvas}.page(1600);
             require(c.i32(grid) == page.left && c.i32(grid + 8) == page.right,
                     "Roster table does not fill the club pages' panel");
+            // The tab bars span the title bar; a left toolbar (View, Criteria or season; some views have none) starts at
+            // the page's left.
+            {
+                const ScreenLayout shell{canvas};
+                unsigned tab_bars = 0, misplaced = 0;
+                for (unsigned i = 0; i < c.u16(display + 0x129da4); ++i) {
+                    const auto g = display + 4 + i * 0xbf0;
+                    const ScreenRect box{c.i32(g), c.i32(g + 4), c.i32(g + 8), c.i32(g + 12)};
+                    if (box.height() == 35 && c.u8(g + 0xbb0) == 5 && box.left == shell.tabs_left() && box.right == shell.tabs_right()) ++tab_bars;
+                    if (box.top == 125 && box.bottom == 145 && (box.width() == 222 || box.width() == 250) &&
+                        box.left < page.left + 50 && box.left != page.left) ++misplaced;
+                }
+                require(tab_bars == 2 && !misplaced, "Club tab bars do not span the title bar or the left toolbar left the page");
+            }
             require(c.u8(grid + 0xbb1) <= 30 && c.u8(grid + 0xbb1) >= original_rows,
                     "Roster visible rows overflow AutoGrid or shrink on a larger canvas");
             if (canvas.height >= 900) require(c.u8(grid + 0xbb1) > original_rows, "Taller roster did not reveal more rows");

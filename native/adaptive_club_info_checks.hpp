@@ -195,8 +195,8 @@ void club_info_builder(const char* path) {
             unsigned links=0,link_candidates=0;
             for(unsigned i=0;i<c.u16(display+0x129da4);++i) {
                 const auto box=rect(grid(i));
-                if(box==ui::lower_tab_bar(size,ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))lower_tabs=true;
-                if(box==ui::upper_tab_bar(ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))upper_tabs=true;
+                if(box==ui::lower_tab_bar(size,ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))lower_tabs=true;
+                if(box==ui::upper_tab_bar(ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))upper_tabs=true;
                 if(box==ScreenLayout{size}.footer())footer=true;
             }
             for(unsigned i=0;i<c.u16(display+0x129da6);++i) {

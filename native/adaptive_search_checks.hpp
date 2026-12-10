@@ -437,7 +437,7 @@ void search_builder(const char* path, bool recruitment = false) {
                             "Search table is not 1600 wide and centered at 3200x1800");
                 unsigned bottom_tabs = 0;
                 for (unsigned i = 0; i < c.u16(display + 0x129da4); ++i)
-                    if (rectangle(grid_at(i)) == ui::lower_tab_bar(canvas, page.left - 10, page.right + 10))
+                    if (rectangle(grid_at(i)) == ui::lower_tab_bar(canvas, ScreenLayout{canvas}.tabs_left(), ScreenLayout{canvas}.tabs_right()))
                         ++bottom_tabs;
                 require(bottom_tabs == 2, "Search lower preset tabs moved twice or overlapped the footer");
                 if (canvas.height >= 900) require(rows > 11, "Taller Search did not expose more results");

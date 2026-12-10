@@ -98,7 +98,7 @@ void finances_builder(const char* path) {
                 if(c.i16(at+0x72)<0 && c.i32(box+4)==125)view=rect(box)==ScreenRect{panel.left,125,panel.left+125,145};
             }
             for(unsigned i=0;i<c.u16(display+0x129da4);++i)
-                if(rect(grid(i))==ui::lower_tab_bar(size,ScreenLayout{size}.page(1600).left-10,ScreenLayout{size}.page(1600).right+10))
+                if(rect(grid(i))==ui::lower_tab_bar(size,ScreenLayout{size}.tabs_left(),ScreenLayout{size}.tabs_right()))
                     lower_tabs=true;
             require(divider && heading && view && lower_tabs,"Finance shell or separator did not adapt");
         }

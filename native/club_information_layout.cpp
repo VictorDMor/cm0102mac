@@ -88,8 +88,8 @@ void layout_club_information(State& s,std::uint32_t display,GuiCanvas canvas) {
             screen.set_rows(screen.grid(i), rows);
             screen.resize_rows(screen.grid(i));
         }
-        else if(box==ScreenRect{100,80,790,115})box = ui::upper_tab_bar(ScreenLayout{canvas}.page(1600).left - 10, ScreenLayout{canvas}.page(1600).right + 10);
-        else if(box==ScreenRect{100,510,790,545})box = ui::lower_tab_bar(canvas, ScreenLayout{canvas}.page(1600).left - 10, ScreenLayout{canvas}.page(1600).right + 10);
+        else if(box==ScreenRect{100,80,790,115})box = ui::upper_tab_bar(ScreenLayout{canvas}.tabs_left(), ScreenLayout{canvas}.tabs_right());
+        else if(box==ScreenRect{100,510,790,545})box = ui::lower_tab_bar(canvas, ScreenLayout{canvas}.tabs_left(), ScreenLayout{canvas}.tabs_right());
         else continue;
         screen.write(screen.grid(i),box);
         screen.measure(screen.grid(i));
