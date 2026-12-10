@@ -54,11 +54,12 @@ and text bounds (`+0x28/+0x2c`, `+0x30/+0x34`). It then calls AutoGrid's own `me
 There are two other routes. Rewritten C++ builders (`transfer_screens_browser.cpp`, `news_screens_draw.cpp`) call
 `form_tracks` while they build. Host-only screens (God Mode, club picker) compute pure geometry and emit real game
 controls through the original control routines (`match_debugging.cpp`: grid 0x107198c0, cell button 0x107444e0, label
-0x107445a0, text 0x10744390). God Mode's navigable pages (Forced Results, history mode 5; the club picker, mode 6) are
-built by the preferences builder 0x1033d030, so that builder maps to `god_mode_page`: available only for those two modes
-(`debugging_page_adaptive`), with no layout pass, because the pages draw from `gui_canvas` themselves. Without it the
-canvas stayed 800x600 and the pages were scaled up. Game Settings (mode 0) and the God Mode switches (mode 4)
-keep the classic canvas, as before. Forced Results (`forced_results_layout`) keeps every classic rectangle at 800x600 and, on a larger canvas,
+0x107445a0, text 0x10744390). God Mode's pages (the switches, history mode 4; Forced Results, mode 5; the club picker,
+mode 6) are built by the preferences builder 0x1033d030, so that builder maps to `god_mode_page`: available only for
+those modes (`debugging_page_adaptive`), with no layout pass, because the pages draw from `gui_canvas` themselves.
+Without it the canvas dropped to 800x600 and the pages were scaled up. The switches look modal but are a page of the
+screen's own group (0x1073e4b0's flag only marks the node single-instance); the screen behind them is the old image
+under their dimming grid. Game Settings' modes keep the classic canvas, as before. Forced Results (`forced_results_layout`) keeps every classic rectangle at 800x600 and, on a larger canvas,
 centres a panel of up to 1000x900 whose extra height becomes rows (24 px each, at most 30); the page size follows the canvas.
 
 **Inventory.** There are 44 screen layout files; `form_layout`, `screen_layout` and `shortlist_manager_squads_layout`

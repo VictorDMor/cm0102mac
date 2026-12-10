@@ -725,7 +725,15 @@ int main(int argc, char** argv) {
         invoke(0x1033f840, {control(40, 0)});
         close_modal();
         require(native_debugging_features() == 0, "Cancel saved changes");
+        // God Mode's switches are a page of the screen's own group (mode 4 of the preferences builder), not a modal group, so
+        // the page follows the canvas as Forced Results and the club picker do; Game Settings' modes do not.
+        const auto page_mode = [&] {
+            const auto history = c.u32(ui + 0x10);
+            require(c.i16(ui + 0x2c58) == 0 && c.u32(c.u32(history)) == 0x1033d030, "The preferences page is not the screen's own page");
+            return c.u32(history + 0x14 + 8);
+        };
         invoke(0x1033ce70, {4});
+        require(page_mode() == 4 && debugging_page_adaptive(page_mode()), "God Mode's switches do not follow the canvas");
         invoke(0x1033d030, {});
         invoke(0x1033f840, {feature_control(unsigned(DebugFeature::remove_sale_clause), 1)});
         invoke(0x1033d030, {});
@@ -738,6 +746,7 @@ int main(int argc, char** argv) {
         require(native_debugging_features() == selected_features, "OK lost independent options");
         // Ordinary Game Options must not turn a partial selection into all-on.
         invoke(0x1033ce70, {1});
+        require(!debugging_page_adaptive(page_mode()), "Game Options would follow the canvas");
         invoke(0x1033d030, {});
         require(style(label_control(debug_text(s, DebugText::on), 1)) == active_style &&
                 style(control(30001, 0)) == inactive_style && style(control(40, 0)) == footer_style,

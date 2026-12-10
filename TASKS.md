@@ -212,7 +212,7 @@ The seven Italian series run on `native/league_engine*` in production (95 routin
 - Move Player's wage (Victor, 2026-11-30): the destination squad's pay scale. The moved player's rank by current ability among the club's own players sets the wage, as the mean of the two neighbours' wages; it replaces the game's drafting (0x10374f50), whose flat ceilings gave 6,000 -> 250,000 on ref-week.
 - [ ] Victor to check in play: the news-screen answers (type 40's Yes/No order is read from its draw routine, the least certain), the club picker's look and typing in its search, "Free" on the history screen after a move, a save/reload after a move.
 - [ ] Remove the dormant Nations & Clubs path of Add team (`choosing_club`, `append_forced_club_control`, the Force Results header button): the generator still calls them; needs `tools/dev.sh generate`.
-- Known red, same at HEAD 509e6691: `debugging_best_xi` ("Recover Player clobbered caller"). `debugging_options` is not registered (its ui/game-save snapshot is gone); run `cm-debug-options-checks .local/benchmarks/world/ref-week/initial.snapshot` directly.
+- Known red, same at HEAD 509e6691: `debugging_best_xi` ("Recover Player clobbered caller"). `debugging_options` is not registered (its ui/game-save snapshot is gone); run `cm-debug-options-checks .local/benchmarks/world/ref-week/initial.snapshot` directly. It passes there (2026-12-10).
 
 ## GAME.CPP: pilot (Victor, 2026-11-28: "piloto primeiro")
 
@@ -329,8 +329,8 @@ ui/tactics-views snapshot).
   - [x] Staff profile Info page on `ui::details` (pixel-identical; declines logged).
   - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the
     load browser and the other screens without fixtures.
-  - [x] God Mode's Forced Results and club picker pages were drawn at 800x600 and scaled up (Victor's screenshot,
-    2026-12-10): their builder 0x1033d030 had no template. Now `god_mode_page` for history modes 5 and 6; Forced Results
+  - [x] God Mode's switches, Forced Results and club picker pages were drawn at 800x600 and scaled up (Victor's
+    screenshots, 2026-12-10): their builder 0x1033d030 had no template. Now `god_mode_page` for history modes 4-6; Forced Results
     has its own geometry (`forced_results_layout`, classic rectangles at 800x600, rows follow the height).
   - [x] Xcode update (macOS 27 SDK): AVAudioEngine `connect:to:format:` deprecated -> `connect:to:format:error:`; clang now
     errors on out-of-order designated initializers (2 production files, 10 check files fixed).

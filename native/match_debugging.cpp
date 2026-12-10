@@ -651,7 +651,7 @@ bool dispatch_debugging_sidebar(State& s) {
 }
 
 bool debugging_page_adaptive(std::uint32_t mode) {
-    return native_debugging_available() && (mode == club_results_mode || mode == picker_mode);
+    return native_debugging_available() && (mode == debug_options_mode || mode == club_results_mode || mode == picker_mode);
 }
 
 bool build_debugging_options_screen(State& s) {
