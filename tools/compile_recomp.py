@@ -1991,7 +1991,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
     if page in MATCH_SPEED_PAGES:
         code.insert(1, '#include "match_speed.hpp"')
     if page in (0x100ac, 0x100ad, 0x100ae, 0x100af,
-                0x102a5, 0x10345, 0x10346, 0x1034b, 0x1034c, 0x1034d):
+                0x102a5, 0x10343, 0x10345, 0x10346, 0x1034b, 0x1034c, 0x1034d):
         code.insert(1, '#include "platform.hpp"')
     if page in (0x1001f, 0x1028b, 0x1028c, 0x1028d, 0x102a1, 0x102a3, 0x102a5, 0x101cc, 0x10023, 0x10036, 0x1038c, 0x103a7):
         code.insert(1, '#include "match_debugging.hpp"')
