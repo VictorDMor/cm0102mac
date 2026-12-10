@@ -34,6 +34,7 @@
 #include <tuple>
 #include <unistd.h>
 
+namespace cm::aot { extern void (*native_drawing_boundary_probe)(State&, std::uint32_t); }
 using namespace cm::aot;
 namespace {
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }

@@ -20,6 +20,8 @@ inline constexpr std::int32_t saved_game_pick_action = 30301;
 // the header's top to the content's bottom, and Cancel and the primary button as the kit's button row, right-aligned to
 // the dialog in the footer band. Narrow canvases (the classic 800x600 among them) stack the details under a list of three
 // or four saves, two table rows a save.
+// The bit of a fill colour the presenter draws translucent (native_drawing_view.mm); 15-bit colours leave it clear.
+inline constexpr std::uint32_t translucent_fill = 0x8000;
 struct SavedGameGeometry {
     bool compact = false;
     int lines_per_save = 1;         // table rows one save takes in the list
@@ -74,10 +76,13 @@ inline SavedGameGeometry saved_game_geometry(GuiCanvas canvas, int line_height, 
 // a hyphen and the game date as YYYYMMDD, at most 30 characters, without the characters a Mac file name refuses.
 // Empty when the game has no human manager to name it after.
 std::string default_save_name(Cpu&);
-// Save opened with the browser (call after the dialog's values are stored): the name buffer takes default_save_name in
-// place of the career's current file name. Nothing else changes; Load, Delete and New Screens Off keep the original's.
+// The file name of an original path ("Folder:Career.sav" -> "Career"), at most 30 characters; empty when it has none.
+std::string career_file_name(std::string_view path, std::string_view extension);
+// Save opened with the browser (call after the dialog's values are stored): the name buffer takes the career's own save
+// name (its last load or save, career_save_path) or, for a career never saved, default_save_name, in place of the
+// original's fixed word. Nothing else changes; Load, Delete and New Screens Off keep the original's.
 // Reads guest memory only (no guest call), so the opener's registers and stack stay the original's.
-void propose_save_name(Cpu&, std::uint32_t name_buffer, std::uint32_t mode);
+void propose_save_name(Cpu&, std::uint32_t name_buffer, std::uint32_t mode, std::uint32_t extension);
 
 // Whether the dialog being built is the saved-career chooser this browser replaces:
 // New Screens on, a running platform, and the gate of the classic chooser's layout.

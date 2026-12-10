@@ -87,6 +87,9 @@ public:
     bool resize_gui_canvas(State&, GuiCanvas);
     void quick_save_load_begin(State&);
     void quick_save_load_end(State&);
+    // The career's save: the original path bytes of its last successful load or save (interactive sessions; empty
+    // before either). The Save browser proposes its name.
+    std::optional<std::string> career_save_path() const;
     bool quick_save_write_begin(State&);
     void quick_save_write_mode(State&);
     void quick_save_write_renamed(State&);

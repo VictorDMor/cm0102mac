@@ -268,9 +268,21 @@ std::string default_save_name(Cpu& c) {
     return name + suffix;
 }
 
-void propose_save_name(Cpu& c, std::uint32_t name_buffer, std::uint32_t mode) {
+std::string career_file_name(std::string_view path, std::string_view extension) {
+    if (const auto folder = path.find_last_of(":/"); folder != std::string_view::npos) path.remove_prefix(folder + 1);
+    if (!extension.empty() && path.size() > extension.size() &&
+        same_name(std::string(path.substr(path.size() - extension.size())), std::string(extension)))
+        path.remove_suffix(extension.size());
+    return std::string(path.substr(0, 30));
+}
+
+void propose_save_name(Cpu& c, std::uint32_t name_buffer, std::uint32_t mode, std::uint32_t extension) {
     if (!name_buffer || (mode & 0xff) != 1 || !saved_game_browser(c)) return;
-    if (const auto name = default_save_name(c); !name.empty()) put_string(c, name_buffer, name, 0x1f);
+    std::string name;
+    if (const auto path = c.s.platform->career_save_path())
+        name = career_file_name(*path, extension ? guest_string(c, extension, 16) : std::string());
+    if (name.empty()) name = default_save_name(c);
+    if (!name.empty()) put_string(c, name_buffer, name, 0x1f);
 }
 
 void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInput& in) {
@@ -283,7 +295,9 @@ void build_saved_game_browser(Cpu& c, const Frame& f, const SavedGameBrowserInpu
     const auto g = saved_game_geometry(gui_canvas(c.s), std::max(line_height, 1), save_mode, save_mode || delete_mode);
     const auto& w = words_for(c);
     // The browser's surfaces: one dark family, so the list, its header, the field and the details read as one dialog.
-    const auto colour = [&](unsigned r, unsigned gr, unsigned bl) { return call(c, make_colour, {r, gr, bl, 0}); };
+    // Their 15-bit colours carry the top bit, which the screen's presenter draws with alpha (translucent_fill): the
+    // stadium shows through. The guest's fills store and pass the colour unchanged.
+    const auto colour = [&](unsigned r, unsigned gr, unsigned bl) { return call(c, make_colour, {r, gr, bl, 0}) | translucent_fill; };
     const auto surface = colour(0x12, 0x1a, 0x2e), stripe = colour(0x1c, 0x26, 0x40), heading = colour(0x0a, 0x10, 0x20),
                input = colour(0x04, 0x06, 0x10);
 

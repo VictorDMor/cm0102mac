@@ -74,7 +74,10 @@ void draw_native_shapes(CGContextRef context, const NativeDrawing& drawing) {
         const CGFloat red = ((shape.color >> 10) & 31) / 31.0;
         const CGFloat green = ((shape.color >> 5) & 31) / 31.0;
         const CGFloat blue = (shape.color & 31) / 31.0;
-        CGContextSetRGBFillColor(context, red, green, blue, 1);
+        // A fill whose colour carries the top bit (unused by 15-bit colours) is translucent: New Screens' dialog surfaces
+        // (save_browser.hpp, translucent_fill), over the background pixels the scene keeps under fills.
+        const CGFloat alpha = shape.kind == NativeShape::Kind::fill && (shape.color & 0x8000) ? 0.78 : 1;
+        CGContextSetRGBFillColor(context, red, green, blue, alpha);
         CGContextSetRGBStrokeColor(context, red, green, blue, 1);
         if (shape.kind == NativeShape::Kind::glyph) {
             if (shape.outline) {

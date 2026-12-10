@@ -70,6 +70,13 @@ inline ClassicDialog classic_dialog(const char* path, const std::filesystem::pat
 }
 
 void save_browser_builder(const char* path) {
+    // The career's own save name, from the original path of its last load or save.
+    using cm::aot::file_screens::career_file_name;
+    require(career_file_name("Macintosh HD:Games:CM:Saves:Hartlepool-20080909.sav", ".sav") == "Hartlepool-20080909" &&
+            career_file_name("Jogador.SAV", ".sav") == "Jogador" && career_file_name("/Users/x/Saves/Reading.sav", ".sav") == "Reading" && career_file_name("Disk:Folder:", ".sav").empty() &&
+            career_file_name("Disk:.sav", ".sav") == ".sav" && career_file_name("Disk:Notes.txt", ".sav") == "Notes.txt" &&
+            career_file_name("Disk:" + std::string(40, 'x') + ".sav", ".sav") == std::string(30, 'x'),
+            "Save-browser: the career's save name is not its path's file name");
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     for (const unsigned mode : {1u, 0u, 2u})
@@ -216,6 +223,22 @@ void save_browser_builder(const char* path) {
                 const auto line = status_text();
                 check(line.find("\"" + chosen + "\"") != std::string::npos, "the status line does not name the picked save: '" + line + "'");
             }
+        }
+        // Drawn, the browser's surfaces (header, list, details, Save's input box) reach the rectangle fill (0x1076a580)
+        // with the translucent bit, the buttons without it. The rows paint no fill of their own.
+        if (files_count == 12) {
+            static std::vector<std::uint32_t> fills;
+            fills.clear();
+            const auto saved_probe = native_drawing_boundary_probe;
+            native_drawing_boundary_probe = [](State& state, std::uint32_t pc) {
+                if (pc == 0x1076a580) fills.push_back(state.r<4>(4 * 8));
+            };
+            invoke(0x10718fc0, {display, 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu});
+            native_drawing_boundary_probe = saved_probe;
+            unsigned tagged = 0, plain = 0;
+            for (const auto colour : fills) ((colour & 0xffff) & 0x8000 ? tagged : plain) += 1;
+            check(tagged >= (save ? 4u : 3u) && plain >= 1, "the surfaces did not reach the fill translucent (" + std::to_string(tagged) +
+                  " tagged, " + std::to_string(plain) + " plain of " + std::to_string(fills.size()) + ")");
         }
         // Cancel answers the dialog's parent, as the original's (found again: a rebuild renumbers the controls).
         for (unsigned i = 0; i < c.u16(display + 0x129da6); ++i)

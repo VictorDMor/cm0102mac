@@ -2317,6 +2317,7 @@ void NativePlatform::career_load_reset() {
     if (impl_->seasons->active() && impl_->seasons->historical_rules)
         impl_->career_rules.set_historical_rules(true);
 }
+std::optional<std::string> NativePlatform::career_save_path() const { return impl_->quick_save_destination.last(); }
 void NativePlatform::quick_save_load_end(State& s) {
     impl_->seasons->resume();
     impl_->career_loading = false;
