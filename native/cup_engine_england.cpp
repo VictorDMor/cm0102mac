@@ -148,10 +148,10 @@ const Profile fa_cup{
                 .vtable_slot = -0x611c, .pool_slot = -0x4650, .text = {0, 0xf, 0x1c}, .sites = fa_cup_sites,
                 .setup_test = SetupTest::negative, .start_registers = {1, -1, 0, leave, leave, leave},
                 .calendar_registers = {0x1e8480, 1, 2, 6, 3, 0, leave}, .level_cells = english_levels, .fa_cup_cell = fa_cup_cell,
-                .fa_trophy_cell = -0x6878, .random_constants = -0x4658, .alternate_record_cell = 0,
+                .fa_trophy_cell = -0x6878, .random_constants = -0x4658,
+                .reloaded_format_roles = 1u << unsigned(Role::select_entrants), .alternate_record_cell = 0,
                 .record_count_cell = record_count_cell, .exit = 0, .calendar_exit = 0, .extras = fa_cup_extras, .count_byte = 0xb5,
-                .withdrawn_byte = 0xb6, .flag_byte = 0xb4,
-                .reloaded_format_roles = 1u << unsigned(Role::select_entrants)},
+                .withdrawn_byte = 0xb6, .flag_byte = 0xb4},
     .competition = RuleCompetition::english_fa_cup, .select = fa_cup_select, .original = &fa_cup_rules};
 const Profile auto_cup{
     .binding = {.entries = {0x104bfd60, 0x104c0120, 0x104c0a50, 0x104c0280, 0x104c0e60, 0x104c0930, 0, 0, 0, 0, 0, 0, 0, 0x104c1560,

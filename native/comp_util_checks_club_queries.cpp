@@ -228,10 +228,10 @@ COMP_UTIL_CASES("club_queries") {
     cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .memory = {w32(a + 0x30, 0), w32(b + 0x30, 0)},
                      .label = join("contenders", league, "no record")});
     cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .memory = {w32(a + 0x30, 0)}, .label = join("contenders", league, "first without a record")});
-    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .answers = {{marks_record, 1}}, .label = join("contenders", league, "record marked")});
-    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .answers = {{marks_record, 0x100}}, .label = join("contenders", league, "record mark byte zero")});
-    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .answers = {{stats_row, 0}}, .label = join("contenders", league, "no rows")});
-    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .nth_answers = {{stats_row, 2, 0}}, .label = join("contenders", league, "no second row")});
+    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .label = join("contenders", league, "record marked"), .answers = {{marks_record, 1}}});
+    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .label = join("contenders", league, "record mark byte zero"), .answers = {{marks_record, 0x100}}});
+    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .label = join("contenders", league, "no rows"), .answers = {{stats_row, 0}}});
+    cases.push_back({.entry = contenders, .registers = {{3, a}, {4, b}}, .label = join("contenders", league, "no second row"), .nth_answers = {{stats_row, 2, 0}}});
     const std::vector<std::pair<std::string, std::vector<Write>>> real_edits = {
         {"no stats object", {w32(league.object + 8, 0)}},
         {"no object", {w32(scenario.global(competitions_slot) + league.id * 4, 0)}},
@@ -270,10 +270,10 @@ COMP_UTIL_CASES("club_queries") {
         append(memory, scratch_clubs(league.record, random() % 40 ? league.record : 0));
         Answers marks;
         if (random() % 30 == 0) marks.push_back({marks_record, random() % 2 ? 1u : 0x100u});
-        cases.push_back({.entry = contenders, .registers = {{3, club_first}, {4, club_second}}, .memory = std::move(memory), .answers = std::move(marks),
+        cases.push_back({.entry = contenders, .registers = {{3, club_first}, {4, club_second}}, .memory = std::move(memory), .label = join("contenders scratch", league, std::to_string(n) + " clubs " + std::to_string(clubs)),
+                         .answers = std::move(marks),
                          .nth_answers = {{stats_row, 1, row_first}, {stats_row, 2, row_second},
-                                         {dummy, 1, answers[random() % 6]}, {dummy, 2, answers[random() % 6]}, {dummy, 3, answers[random() % 6]}},
-                         .label = join("contenders scratch", league, std::to_string(n) + " clubs " + std::to_string(clubs))});
+                                         {dummy, 1, answers[random() % 6]}, {dummy, 2, answers[random() % 6]}, {dummy, 3, answers[random() % 6]}}});
     }
 }
 
@@ -296,8 +296,8 @@ COMP_UTIL_CASES("club_queries") {
         append(memory, stats_rows(random() % 26, first, random() % 26, second));
         append(memory, scratch_clubs(league.record, league.record));
         cases.push_back({.entry = contenders, .registers = {{3, club_first}, {4, club_second}}, .memory = std::move(memory),
-                         .nth_answers = {{stats_row, 1, row_first}, {stats_row, 2, row_second}, {dummy, 1, 0}, {dummy, 2, random() % 2}, {dummy, 3, 1}},
-                         .label = join("contenders on a threshold", league, std::to_string(n))});
+                         .label = join("contenders on a threshold", league, std::to_string(n)),
+                         .nth_answers = {{stats_row, 1, row_first}, {stats_row, 2, row_second}, {dummy, 1, 0}, {dummy, 2, random() % 2}, {dummy, 3, 1}}});
     }
 }
 }

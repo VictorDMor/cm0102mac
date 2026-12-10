@@ -512,7 +512,7 @@ MANAGER_MANAGER_CASES("daily forced") {
     for (unsigned n = 0; n < 60; ++n) {
         Forced f;
         // Status 11 is not an employer by the side post: the club post is, for a club of reputation.
-        f = {.flagged_offer = true, .status = 11, .career = n % 2 == 0, .flagged_index = n, .club_post_counts = true};
+        f = {.flagged_offer = true, .status = 11, .career = n % 2 == 0, .club_post_counts = true, .flagged_index = n};
         cases.push_back(forced_daily(w, rng, f, name(f, "flagged turn club post")));
         f = {.flagged_offer = true, .status = 5, .flagged_index = n};
         cases.push_back(forced_daily(w, rng, f, name(f, "flagged turn")));

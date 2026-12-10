@@ -377,11 +377,11 @@ MANAGER_MANAGER_CASES("update randomized") {
     for (unsigned k = 0; k < 100; ++k) cases.push_back(randomized(rng, scenario, w, true, 0));
     // Leaning batches for the rules a uniform draw rarely reaches.
     for (unsigned k = 0; k < 250; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.cup_kind = 60, .lost = 1, .rival = 1, .huge_goals = 20, .leader_null = 15}));
-    for (unsigned k = 0; k < 250; ++k) cases.push_back(randomized(rng, scenario, w, false, real(), {.lost = 1, .cup_run = 1, .small_rows = 0}));
+    for (unsigned k = 0; k < 250; ++k) cases.push_back(randomized(rng, scenario, w, false, real(), {.lost = 1, .small_rows = 0, .cup_run = 1}));
     for (unsigned k = 0; k < 250; ++k) cases.push_back(randomized(rng, scenario, w, false, real(), {.lost = 1, .rows_mid = 1, .cup_run = 1}));
     for (unsigned k = 0; k < 200; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.manager_null = 70, .lost = 1, .staff_null = 0}));
     for (unsigned k = 0; k < 200; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.manager_null = 0, .lost = 1, .staff_null = 60}));
-    for (unsigned k = 0; k < 300; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.won = 1, .rival = 1, .leader_null = 12, .rows_mid = 1}));
+    for (unsigned k = 0; k < 300; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.won = 1, .rival = 1, .rows_mid = 1, .leader_null = 12}));
     for (unsigned k = 0; k < 300; ++k) cases.push_back(randomized(rng, scenario, w, false, 0, {.drawn = 1, .ties = 1, .small_rows = 1}));
 }
 

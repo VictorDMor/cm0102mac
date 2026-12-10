@@ -338,7 +338,7 @@ GAME_UNIT_CASES("middle_driver") {
     push("announcements on", {.phase = 0, .announce = true});
     push("human screens requested", {.phase = 0, .humans = true});
     push("human screens requested, one request", {.phase = 1, .humans = true, .human_count = 1});
-    push("the allocation fails", {.phase = 0, .alloc = 0});
+    push("the allocation fails", {.alloc = 0, .phase = 0});
     push("phase 2, the rescale asked", {.phase = 2, .rescale = 1});
     push("phase 2, the rescale answer is 0x10001 (a halfword)", {.phase = 2, .rescale = 0x10001});
     push("phase 2 with no people", {.phase = 2, .people = 0});
@@ -353,7 +353,7 @@ GAME_UNIT_CASES("middle_driver") {
     push("phase 2, the notice on, the second date ahead, 25 days on is tomorrow", {.phase = 2, .notice = 1, .second = 10, .later = 1});
     push("phase 2, the notice on, the flag already raised", {.phase = 2, .notice = 1, .raised = 1, .second = -40});
     push("phase 2, the notice off", {.phase = 2, .notice = 0, .second = -40});
-    push("phase 2, a year on at the wrap (the third pass sees a new year)", {.phase = 2, .wrap_years = 1, .loops = 3});
+    push("phase 2, a year on at the wrap (the third pass sees a new year)", {.phase = 2, .loops = 3, .wrap_years = 1});
     push("phase 2, two passes", {.phase = 2, .loops = 3});
     push("three passes from phase 0", {.phase = 0, .loops = 4});
     push("the monthly pass, no clubs", {.phase = 2, .monthly = true, .clubs = 0});

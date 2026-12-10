@@ -239,7 +239,7 @@ GAME_UNIT_CASES("lifecycle_days") {
     push("the 25-day date is another day", {.flag23 = 1, .second_delta = 5, .later_delta = 2});
     push("the 25-day date is another year", {.flag23 = 1, .second_delta = 5, .later_delta = 1 + 365});
     push("the date after the day is a later day", {.target_day_delta = 1, .buffer_delta = 5});
-    push("the date after the day is before the target", {.buffer_delta = 1, .target_day_delta = 1});
+    push("the date after the day is before the target", {.target_day_delta = 1, .buffer_delta = 1});
 }
 
 // 0x10131070: the daily schedule: 34 rows of 0x4c bytes. A case sets every row's due day away from today's and then chooses rows due

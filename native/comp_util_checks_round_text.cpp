@@ -194,7 +194,7 @@ COMP_UTIL_CASES("round_text") {
                     for (const auto& write : in_language(language)) written.push_back(write);
                     cases.push_back({.entry = competition_news, .registers = {{3, club}, {4, row}, {5, kind}, {6, item_at}}, .memory = written,
                                      .label = "round_text: competition news row " + number((row - rows_at) / 0x100) + " kind " + number(kind) + " club " + number(club) + " language " + number(language),
-                                     .pokes = traced_news(), .answers = {{begin_item, 0}, {append_item, 0}}});
+                                     .answers = {{begin_item, 0}, {append_item, 0}}, .pokes = traced_news()});
                 }
 }
 
@@ -211,7 +211,7 @@ COMP_UTIL_CASES("round_text") {
                             cases.push_back({.entry = fixture_news, .registers = {{3, club}, {4, code}, {5, record}, {6, kind}, {7, with_round}, {8, item_at}}, .memory = in_language(language),
                                              .label = "round_text: fixture news kind " + number(kind) + " round " + number(with_round) + " code " + number(code) + " club " + number(club) +
                                                       " language " + number(language),
-                                             .pokes = traced_news(), .answers = {{begin_item, 0}, {append_item, 0}}});
+                                             .answers = {{begin_item, 0}, {append_item, 0}}, .pokes = traced_news()});
                         }
 }
 }

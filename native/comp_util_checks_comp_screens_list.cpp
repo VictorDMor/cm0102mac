@@ -83,7 +83,7 @@ COMP_UTIL_CASES("comp_screens_list") {
         cases.push_back({.entry = sort_list, .registers = {{3, object}}, .label = "comp_screens_list: " + what});
     cases.push_back({.entry = sort_list, .registers = {{3, 0}}, .label = "comp_screens_list: no list"});
     cases.push_back({.entry = sort_list, .registers = {{3, empty}}, .label = "comp_screens_list: a list with no rows"});
-    cases.push_back({.entry = sort_list, .registers = {{3, failing}}, .answers = {{allocate, 0}}, .label = "comp_screens_list: allocation fails",
+    cases.push_back({.entry = sort_list, .registers = {{3, failing}}, .label = "comp_screens_list: allocation fails", .answers = {{allocate, 0}},
                      .original_owners = {allocate}});
 }
 }

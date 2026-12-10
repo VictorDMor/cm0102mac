@@ -78,7 +78,7 @@ struct Refusal {
 }
 
 std::uint32_t describe_refusal(Cpu& c, double fee, std::int32_t club, std::int32_t other, std::uint32_t flags) {
-    Frame frame(c, 0x10410e50, 0x270, {.first_gpr = 23, .first_fpr = 31, .gpr_offset = -0x34});
+    Frame frame(c, 0x10410e50, 0x270, {.first_gpr = 23, .gpr_offset = -0x34, .first_fpr = 31});
     const auto out = c.u32(frame.at(0x2a8));  // the ninth argument, in the caller's parameter area
     Refusal r{c, frame, guest::Fpu(c), club, other, flags, out};
     keep(c, 23, std::uint32_t(club));

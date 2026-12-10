@@ -243,8 +243,8 @@ MANAGER_MANAGER_CASES("people text") {
         }
     for (const auto relation : {-2, 1, 2}) {
         cases.push_back({.entry = chooser, .registers = {{3, w.object}, {4, club}, {5, 100}, {6, buffer_area}, {7, 0x1388}},
-                         .answers = {{level_of, std::uint32_t(relation)}, {club_flag, 0}},
-                         .label = "the club as it is, relation " + number(relation)});
+                         .label = "the club as it is, relation " + number(relation),
+                         .answers = {{level_of, std::uint32_t(relation)}, {club_flag, 0}}});
     }
     for (const auto c : clubs)
         for (const auto days : {10u, 40u, 90u, 400u})

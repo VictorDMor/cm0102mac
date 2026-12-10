@@ -102,8 +102,10 @@ struct NativeAudio::Impl {
                     const double current = [engine.outputNode outputFormatForBus:0].sampleRate;
                     AVAudioFormat* format = std::isfinite(current) && current > 0 ?
                         [[AVAudioFormat alloc] initStandardFormatWithSampleRate:current channels:2] : nil;
-                    if (format) [engine connect:engine.mainMixerNode to:engine.outputNode format:format];
-                    else reason = @"the output has no usable sample rate";
+                    NSError* connect_error = nil;
+                    if (!format) reason = @"the output has no usable sample rate";
+                    else if (![engine connect:engine.mainMixerNode to:engine.outputNode format:format error:&connect_error])
+                        reason = connect_error ? connect_error.localizedDescription : @"the mixer could not reconnect to the output";
                 }
                 if (!reason) {
                     NSError* error = nil;
@@ -131,7 +133,8 @@ struct NativeAudio::Impl {
         if (!std::isfinite(rate) || rate <= 0) throw std::runtime_error("Native audio output has no usable sample rate");
         stereo = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:2];
         if (!stereo) throw std::runtime_error("Native audio rejected its PCM output format");
-        [engine connect:engine.mainMixerNode to:engine.outputNode format:stereo];
+        if (NSError* error = nil; ![engine connect:engine.mainMixerNode to:engine.outputNode format:stereo error:&error])
+            throw std::runtime_error("Native audio could not connect its mixer to the output");
         if (mode == AudioMode::offline) {
             NSError* error = nil;
             const auto enabled = [engine enableManualRenderingMode:AVAudioEngineManualRenderingModeOffline
@@ -162,7 +165,10 @@ void NativeAudio::create(std::uint32_t token, std::uint32_t initialization) {
             }];
         if (!source) throw std::runtime_error("Cannot create native PCM source");
         [impl_->engine attachNode:source];
-        [impl_->engine connect:source to:impl_->engine.mainMixerNode format:impl_->stereo];
+        if (NSError* error = nil; ![impl_->engine connect:source to:impl_->engine.mainMixerNode format:impl_->stereo error:&error]) {
+            [impl_->engine detachNode:source];
+            throw std::runtime_error("Cannot connect native PCM source");
+        }
         impl_->channels.emplace(token, Impl::Channel{source, state, initialization, {}, {}});
     });
 }

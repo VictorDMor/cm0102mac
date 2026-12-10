@@ -395,10 +395,10 @@ GAME_UNIT_CASES("helpers_review") {
     // The result: 1 once the pass ran, 0 only when the second pass finds nobody to open (given as `expected`).
     const auto push = [&](const std::string& label, std::vector<Write> memory, const Answers& answers, std::vector<Case::Poke> pokes = {}, std::uint32_t expected = 1) {
         cases.push_back({.entry = 0x1011b330, .registers = {{2, program_toc}, {3, review}}, .memory = std::move(memory), .label = "review " + label,
-                         .verify = [expected](State& s) { return std::uint32_t(s.r<4>(guest::reg::gpr(3))) == expected; },
                          .answers = {{0x103556e0, answers.screen_a}, {0x101c7370, 0}, {0x10338a90, 0}, {0x1073c730, 0}, {0x1073afc0, answers.disk}, {0x1073b0b0, answers.memory},
                                      {0x102cd8b0, answers.attention}, {0x10147e70, answers.away}, {0x102ce710, 0}, {0x1001dae0, answers.discard}},
-                         .pokes = std::move(pokes)});
+                         .pokes = std::move(pokes),
+                         .verify = [expected](State& s) { return std::uint32_t(s.r<4>(guest::reg::gpr(3))) == expected; }});
     };
     const auto humans_in_play = [&](std::initializer_list<unsigned> ordinals, std::uint32_t club, std::uint32_t link) {
         std::vector<Write> writes;
@@ -428,15 +428,15 @@ GAME_UNIT_CASES("helpers_review") {
             push(std::string(name) + ", " + shape, join(memory, humans), answers, {}, !second_pass || (someone && (answers.attention & 0xff) != 0 && (answers.away & 0xff) == 0) ? 1u : 0u);
         }
     }
-    push("other date, disk 0x18", review_of(day + 1, year), {.attention = 1, .disk = 0x18});
-    push("other date, disk 0x19, memory 2 (the second pass)", review_of(day + 1, year), {.attention = 1, .disk = 0x19, .memory = 2});
-    push("other date, disk 0x1a, memory 2 (the second pass)", review_of(day + 1, year), {.attention = 1, .disk = 0x1a, .memory = 2});
-    push("other date, disk 0x18, memory 9 (the first pass)", review_of(day + 1, year), {.attention = 1, .disk = 0x18, .memory = 9});
-    push("other date, disk 0x7fffffff, memory 2", review_of(day + 1, year), {.attention = 1, .disk = 0x7fffffffu, .memory = 2});
-    push("other date, disk 0x7fffffff, memory 0x7fffffff", review_of(day + 1, year), {.attention = 1, .disk = 0x7fffffffu, .memory = 0x7fffffffu});
-    push("other date, disk 0x19, memory 1", review_of(day + 1, year), {.attention = 1, .disk = 0x19, .memory = 1});
-    push("other date, disk negative", review_of(day + 1, year), {.attention = 1, .disk = 0xffffffffu});
-    push("other date, memory negative", review_of(day + 1, year), {.attention = 1, .memory = 0x80000000u});
+    push("other date, disk 0x18", review_of(day + 1, year), {.disk = 0x18, .attention = 1});
+    push("other date, disk 0x19, memory 2 (the second pass)", review_of(day + 1, year), {.disk = 0x19, .memory = 2, .attention = 1});
+    push("other date, disk 0x1a, memory 2 (the second pass)", review_of(day + 1, year), {.disk = 0x1a, .memory = 2, .attention = 1});
+    push("other date, disk 0x18, memory 9 (the first pass)", review_of(day + 1, year), {.disk = 0x18, .memory = 9, .attention = 1});
+    push("other date, disk 0x7fffffff, memory 2", review_of(day + 1, year), {.disk = 0x7fffffffu, .memory = 2, .attention = 1});
+    push("other date, disk 0x7fffffff, memory 0x7fffffff", review_of(day + 1, year), {.disk = 0x7fffffffu, .memory = 0x7fffffffu, .attention = 1});
+    push("other date, disk 0x19, memory 1", review_of(day + 1, year), {.disk = 0x19, .memory = 1, .attention = 1});
+    push("other date, disk negative", review_of(day + 1, year), {.disk = 0xffffffffu, .attention = 1});
+    push("other date, memory negative", review_of(day + 1, year), {.memory = 0x80000000u, .attention = 1});
     // The second pass (B): another date, enough disk and memory.
     for (const auto& [name, answers] : {std::pair{"attention, not away", Answers{.attention = 1}}, {"attention, away", Answers{.attention = 1, .away = 1}},
                                        {"no attention", Answers{.attention = 0}}, {"low-byte-clear attention", Answers{.attention = 0x100}}, {"low-byte-set away", Answers{.attention = 1, .away = 0x101}}})

@@ -162,6 +162,6 @@ COMP_UTIL_CASES("rating_sort") {
     // The rating buffer's allocation fails: the game's assertion (line 0x292b), the array untouched. The allocator
     // entries run their originals for this case, so the answer applies on both sides.
     cases.push_back({.entry = sort, .registers = {{3, array_at}, {4, 3}}, .memory = array({club_at(2), club_at(7), club_at(5)}),
-                     .answers = {{allocate, 0}}, .label = "rating_sort: sort allocation fails", .original_owners = {allocate}});
+                     .label = "rating_sort: sort allocation fails", .answers = {{allocate, 0}}, .original_owners = {allocate}});
 }
 }

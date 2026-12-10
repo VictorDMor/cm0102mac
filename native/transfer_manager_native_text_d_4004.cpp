@@ -391,7 +391,7 @@ void Message::close_long_text() {
 // Kind 4004 (NEWS.CPP 0x102c6304): `manager` is r3 (the original saves it for the refusal texts), `full` the
 // flag byte (kept in the caller's parameter area), `output` the NEWS.CPP message.
 void news_text_4004(Cpu& c, std::uint32_t manager, std::uint32_t item, std::uint32_t full, std::uint32_t output) {
-    Frame frame(c, 0x10404530, 0x8d0, {.first_gpr = 13, .first_fpr = 31, .gpr_offset = -0x5c});
+    Frame frame(c, 0x10404530, 0x8d0, {.first_gpr = 13, .gpr_offset = -0x5c, .first_fpr = 31});
     Message m(c, frame, item, output);
     c.put32(frame.at(manager_slot), manager);
     c.put8(frame.at(full_slot), full);
