@@ -79,7 +79,8 @@ std::int16_t make(guest::Cpu& c, ScreenRect box, const std::string& text, bool b
     c.put32(c.sp() + 0x48, 0);
     unsigned reg = 3;
     for (const auto value : {manager, unsigned(box.left), unsigned(box.top), unsigned(box.right), unsigned(box.bottom),
-                             button ? 0x22u : 1u, button ? unsigned(c.u16(c.toc(-0x7bc4))) : 0u, font})
+                             // The choice list's (0x1074a650) background, the colour at TOC-0x7bdc: its edge is the blue border.
+                             button ? 0x22u : 1u, button ? unsigned(c.u16(c.toc(-0x7bdc))) : 0u, font})
         c.set(reg++, value);
     c.call(button ? add_button : add_label, 0xfffffff0);
     return std::int16_t(c.r(3));

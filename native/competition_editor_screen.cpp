@@ -372,7 +372,9 @@ struct Builder {
         c.put32(c.sp() + 0x48, 0);
         unsigned reg = 3;
         for (const auto value : {manager, unsigned(box.left), unsigned(box.top), unsigned(box.right), unsigned(box.bottom),
-                                 button ? (look.first ? look.first : enabled ? 0x30u : 0x830u) : 1u, button ? background : 0u, 12u})
+                                 button ? (look.first ? look.first : enabled ? 0x30u : 0x830u) : 1u,
+                                 // The start screen's choices take the choice list's background (TOC-0x7bdc).
+                                 button ? (look.first ? unsigned(c.u16(c.toc(-0x7bdc))) : background) : 0u, 12u})
             c.set(reg++, value);
         c.call(button ? 0x10744430 : 0x10744390, 0xfffffff0);
         return std::int16_t(c.r(3));
