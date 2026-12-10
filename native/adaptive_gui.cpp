@@ -332,7 +332,8 @@ bool adaptive_screen_available(const State& s, std::uint32_t builder) {
             if (value(4) != 1 || !read(staff + 0x1c) || status == 2) return false;
             return section != 5 || value(5) == 1 || value(5) == 16;
         }
-        if (section == 1 && value(4) != 0) return false;
+        // Info's staff view (view 1) of a player who is also staff: the coach's attributes page with his season summary.
+        if (section == 1 && value(4) != 0 && (value(4) != 1 || !read(staff + 0x1c))) return false;
         if (section != 2 && (status == 2 || (section != 1 && status == 1))) return false;
         return section != 3 || s.memory.read<1>(staff + 0x60) != 5 ||
             (read(staff + 0x24) && status == 11);

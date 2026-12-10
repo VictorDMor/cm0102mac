@@ -331,6 +331,7 @@ void apply_player_details(State& s, std::uint32_t display, const ScreenLayout& s
         const auto control = guest.control(i);
         if (c.i16(control + 0x72) >= 0) continue;
         const auto before = guest.rect(control + 0x10);
+        if (move_profile_arrow(guest, control, panel.left)) continue;
         if (before == ScreenRect{660,4,785,24})
             // The Action menu at the panel's right, as on the staff profiles.
             guest.write(control + 0x10, {panel.right - 130, 4, panel.right - 5, 24});
@@ -373,8 +374,10 @@ void lay_out_built_screen(State& s, std::uint32_t display, std::uint32_t builder
     case ScreenTemplate::player_details: {
         guest::Cpu c(s);
         const auto history = c.u32(c.toc(-0x7bb0) + 0x10);
+        // A player who is also staff shows the staff Info page (with his season summary) in his staff view.
+        const bool staff_info = c.u32(history + 0x14 + 8) == 1 && c.u32(history + 0x14 + 4 * 8) == 1;
         if (builder == 0x1038e350) layout_compare_players(s, display, layout.canvas);
-        else if (c.u32(c.u32(history + 0x14) + 0x14)) apply_player_details(s, display, layout);
+        else if (c.u32(c.u32(history + 0x14) + 0x14) && !staff_info) apply_player_details(s, display, layout);
         else layout_staff_profile(s, display, layout.canvas);
         break;
     }

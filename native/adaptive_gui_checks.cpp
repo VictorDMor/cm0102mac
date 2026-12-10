@@ -1458,6 +1458,7 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--competition-tabs") competition_tabs_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--daily-fixtures") daily_fixtures_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--staff-pages") staff_pages_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--player-staff") player_staff_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--compare-players") compare_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--staff-profile") training_builder(argv[1], TrainingPage::staff_profile);
         else if (argc == 3 && std::string_view(argv[2]) == "--training-coaches") training_builder(argv[1], TrainingPage::coaches);

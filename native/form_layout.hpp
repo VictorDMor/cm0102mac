@@ -58,6 +58,10 @@ void layout_match_report(State&, std::uint32_t display, GuiCanvas);
 void layout_daily_fixtures(State&, std::uint32_t display, GuiCanvas);
 void layout_latest_scores(State&, std::uint32_t display, GuiCanvas);
 void layout_staff_profile(State&, std::uint32_t display, GuiCanvas);
+struct GuestScreen;
+// The Staff/Player menu's arrow on the birth line of a player who is also staff (115 classic): moved with the birth line,
+// 5 inside the panel's left edge. False for any other control (the title's history arrow stays with the full-width title).
+bool move_profile_arrow(const GuestScreen&, std::uint32_t control, int panel_left);
 void layout_compare_players(State&, std::uint32_t display, GuiCanvas);
 void layout_training_schedule(State&, std::uint32_t display, GuiCanvas);
 void layout_training_coaches(State&, std::uint32_t display, GuiCanvas);

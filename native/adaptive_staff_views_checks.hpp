@@ -299,6 +299,209 @@ void staff_pages_builder(const char* path) {
     initialize_new_screens();
 }
 
+// The Info page of a player who is also staff (a player-manager or player-coach) in its staff view (builder 0x10389ce0,
+// view 1, opened through 0x10389660 as the profile's callers do): the coach's ratings and preferences, as on the staff
+// profile, with the player's seven-row season summary 5 under them and the job title under the summary. Built with New
+// Screens off and on at six canvases: the tables share the panel (at most 1500 wide) in their classic order, rows at
+// most 32px, the summary 5-10 under the taller of the two, the job title 5 under it and Back/Next 10 under that; the
+// Staff/Player menu's arrow stays 5 inside the panel, on the player view too (the title's history arrow stays at 105).
+inline void verify_player_staff_info(TransferScene& t, GuiCanvas size, const std::vector<std::uint8_t>& old, bool staff_view) {
+    auto& c = t.c;
+    const ScreenLayout shell{size};
+    const auto content = shell.content(160);
+    const int width = std::min(1500, content.width());
+    ScreenRect panel{content.left + (content.width() - width) / 2, 0, 0, 0};
+    panel.right = panel.left + width;
+    const auto old_rect = [&](unsigned at) {
+        return ScreenRect{display_word(old, at), display_word(old, at + 4), display_word(old, at + 8), display_word(old, at + 12)};
+    };
+    constexpr ScreenRect title{100,10,790,70}, byline{100,25,790,55}, tabs{100,80,790,115}, bio{110,125,780,155},
+                         classic_footer{100,555,790,590}, job_line{110,515,780,545};
+    unsigned arrows = 0;
+    for (unsigned i = 0; i < t.controls(); ++i) {
+        const auto before = old_rect(0xba864 + i * 0x17c + 0x10);
+        if (c.i16(t.control(i) + 0x72) >= 0 || (before != ScreenRect{105,15,120,35} && before != ScreenRect{115,130,130,150})) continue;
+        ++arrows;
+        // The title's history arrow stays with the full-width title; the Staff/Player arrow follows the birth line.
+        const int left = before.left == 105 ? 105 : panel.left + 5;
+        require(t.rect(t.control(i) + 0x10) == ScreenRect{left, before.top, left + 15, before.bottom},
+                "Player/staff profile: the title arrow left the title or the Staff/Player arrow is not 5 inside the panel");
+        // The picker under the arrow's middle: the Staff/Player arrow opens its menu (the picker records and places the
+        // popup instead of returning the control). The display is put back after.
+        const auto image = t.s.memory.copy_out(t.display, 0x129da8);
+        const int popup = c.i16(t.control(i) + 0x74), hit = t.hit(i);
+        const bool opened = popup >= 0 && hit == -1 && c.u8(t.display) == 1 && c.i16(t.display + 0x12a930) == popup;
+        t.s.memory.copy_in(t.display, image);
+        require(hit == int(i) || opened, "Player/staff profile: an arrow is not under its own middle");
+    }
+    require(arrows == 2, "Player/staff profile: the title arrow or the Staff/Player menu is missing");
+    if (!staff_view) return;
+    int ratings = -1, prefs = -1, summary = -1, backing = -1;
+    for (unsigned i = 0; i < t.grids(); ++i) {
+        const auto before = old_rect(4 + i * 0xbf0);
+        const unsigned columns = c.u8(t.grid(i) + 0xbb0), rows = c.u8(t.grid(i) + 0xbb1);
+        if (before.left != 110 || before.right != 780) continue;
+        if (before.top == 160 && columns == 4) ratings = int(i);
+        else if (columns == 2 && before.top > 160 && before.bottom < 510) prefs = int(i);
+        else if (columns == 12 && rows == 7) summary = int(i);
+        else if (columns == 1 && before.bottom == 510) backing = int(i);
+    }
+    require(ratings >= 0 && prefs >= 0 && summary >= 0 && backing >= 0, "Player/staff profile: a table is missing");
+    const auto r = t.rect(t.grid(ratings)), p = t.rect(t.grid(prefs)), m = t.rect(t.grid(summary));
+    require(old_rect(4 + summary * 0xbf0).top == old_rect(4 + prefs * 0xbf0).bottom + 5, "Player/staff profile: classic summary not 5 under the preferences");
+    require(r.top == 160 && r.left == panel.left && r.right <= panel.right && p.right == panel.right && p.left >= panel.left &&
+            p.top >= r.top, "Player/staff profile: ratings or preferences not in the panel");
+    const int pitch = m.height() / 7;
+    require(m.left == panel.left && m.right == panel.right && pitch >= 1 && pitch <= 32 && m.height() == 7 * pitch,
+            "Player/staff profile: summary not across the panel at its seven rows (<= 32px)");
+    const int above = std::max(r.bottom, p.bottom);
+    require(m.top >= above + 5 && m.top <= above + 10, "Player/staff profile: summary not 5-10 under the ratings and preferences");
+    require(t.rect(t.grid(backing)) == m, "Player/staff profile: the summary's background left it");
+    const int role_top = m.bottom + 5;
+    bool job = false, action = false, footer = false;
+    for (unsigned i = 0; i < t.controls(); ++i) {
+        const auto at = t.control(i);
+        const unsigned old_at = 0xba864 + i * 0x17c;
+        const int owner = c.i16(at + 0x72);
+        if (owner < 0) {
+            const auto before = old_rect(old_at + 0x10), after = t.rect(at + 0x10);
+            if (before == job_line) {
+                job = true;
+                require(after == ScreenRect{panel.left, role_top, panel.right, role_top + 30}, "Player/staff profile: job title not 5 under the summary");
+            } else if (before == ScreenRect{660,4,785,24}) {
+                action = true;
+                require(after == ScreenRect{panel.right - 130, 4, panel.right - 5, 24}, "Player/staff profile: Action menu not at the panel's right");
+            }
+            continue;
+        }
+        const auto x0 = display_word(old, old_at + 0x28), x1 = display_word(old, old_at + 0x2c);
+        if (owner == summary && x0 > 0) {
+            const int moved = c.i32(at + 0x28) + c.i32(at + 0x2c) - m.left - m.right, was = x0 + x1 - 110 - 780;
+            require(std::abs(moved - was) <= 2, "Player/staff profile: a summary text left its place in the table");
+        }
+    }
+    for (unsigned i = 0; i < t.grids(); ++i) {
+        const auto before = old_rect(4 + i * 0xbf0), after = t.rect(t.grid(i));
+        if (int(i) == ratings || int(i) == prefs || int(i) == summary || int(i) == backing) continue;
+        if (before == title || before == byline || before == tabs || before == bio)
+            require(after == ScreenRect{panel.left, before.top, panel.right, before.bottom}, "Player/staff profile: frame row not in the panel");
+        else if (before == classic_footer || before == shell.footer()) {
+            footer = true;
+            require(after.right == panel.right && after.top == role_top + 40 && after.bottom == role_top + 75 && after.bottom <= size.height,
+                    "Player/staff profile: Back/Next not 10 under the job title");
+        } else if (after != before)
+            throw std::runtime_error("Player/staff profile: grid " + std::to_string(i) + " moved from " + std::to_string(before.left) + "," +
+                std::to_string(before.top) + "," + std::to_string(before.right) + "," + std::to_string(before.bottom) + " to " +
+                std::to_string(after.left) + "," + std::to_string(after.top) + "," + std::to_string(after.right) + "," +
+                std::to_string(after.bottom) + " on " + std::to_string(size.width) + "x" + std::to_string(size.height));
+    }
+    require(job && action && footer, "Player/staff profile: the job title, Action menu or footer is missing");
+}
+
+void player_staff_builder(const char* path) {
+    Temporary temp;
+    initialize_new_screens(temp.path / "Screens.plist");
+    select_new_screens(true);
+    std::filesystem::create_directories(temp.path / "user" / "Files");
+    TransferScene t(path, temp.path);
+    auto& c = t.c;
+    const auto table = c.u32(c.toc(-0x7be0)), count = c.u32(c.toc(-0x7be4));
+    unsigned person = 0;
+    const auto open = [&](unsigned view) {
+        t.invoke(0x10389660, {person, 1, 1, 0, view});
+        require(t.builder() == 0x10389ce0 && t.value(0) == person && t.value(1) == 1 && t.value(4) == view,
+                "The profile opener did not open the player's Info page in the requested view");
+    };
+    for (unsigned i = 0; i < count - 16 && !person; ++i) {
+        const auto candidate = table + i * 0x70;
+        if (c.u32(candidate + 0x14) && c.u32(candidate + 0x1c) && c.u8(candidate + 0x62) != 2) person = candidate;
+    }
+    require(person, "Fixture lacks a player who is also staff");
+    const auto attributes = c.u32(person + 0x1c), player = c.u32(person + 0x14);
+    const auto records = [&] {
+        std::vector<std::uint8_t> bytes;
+        for (const auto& [at, size] : {std::pair{person, 0x70u}, {attributes, 0x40u}, {player, 0x60u}, {t.history(), 0x1fcu}}) {
+            const auto part = t.s.memory.copy_out(at, size); bytes.insert(bytes.end(), part.begin(), part.end());
+        }
+        const auto rng = random_state(t.s); bytes.insert(bytes.end(), rng.begin(), rng.end());
+        return bytes;
+    };
+    // The gate: the staff view needs the staff attributes; view 2 stays classic; the player view is the player page.
+    open(1);
+    t.check_gate(true, "Player/staff Info gate disagrees with preference");
+    c.put32(person + 0x1c, 0);
+    require(!adaptive_screen_available(t.s, 0x10389ce0), "A player without staff attributes passed the staff view's gate");
+    c.put32(person + 0x1c, attributes);
+    t.set_value(4, 2);
+    require(!adaptive_screen_available(t.s, 0x10389ce0), "Info's view 2 passed the gate");
+    t.set_value(4, 1);
+    select_new_screens(false);
+    require(!adaptive_screen_available(t.s, 0x10389ce0), "Disabled preference still adapts the player/staff Info");
+    for (const unsigned view : {1u, 0u}) {
+        open(view);
+        std::vector<std::uint8_t> old;
+        const auto build = [&](GuiCanvas size, bool adaptive) {
+            select_new_screens(adaptive);
+            t.s.memory.clear(c.sp() - 0x10000, 0x10000);
+            t.rebuild(size);
+            ui::clear_last_decline();
+            old = t.layout(records, "Player/staff profile");
+            if (!adaptive || size.original()) {
+                require(t.s.memory.copy_out(t.display, 0x129da8) == old, "Classic player/staff profile changed");
+                return;
+            }
+            const auto decline = ui::last_decline();
+            require(decline.screen.empty(), (std::string("Player/staff profile declined: ") + std::string(decline.slot) + " " +
+                                             std::string(decline.reason)).c_str());
+            verify_player_staff_info(t, size, old, view == 1);
+        };
+        build({800, 600}, false);
+        if (view == 0) { build({3200, 1800}, true); continue; }
+        for (const auto size : transfer_canvases()) build(size, true);
+        // Mutants at a canvas where the panel is centred: each promise, broken in the guest, must be refused.
+        const GuiCanvas canvas{3200, 1800};
+        build(canvas, true);
+        const auto verify = [&] { verify_player_staff_info(t, canvas, old, true); };
+        const auto saved = t.s.memory.copy_out(t.display, 0x129da8);
+        const auto restore = [&] { t.s.memory.copy_in(t.display, saved); };
+        const auto put_rect = [&](unsigned at, ScreenRect r) {
+            c.put32(at, r.left); c.put32(at + 4, r.top); c.put32(at + 8, r.right); c.put32(at + 12, r.bottom);
+        };
+        const auto grid_was = [&](unsigned columns, unsigned rows) {
+            for (unsigned k = 0; k < t.grids(); ++k)
+                if (c.u8(t.grid(k) + 0xbb0) == columns && c.u8(t.grid(k) + 0xbb1) == rows && display_word(old, 4 + k * 0xbf0) == 110)
+                    return t.grid(k);
+            throw std::runtime_error("Player/staff profile fixture lacks a grid to mutate");
+        };
+        const auto standalone = [&](ScreenRect original) {
+            for (unsigned k = 0; k < t.controls(); ++k) {
+                const unsigned at = 0xba864 + k * 0x17c + 0x10;
+                if (c.i16(t.control(k) + 0x72) < 0 && ScreenRect{display_word(old, at), display_word(old, at + 4),
+                        display_word(old, at + 8), display_word(old, at + 12)} == original) return t.control(k);
+            }
+            throw std::runtime_error("Player/staff profile fixture lacks a standalone control to mutate");
+        };
+        verify();
+        const auto summary = grid_was(12, 7);
+        put_rect(summary, ScreenRect{display_word(old, summary - t.display), display_word(old, summary - t.display + 4),
+                                     display_word(old, summary - t.display + 8), display_word(old, summary - t.display + 12)});
+        require_rejected(verify, "summary left at classic coordinates"); restore();
+        {   // the summary and its background moved up over the preferences
+            const auto box = t.rect(summary);
+            for (unsigned k = 0; k < t.grids(); ++k)
+                if (t.rect(t.grid(k)) == box) put_rect(t.grid(k), {box.left, box.top - 10, box.right, box.bottom - 10});
+            require_rejected(verify, "summary over the preferences"); restore();
+        }
+        put_rect(standalone({110,515,780,545}) + 0x10, {110,515,780,545});
+        require_rejected(verify, "job title left at its classic row"); restore();
+        put_rect(standalone({115,130,130,150}) + 0x10, {115,130,130,150});
+        require_rejected(verify, "Staff/Player menu left at its classic place"); restore();
+        verify();
+    }
+    std::cout << "player/staff Info: staff view frame and summary, arrows, records/RNG and guest ABI preserved" << std::endl;
+    initialize_new_screens();
+}
+
 // Compare Players (builder 0x1038e350, opened through its original opener 0x10389bf0 with the two players of the
 // manager's comparison list), built with New Screens off and on at six canvases for an outfield pair and for a
 // goalkeeper against an outfield player: the stack of tables (attributes, positions, legend, better/equal line)

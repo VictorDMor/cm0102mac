@@ -312,7 +312,11 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    declines and commits through the kit. `DetailsLayout` keeps only `centered_text`. The staff profile's Info page takes
    its panel and pitch from `ui::details` too: narrow, two tables (ratings, then preferences 5 under); wide (a 1020
    panel), one stack of the taller side's lines (two tables past 30) that the ratings and the descriptions-then-
-   preferences columns share. Identical to its former arithmetic in 12,450,900 swept cases.
+   preferences columns share. Identical to its former arithmetic in 12,450,900 swept cases. A player who is also staff
+   (player-manager or coach) has the same Info page in his staff view (history value 4 = 1), with his seven-row season
+   summary 5 under the preferences: it closes the stack (wide, 10 under the shared stack), the job title under it.
+   Sections 2-4 of that view build the player pages. The title's history arrow stays at 105 with the full-width title;
+   the Staff/Player arrow at the birth line follows the panel.
    **Club and competition pages, 2026-12-09.** Their bodies were already capped (1600; the match report 1420) and
    centered; what still reached the canvas's edges were their tab bars and the club screen's squad, transfers and
    calendar, which the old anchor recipe (`apply_recipe`) stretched across the whole canvas. `ScreenLayout::page(cap)`

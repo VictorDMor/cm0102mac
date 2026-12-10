@@ -2734,6 +2734,7 @@ add_test(NAME adaptive_gui_daily_fixtures_state COMMAND cm-adaptive-gui-checks "
 add_test(NAME adaptive_gui_latest_scores_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --latest-scores)
 add_test(NAME adaptive_gui_staff_profile_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --staff-profile)
 add_test(NAME adaptive_gui_staff_pages_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --staff-pages)
+add_test(NAME adaptive_gui_player_staff_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player-staff)
 add_test(NAME adaptive_gui_compare_players_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --compare-players)
 add_test(NAME adaptive_gui_training_schedule_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --training-schedule)
 add_test(NAME adaptive_gui_training_coaches_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --training-coaches)

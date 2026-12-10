@@ -28,6 +28,18 @@ bool is_rating(const guest::Cpu& c, std::uint32_t value) {
 }
 }
 
+bool move_profile_arrow(const GuestScreen& screen, std::uint32_t control, int panel_left) {
+    auto& c = screen.c;
+    const auto old = screen.rect(control + 0x10);
+    if (old != ScreenRect{115,130,130,150}) return false;
+    const ScreenRect box{panel_left + 5, old.top, panel_left + 20, old.bottom};
+    screen.write(control + 0x10, box);
+    if (c.i32(control + 0x28) == old.left && c.i32(control + 0x2c) == old.right) {
+        c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right);
+    }
+    return true;
+}
+
 // The other pages of a non-playing person's profile (Injuries & Bans, Contract, Transfer and History, and the
 // Info page of a person without an attributes table, the club chairman) keep the frame of the Info page: the
 // same bounded panel with the title, tabs, birth line and job title, the page's one table with the original
@@ -98,6 +110,7 @@ void layout_staff_page(State& s, std::uint32_t display, GuiCanvas canvas, unsign
         if (c.i16(at + 0x72) >= 0) continue;
         const auto old = screen.rect(at + 0x10);
         ScreenRect box;
+        if (move_profile_arrow(screen, at, panel.left)) continue;
         if (old == ScreenRect{660,4,785,24}) box = {panel.right - 130,4,panel.right - 5,24};
         else if (old == ScreenRect{110,515,780,545}) box = {panel.left, role_top, panel.right, role_top + 30};
         else if (old == ScreenRect{110,150,780,180}) box = {panel.left, old.top, panel.right, old.bottom};
@@ -123,11 +136,29 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
             screen.columns(grid) == 4 && screen.columns(next) == 2 &&
             screen.rect(next).top == screen.rect(grid).bottom + 5 && screen.rect(next).right == 780) { attributes = i; break; }
     }
-    if (attributes == count) return layout_staff_page(s, display, canvas, 1);
+    // A player who is also staff (a player-manager or player-coach) has the same Info page in his staff view, with
+    // his season's seven-row summary (and the grid behind it) 5 under the preferences: the job title follows it.
+    const bool playing = c.u32(c.u32(history + 0x14) + 0x14) != 0;
+    if (attributes == count) {
+        if (playing) return ui::note_decline("staff profile", {"missing", "attributes"});
+        return layout_staff_page(s, display, canvas, 1);
+    }
     const auto stats = screen.grid(attributes), prefs = screen.grid(attributes + 1);
     const int rows = screen.rows(stats), pref_rows = screen.rows(prefs);
     if (!rows || rows > 30 || !pref_rows || pref_rows > 30) return ui::note_decline("staff profile", {"rows", "attributes"});
     const auto original_stats = screen.rect(stats), original_prefs = screen.rect(prefs);
+    int summary = -1;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto grid = screen.grid(i);
+        const auto box = screen.rect(grid);
+        if (box.left != 110 || box.right != 780 || box.top != original_prefs.bottom + 5 || screen.columns(grid) != 12 ||
+            screen.rows(grid) != 7) continue;
+        if (summary >= 0) return ui::note_decline("staff profile", {"ambiguous", "summary"});
+        summary = int(i);
+    }
+    if (playing != (summary >= 0)) return ui::note_decline("staff profile", {"shape", "summary"});
+    const auto original_summary = summary >= 0 ? screen.rect(screen.grid(unsigned(summary))) : ScreenRect{};
+    const auto original_last = summary >= 0 ? original_summary : original_prefs;
     const auto controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
     std::array<AttributePair, 60> pairs{};
     for (unsigned i = 0; i < controls; ++i) {
@@ -157,6 +188,13 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
     } else {
         spec.count = 2; spec.rows[0] = rows; spec.rows[1] = pref_rows; spec.gap[1] = 5;
     }
+    // The summary closes the stack, 5 under the preferences (wide, the stack's own 5 moves from the reserve to its gap).
+    if (summary >= 0) {
+        spec.rows[spec.count] = 7;
+        spec.gap[spec.count] = wide ? 10 : 5;
+        ++spec.count;
+        if (wide) spec.reserve = 35;
+    }
     const auto page = ui::details(spec);
     if (const auto reason = ui::problem(page, canvas); !reason.empty()) return ui::note_decline("staff profile", {reason, "details"});
     const auto panel = page.panel;
@@ -169,7 +207,8 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
     } else {
         stats_box = page.table[0]; prefs_box = page.table[1];
     }
-    const int role_top = std::max(stats_box.bottom, prefs_box.bottom) + 5;
+    const auto summary_box = summary >= 0 ? page.table[page.count - 1] : ScreenRect{};
+    const int role_top = summary >= 0 ? summary_box.bottom + 5 : std::max(stats_box.bottom, prefs_box.bottom) + 5;
 
     if (wide) {
         // Keep the preferences value column at least as wide as in the original.
@@ -204,6 +243,7 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
         auto box = old;
         if (area == stats) box = stats_box;
         else if (area == prefs) box = prefs_box;
+        else if (summary >= 0 && old == original_summary) box = summary_box;
         else if (old == ScreenRect{100,10,790,70} || old == ScreenRect{100,25,790,55} ||
                  old == ScreenRect{100,80,790,115} || old == ScreenRect{110,125,780,155})
             box = {panel.left,old.top,panel.right,old.bottom};
@@ -213,7 +253,7 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
             continue;
         } else continue;
 
-        if (old == ScreenRect{100,25,790,55} || old == ScreenRect{110,125,780,155}) {
+        if (old == ScreenRect{100,25,790,55} || old == ScreenRect{110,125,780,155} || (summary >= 0 && old == original_summary)) {
             const int shift = (box.left + box.right - old.left - old.right) / 2;
             for (unsigned j = 0; j < controls; ++j) {
                 const auto at = screen.control(j);
@@ -231,8 +271,9 @@ void layout_staff_profile(State& s, std::uint32_t display, GuiCanvas canvas) {
         if (c.i16(at + 0x72) >= 0) continue;
         const auto old = screen.rect(at + 0x10);
         ScreenRect box;
+        if (move_profile_arrow(screen, at, panel.left)) continue;
         if (old == ScreenRect{660,4,785,24}) box = {panel.right - 130,4,panel.right - 5,24};
-        else if (old == ScreenRect{110,original_prefs.bottom + 5,780,original_prefs.bottom + 35})
+        else if (old == ScreenRect{110,original_last.bottom + 5,780,original_last.bottom + 35})
             box = {panel.left,role_top,panel.right,role_top + 30};
         else continue;
         screen.write(at + 0x10, box);

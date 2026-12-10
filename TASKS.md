@@ -332,6 +332,10 @@ ui/tactics-views snapshot).
   - [x] God Mode's switches, Forced Results and club picker pages were drawn at 800x600 and scaled up (Victor's
     screenshots, 2026-12-10): their builder 0x1033d030 had no template. Now `god_mode_page` for history modes 4-6; Forced Results
     has its own geometry (`forced_results_layout`, classic rectangles at 800x600, rows follow the height).
+  - [x] A player who is also staff (player-manager/coach): Info's staff view (view 1) was declined by the gate and drawn
+    at 800x600 (Victor's screenshot, 2026-12-10). It is the staff Info page plus the player's 7-row season summary;
+    `layout_staff_profile` stacks the summary 5 under the preferences. The Staff/Player arrow by the birth line now
+    follows the panel on both views. Sections 2-4 in view 1 build the player pages and were already adaptive.
   - [x] Xcode update (macOS 27 SDK): AVAudioEngine `connect:to:format:` deprecated -> `connect:to:format:error:`; clang now
     errors on out-of-order designated initializers (2 production files, 10 check files fixed).
 
