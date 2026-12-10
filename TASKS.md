@@ -336,6 +336,9 @@ ui/tactics-views snapshot).
     at 800x600 (Victor's screenshot, 2026-12-10). It is the staff Info page plus the player's 7-row season summary;
     `layout_staff_profile` stacks the summary 5 under the preferences. The Staff/Player arrow by the birth line now
     follows the panel on both views. Sections 2-4 in view 1 build the player pages and were already adaptive.
+  - [x] Controls left at classic x beside a centred panel (Victor's screenshot, 2026-12-10): the profiles' title arrow
+    (105) and the History tab's View menu (110..360) now follow the panel's left edge (player pages, staff pages, Compare
+    Players); the holiday summary's pager ("<", "1 / N", ">") was drawn at 110..256 and now starts at the story pane's left.
   - [x] Xcode update (macOS 27 SDK): AVAudioEngine `connect:to:format:` deprecated -> `connect:to:format:error:`; clang now
     errors on out-of-order designated initializers (2 production files, 10 check files fixed).
 

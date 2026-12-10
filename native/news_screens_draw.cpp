@@ -386,7 +386,7 @@ void draw_news(Cpu& c) {
     set_stack(row_y, 0);
     if (compare_logical(c, shown) != 0) {
         if (!holiday_article::prepare_page(c, shown, f.at(rendered), screens, c.r(13),
-                                           pane_right - (adaptive ? 32 : 10) - (pane_left + 10) + 1))
+                                           pane_right - (adaptive ? 32 : 10) - (pane_left + 10) + 1, pane_left))
             bl(c, render_message, 0x102cf9f4, {shown, manager, f.at(rendered), 1, 0});
         set_stack(0x38, 0);
         // Leave room for the original scrollbar even when a long article

@@ -280,6 +280,20 @@ void apply_player_details(State& s, std::uint32_t display, const ScreenLayout& s
         if (int(i) == footer) continue;
         const auto area = guest.grid(i);
         const auto before = guest.rect(area);
+        if (before == ScreenRect{110,125,360,145}) {
+            // The History tab's View menu: at the panel's left edge, its classic width.
+            const ScreenRect after{panel.left, before.top, panel.left + before.width(), before.bottom};
+            guest.write(area, after);
+            guest.measure(area);
+            for (unsigned j = 0; j < controls; ++j) {
+                const auto control = guest.control(j);
+                if (c.i16(control + 0x72) != int(i) || c.i32(control + 0x28) <= 0) continue;
+                const auto text = DetailsLayout::centered_text({c.i32(control + 0x28), 0, c.i32(control + 0x2c), 0}, before, after);
+                c.put32(control + 0x28, text.left); c.put32(control + 0x2c, text.right);
+            }
+            guest.publish(area);
+            continue;
+        }
         const bool career_header = player_history && history_view == 2 &&
             guest.columns(area) == 12 && before.left == 110 && before.bottom == body_rect.top &&
             (before.right == 780 || before.right == 760);

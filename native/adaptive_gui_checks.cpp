@@ -962,7 +962,7 @@ void player_builder(const char* path, unsigned section = 1) {
                     const auto at = display + 0xba864 + i * 0x17c;
                     if (c.i16(at + 0x74) < 0 || c.i16(at + 0x72) != -1) continue;
                     const bool action = c.i32(at + 0x14) == 4 && c.i32(at + 0x1c) == 24;
-                    const bool history_menu = rectangle(at + 0x10) == ScreenRect{105,15,120,35};
+                    const bool history_menu = c.i32(at + 0x14) == 15 && c.i32(at + 0x1c) == 35 && c.i32(at + 0x18) - c.i32(at + 0x10) == 15;
                     if ((menu == 0 && action) || (menu == 1 && history_menu)) { found = i; break; }
                 }
                 require(found != 0xffffffffu, "Original profile Action/history menu disappeared");
@@ -970,8 +970,8 @@ void player_builder(const char* path, unsigned section = 1) {
                 if (menu == 0)
                     require(rectangle(at + 0x10) == (classic ? ScreenRect{660,4,785,24} : ScreenRect{panel.right - 130, 4, panel.right - 5, 24}),
                             "Profile Action menu did not follow the panel's right edge");
-                else require(rectangle(at + 0x10) == ScreenRect{105,15,120,35},
-                             "Profile history menu moved from its original left edge");
+                else require(rectangle(at + 0x10) == (classic ? ScreenRect{105,15,120,35} : ScreenRect{panel.left + 5, 15, panel.left + 20, 35}),
+                             "Profile history menu did not follow the panel's left edge");
                 const auto x = c.u32(c.toc(-0x5c10)), y = c.u32(c.toc(-0x5c14));
                 const auto primary = c.u8(c.toc(-0x7bac)), secondary = c.u8(c.toc(-0x5c0c));
                 c.put32(c.toc(-0x5c10), (c.u32(at + 0x10) + c.u32(at + 0x18)) / 2);
@@ -1219,6 +1219,37 @@ void holiday_digest_scene(const char* path) {
     require(t.value(34) == 1, "next page of the same news item");
     turn_page(30511);
     require(t.value(34) == 0 && store.reports.size() == 1, "previous page of the same news item");
+    // The pager ("<", "1 / N", ">") sits at the story pane's left edge: 110 at 800x600, the pane's left once the list and
+    // the pane are side by side (from 1480 wide).
+    const auto pager_left = [&] {
+        for (unsigned k = 0; k < t.controls(); ++k) {
+            const auto at = t.control(k);
+            if (c.u32(at + 8) != 30512) continue;
+            const auto next_box = t.rect(at + 0x10);
+            const int x = next_box.left - 121;
+            bool counter = false;
+            for (unsigned j = 0; j < t.controls(); ++j)
+                if (c.u8(t.control(j) + 0x78) == '1' && c.u8(t.control(j) + 0x79) == ' ' && c.u8(t.control(j) + 0x7a) == '/')
+                    counter = t.rect(t.control(j) + 0x10).left == x + 26;
+            require(counter && next_box.right == x + 146, "holiday pager boxes are not side by side");
+            return x;
+        }
+        throw std::runtime_error("holiday pager has no Next control");
+    };
+    require(pager_left() == 110, "classic holiday pager left its 110");
+    Temporary screens;
+    initialize_new_screens(screens.path / "Screens.plist");
+    select_new_screens(true);
+    t.rebuild({1920, 1080});
+    const int x = pager_left();
+    bool pane = false;
+    for (unsigned k = 0; k < t.grids(); ++k) {
+        const auto box = t.rect(t.grid(k));
+        if (box.left == x && box.width() > 300) pane = true;
+    }
+    require(x > 110 && pane, "holiday pager is not at the story pane's left edge when the pane is beside the list");
+    t.rebuild({800, 600});
+    initialize_new_screens();
 }
 
 #include "adaptive_bid_rejection_checks.hpp"

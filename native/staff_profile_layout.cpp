@@ -31,7 +31,7 @@ bool is_rating(const guest::Cpu& c, std::uint32_t value) {
 bool move_profile_arrow(const GuestScreen& screen, std::uint32_t control, int panel_left) {
     auto& c = screen.c;
     const auto old = screen.rect(control + 0x10);
-    if (old != ScreenRect{115,130,130,150}) return false;
+    if (old != ScreenRect{105,15,120,35} && old != ScreenRect{115,130,130,150}) return false;
     const ScreenRect box{panel_left + 5, old.top, panel_left + 20, old.bottom};
     screen.write(control + 0x10, box);
     if (c.i32(control + 0x28) == old.left && c.i32(control + 0x2c) == old.right) {
@@ -366,7 +366,7 @@ void layout_compare_players(State& s, std::uint32_t display, GuiCanvas canvas) {
     }
     for (unsigned i = 0; i < controls; ++i) {
         const auto at = screen.control(i);
-        if (c.i16(at + 0x72) >= 0 || screen.rect(at + 0x10) != job_line) continue;
+        if (c.i16(at + 0x72) >= 0 || move_profile_arrow(screen, at, panel.left) || screen.rect(at + 0x10) != job_line) continue;
         const ScreenRect box{panel.left, role_top, panel.right, role_top + 30};
         screen.write(at + 0x10, box);
         c.put32(at + 0x28, box.left); c.put32(at + 0x2c, box.right);

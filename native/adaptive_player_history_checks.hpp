@@ -258,7 +258,7 @@ void player_history_builder(const char* path) {
                 for (const auto i : summary_panels)
                     require(rectangle(grid_at(i)) == (classic ? summary_original : page.table[1]),
                             "History summary panels no longer align");
-                require(rectangle(grid_at(toolbar)) == ScreenRect{110,125,360,145} &&
+                require(rectangle(grid_at(toolbar)) == (classic ? ScreenRect{110,125,360,145} : ScreenRect{panel.left,125,panel.left + 250,145}) &&
                         rectangle(control_at(title) + 0x10) == (classic ? ScreenRect{110,150,780,180} : ScreenRect{panel.left,150,panel.right,180}) &&
                         rectangle(control_at(position) + 0x10) == (classic ? ScreenRect{110,515,780,545} : page.line) &&
                         rectangle(grid_at(footer)) == (classic ? ScreenRect{100,555,790,590} : page.row.trailing),

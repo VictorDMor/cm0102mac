@@ -132,7 +132,7 @@ bool render(guest::Cpu& c, std::uint32_t item, std::uint32_t output, bool detail
 }
 
 bool prepare_page(guest::Cpu& c, std::uint32_t item, std::uint32_t output, std::uint32_t screens,
-                  unsigned toolbar_y, unsigned text_width) {
+                  unsigned toolbar_y, unsigned text_width, unsigned pane_left) {
     const auto id = report_id(c, item);
     if (!id) return false;
     GuiGuestScope preserve(c.s);
@@ -152,9 +152,10 @@ bool prepare_page(guest::Cpu& c, std::uint32_t item, std::uint32_t output, std::
     bl(c, clear_text, back, {output});
     if (!assign_cleared(c, output, content[page])) bl(c, set_text, back, {output, item + 0x14});
     if (count > 1) {
-        pager_box(c, screens, 110, 135, toolbar_y, "<", page ? previous : 0);
-        pager_box(c, screens, 136, 230, toolbar_y, std::to_string(page + 1) + " / " + std::to_string(count), 0);
-        pager_box(c, screens, 231, 256, toolbar_y, ">", page + 1 < count ? next : 0);
+        const auto x = pane_left;
+        pager_box(c, screens, x, x + 25, toolbar_y, "<", page ? previous : 0);
+        pager_box(c, screens, x + 26, x + 120, toolbar_y, std::to_string(page + 1) + " / " + std::to_string(count), 0);
+        pager_box(c, screens, x + 121, x + 146, toolbar_y, ">", page + 1 < count ? next : 0);
     }
     return true;
 }

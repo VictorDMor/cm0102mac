@@ -304,7 +304,7 @@ void staff_pages_builder(const char* path) {
 // profile, with the player's seven-row season summary 5 under them and the job title under the summary. Built with New
 // Screens off and on at six canvases: the tables share the panel (at most 1500 wide) in their classic order, rows at
 // most 32px, the summary 5-10 under the taller of the two, the job title 5 under it and Back/Next 10 under that; the
-// Staff/Player menu's arrow stays 5 inside the panel, on the player view too (the title's history arrow stays at 105).
+// title's history arrow and the Staff/Player menu's stay 5 inside the panel, on the player view too.
 inline void verify_player_staff_info(TransferScene& t, GuiCanvas size, const std::vector<std::uint8_t>& old, bool staff_view) {
     auto& c = t.c;
     const ScreenLayout shell{size};
@@ -322,10 +322,8 @@ inline void verify_player_staff_info(TransferScene& t, GuiCanvas size, const std
         const auto before = old_rect(0xba864 + i * 0x17c + 0x10);
         if (c.i16(t.control(i) + 0x72) >= 0 || (before != ScreenRect{105,15,120,35} && before != ScreenRect{115,130,130,150})) continue;
         ++arrows;
-        // The title's history arrow stays with the full-width title; the Staff/Player arrow follows the birth line.
-        const int left = before.left == 105 ? 105 : panel.left + 5;
-        require(t.rect(t.control(i) + 0x10) == ScreenRect{left, before.top, left + 15, before.bottom},
-                "Player/staff profile: the title arrow left the title or the Staff/Player arrow is not 5 inside the panel");
+        require(t.rect(t.control(i) + 0x10) == ScreenRect{panel.left + 5, before.top, panel.left + 20, before.bottom},
+                "Player/staff profile: an arrow is not 5 inside the panel");
         // The picker under the arrow's middle: the Staff/Player arrow opens its menu (the picker records and places the
         // popup instead of returning the control). The display is put back after.
         const auto image = t.s.memory.copy_out(t.display, 0x129da8);
