@@ -2403,6 +2403,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                 raise ValueError("Fresh-world setup boundary changed")
             code.append("database_season_limit_leagues(s);")
             code.append("new_game_english_conference(s);")
+            code.append("if (s.platform) s.platform->career_started();")
             isolated.add(a)
         if a in quick_save_hooks:
             expected, hook = quick_save_hooks[a]

@@ -2318,6 +2318,11 @@ void NativePlatform::career_load_reset() {
         impl_->career_rules.set_historical_rules(true);
 }
 std::optional<std::string> NativePlatform::career_save_path() const { return impl_->quick_save_destination.last(); }
+void NativePlatform::career_started() {
+    impl_->quick_save_destination.forget();
+    impl_->quick_save_last_target.reset();
+    impl_->quick_save_queued = false;
+}
 void NativePlatform::quick_save_load_end(State& s) {
     impl_->seasons->resume();
     impl_->career_loading = false;

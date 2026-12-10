@@ -20,6 +20,14 @@ int main() {
     destination.begin_save("Second:Career.sav");
     destination.finish_save(true);
     require(destination.last() == "Second:Career.sav", "A successful Save As replaces the complete path");
+    {
+        auto fresh = destination;
+        fresh.forget();
+        require(!fresh.last(), "A new career must not keep the previous career's destination");
+        fresh.begin_save("Fourth:New.sav");
+        fresh.finish_save(true);
+        require(fresh.last() == "Fourth:New.sav", "A new career's first save establishes its destination");
+    }
     destination.begin_load("Third:Broken.sav");
     destination.finish_load(false);
     require(!destination.last(), "A failed load must not leave a destination for a world it may have replaced");

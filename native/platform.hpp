@@ -90,6 +90,9 @@ public:
     // The career's save: the original path bytes of its last successful load or save (interactive sessions; empty
     // before either). The Save browser proposes its name.
     std::optional<std::string> career_save_path() const;
+    // The new-world setup (0x10343630, after the new-game screens): the new career has no save yet, so neither quick
+    // save nor the Save browser's proposed name points at the previous career's file.
+    void career_started();
     bool quick_save_write_begin(State&);
     void quick_save_write_mode(State&);
     void quick_save_write_renamed(State&);

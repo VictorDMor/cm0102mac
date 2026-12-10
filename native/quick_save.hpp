@@ -24,6 +24,8 @@ public:
         if (success) last_ = std::move(saving_);
         saving_.reset();
     }
+    // A new career: it has no save until its first one succeeds.
+    void forget() { last_.reset(); }
     const std::optional<std::string>& last() const { return last_; }
 
 private:
