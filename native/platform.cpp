@@ -1,3 +1,4 @@
+#include "start_screen.hpp"
 #include "parallel_matches.hpp"
 #include "match_sharing.hpp"
 #include "club_sharing.hpp"
@@ -1025,6 +1026,14 @@ struct NativePlatform::Impl {
             command_cache.emplace(*screen, commands);
             command_cache_at = std::chrono::steady_clock::now();
         }
+        // The start screen's Continue (start_screen.hpp): the Load dialog it opened is waiting; press its Load button.
+        if (commands.ready && commands.handler && start_screen::continue_boundary(commands.handler)) {
+            for (const auto& control : original_controls(s, commands))
+                if (control.action == 4 && (control.flags & 2)) {
+                    if (deliver_original_control(s, commands, control.index)) command_cache.reset();
+                    break;
+                }
+        }
         // The writer pumps native events while serializing. Do not dispatch
         // another host command against its transient progress screen.
         if (s.platform && s.platform->quick_save_busy()) {
@@ -1977,6 +1986,10 @@ std::optional<std::filesystem::path> NativePlatform::guest_file_path(std::string
     try {
         return impl_->path(0, 0, convert(std::string(macroman_path), kCFStringEncodingMacRoman, kCFStringEncodingUTF8));
     } catch (const FileError&) { return std::nullopt; }
+    catch (const std::exception&) { return std::nullopt; }
+}
+std::optional<std::string> NativePlatform::guest_name(std::string_view host) const {
+    try { return convert(hfs_name(std::string(host)), kCFStringEncodingUTF8, kCFStringEncodingMacRoman); }
     catch (const std::exception&) { return std::nullopt; }
 }
 bool NativePlatform::request_adaptive_screen(std::uint32_t builder) {

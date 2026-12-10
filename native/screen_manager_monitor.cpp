@@ -1,3 +1,4 @@
+#include "start_screen.hpp"
 #include "competition_editor_screen.hpp"
 #include "screen_manager_packets.hpp"
 #include "screen_manager_sound.hpp"
@@ -234,6 +235,7 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                         const auto history=manager.history().get();
                         database_season_after_build(c.s,history?c.u32(c.u32(history)):0);
                         competition_editor_after_build(c.s,history?c.u32(c.u32(history)):0);
+                        start_screen::start_screen_after_build(c.s,history?c.u32(c.u32(history)):0);
                     }
                     c.set({{4,0},{3,monitor.screen()+0x130000}});c.put8(c.r(3)-0x56c2,0);
                     c.set(3,monitor.screen()+0x130000);c.put8(c.r(3)-0x5700,c.r(4));
@@ -321,7 +323,12 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                             const auto handler=c.u32(c.r(4)+8);
                             if(database_season_event(c.s,handler?c.u32(handler):0,std::int16_t(c.r(27))) ||
                                competition_editor_event(c.s,handler?c.u32(handler):0,std::int16_t(c.r(27)))) c.set(30,std::uint32_t(-11));
-                            else {p.callback(handler,0x1073ccd0);c.set(30,c.r(3));}
+                            else {
+                                // The start screen's Continue card reaches the original handler as Retomar Jogo Gravado.
+                                if(const auto remapped=start_screen::remap_click(c.s,handler?c.u32(handler):0,std::int16_t(c.r(27))))
+                                    c.set(3,std::uint32_t(std::int32_t(*remapped)));
+                                p.callback(handler,0x1073ccd0);c.set(30,c.r(3));
+                            }
                         }
                     }
                 }

@@ -7,6 +7,7 @@
 #include "guest_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include "platform.hpp"
+#include "start_screen.hpp"
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -617,9 +618,13 @@ void build_start_button(Builder& b) {
     // Classic: the choices' empty sixth row. A larger canvas: the footer's left end.
     const auto content = shell.content();
     const int width = 300;
-    const ScreenRect box = canvas.original() ? ScreenRect{445 - width / 2, 492, 445 + width / 2, 522}
+    ScreenRect box = canvas.original() ? ScreenRect{445 - width / 2, 492, 445 + width / 2, 522}
         : ScreenRect{content.left + (content.width() - std::min(1120, content.width())) / 2, canvas.height - 45,
                      content.left + (content.width() - std::min(1120, content.width())) / 2 + width, canvas.height - 10};
+    // The New Screens start screen: its slot among the Manage choices (start_screen.hpp; the side column does not
+    // depend on the Continue card).
+    if (!canvas.original() && adaptive_screen_available(b.s, startup_builder))
+        box = start_screen::geometry(canvas, false).buttons[start_screen::editor_slot];
     b.button(box, b.tr(T::window_title), Action{Action::Kind::open});
 }
 

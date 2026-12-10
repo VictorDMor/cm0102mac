@@ -1,5 +1,7 @@
 #include "date.hpp"
 #include "save_browser.hpp"
+#include "start_screen.hpp"
+#include "competition_editor_screen.hpp"
 #include <cstring>
 #include "adaptive_gui.hpp"
 #include "guest_abi.hpp"

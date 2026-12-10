@@ -1,3 +1,4 @@
+#include "start_screen.hpp"
 #include "file_screens_detail.hpp"
 #include "save_browser.hpp"
 
@@ -96,6 +97,8 @@ void open_file_dialog(Cpu& c, const FileDialog& d) {
     p.store(0x100ee200, screens, v_info_button, std::uint32_t(std::int32_t(std::int8_t(info_button))));
     // New Screens: Save proposes the career's own save name, or "<club>-YYYYMMDD" before its first (save_browser.hpp).
     propose_save_name(c, name, d.mode, d.extension);
+    // The start screen's Continue: Load opens on the newest save (start_screen.hpp).
+    start_screen::continue_load(c, name, d.mode);
 }
 
 void render_file_dialog(Cpu& c) {

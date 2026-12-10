@@ -2,6 +2,7 @@
 #include "guest_screen.hpp"
 #include "ui_kit_screen.hpp"
 #include "gui_guest_scope.hpp"
+#include "start_screen.hpp"
 #include <array>
 
 namespace cm::aot {
@@ -16,38 +17,18 @@ void layout_startup(State& s, std::uint32_t display, GuiCanvas canvas) {
     if (body < 0) return;
 
     const ScreenLayout shell{canvas};
-    auto available = shell.content();
-    available.bottom -= 10;
-    const int width = std::min(1120, available.width());
-    available.left += (available.width() - width) / 2;
-    available.right = available.left + width;
-    const std::array<FormTrack,1> panel_track{{{325,1,360}}};
-    auto panel = form_tracks(available, panel_track, false).front();
-    const int shift = (available.height() - panel.height()) / 2;
-    panel.top += shift; panel.bottom += shift;
-    const std::array<FormTrack,3> column_tracks{{{0,1},{10},{0,1}}};
-    const auto columns = form_tracks(panel, column_tracks, true);
-    const std::array<FormTrack,9> row_tracks{{{50,1},{8},{50,1},{8},{50,1},{8},{50,1},{8},{50,1}}};
-    const auto rows = form_tracks(panel, row_tracks, false);
-
+    // Victor's plan (start_screen.hpp): the hero column and the grouped side column, from one geometry that the
+    // host's additions (labels, Continue, the competition editor's button) share.
     GuiGuestScope preserve(s);
     c.set(1, c.sp() - 0x400);
-    screen.write(screen.grid(body), panel);
-    screen.set_rows(screen.grid(body), 5);
+    const auto g = start_screen::geometry(canvas, start_screen::prepare_continue(s));
+    screen.write(screen.grid(body), g.area);
     const unsigned controls = std::min<unsigned>(1200, c.u16(display + 0x129da6));
     for (unsigned i = 0; i < controls; ++i) {
         const auto control = screen.control(i);
         if (c.i16(control + 0x72) == body) {
-            const int column = c.i32(control + 0x20), row = c.i32(control + 0x24);
-            if (column < 0 || column > 1 || row < 0 || row > 4) continue;
-            auto box = columns[column * 2];
-            box.top = rows[row * 2].top; box.bottom = rows[row * 2].bottom;
-            // The final odd choice has its own horizontal overrides in the
-            // original helper. Keep it centered at the same width as a column.
-            if (row == 4) {
-                const int left = panel.left + (panel.width() - box.width()) / 2;
-                box.right = left + box.width(); box.left = left;
-            }
+            const auto box = start_screen::choice_box(g, start_screen::choice_at(c.i32(control + 0x20), c.i32(control + 0x24)));
+            if (box.width() <= 0) continue;
             c.put32(control + 0x28, box.left); c.put32(control + 0x2c, box.right);
             c.put32(control + 0x30, box.top); c.put32(control + 0x34, box.bottom);
         } else if (c.i16(control + 0x72) < 0) {
@@ -60,12 +41,17 @@ void layout_startup(State& s, std::uint32_t display, GuiCanvas canvas) {
     }
     screen.measure(screen.grid(body));
     screen.publish(screen.grid(body));
+    // The footer (Atrás, Seguinte) is always disabled here: it goes, an empty grid with no cells to draw or hit.
     for (unsigned i = 0; i < grids; ++i) {
         const auto before = screen.rect(screen.grid(i));
         if ((before != shell.footer() && before != ScreenRect{100,555,790,590}) ||
             screen.columns(screen.grid(i)) != 2 || screen.rows(screen.grid(i)) != 1) continue;
-        // The kit's row in the canvas's bottom band, right-aligned to the panel.
-        ui::place_row(screen, i, ui::buttons({panel.left, canvas.height - 45, panel.right, canvas.height - 10}, {2, 0, 0}), controls);
+        screen.write(screen.grid(i), ScreenRect{0, 0, 0, 0});
+        for (unsigned k = 0; k < controls; ++k)
+            if (c.i16(screen.control(k) + 0x72) == int(i)) {
+                const auto control = screen.control(k);
+                for (const unsigned offset : {0x10u, 0x14u, 0x18u, 0x1cu, 0x28u, 0x2cu, 0x30u, 0x34u}) c.put32(control + offset, 0);
+            }
     }
 }
 }
