@@ -9,7 +9,7 @@ namespace cm::aot {
 // builders and the message screens of the same shape (screen_layout.hpp): a title, a subtitle, one content panel and a
 // footer of one to three buttons. Original builders retain all state and controls. The pass makes a kit dialog
 // (ui_kit.hpp) of them: the panel centered under the title bars and at most 800 wide, as tall as its rows at 28 pixels
-// (less when the canvas is short; a panel that already scrolls keeps its scrollbar and gutter), with the kit's footer row
+// (less when the canvas is short, never less than the original's; a panel that already scrolls keeps its scrollbar and gutter), with the kit's footer row
 // right-aligned under it. It declines (classic geometry) any other arrangement.
 void layout_negotiation_dialog(State& s, std::uint32_t display, GuiCanvas canvas, bool loan_terms) {
     ui::Stopwatch stopwatch;
@@ -36,10 +36,12 @@ void layout_negotiation_dialog(State& s, std::uint32_t display, GuiCanvas canvas
     if (screen.columns(fields_grid) != (loan_terms ? 7u : 1u)) return ui::note_decline(name, {"columns", "fields"});
     if (screen.rows(footer_grid) != 1 || buttons < 1 || buttons > 3) return ui::note_decline(name, {"shape", "footer"});
 
-    // The panel: as tall as its rows, no taller than the canvas leaves above the footer row.
+    // The panel: as tall as its rows, no taller than the canvas leaves above the footer row, and never shorter than the
+    // original's grid (its rows then keep their 20 px under font 3's 21 px lines; the footer row falls in the bottom band,
+    // where the original has it).
     const auto content = shell.content(old.top);
     const int under = ui::token::section + ui::token::button_height;
-    const int panel_height = std::min(int(rows) * ui::token::row_game + 16, content.height() - under);
+    const int panel_height = std::max(old.height(), std::min(int(rows) * ui::token::row_game + 16, content.height() - under));
     const auto d = ui::dialog(canvas, {content.top, panel_height, ui::token::dialog_cap, {buttons, 0, 0}});
     if (const auto reason = ui::problem(d, canvas); !reason.empty()) return ui::note_decline(name, {reason, "dialog"});
     const auto& body = d.panel;
