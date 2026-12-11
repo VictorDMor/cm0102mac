@@ -58,6 +58,10 @@ struct Options {
     std::uint32_t seed = 1;
     std::set<std::uint32_t> only;
     bool corrupt = false, null_page = false, live = true, cases = true, strict = false, require_all = false, show_faults = false, call_trace = false, corrupt_trace = false, production = false;
+    // --shard i/N runs the cases whose ordinal is i modulo N (run_cases); --reached FILE writes the entries this run
+    // compared, and --require-reached DIR checks that the files there cover every entry in production.
+    unsigned shard = 0, shards = 1;
+    std::filesystem::path reached_file, require_reached;
 } options;
 
 struct Tally { std::uint64_t returned = 0, faulted = 0, timed_out = 0, calls = 0; };
@@ -703,7 +707,9 @@ void prepare_offer_list(State& s) {
     std::cerr << "fixture: 53 offers filed in the empty offer list (prepare_offer_list)\n";
 }
 
-void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
+unsigned case_round = 0;
+void run_cases(State& s, std::uint32_t match) {
+    const auto round = case_round++;
     if (!match) prepare_offer_list(s);
     Scenario scenario{s, match};
     std::vector<Case> cases;
@@ -717,7 +723,14 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
             try { list(scenario, cases); }
             catch (const std::exception& error) { throw std::runtime_error("Building the cases of block " + std::string(name) + ": " + error.what()); }
         }
+    // A case's ordinal, its seed and whether it is traced and mutated depend on the case alone: a shard or a label
+    // filter tests each of its cases exactly as the whole run does, and the shards together are the whole run.
+    {
+        std::map<std::uint32_t, unsigned> next;
+        for (auto& item : cases) item.ordinal = next[item.entry]++;
+    }
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
+    if (options.shards > 1) std::erase_if(cases, [&](const Case& item) { return item.ordinal % options.shards != options.shard; });
     if (only_block || only_label) {
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_MANAGER_MANAGER_BLOCK/LABEL); not a full check\n";
         if (cases.empty()) throw std::runtime_error("The case filter selects no case");
@@ -751,16 +764,19 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
         s.memory.observer = saved_observer;
         case_answers = &item.answers;
         case_pokes = &item.pokes;
+        std::seed_seq seeds{options.seed, item.entry, item.ordinal, round};
+        std::mt19937 random(seeds);
+        record_fill = std::uint8_t(random());
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
         // Every case with a poke is traced: the trace is what shows that the poke fired. Not a timed-out one: the
         // original's trace ends where its budget ran out, and native-first loops are not charged (compare_call).
-        if (options.call_trace && !outcome.timed_out && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
-            compare_traces(s, item.entry);
+        const bool sampled = item.ordinal < options.mutated_calls * 8 || item.ordinal % 64 == 63;
+        if (options.call_trace && !outcome.timed_out && (sampled || !item.pokes.empty())) compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (sampled) mutate_call(s, item.entry, results_of(item.entry), random);
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             store(s, w->first, w->second);
@@ -792,16 +808,40 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
+    if (!options.reached_file.empty()) {
+        if (options.reached_file.has_parent_path()) std::filesystem::create_directories(options.reached_file.parent_path());
+        std::ofstream out(options.reached_file);
+        for (const auto entry : reached) out << hex_address(entry) << '\n';
+        if (!out) throw std::runtime_error("Cannot write " + options.reached_file.string());
+    }
     if (!options.require_all) return true;
     bool complete = true;
     for (const auto entry : manager_manager_production_entries())
         if (!reached.count(entry)) { std::cerr << "No comparison reached " << hex_address(entry) << '\n'; complete = false; }
     return complete;
 }
+
+// The shards' --reached files together: every entry in production compared in one of them.
+int require_reached(const std::filesystem::path& directory) {
+    std::set<std::uint32_t> reached;
+    unsigned files = 0;
+    for (const auto& file : std::filesystem::directory_iterator(directory)) {
+        if (file.path().extension() != ".reached") continue;
+        ++files;
+        std::ifstream in(file.path());
+        for (std::string line; std::getline(in, line);) if (!line.empty()) reached.insert(std::uint32_t(std::stoul(line, nullptr, 16)));
+    }
+    if (!files) { std::cerr << "No .reached file in " << directory << '\n'; return 1; }
+    bool complete = true;
+    for (const auto entry : manager_manager_production_entries())
+        if (!reached.count(entry)) { std::cerr << "No shard compared " << hex_address(entry) << '\n'; complete = false; }
+    std::cout << "shards=" << files << " entries_compared=" << reached.size() << '\n';
+    return complete ? 0 : 1;
+}
 }
 
 int main(int argc, char** argv) {
-    const auto usage = "usage: cm-manager-manager-checks [--world SNAPSHOT] [--match MATCH_DIR] [--advances N] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--states N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-live] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production]\n";
+    const auto usage = "usage: cm-manager-manager-checks [--world SNAPSHOT] [--match MATCH_DIR] [--advances N] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--states N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-live] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production] [--shard i/N] [--reached FILE] [--require-reached DIR]\n";
     try {
         for (int n = 1; n < argc; ++n) {
             const std::string_view option(argv[n]);
@@ -825,6 +865,16 @@ int main(int argc, char** argv) {
             else if (option == "--call-trace") options.call_trace = true;
             else if (option == "--corrupt-trace") options.call_trace = options.corrupt_trace = true;
             else if (option == "--production") options.production = true;
+            else if (option == "--shard") {
+                const auto text = value();
+                const auto slash = text.find('/');
+                if (slash == std::string::npos) throw std::runtime_error("--shard wants i/N");
+                options.shard = unsigned(std::stoul(text.substr(0, slash)));
+                options.shards = unsigned(std::stoul(text.substr(slash + 1)));
+                if (options.shards == 0 || options.shard >= options.shards) throw std::runtime_error("--shard wants i/N with i < N");
+            }
+            else if (option == "--reached") options.reached_file = value();
+            else if (option == "--require-reached") options.require_reached = value();
             // Maps low memory, so a path through a null pointer runs on as on the original machine
             // and returns to be compared, instead of counting as a fault on both sides.
             else if (option == "--null-page") options.null_page = true;
@@ -836,7 +886,10 @@ int main(int argc, char** argv) {
             }
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
+        if (!options.require_reached.empty()) return require_reached(options.require_reached);
         if (options.world.empty() && options.match.empty()) { std::cerr << usage; return 2; }
+        if (options.shards > 1 && (options.live || options.corrupt || options.corrupt_trace || options.production))
+            throw std::runtime_error("--shard splits the cases only: use it with --no-live, and not with a control or --production");
         routine_child_exit = flush_child;
         set_match_turbo_enabled(false);
         // The assertion's error dialog needs Toolbox imports a snapshot has no host for.
@@ -873,7 +926,6 @@ int main(int argc, char** argv) {
         };
         dispatch_probe = scripted_services;
         live_random.seed(options.seed);
-        std::mt19937 random(options.seed + 1);
         // Other modules' routines run as their originals or their C++ alike on both sides:
         // left out, this module's hooks decline only inside the original runs.
         const auto wanted = [](std::uint32_t entry) {
@@ -894,7 +946,7 @@ int main(int argc, char** argv) {
             if (options.production) status |= production_proof(*state);
             else if (options.cases) {
                 routine_checker = &checker;
-                run_cases(*state, 0, random);
+                run_cases(*state, 0);
                 routine_checker = nullptr;
             }
         }
@@ -911,13 +963,13 @@ int main(int argc, char** argv) {
             in_match_state = true;
             auto& s = *state;
             routine_checker = &checker;
-            if (options.cases) run_cases(s, match_address, random);
+            if (options.cases) run_cases(s, match_address);
             if (options.live) {
                 manager_manager_call_observer = observe_call;
                 advance(s, options.advances);
                 manager_manager_call_observer = nullptr;
             } else if (options.cases) {
-                for (unsigned n = 1; n < options.states; ++n) { routine_checker = nullptr; advance(s, 150); routine_checker = &checker; run_cases(s, match_address, random); }
+                for (unsigned n = 1; n < options.states; ++n) { routine_checker = nullptr; advance(s, 150); routine_checker = &checker; run_cases(s, match_address); }
             }
             routine_checker = nullptr;
             in_match_state = false;

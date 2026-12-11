@@ -36,6 +36,8 @@ struct Case {
     // other is a finding, and the ones that fire on neither are counted (pokes_unfired).
     struct Poke { std::uint32_t entry; std::vector<Write> writes; };
     std::vector<Poke> pokes = {};
+    // Set by the runner: the case's place among its routine's cases as built (before a label filter or a shard).
+    unsigned ordinal = 0;
 };
 struct Scenario {
     State& s;

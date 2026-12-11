@@ -3930,7 +3930,29 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
     if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
         # The reference week's world (the season-day fixture is gone); it has no live capture of the module.
         set(CM_MANAGER_MANAGER_INPUTS --world "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --no-live)
-        add_test(NAME manager_manager_equivalence COMMAND cm-manager-manager-checks ${CM_MANAGER_MANAGER_INPUTS} --mutate 4 --call-trace --require-all)
+        # The equivalence run in shards that ctest runs in parallel (--shard: each case in exactly one; the
+        # shards together are the whole run), then one test that every entry in production was compared.
+        # 12 shards on the 8+4-core machine: 488 s against 708 s for 8 and 50 minutes unsharded (2026-12-11).
+        set(CM_MANAGER_MANAGER_SHARDS 12)
+        math(EXPR CM_MANAGER_MANAGER_LAST_SHARD "${CM_MANAGER_MANAGER_SHARDS} - 1")
+        set(CM_MANAGER_MANAGER_REACHED "${CMAKE_CURRENT_BINARY_DIR}/manager-manager-reached")
+        # The callees' argument registers (tools/call_arguments.py), so the trace compares arguments too.
+        set(CM_MANAGER_MANAGER_MASKS "${CMAKE_SOURCE_DIR}/../.local/rewrites/manager_manager/masks.txt")
+        set(CM_MANAGER_MANAGER_TRACE --call-trace)
+        if(EXISTS "${CM_MANAGER_MANAGER_MASKS}")
+            list(APPEND CM_MANAGER_MANAGER_TRACE --argument-masks "${CM_MANAGER_MANAGER_MASKS}")
+        endif()
+        add_test(NAME manager_manager_equivalence_setup COMMAND ${CMAKE_COMMAND} -E rm -rf "${CM_MANAGER_MANAGER_REACHED}")
+        set_tests_properties(manager_manager_equivalence_setup PROPERTIES FIXTURES_SETUP manager_manager_shards)
+        foreach(shard RANGE ${CM_MANAGER_MANAGER_LAST_SHARD})
+            add_test(NAME manager_manager_equivalence_shard${shard}
+                COMMAND cm-manager-manager-checks ${CM_MANAGER_MANAGER_INPUTS} --mutate 4 ${CM_MANAGER_MANAGER_TRACE} --shard ${shard}/${CM_MANAGER_MANAGER_SHARDS}
+                    --reached "${CM_MANAGER_MANAGER_REACHED}/${shard}.reached")
+            set_tests_properties(manager_manager_equivalence_shard${shard} PROPERTIES
+                FIXTURES_REQUIRED manager_manager_shards FIXTURES_SETUP manager_manager_reached)
+        endforeach()
+        add_test(NAME manager_manager_equivalence COMMAND cm-manager-manager-checks --require-reached "${CM_MANAGER_MANAGER_REACHED}")
+        set_tests_properties(manager_manager_equivalence PROPERTIES FIXTURES_REQUIRED manager_manager_reached)
         add_test(NAME manager_manager_production COMMAND cm-manager-manager-checks ${CM_MANAGER_MANAGER_INPUTS} --production --require-all)
     endif()
 endif()
