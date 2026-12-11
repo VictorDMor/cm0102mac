@@ -9,8 +9,8 @@
 // of other modules that answer yes/no (the club flags, the deal records, the date score ...) are answered per
 // case from a menu; the module's own owners (the assessment, the list search, the draw) and the news writers
 // run for real. The module's draw table is written per case (the halfwords after the cursor), so the chances
-// are chosen. The offer list of the object is the world's (53 entries), so a club is found or missing by its
-// number.
+// are chosen. The offer list of the object is the world's (53 entries; on a career where it is empty the checker
+// files 53 first, prepare_offer_list), so a club is found or missing by its number.
 #include "manager_manager_checks_rematch.hpp"
 #include <algorithm>
 #include <string>

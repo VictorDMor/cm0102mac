@@ -8,6 +8,7 @@
 // that: the original's values are set only where a routine already had them at hand.
 #include "manager_manager_texts.hpp"
 #include "guest_values.hpp"
+#include "manager_manager_blocks.hpp"
 #include "manager_manager_detail.hpp"
 
 namespace cm::aot::manager_manager {
@@ -19,9 +20,9 @@ namespace {
 namespace callee {
 constexpr std::uint32_t field = 0x102cb570,         // a message's field by index
     field_text = 0x102cb7f0,                        // a message's text field (index, buffer, size)
-    formatter = 0x10727890, sink_text = 0x1074b830, sink_post = 0x1074bab0, own_text = 0x1019d320,
+    formatter = 0x10727890, sink_text = 0x1074b830, sink_post = 0x1074bab0,
     club_flag = 0x100c7d00, person_name = 0x100caeb0, name_in_text = 0x1077dda0, post = 0x1077b720,
-    people_ids = 0x1019c590, people_text = 0x101980a0, person_text = 0x100cb750, three_words = 0x100cb590,
+    person_text = 0x100cb750, three_words = 0x100cb590,
     person_flag = 0x100cbde0, kind_name = 0x100c6bf0;
 }
 namespace toc {
@@ -76,7 +77,7 @@ void post_text(Cpu& c, std::uint32_t object, std::uint32_t message, std::uint32_
         c.call(callee::formatter, back);
     } else {
         c.set({{3, object}, {4, c.u32(clubs) + club * club_size}, {6, text}, {7, 0x1388}});
-        c.call(callee::own_text, 0x101b77f0);
+        c.link(0x101b77f0); manager_manager::club_phrase(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7));  // own_text: rewritten, called directly
     }
     c.set({{3, sink}, {4, text}});
     c.call(callee::sink_text, 0x101b77fc);
@@ -126,9 +127,9 @@ void post_people_text(Cpu& c, std::uint32_t object, std::uint32_t message, std::
         const auto record = c.u32(clubs_cell) + club * club_size;
         c.set(18, record);
         c.set({{3, object}, {4, record}, {6, frame.at(own)}, {7, 0x1388}});
-        c.call(callee::people_text, 0x101b7a9c);
+        c.link(0x101b7a9c); manager_manager::club_people_text(c, c.r(3), c.r(4), c.r(5), c.r(6));  // people_text: rewritten, called directly
         c.set({{3, object}, {5, record}, {4, frame.at(people_buffer)}, {6, frame.at(ids)}});
-        c.call(callee::people_ids, 0x101b7ab0);
+        c.link(0x101b7ab0); c.set(3, std::uint32_t(manager_manager::people_text(c, c.r(4), c.r(5), c.r(6))));  // people_ids: rewritten, called directly
         count = sbyte(c.r(3));
         c.set(27, word(count));
         compare(c, count);  // extsb. r27,r3

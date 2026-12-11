@@ -197,7 +197,7 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
     }
 }
 
-std::string_view current_label;
+std::string current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 void store(State& s, const Write& write, std::uint32_t value) {
@@ -205,13 +205,27 @@ void store(State& s, const Write& write, std::uint32_t value) {
     else if (write.size == 2) s.memory.write<2>(write.address, value & 0xffff);
     else s.memory.write<4>(write.address, value);
 }
+// 0x101aaa90's offer record, as it starts (manager_manager_record_probe): the bytes it copies to the heap without
+// writing on some paths (the score word on the club-slot path, B15, and the padding between fields) are what earlier
+// callees left on the stack, and native-first callees leave other bytes there. Both sides get the same bytes, which
+// change from one comparison to the next (chosen here, before the fork); everything the routine writes or decides
+// after them stays compared.
+std::uint8_t record_fill = 0;
+void fill_offer_record(State& s) {
+    const auto sp = guest::Cpu(s).sp();
+    for (std::uint32_t at = 0; at < 0x28; ++at) s.memory.write<1>(sp - 0x90 + at, std::uint8_t(record_fill + at * 37));
+}
 struct Comparison { bool returned = false, faulted = false, timed_out = false; std::vector<std::string> differences; };
 Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
     Comparison outcome;
+    record_fill = std::uint8_t(record_fill * 5 + 17);
     const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
     std::vector<std::string> found;
     routine_check_native_contract = manager_manager_native(entry);
     routine_check_dead_stack_free = manager_manager_dead_stack_free(entry);
+    routine_check_dead_stack_depth = manager_manager_dead_stack_depth(entry);
+    routine_check_volatile_mask = manager_manager_volatile_mask(entry);
+    routine_check_native_callees = true;  // the full-image routines call native-first ones (routine_check.hpp)
     try {
         found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
     } catch (const std::runtime_error& error) {
@@ -350,6 +364,12 @@ void compare_traces(State& s, std::uint32_t entry) {
     using Site = std::pair<std::uint32_t, std::uint32_t>;
     std::map<Site, std::size_t> original_calls;
     for (const auto& call : original) ++original_calls[{call.back, call.target}];
+    if (std::getenv("CM_MANAGER_MANAGER_DUMP_SITES")) {
+        std::map<Site, std::size_t> rewrite_calls;
+        for (const auto& call : rewrite) ++rewrite_calls[{call.back, call.target}];
+        for (const auto& [site, n] : original_calls) std::cerr << "original " << hex_address(site.first) << " -> " << hex_address(site.second) << " x" << n << '\n';
+        for (const auto& [site, n] : rewrite_calls) std::cerr << "rewrite " << hex_address(site.first) << " -> " << hex_address(site.second) << " x" << n << '\n';
+    }
     if (options.corrupt_trace && !trace_corrupted) {
         // The control: out of order, one call too many, and one returning nowhere a bl does.
         const auto shown = [&](const TracedCall& call) { return original_calls.count({call.back, call.target}) != 0; };
@@ -382,11 +402,22 @@ void compare_traces(State& s, std::uint32_t entry) {
     // printed: that case passes without testing what its label says. Only the calls the routine
     // makes itself are traced, which is where a poke belongs.
     if (case_pokes && !truncated) for (const auto& poke : *case_pokes) {
+        // A poke on a routine under check writes nothing on either side (scripted_services), and the module's
+        // own routines call each other directly, untraced: nothing to count.
+        if (routine_checker && routine_checker->wants(poke.entry)) continue;
+        // Calls the case's routine makes itself: the original's trace also holds its callees' calls (0x101b1620's
+        // walk calls 0x10738e00 too), which the rewrite makes natively, untraced.
+        const auto end = manager_manager_routine_end(entry);
         const auto fired = [&](const std::vector<TracedCall>& calls) {
-            return std::uint64_t(std::ranges::count(calls, poke.entry, &TracedCall::target));
+            return std::uint64_t(std::ranges::count_if(calls, [&](const TracedCall& call) {
+                return call.target == poke.entry && call.back > entry && call.back <= end;
+            }));
         };
         const auto left = fired(original), right = fired(rewrite);
-        if (left != right) record({0, poke.entry}, poke_missed, left, right);
+        if (left != right) {
+            std::cerr << "poke of " << hex_address(poke.entry) << " fired " << left << " and " << right << " times [" << current_label << "]\n";
+            record({0, poke.entry}, poke_missed, left, right);
+        }
         else if (left == 0) ++pokes_unfired;
         else ++pokes_fired;
     }
@@ -394,7 +425,7 @@ void compare_traces(State& s, std::uint32_t entry) {
         if (truncated) break;
         const auto seen = original_calls.find(site);
         if (seen == original_calls.end()) {
-            if (!calls.front()->after_bl) record(site, wrong_return, 0, calls.size());
+            if (!calls.front()->after_bl && !accepted_finding(site.first, site.second, wrong_return)) record(site, wrong_return, 0, calls.size());
         } else if (seen->second != calls.size()) {
             record(site, wrong_count, seen->second, calls.size());
         }
@@ -430,8 +461,9 @@ void compare_traces(State& s, std::uint32_t entry) {
         ++traced_pairs; ++traced_sites[key];
         if (read_by_target != argument_masks.end()) for (unsigned n = 0; n < 8; ++n)
             if ((read_by_target->second >> n & 1) && call.arguments[n] != other.arguments[n]) {
-                if ((manager_manager_native(entry) || manager_manager_native_code(call.back - 4)) &&
-                    accepted_finding(call.back, call.target, 3 + n)) { ++accepted_seen; continue; }
+                // An accepted line says the callee doesn't read that register: true whoever calls it (a full-image
+                // routine passes on what its native-first callees left).
+                if (accepted_finding(call.back, call.target, 3 + n)) { ++accepted_seen; continue; }
                 auto& finding = trace_findings[{call.back, call.target, 3 + n}];
                 if (!finding.count++) { finding.original = call.arguments[n]; finding.rewrite = other.arguments[n]; }
             }
@@ -468,11 +500,16 @@ void print_trace_findings() {
     }
 }
 
+// CM_MANAGER_MANAGER_KEEP_GOING=1: report every difference and fail at the end, instead of stopping at the first.
+const bool keep_going = std::getenv("CM_MANAGER_MANAGER_KEEP_GOING") != nullptr;
+unsigned kept_differences = 0;
 void report_difference(std::uint32_t entry, std::string_view kind, const std::vector<std::string>& lines, std::string_view detail = {}) {
     std::cerr << kind << " difference at " << hex_address(entry);
+    if (!current_label.empty()) std::cerr << " [" << current_label << "]";
     if (!detail.empty()) std::cerr << " (" << detail << ")";
     std::cerr << ":\n";
     for (const auto& line : lines) std::cerr << "  " << line << '\n';
+    if (keep_going && !options.corrupt) { ++kept_differences; return; }
     throw std::runtime_error("MANAGER_MANAGER.CPP routine differs from the original");
 }
 
@@ -590,7 +627,6 @@ int production_proof(State& s) {
     }
     std::cout << "production entries=" << entries.size() << " returned_on_no_budget=" << returned << " framed_before_a_dependency=" << framed
               << " original_controls_stopped=" << controls << " failures=" << failures << '\n';
-    // Until the module is complete, --require-all is left out (a block at a time).
     return failures || (options.require_all && entries.size() != module_routines) ? 1 : 0;
 }
 
@@ -615,10 +651,60 @@ void advance(State& s, unsigned count) {
 unsigned results_of(std::uint32_t entry) {
     const auto declared = manager_manager_results(entry);
     if (manager_manager_native(entry)) return declared;
-    return (declared & RoutineChecker::result_r3) | RoutineChecker::result_f1;
+    // A full-image routine's f1 is a leftover, compared where a caller reads it (manager_manager_after_reads.inc).
+    const bool f1_read = manager_manager_volatile_mask(entry) >> 16 & 1;
+    return (declared & RoutineChecker::result_r3) | (f1_read || (declared & RoutineChecker::result_f1) ? RoutineChecker::result_f1 : 0u);
+}
+
+// The rematch cases walk the offer list of the transfer-news object (TOC-0x79f0, +8) and borrow it as the queue at
+// +4. The season-day career they were written on had 53 offers in it; ref-week and multi-week have none. On a career
+// whose list is empty, 53 offers are filed through the game's own append (0x10738d10, the call 0x101aaa90 makes):
+// odd clubs 1..105, so the first clubs alternate offered and not; the people, flags, scores and dates are chosen.
+void prepare_offer_list(State& s) {
+    Scenario sc{s, 0};
+    const auto list = sc.r32(sc.global(-0x79f0) + 8);
+    if (!list || std::int16_t(s.memory.read<2>(list)) != 0) return;
+    guest::Cpu c(s);
+    const auto saved = s.registers;
+    const auto saved_observer = s.memory.observer;
+    const auto saved_checker = routine_checker;
+    routine_checker = nullptr;
+    s.memory.observer = nullptr;
+    const auto saved_budget = s.budget;
+    s.budget = UINT64_MAX;
+    constexpr std::uint32_t record = scratch_base + 0xf0000;
+    const auto today = sc.toc(-0x7b80);
+    for (unsigned k = 0; k < 53; ++k) {
+        for (unsigned at = 0; at < 0x28; at += 4) s.memory.write<4>(record + at, 0);
+        s.memory.write<1>(record + 0, k % 4 == 0);
+        s.memory.write<1>(record + 1, k % 3 == 0);
+        // The people are ids (a record's first word), 0xffffffff for none.
+        s.memory.write<4>(record + 4, k % 5 == 0 ? sc.r32(sc.person(200 + k)) : 0xffffffffu);
+        s.memory.write<4>(record + 8, sc.r32(sc.person(100 + k)));
+        s.memory.write<4>(record + 0xc, k % 2 ? sc.r32(sc.person(300 + k)) : 0xffffffffu);
+        s.memory.write<4>(record + 0x10, sc.r32(sc.club(2 * k + 1)));
+        s.memory.write<4>(record + 0x14, 10 * k);
+        for (unsigned at = 0; at < 8; at += 4) {
+            s.memory.write<4>(record + 0x18 + at, sc.r32(today + at));
+            s.memory.write<4>(record + 0x20 + at, sc.r32(today + at));
+        }
+        s.memory.write<2>(record + 0x20, (s.memory.read<2>(today) + 30 + k) % 365);
+        c.set(2, 0x108bba90);
+        c.set(3, list); c.set(4, record); c.set(5, 0x28);
+        c.set_lr(return_sentinel);
+        s.pc = 0x10738d10;
+        run_until(s, return_sentinel);
+        if (s.pc != return_sentinel) throw std::runtime_error("Filing the fixture's offers did not return");
+    }
+    s.budget = saved_budget;
+    s.registers = saved;
+    s.memory.observer = saved_observer;
+    routine_checker = saved_checker;
+    std::cerr << "fixture: 53 offers filed in the empty offer list (prepare_offer_list)\n";
 }
 
 void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
+    if (!match) prepare_offer_list(s);
     Scenario scenario{s, match};
     std::vector<Case> cases;
     // While writing cases: CM_MANAGER_MANAGER_BLOCK=name runs one block of them, and
@@ -627,7 +713,10 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
     const char* only_block = std::getenv("CM_MANAGER_MANAGER_BLOCK");
     const char* only_label = std::getenv("CM_MANAGER_MANAGER_LABEL");
     for (const auto& [name, list] : blocks())
-        if (!only_block || std::string_view(only_block) == name) list(scenario, cases);
+        if (!only_block || std::string_view(only_block) == name) {
+            try { list(scenario, cases); }
+            catch (const std::exception& error) { throw std::runtime_error("Building the cases of block " + std::string(name) + ": " + error.what()); }
+        }
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
     if (only_block || only_label) {
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_MANAGER_MANAGER_BLOCK/LABEL); not a full check\n";
@@ -643,27 +732,32 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
         // rewrite that clobbers one before the original would shows at its first call or return.
         for (unsigned n = 13; n < 32; ++n) c.set(n, 0x5a000000u + n * 0x10101u);
         for (unsigned n = 14; n < 32; ++n) c.set_f(n, 1000.0 + n * 3.25);
+        // Every caller in this module runs with the game's TOC in r2; a snapshot taken inside an import (ref-week)
+        // holds another value there, and the original then faults at its first TOC load.
+        c.set(2, 0x108bba90);
         for (const auto& [n, value] : item.registers) c.set(n, value);
         if (item.f1) c.set_f(1, *item.f1);
         c.set_lr(return_sentinel);
         s.pc = item.entry;
         std::vector<std::pair<Write, std::uint32_t>> undo;
+        current_label = item.label;
         s.memory.observer = nullptr;
         for (const auto& write : item.memory) {
             const auto before = write.size == 1 ? s.memory.read<1>(write.address) : write.size == 2 ? s.memory.read<2>(write.address) : s.memory.read<4>(write.address);
             undo.emplace_back(write, std::uint32_t(before));
-            store(s, write, write.value);
+            try { store(s, write, write.value); }
+            catch (const std::exception& error) { throw std::runtime_error("The case's own write to " + hex_address(write.address) + ": " + error.what()); }
         }
         s.memory.observer = saved_observer;
-        current_label = item.label;
         case_answers = &item.answers;
         case_pokes = &item.pokes;
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
-        // Every case with a poke is traced: the trace is what shows that the poke fired.
-        if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
+        // Every case with a poke is traced: the trace is what shows that the poke fired. Not a timed-out one: the
+        // original's trace ends where its budget ran out, and native-first loops are not charged (compare_call).
+        if (options.call_trace && !outcome.timed_out && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
             compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
         if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
@@ -785,6 +879,7 @@ int main(int argc, char** argv) {
         const auto wanted = [](std::uint32_t entry) {
             return manager_manager_lists(entry) && (options.only.empty() || options.only.count(entry) != 0);
         };
+        manager_manager_record_probe = fill_offer_record;
         RoutineChecker checker(wanted, options.all, options.every);
         checker.corrupt_first = options.corrupt;
         checker.compare_f1 = true;
@@ -836,6 +931,11 @@ int main(int argc, char** argv) {
             return kinds.count(wrong_return) && kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
         }
         if (options.corrupt) { std::cerr << "The negative control found no difference\n"; return 1; }
-        return checker.differences() || !complete || !trace_findings.empty() ? 1 : 0;
-    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return options.corrupt && std::string_view(error.what()).find("differs") != std::string_view::npos ? 0 : 2; }
+        if (kept_differences) std::cerr << kept_differences << " differences (CM_MANAGER_MANAGER_KEEP_GOING)\n";
+        return checker.differences() || kept_differences || !complete || !trace_findings.empty() ? 1 : 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what();
+        if (!current_label.empty()) std::cerr << " (in case " << current_label << ")";
+        std::cerr << '\n';
+        return options.corrupt && std::string_view(error.what()).find("differs") != std::string_view::npos ? 0 : 2; }
 }

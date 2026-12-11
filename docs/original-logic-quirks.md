@@ -4,7 +4,7 @@ Behaviour of CM 01/02 that looks like a bug in the game's own terms, not the por
 because the original order must stay identical (CLAUDE.md). This list is for choosing which quirks, if any, a later
 option could correct, as "Regras realistas" does for competition rules. The original order stays the reference
 for every check. Every fix is Victor's call. Fixed in play so far (`native/rule_fixes.hpp`): B4's peak age
-(2026-12-02) and B14's stats-less competition (2026-12-04).
+(2026-12-02), B14's stats-less competition (2026-12-04) and B15's unscored slot offer (2026-12-11).
 
 Two sources:
 
@@ -75,6 +75,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 12 | media (the press) | Two history searches have no loop increment and look only at row 0. The managers-list loop compares a rating with itself plus 750 and never passes. 0x10698f50 keeps the previous row's manager for a person with no club. | Search all rows; a working comparison. | News stories (text, not simulation). |
 | 13 | AWOL | `training_event` reads the staff id again after its calls. `fitness_event` retries forever when no reporter exists. | Read once; give up. | Staff absences. |
 | 14 | DATABASE 0x100d5de0, a player's scaled rating (daily long-service review, 0x1011c330 s5) | Its big path (club reputation times 500 above the rating) asks COMP_STATS 0x10459b50 for the statistics object (+8) of the club's competition without testing it. SI's 2002/03 data puts HK (Iceland, club 4731) in competition 87, "Reserve", which has no statistics object, so the original reads page zero (0x10459bb4: `lwz r3,0x5cc(r27)`) and the port faults (Victor's careers on that data, 2026-12-03/04). **Fixed in play** (2026-12-04): such a competition takes the plain path, the rating with the contract's +-500 and no table; the original's null-answer path (an assertion box and a rating of 0, so 50 morale lost) was not chosen. 0x10122b68 calls 0x10459b50 the same way and has had a guard since 2026-11-26. | A guard. | HK's players, about one review in fifty a day each. 0x10459b50 has 163 call sites; HK's competition screens may fault the same way. |
+| 15 | MANAGER_MANAGER 0x101aaa90, a club's next manager (the rematch block) | When the first walk of the people finds nobody and the club's first or second slot names the person, the offer is filed with its score word (sp+0x54) never written; 0x101ac280 then replaces the offer only for a candidate scoring above that leftover. **Fixed in play 2026-12-11** (score 0, Victor's choice; the backward walk, the other fallback, writes 100). No capture reaches 0x101aaa90, so the leftover's values are unknown. | A defined score. | Who replaces a vacancy's planned manager. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN

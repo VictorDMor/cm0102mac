@@ -251,8 +251,8 @@ Draft base_daily(const World& w, Rng& rng, const std::string& label) {
 
 // The statics beside the table of contents: 0 = not run yet, 1 = the first month check of a run,
 // 2 = the same month as stored, 3 = another month (the clubs' monthly work).
-void write_statics(Draft& d, const World& w, Rng& rng, unsigned mode) {
-    const std::uint32_t base = std::uint32_t(w.sc.s.r<4>(8));
+void write_statics(Draft& d, const World&, Rng& rng, unsigned mode) {
+    const std::uint32_t base = 0x108bba90;  // the TOC (r2 in every call; a snapshot may hold another value)
     d.put(1, base - 0x3940, mode == 0 ? 0 : 1);
     d.put(1, base - 0x393f, mode == 1 ? 1 : 0);
     // The month the callee answers, and the month the day stored last time: equal in mode 2.

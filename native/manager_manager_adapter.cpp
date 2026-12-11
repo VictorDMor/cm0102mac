@@ -5,12 +5,14 @@
 #include <array>
 #include <cstdlib>
 #include <stdexcept>
+#include <utility>
 
 namespace cm::aot {
 // Set while a checker child runs original bodies, and for the whole run with
 // CM_MANAGER_MANAGER_ORIGINAL=1 (to compare a build's behaviour without the rewrites).
 bool manager_manager_declining = std::getenv("CM_MANAGER_MANAGER_ORIGINAL") != nullptr;
 void (*manager_manager_call_observer)(State&, std::uint32_t, unsigned) = nullptr;
+void (*manager_manager_record_probe)(State&) = nullptr;
 namespace {
 using guest::Cpu;
 [[maybe_unused]] constexpr unsigned NONE = 0, R3 = RoutineChecker::result_r3, F1 = RoutineChecker::result_f1;
@@ -54,17 +56,58 @@ constexpr std::uint32_t native_entries[] = {
 #undef MANAGER_MANAGER_NATIVE
 bool native(std::uint32_t entry) { return entry && std::ranges::find(native_entries, entry) != std::end(native_entries); }
 // The module's routines whose leftover stack a later reader reads (tools/stack_contract.py module
-// MANAGER_MANAGER.CPP, 2026-11-11): their dead stack stays compared; for every other routine it is free.
-constexpr std::uint32_t leave_readers[] = {0x10196390, 0x1019d320, 0x101a2eb0, 0x101ad080, 0x101b1620};
-bool dead_stack_free(std::uint32_t entry) { return std::ranges::find(leave_readers, entry) == std::end(leave_readers); }
+// MANAGER_MANAGER.CPP, 2026-11-11 and 2026-12-04): their dead stack stays compared, down to `depth` below the
+// entry stack pointer; for every other routine it is free.
+struct LeaveReader {
+    std::uint32_t entry, depth;
+};
+constexpr LeaveReader leave_readers[] = {
+    // The daily update: STADIUM's 0x104af270 reads sp+0x4c of 0x104af1d0's 0x70-byte frame, and GAME 0x10119530
+    // calls the two at one stack pointer (0x101192c8/0x101192d4, 0x10119948/0x10119958): entry sp-0x24, in the
+    // daily's own register save area. Below its 0x170-byte frame the callees' frames (native-first now) are free.
+    {0x10196390, 0x170},
+    {0x1019d320, 0x100000}, {0x101a2eb0, 0x100000}, {0x101ad080, 0x100000}, {0x101b1620, 0x100000}};
+const LeaveReader* leave_reader(std::uint32_t entry) {
+    const auto found = std::ranges::find(leave_readers, entry, &LeaveReader::entry);
+    return found == std::end(leave_readers) ? nullptr : found;
+}
+bool dead_stack_free(std::uint32_t entry) { return leave_reader(entry) == nullptr; }
+std::uint32_t dead_stack_depth(std::uint32_t entry) {
+    const auto* reader = leave_reader(entry);
+    return reader ? reader->depth : 0x100000;
+}
+// Which of r4-r10 and f1 (bit 16) the callers of a full-image routine read after it (tools/after_reads.py,
+// 2026-12-11): the others are not compared at its return. A routine not in the table keeps all eight.
+#define MANAGER_MANAGER_AFTER_READS(entry, mask) {entry, mask},
+constexpr std::pair<std::uint32_t, std::uint32_t> after_reads[] = {
+#include "manager_manager_after_reads.inc"
+};
+#undef MANAGER_MANAGER_AFTER_READS
+std::uint32_t volatile_mask(std::uint32_t entry) {
+    for (const auto& [listed_entry, mask] : after_reads)
+        if (listed_entry == entry) return mask;
+    return 0x107f0;
+}
 // Sets the checker's comparison for one routine's check and puts it back.
 struct NativeContract {
     bool before = routine_check_native_contract, before_stack = routine_check_dead_stack_free;
+    std::uint32_t before_mask = routine_check_volatile_mask, before_depth = routine_check_dead_stack_depth;
+    bool before_callees = routine_check_native_callees;
     explicit NativeContract(std::uint32_t entry) {
+        // Every full-image routine of the module calls native-first ones now: FPSCR status bits and volatile CR fields are free.
+        routine_check_native_callees = true;
         routine_check_native_contract = native(entry);
         routine_check_dead_stack_free = dead_stack_free(entry);
+        routine_check_dead_stack_depth = dead_stack_depth(entry);
+        routine_check_volatile_mask = volatile_mask(entry);
     }
-    ~NativeContract() { routine_check_native_contract = before; routine_check_dead_stack_free = before_stack; }
+    ~NativeContract() {
+        routine_check_native_contract = before;
+        routine_check_dead_stack_free = before_stack;
+        routine_check_dead_stack_depth = before_depth;
+        routine_check_volatile_mask = before_mask;
+        routine_check_native_callees = before_callees;
+    }
 };
 
 const Routine* listed(std::uint32_t entry) {
@@ -95,10 +138,16 @@ bool run(State& s, const Routine& routine) {
 bool manager_manager_lists(std::uint32_t entry) { return listed(entry) != nullptr; }
 bool manager_manager_native(std::uint32_t entry) { return native(entry); }
 bool manager_manager_dead_stack_free(std::uint32_t entry) { return dead_stack_free(entry); }
+std::uint32_t manager_manager_dead_stack_depth(std::uint32_t entry) { return dead_stack_depth(entry); }
+std::uint32_t manager_manager_volatile_mask(std::uint32_t entry) { return volatile_mask(entry); }
 bool manager_manager_native_code(std::uint32_t address) {
     for (const auto& routine : routines)
         if (address >= routine.entry && address < routine.end) return native(routine.entry);
     return false;
+}
+std::uint32_t manager_manager_routine_end(std::uint32_t entry) {
+    const auto* routine = listed(entry);
+    return routine ? routine->end : entry;
 }
 unsigned manager_manager_results(std::uint32_t entry) {
     const auto* routine = listed(entry);
@@ -122,6 +171,7 @@ bool manager_manager_dispatch_probe(State& s) {
 }
 
 bool try_modern_manager_manager(State& s, std::uint32_t entry) {
+    if (manager_manager_record_probe && entry == 0x101aaa90) [[unlikely]] manager_manager_record_probe(s);
     // A check run with --only runs the other routines' originals, so each
     // routine is checked at every call from the original's own callers.
     if (manager_manager_declining || (routine_checker && !routine_checker->wants(entry))) return false;

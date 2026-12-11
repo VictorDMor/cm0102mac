@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include "guest_fpu.hpp"
 #include "guest_values.hpp"
+#include "manager_manager_blocks.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_weekly_detail.hpp"
 
@@ -290,7 +291,8 @@ private:
     // The module's draw 0x10195e10 below `bound`.
     std::int32_t module_draw(std::uint32_t bound, std::uint32_t back) {
         c.set(3, bound);
-        c.call(0x10195e10, back);
+        c.link(back);
+        c.set(3, std::uint32_t(manager_manager::draw(c, std::int32_t(c.r(3)))));  // 0x10195e10, called directly
         return std::int32_t(c.r(3));
     }
     static std::int32_t trunc_div(std::int32_t a, std::int32_t b) { return std::int32_t(std::int64_t(a) / b); }

@@ -9,6 +9,7 @@
 #include "manager_manager_review.hpp"
 #include "guest_fpu.hpp"
 #include "guest_values.hpp"
+#include "manager_manager_blocks.hpp"
 #include "manager_manager_assessment.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_review_detail.hpp"
@@ -28,7 +29,6 @@ constexpr std::uint32_t calendar = 0x10718130,      // days between two dates (r
     list_next = 0x10738e00, list_remove = 0x10738e60, list_append = 0x10738d10,
     league_results = 0x10459b50,                    // the club's results record
     manager_flag = 0x102de3c0, club_flag = 0x100c7d00, club_state = 0x1014c2e0,
-    pressure = 0x101c1830, post_kind = 0x101a9e00, offer_value = 0x101abda0, outcome = 0x101b2a30,
     virtual_glue = 0x10781320;
 }
 namespace toc {
@@ -701,14 +701,14 @@ private:
             asks = std::uint32_t(roll) == 0;
             if (asks) {
                 c.set({{3, object}, {4, club}});
-                c.call(callee::pressure, 0x101a955c);
+                c.link(0x101a955c); c.set(3, manager_manager::announce_move(c, c.r(3), c.r(4)));  // pressure: rewritten, called directly
             }
         } else {
             draw_table::step(c, table, 0x101a9588);
             asks = table_remainder(11, 0x2e8ba2e9u, 1) == 0;
             if (asks) {
                 c.set({{3, object}, {4, club}});
-                c.call(callee::pressure, 0x101a95d0);
+                c.link(0x101a95d0); c.set(3, manager_manager::announce_move(c, c.r(3), c.r(4)));  // pressure: rewritten, called directly
             }
         }
         if (!asks) return false;
@@ -761,7 +761,7 @@ private:
         c.set(3, object);
         c.put32(frame.at(0x44), id);
         c.put8(frame.at(0x40), kind);
-        c.call(callee::post_kind, back_kind);
+        c.link(back_kind); manager_manager::departure_reason(c, c.r(3), c.r(4));  // post_kind: rewritten, called directly
         c.put8(frame.at(0x41), c.r(3));
         c.set(4, frame.at(0x40));
         c.set(5, 8);
@@ -831,7 +831,7 @@ private:
         }
         c.set(5, manager_of());
         c.set({{3, object}, {4, club}});
-        c.call(callee::offer_value, back_offer);
+        c.link(back_offer); c.set(3, std::uint32_t(manager_manager::best_candidate_score(c, c.r(3), c.r(4), c.r(5))));  // offer_value: rewritten, called directly
         const auto limit = std::int32_t(c.r(3) + 0x1c2u);
         compare(c, std::int32_t(std::uint32_t(threshold)), limit);
         if (std::int32_t(std::uint32_t(threshold)) <= limit) return false;
@@ -840,7 +840,7 @@ private:
         compare(c, days, 0x1e);
         if (days > 0x1e) {
             c.set({{3, object}, {4, club}, {5, 1}});
-            c.call(callee::outcome, back_outcome);
+            c.link(back_outcome); manager_manager::post_outcome_news(c, c.r(3), c.r(4), c.r(5));  // outcome: rewritten, called directly
         }
         return true;
     }
@@ -850,7 +850,7 @@ private:
         compare(c, days, 0xe);
         if (days > 0xe) {
             c.set({{3, object}, {4, club}, {5, 2}});
-            c.call(callee::outcome, 0x101a9de0);
+            c.link(0x101a9de0); manager_manager::post_outcome_news(c, c.r(3), c.r(4), c.r(5));  // outcome: rewritten, called directly
         }
     }
 

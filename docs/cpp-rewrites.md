@@ -2162,6 +2162,34 @@ of its calls leave argument registers the original sets but the callee never rea
 registers, an array constructor that reads r3-r7): `manager_manager_trace_accepted.inc` lists them with the reason.
 The module's message helpers (`start_message`, `set_field`, `sext8`) live in `manager_manager_detail.hpp`.
 
+The module is complete since 2026-12-11: the last 54 routines (set-up, load and save 0x10193630..0x10194dc0; a manager
+leaving and being hired, `move`; the two news families; the transfer texts and refusals; the departures, `leaves`; the
+vacancy plan, `rematch`) are native-first, the 26 written earlier to the full image stay so. Calls between the module's
+routines are direct C++ calls (`c.link(back)` and the typed function with the hook's arguments). The checker's contract
+for the full-image ones is narrower than "the whole image", where a later reader allows it:
+
+- r4-r10 and f1 at the return are compared only where some caller reads them after the call (`tools/after_reads.py`
+  from `register_contract.py --after`, `manager_manager_after_reads.inc`; f1 is bit 16). Their native-first callees
+  leave those registers differently.
+- The daily update 0x10196390 keeps its dead stack down to its own 0x170-byte frame only. Its one known reader,
+  STADIUM's 0x104af270, reads sp+0x4c of 0x104af1d0's 0x70-byte frame. GAME 0x10119530 calls the two at one stack
+  pointer (0x101192c8/0x101192d4, 0x10119948/0x10119958), so the byte is the daily's entry sp-0x24, its own save area.
+- Under them, as under the native contract, the checker compares FPSCR bits 24-31 and cr2-cr4 only
+  (`routine_check_native_callees`): FPSCR status (2026-12-05), and the volatile CR fields their native-first callees
+  leave as the native C++ did.
+- A native-first loop sets the walk registers where the original holds them before a callee that saves them
+  (`guest::keep`): 0x101aaa90's two walks give 0x101ad080 r18-r23, whose callees leave them in stack a later reader
+  reads.
+- On ref-week the offer list of the transfer-news object (TOC -0x79f0, +8) is empty. The checker files 53 offers into
+  it before the cases (`prepare_offer_list`).
+
+In play the vacancy plan 0x101aaa90 scores an offer on the club-slot path as 0. The original copies an unwritten stack
+word there (B15, `docs/original-logic-quirks.md`). It copies its 0x28-byte offer record (sp+0x40 of its frame) to the
+heap with the padding between fields unwritten as well, and native-first callees leave other bytes below the daily
+update's frame. So the checker gives both sides the same record bytes as 0x101aaa90 starts
+(`manager_manager_record_probe`, null in the app). Under the original rules a replay can file another score on that
+path. No capture reaches it.
+
 ## The sort family: qsort4x.c, qsort8x.c, the byte sort and their entry
 
 Every sort in the game goes through 0x10768300, which picks one of three heapsorts by the row width: pairs of words

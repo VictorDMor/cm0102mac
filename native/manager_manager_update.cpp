@@ -9,6 +9,7 @@
 #include "manager_manager_update.hpp"
 #include "guest_fpu.hpp"
 #include "guest_values.hpp"
+#include "manager_manager_blocks.hpp"
 #include "holiday_match_report.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_review.hpp"
@@ -26,10 +27,10 @@ using namespace update_detail;
 namespace {
 namespace callee {
 constexpr std::uint32_t league_has = 0x10452ed0, cup_flag = 0x10494d20, club_flag = 0x100c7d00,
-    native_flag = 0x100cab10, club_state = 0x1014c2e0, ask = 0x101bdf80,
-    distance_glue = 0x10780fd8, rivals = 0x10464160, club_test = 0x100ce250, event_kind = 0x101b9b50,
-    event_check = 0x102cdbf0, event_post = 0x101b9130, bad_run = 0x100d3c40, notice = 0x106891b0,
-    results = 0x10459b50, manager_flag = 0x102de3c0, support = 0x101b8e80, list_next = 0x10738e00,
+    native_flag = 0x100cab10, club_state = 0x1014c2e0,
+    distance_glue = 0x10780fd8, rivals = 0x10464160, club_test = 0x100ce250,
+    event_check = 0x102cdbf0, bad_run = 0x100d3c40, notice = 0x106891b0,
+    results = 0x10459b50, manager_flag = 0x102de3c0, list_next = 0x10738e00,
     list_remove = 0x10738e60;
 }
 namespace toc {
@@ -536,7 +537,7 @@ private:
         compare(c, drawn_value);
         if (drawn_value != 0) return;
         c.set({{3, object}, {4, club}, {5, 1}});
-        c.call(callee::ask, 0x1019f51c);
+        c.link(0x1019f51c); manager_manager::answer_request(c, c.r(3), c.r(4), c.r(5));  // ask: rewritten, called directly
     }
     void drawn() {
         add_outcome(outcome::drawn);
@@ -780,7 +781,7 @@ private:
         for (std::uint32_t at = 0x38; at <= 0x54; at += 4) c.put32(frame.at(at), 0);
         c.set({{3, object}, {4, club}, {5, opponent}, {6, c.u32(fixture + fixture::competition)}, {7, word(shalf(r21))},
                {8, c.toc(toc::strings) + 0x10000 + 0x3362}, {9, word(-1)}, {10, word(-1)}});
-        c.call(callee::event_kind, 0x1019fbdc);
+        c.link(0x1019fbdc); manager_manager::compose(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8));  // event_kind: rewritten, called directly
         const auto raised = sbyte(c.r(3));
         compare(c, raised);
         if (raised == 0) return;
@@ -814,7 +815,7 @@ private:
         }
         c.put32(frame.at(slot::arguments), r24);
         c.set({{3, object}, {4, club}, {5, opponent}, {6, fixture}, {7, r21}, {8, r18}, {9, r20}, {10, r23}});
-        c.call(callee::event_post, 0x1019fce0);
+        c.link(0x1019fce0); manager_manager::file_vacancy_event(c, c.r(3), c.r(4), c.r(5), c.r(6), std::int16_t(c.r(7)), c.r(8), c.r(9), c.r(10), c.u32(c.sp() + 0x38));  // event_post: rewritten, called directly
     }
 
     // The notice with a code (0x3d or 0x5c): the board's source, the club, the fixture.
@@ -1028,7 +1029,7 @@ private:
                 compare(c, value, 0xbb8);
                 if (value < 0xbb8) {
                     c.set({{3, object}, {4, club}});
-                    c.call(callee::support, 0x101a0540);
+                    c.link(0x101a0540); manager_manager::post_manager_names_news(c, c.r(4));  // support: rewritten, called directly
                 }
             }
         }

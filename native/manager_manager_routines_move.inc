@@ -1,0 +1,10 @@
+// MANAGER_MANAGER.CPP move block (manager_manager_routines.inc).
+MANAGER_MANAGER_ROUTINE(0x101b5b20, 0x101b6ff0, NONE, "0b44d8fa7ef10a78", [](Cpu& c) { manager_manager::retire_post(c, c.r(3), c.r(4), c.r(5)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b7000, 0x101b70a4, NONE, "7519ba724696e49c", [](Cpu& c) { manager_manager::post_row_news(c, c.r(3), c.r(4), c.r(5), c.r(6)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b75d0, 0x101b76ac, NONE, "708cc8eac75625c8", [](Cpu& c) { manager_manager::post_flags_news(c, c.r(3), c.r(4), c.r(5)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x1019dd00, 0x1019e8e8, NONE, "7993d4d694ad1e7c", [](Cpu& c) { manager_manager::renew_club_row(c, c.r(3), c.r(4)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b0100, 0x101b0f2c, NONE, "fdc168f7bd0f9a24", [](Cpu& c) { manager_manager::hire_manager(c, c.r(3), c.r(4), c.r(5)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101bde70, 0x101bdf00, R3, "2f5f0f1f676f8e5c", [](Cpu& c) { c.set(3, manager_manager::region_claimed(c, c.r(4), c.r(5)) ? 1 : 0); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b7bc0, 0x101b7dd4, NONE, "725b67e19163a599", [](Cpu& c) { manager_manager::post_vacancy_news(c, c.r(3), c.r(4), c.r(5)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b83f0, 0x101b8af0, NONE, "202a4dc12391dc82", [](Cpu& c) { manager_manager::adjust_row_by_category(c, c.r(3), c.r(4), c.r(5)); c.finish(); })
+MANAGER_MANAGER_ROUTINE(0x101b8b00, 0x101b8c08, NONE, "48d9e3744e8d314e", [](Cpu& c) { manager_manager::post_category_news(c, c.r(3), c.r(4), c.r(5), c.r(6)); c.finish(); })

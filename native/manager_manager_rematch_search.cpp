@@ -5,6 +5,8 @@
 // object's list at the end: its fields are written where the original writes them (some are never
 // written on a path and keep what the frame held), and the bytes between them are whatever the earlier
 // callees left on the stack.
+#include "rule_fixes.hpp"
+#include "manager_manager_adapter.hpp"
 #include "manager_manager_assessment.hpp"
 #include "manager_manager_daily.hpp"
 #include "manager_manager_lists.hpp"
@@ -102,6 +104,10 @@ private:
         auto candidate = person_at(c, 0);
         std::uint32_t row_offset = 0;
         for (std::int32_t index = 0; index < people_count(c); ++index, candidate += person::size, row_offset += 100) {
+            // The walk's registers where the original holds them (r20 the index, r21 the person, r23 the row offset;
+            // r22 the last score): 0x101ad080 and its callees save them into stack that later readers read
+            // (tools/stack_contract.py: 0x103750e4, 0x107769a4 read what 0x100d9580 and 0x103092f0 leave there).
+            guest::keep(c, {{20, std::uint32_t(index)}, {21, candidate}, {23, row_offset}});
             if (c.u32(candidate + person::staff) == 0) continue;
             if (!(index < people_count(c) - 0x10) && c.i8(candidate + person::flag) == 0) continue;
             if (leaving == candidate) continue;
@@ -132,12 +138,21 @@ private:
             if (i8(out(c, 0x100c7d00, 0x101aaf94, {club})) != 0 && c.u8(candidate + person::status) != 5) continue;
             guest::enter(c, 0x101aafc0, {object, candidate, club, 0, 5});
             const auto score = std::int32_t(assess(c, candidate, club, 0, 5));
+            guest::keep(c, {{22, std::uint32_t(score)}});
             if (score > best) {
                 c.put32(rec + offer::score, std::uint32_t(best));
                 best = score;
                 choose(index);
             }
         }
+    }
+
+    // B15 (docs/original-logic-quirks.md; Victor, 2026-12-11): when the first walk found nobody and a club slot
+    // names the person, the original files the offer with its score word (sp+0x54) never written, so 0x101ac280
+    // compares later candidates with whatever the earlier callees left there. In play the score is 0; the original
+    // rules (replays, checkers, recorded sessions) leave the word as the frame holds it.
+    void slot_score() {
+        if (rule_fixes_enabled()) c.put32(rec + offer::score, 0);
     }
 
     // The second half of the choice: the club's own slots, else the walk backward through the people
@@ -147,10 +162,12 @@ private:
         bool first = true;
         if (const auto slot = c.u32(club + club::first_slot); slot != 0) {
             choose(c.i32(slot));
+            slot_score();
             return true;
         }
         if (const auto slot = c.u32(club + club::second_slot); slot != 0) {
             choose(c.i32(slot));
+            slot_score();
             return true;
         }
         std::int32_t walk = 0, start = 0;
@@ -253,6 +270,9 @@ private:
             if (n == 0) throw std::logic_error("rematch: a zero count inside the second walk (0x101ab340)");
             const std::int32_t pick = draw.below(n, 0x101ab370, 0x101ab438);
             const auto candidate = person_at(c, pick);
+            // As in the first walk: r18 the index, r19 the row offset, r20 the person, r21 the best score, r22 the pick.
+            guest::keep(c, {{18, std::uint32_t(index)}, {19, row_offset}, {20, candidate}, {21, std::uint32_t(best)},
+                            {22, std::uint32_t(pick)}});
             if (c.u32(candidate + person::staff) == 0) continue;
             if (leaving == candidate) continue;
             if (((c.u8(c.u32(c.toc(cell::rows)) + row_offset + 0xc) >> 2) & 3) != 0) continue;
@@ -358,12 +378,13 @@ private:
         if (out(c, 0x100c96e0, 0x101abcd4, {club}) != 0) return;
         if (i8(out(c, 0x100d3c40, 0x101abce4, {club})) == 0) return;
         if (i8(out(c, 0x100c7d00, 0x101abcf4, {club})) != 0) return;
-        const auto dispatcher = c.u32(c.toc(cell::dispatcher));
+        // The dispatcher is read from its cell at each call, as the original does (0x101abd20, 0x101abd34).
+        const auto dispatcher = [&] { return c.u32(c.toc(cell::dispatcher)); };
         for (std::int32_t index = people_count(c) - 0x10; index < people_count(c); ++index) {
             const auto peer = person_at(c, index);
             if (c.i8(peer + person::flag) == 0) continue;
-            if (i8(out(c, 0x10147e70, 0x101abd2c, {dispatcher, peer})) == 0) continue;
-            if (i8(out(c, 0x10149df0, 0x101abd44, {dispatcher, 1, peer})) == 0) continue;
+            if (i8(out(c, 0x10147e70, 0x101abd2c, {dispatcher(), peer})) == 0) continue;
+            if (i8(out(c, 0x10149df0, 0x101abd44, {dispatcher(), 1, peer})) == 0) continue;
             if (const auto owner = c.u32(peer + person::job_club); owner != 0 && !(c.i16(owner + club::reputation) < c.i16(club + club::reputation)))
                 continue;
             c.link(0x101abd78);
@@ -374,6 +395,7 @@ private:
 }
 
 void plan_vacancy(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving) {
+    if (manager_manager_record_probe) [[unlikely]] manager_manager_record_probe(c.s);
     guest::Frame frame(c, 0x101aaa90, 0xd0, {.first_gpr = 13});
     // The registers of the prologue (see manager_manager_rematch.cpp: they reach the padding of the record).
     guest::keep(c, {{13, c.toc(cell::dispatcher)}, {14, c.toc(-0x7b88)}, {15, object}, {16, club}, {17, leaving},

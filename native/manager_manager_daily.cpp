@@ -8,6 +8,7 @@
 // callee of its caller left there, so the read goes to guest memory every time.
 #include "manager_manager_daily.hpp"
 #include "guest_values.hpp"
+#include "manager_manager_blocks.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_daily_detail.hpp"
 
@@ -22,15 +23,15 @@ using guest::nonzero_logical;
 using namespace daily_detail;
 namespace {
 namespace callee {
-constexpr std::uint32_t date_copy = 0x10717b20, month_of = 0x10718360, club_flag = 0x100c7d00, monthly = 0x101b7830,
-    monthly_end = 0x101acf00, weekly = 0x101a3350, daily_review = 0x101aa510, list_next = 0x10738e00,
-    list_remove = 0x10738e60, days_between = 0x10718130, make_date = 0x107156f0, rematch = 0x101aaa90,
-    refuse = 0x101b7bc0, staff_gate = 0x10083110, club_gate = 0x100c96e0, board_gate = 0x103f5e50,
-    club_test = 0x100ce250, bad_run = 0x100d3c40, retire_old = 0x101b5b20, post_notice = 0x10084a80,
+constexpr std::uint32_t date_copy = 0x10717b20, month_of = 0x10718360, club_flag = 0x100c7d00,
+    list_next = 0x10738e00,
+    list_remove = 0x10738e60, days_between = 0x10718130, make_date = 0x107156f0,
+    staff_gate = 0x10083110, club_gate = 0x100c96e0, board_gate = 0x103f5e50,
+    club_test = 0x100ce250, bad_run = 0x100d3c40, post_notice = 0x10084a80,
     date_default = 0x10715880, event_post = 0x103f2d50, club_state = 0x100c9070, notice = 0x10078e70,
     employer_record = 0x10103510, level_of = 0x100f55b0, link_a = 0x104ade40, link_b = 0x104ae570,
-    link_c = 0x104ad840, human_a = 0x1030f950, human_b = 0x103d2860, late_offer = 0x101b1720,
-    settle = 0x1019dd00, finish = 0x101c0fc0, deal_of = 0x10082f20, side_news = 0x10308350, club_news = 0x10365590,
+    link_c = 0x104ad840, human_a = 0x1030f950, human_b = 0x103d2860,
+    deal_of = 0x10082f20, side_news = 0x10308350, club_news = 0x10365590,
     folder = 0x103afb90, message_new = 0x102bdf90, message_set = 0x102cb4b0, message_pair = 0x102cb630,
     message_send = 0x102cc8e0, message_post = 0x102cc400;
 }
@@ -139,7 +140,7 @@ public:
             offer();
         }
         c.set(3, object);
-        c.call(callee::finish, 0x10197634);
+        c.link(0x10197634); manager_manager::process_due_moves(c, c.r(3));  // finish: rewritten, called directly
         lmw_leaves(c, frame.caller());
     }
 
@@ -204,13 +205,13 @@ private:
             }
             if (work) {
                 c.set({{3, object}, {4, r17}});
-                c.call(callee::monthly, 0x101964ac);
+                c.link(0x101964ac); manager_manager::post_tenure_news(c, c.r(4));  // monthly: rewritten, called directly
             }
             r18 = std::uint32_t(r18) + 1;
             r17 = std::uint32_t(r17) + club::size;
         }
         c.set(3, object);
-        c.call(callee::monthly_end, 0x101964c8);
+        c.link(0x101964c8); manager_manager::plan_all_vacancies(c, c.r(3));  // monthly_end: rewritten, called directly
     }
 
     // The last 16 people are human managers: one with a post and a flag byte whose date has passed
@@ -247,10 +248,10 @@ private:
         compare(c, rest);
         if (rest == 0) {
             c.set(3, object);
-            c.call(callee::weekly, 0x101965b4);
+            c.link(0x101965b4); manager_manager::weekly(c, c.r(3));  // weekly: rewritten, called directly
         }
         c.set(3, object);
-        c.call(callee::daily_review, 0x101965bc);
+        c.link(0x101965bc); manager_manager::settle_queue(c, c.r(3));  // daily_review: rewritten, called directly
         const auto jobs = c.u32(object + object::jobs);
         c.put32(jobs + list::cursor, c.u32(jobs + list::head));
     }
@@ -288,7 +289,7 @@ private:
         c.set(5, club_now);
         if (nonzero_logical(c, c.u32(club_now + club::manager))) return;
         c.set({{3, object}, {4, post(c.i32(people_cell), word(candidate), person::size)}, {5, club_now}});
-        c.call(callee::late_offer, 0x1019761c);
+        c.link(0x1019761c); manager_manager::post_move_reach_news(c, c.r(4), c.r(5));  // late_offer: rewritten, called directly
     }
 
     // The offer's club-row stamp: a placeholder date built on the frame and copied to the row.
@@ -315,7 +316,7 @@ private:
     }
     void rematch(std::uint32_t club_arg, std::uint32_t person_arg, std::uint32_t back) {
         c.set({{3, object}, {4, club_arg}, {5, person_arg}});
-        c.call(callee::rematch, back);
+        c.link(back); manager_manager::plan_vacancy(c, c.r(3), c.r(4), c.r(5));  // rematch: rewritten, called directly
     }
     // The helpers, called directly (the original's `bl`).
     void end_post_call(std::uint32_t back) {
@@ -375,7 +376,7 @@ private:
             }
         }
         c.set({{3, object}, {4, r16}, {5, r17}});
-        c.call(callee::refuse, 0x1019676c);
+        c.link(0x1019676c); manager_manager::post_vacancy_news(c, c.r(3), c.r(4), c.r(5));  // refuse: rewritten, called directly
         drop(0x10196778);
         rematch(r16, r17, 0x10196788);
     }
@@ -496,7 +497,7 @@ private:
         c.call(callee::bad_run, 0x10196ad8);
         if (!nonzero(c, sbyte(c.r(3)))) return;
         c.set({{3, object}, {4, r18}, {5, 1}});
-        c.call(callee::retire_old, 0x10196af0);
+        c.link(0x10196af0); manager_manager::retire_post(c, c.r(3), c.r(4), c.r(5));  // retire_old: rewritten, called directly
         rematch(r18, person_now(), 0x10196b0c);
     }
 
@@ -708,7 +709,7 @@ private:
         }
         drop(0x10197550);
         c.set({{3, object}, {4, club_at}});
-        c.call(callee::settle, 0x1019755c);
+        c.link(0x1019755c); manager_manager::renew_club_row(c, c.r(3), c.r(4));  // settle: rewritten, called directly
     }
 
     // The event record: the club, the employer, the person and his three places, the date.

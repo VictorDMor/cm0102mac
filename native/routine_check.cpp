@@ -322,7 +322,9 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
         // r4-r10 too: a caller's next varargs call (sprintf) stores r3-r10
         // into the stack image, so leftovers there reach memory.
         std::vector<unsigned> gprs{1, 2};
-        if (!routine_check_native_contract) gprs.insert(gprs.end(), {4, 5, 6, 7, 8, 9, 10});
+        if (!routine_check_native_contract)
+            for (unsigned n = 4; n <= 10; ++n)
+                if (routine_check_volatile_mask >> n & 1) gprs.push_back(n);
         if (results & result_r3) gprs.push_back(3);
         for (unsigned n = 13; n < 32; ++n) gprs.push_back(n);
         for (const auto n : gprs)
@@ -331,12 +333,12 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
         for (unsigned n = (results & result_f1) ? 1 : 14; n < 32; n = n == 1 ? 14 : n + 1) {
             const auto offset = 0x4000 + n * 16;
             if (read_be<8>(expected.registers.data() + offset) != read_be<8>(actual.registers.data() + offset))
-                found.push_back("f" + std::to_string(n));
+                found.push_back("f" + std::to_string(n) + (stopped ? " (at the import: " + expected.message + ")" : ""));
         }
         // Every CR field: a later callee that saves cr2-cr4 stores the
         // whole CR (mfcr), volatile fields included.
         for (unsigned field = 0; field < 8 && !stopped; ++field)
-            if ((!routine_check_native_contract || (field >= 2 && field <= 4)) &&
+            if ((!(routine_check_native_contract || routine_check_native_callees) || (field >= 2 && field <= 4)) &&
                 expected.registers[2304 + field] != actual.registers[2304 + field])
                 found.push_back("cr" + std::to_string(field) + " " + std::to_string(expected.registers[2304 + field]) +
                                 " vs " + std::to_string(actual.registers[2304 + field]));
@@ -352,7 +354,7 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
         }
         // FPSCR (one byte per bit, 1280-1311): setjmp stores it into memory. Under the native contract only the
         // control bits (24-31: enables, NI, rounding); the status bits are left out (native_fp.hpp, 2026-12-05).
-        for (unsigned byte = routine_check_native_contract ? 1280 + 24 : 1280; byte < 1312; ++byte)
+        for (unsigned byte = routine_check_native_contract || routine_check_native_callees ? 1280 + 24 : 1280; byte < 1312; ++byte)
             if (expected.registers[byte] != actual.registers[byte])
                 found.push_back("FPSCR byte " + std::to_string(byte - 1280));
     }
@@ -380,6 +382,7 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
                 ((at < stack && stack - at <= 0x100000 && !routine_check_dead_stack_exact) || (at >= stack + 4 && at < stack + 12) ||
                  (at >= stack + 0x18 && at < stack + 0x38))) continue;
             if (routine_check_dead_stack_free && at < stack && stack - at <= 0x100000) continue;
+            if (at < stack && stack - at > routine_check_dead_stack_depth && stack - at <= 0x100000) continue;
             ++differing;
             if (listed++ >= 24) continue;
             std::string where;
@@ -399,6 +402,9 @@ std::vector<std::string> compare_reports(const State& s, const Report& expected,
 bool routine_check_child() { return in_child; }
 bool routine_check_native_contract = false;
 bool routine_check_dead_stack_free = false;
+std::uint32_t routine_check_dead_stack_depth = 0x100000;
+std::uint32_t routine_check_volatile_mask = 0x7f0;
+bool routine_check_native_callees = false;
 // Under the native contract the dead stack is left out; a checker sets this to compare it byte for byte for one entry (the font
 // engine's stack-contract routines: font_engine_stack_exact.inc). Declared by the checker that uses it.
 bool routine_check_dead_stack_exact = false;

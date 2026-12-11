@@ -127,6 +127,19 @@ extern bool routine_check_native_contract;
 // keeps it off for a routine the stack audit lists as leaving bytes that a later reader reads
 // (tools/stack_contract.py module MODULE.CPP).
 extern bool routine_check_dead_stack_free;
+// With routine_check_dead_stack_free off, how far below the entry stack pointer the dead stack stays compared
+// (default: all of it). A family narrows it to the bytes the audit's reader reads, as when they lie in the
+// routine's own frame and its callees went native-first below it.
+extern std::uint32_t routine_check_dead_stack_depth;
+// Under the full-image contract, which of r4-r10 are compared at the return (bit n for rN; default all). A family
+// clears the bits no caller reads after the call (tools/register_contract.py --after), when a callee that went
+// native-first leaves them otherwise; the stack image stays compared in full.
+extern std::uint32_t routine_check_volatile_mask;
+// For a family whose full-image routines call native-first code: under the full-image contract too, compare only the
+// FPSCR's control bits (24-31; native-first code doesn't keep the status bits, native_fp.hpp, 2026-12-05) and only
+// cr2-cr4 (the ABI's volatile fields, which native-first callees leave otherwise and no compiled caller reads
+// after a call; they reach memory only through a later prologue's mfcr, into stack nobody reads back).
+extern bool routine_check_native_callees;
 
 // Coverage builds of a checker only: runs in each child before it leaves
 // through _exit, past the runtime's own flush at exit.

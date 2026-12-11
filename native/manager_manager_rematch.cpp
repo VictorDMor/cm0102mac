@@ -71,9 +71,11 @@ void post_approach_news(Cpu& c, std::uint32_t person, std::uint32_t club) {
 // ---- 0x101abda0 ----
 std::int32_t best_candidate_score(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t exclude) {
     guest::Frame frame(c, 0x101abda0, 0x70, {.first_gpr = 21});
+    // The TOC cells in the original's order (0x101abda8..0x101abdc8), so that a bad TOC faults on the same load.
+    const auto people_cell = c.toc(cell::people);
     const auto pool_at = c.toc(cell::pool);
     std::int32_t best = -10000;
-    std::uint32_t person = c.u32(c.toc(cell::people));
+    std::uint32_t person = c.u32(people_cell);
     std::uint32_t row_offset = 0;
     guest::keep(c, {{21, object}, {22, club}, {23, exclude}, {28, c.toc(cell::rows)}, {29, c.toc(cell::object)},
                     {30, c.toc(cell::pool)}, {31, c.toc(cell::people_count)}});
@@ -281,7 +283,8 @@ void post_move_news(Cpu& c, std::uint32_t person, std::uint32_t kind, std::uint3
         set_field(c, buffer, 10, 0xffffffff, 0x101b3ba4);
     }
     set_field(c, buffer, 11, sext8(extra), 0x101b3bb4);
-    const auto news_desk = c.u32(c.toc(cell::news_desk));
+    // The news desk is read from its cell at each call, as the original does (0x101b3c10, 0x101b3c4c, 0x101b3c68).
+    const auto news_desk = [&] { return c.u32(c.toc(cell::news_desk)); };
     if (people_count(c) - 0x10 <= c.i32(person)) {
         // A person of the last 16 (a club's staff): the pair of names goes through 0x102cb630 first.
         const auto pick = frame.at(0x38);
@@ -289,14 +292,14 @@ void post_move_news(Cpu& c, std::uint32_t person, std::uint32_t kind, std::uint3
         out(c, 0x102cb630, 0x101b3be8, {buffer, 0xd, c.u32(person + person::name_a), pick});
         set_field(c, buffer, 0xc, sext8(c.u8(pick)), 0x101b3bfc);
         out(c, 0x102cb630, 0x101b3c10, {buffer, c.u8(pick), c.u32(person + person::name_b), pick});
-        out(c, 0x102cc8e0, 0x101b3c1c, {news_desk, buffer});
+        out(c, 0x102cc8e0, 0x101b3c1c, {news_desk(), buffer});
         return;
     }
     if (i8(out(c, 0x100d3c40, 0x101b3c28, {club})) == 0) return;
     if (i8(out(c, 0x100c7d00, 0x101b3c38, {club})) != 0 || c.i16(club + club::reputation) > 0x1c52) {
-        out(c, 0x102cc8e0, 0x101b3c58, {news_desk, buffer});
+        out(c, 0x102cc8e0, 0x101b3c58, {news_desk(), buffer});
     } else if (const auto region = c.u32(club + club::region); region != 0) {
-        out(c, 0x102cc400, 0x101b3c74, {news_desk, buffer, region});
+        out(c, 0x102cc400, 0x101b3c74, {news_desk(), buffer, region});
     }
 }
 
