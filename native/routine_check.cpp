@@ -3,7 +3,10 @@
 #include "guest_context_transfer.hpp"
 #include "season_reference.hpp"
 #include <string_view>
+#include <sys/resource.h>
 #include <sys/wait.h>
+#include <chrono>
+#include <cstdlib>
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
@@ -31,6 +34,29 @@ bool (*dispatch_probe)(State&) = nullptr;
 void (*routine_child_exit)() = nullptr;
 namespace {
 bool in_child = false;
+
+// CM_ROUTINE_CHECK_TIMING=1: where a checker's time goes, printed at exit (the parent's fork() calls, the children's
+// runs, their reports through the pipe, the wait, and both sides' user and system time).
+struct ForkTiming {
+    bool on = std::getenv("CM_ROUTINE_CHECK_TIMING") != nullptr;
+    std::uint64_t forks = 0, pages = 0, fork_ns = 0, run_ns = 0, report_ns = 0, wait_ns = 0;
+    ~ForkTiming() {
+        if (!on || in_child) return;
+        rusage self{}, children{};
+        getrusage(RUSAGE_SELF, &self);
+        getrusage(RUSAGE_CHILDREN, &children);
+        const auto seconds = [](const timeval& t) { return double(t.tv_sec) + double(t.tv_usec) / 1e6; };
+        std::fprintf(stderr,
+                     "routine_check timing: forks=%llu pages=%llu fork=%.1fs child_runs=%.1fs reports=%.1fs waits=%.1fs "
+                     "parent user=%.1fs sys=%.1fs children user=%.1fs sys=%.1fs\n",
+                     (unsigned long long)forks, (unsigned long long)pages, double(fork_ns) / 1e9, double(run_ns) / 1e9,
+                     double(report_ns) / 1e9, double(wait_ns) / 1e9, seconds(self.ru_utime), seconds(self.ru_stime),
+                     seconds(children.ru_utime), seconds(children.ru_stime));
+    }
+} fork_timing;
+std::uint64_t now_ns() {
+    return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
 constexpr unsigned page_shift = 12;
 constexpr std::uint32_t page_size = 1u << page_shift;
 
@@ -84,6 +110,7 @@ struct Report {
     std::vector<std::pair<std::uint32_t, std::uint64_t>> maps;
     std::map<std::uint32_t, std::vector<std::uint8_t>> pages;  // page number -> contents
     std::uint64_t imports = 0;  // what the imports observed (synthetic calls)
+    std::uint64_t run_ns = 0;   // the child's run, for CM_ROUTINE_CHECK_TIMING
 };
 
 class Writer {
@@ -162,6 +189,7 @@ std::vector<std::uint8_t> page_bytes(const Memory& memory, std::uint32_t page) {
     DirtyPages dirty(s.memory.date_observer);
     std::vector<std::uint32_t> pages;
     const std::uint64_t entry_sp = s.r<4>(4);
+    const auto run_start = now_ns();
     try {
         season_replay_after_fork();
         if (synthetic) season_replay_relax_import_inputs();
@@ -174,6 +202,7 @@ std::vector<std::uint8_t> page_bytes(const Memory& memory, std::uint32_t page) {
     catch (const std::exception& e) { message = e.what(); }
     catch (...) { message = "unknown exception"; }
     s.memory.date_observer = dirty.previous;
+    const auto run_ns = now_ns() - run_start;
     try {
         pages = dirty.pages();
         if (corrupt) {
@@ -216,6 +245,7 @@ std::vector<std::uint8_t> page_bytes(const Memory& memory, std::uint32_t page) {
             w.bytes(bytes.data(), bytes.size());
         }
         w.put(season_replay_import_digest());
+        w.put(run_ns);
     } catch (...) { _exit(4); }
     ::close(fd);
 #if defined(CM_SHORTLIST_COVERAGE)
@@ -248,6 +278,7 @@ Report read_report(int fd) {
         report.pages.emplace(page, std::move(bytes));
     }
     report.imports = r.take<std::uint64_t>();
+    report.run_ns = r.take<std::uint64_t>();
     return report;
 }
 
@@ -255,16 +286,27 @@ Report fork_run(State& s, std::uint32_t entry, RoutineRunner runner, bool corrup
     int fds[2];
     if (::pipe(fds) != 0) throw std::runtime_error("Routine check cannot create a pipe");
     std::cout.flush(); std::cerr.flush(); std::fflush(nullptr);
+    const auto before_fork = now_ns();
     const auto pid = ::fork();
     if (pid < 0) throw std::runtime_error("Routine check cannot fork");
     if (pid == 0) { ::close(fds[0]); run_child(s, entry, runner, fds[1], corrupt, synthetic); }
+    const auto forked = now_ns();
     ::close(fds[1]);
     Report report;
     std::string failure;
     try { report = read_report(fds[0]); } catch (const std::exception& e) { failure = e.what(); }
+    const auto reported = now_ns();
     ::close(fds[0]);
     int status = 0;
     ::waitpid(pid, &status, 0);
+    if (fork_timing.on) {
+        ++fork_timing.forks;
+        fork_timing.pages += report.pages.size();
+        fork_timing.fork_ns += forked - before_fork;
+        fork_timing.run_ns += report.run_ns;
+        fork_timing.report_ns += reported - forked - std::min(reported - forked, report.run_ns);
+        fork_timing.wait_ns += now_ns() - reported;
+    }
     if (!failure.empty()) throw std::runtime_error(failure + " (status " + std::to_string(status) + ")");
     return report;
 }
