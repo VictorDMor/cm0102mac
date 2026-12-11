@@ -5,16 +5,7 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Decisions for Victor
 
-- Player score ahead on the Parallel Matches workers (2026-12-06; details under "Profile after the path cache").
-  The score itself can run ahead exactly, but what it leaves on the stack cannot come back cheaply: later routines
-  (0x10369080's date padding, BlockMoveData copying struct padding into records) read about 256 bytes below the scan,
-  stack addresses among them, and some of those bytes reach real values (ref-week, emulated: 9-13 live bytes a
-  week differ, one a 249 for a 250; no import differs). Options: (a) take the score from the workers and let those
-  leftovers be the game thread's own, as eligibility on workers already does (Parallel Matches results change in
-  rare leftover-driven bytes); (b) exact: run each score twice on the worker, at two stack offsets and with two TOC
-  copies, to tell address words from data and translate them (large; doubles the workers' score time); (c) drop
-  it. Gain at most ~5% of the game thread on the multi-league career (score ~10% there, half of the calls usable),
-  ~1% on ref-week. Claude recommends (c) unless the multi-league speed matters more than this bit-exactness.
+(none)
 
 ## FIX_MAN.CPP (done 2026-12-08: 35/35 in production; what stays open)
 
@@ -149,7 +140,8 @@ first), 4 the match object as native data (measured in pairs).
       16.9% (daily pass s4 6.7%, morale s7 4.7%, shortlist 3.5%, daily contracts 1.0%; inside: row/contract gate
       5.3%, flat), qsort4x 8.3%, file opens 3.8%. Flat below: rating_b's own code is 1%, the rest small callees.
       MATCH_PL response/influence: 3.0% of the game thread (set-up), 5.3% of a match worker.
-      - Player score ahead (option B of 2026-12-01), measured on ref-week (`--club-sharing`, player phases 7/8/9;
+      - Player score ahead: dropped (Victor, 2026-12-11: option c; the leftovers it moves can't come back cheaply).
+        Measured on ref-week (`--club-sharing`, player phases 7/8/9;
         `.local/logs/club-sharing-player-score.txt`): 95,568 scores, the best still the scan's minimum in 41,059.
         81% write outside the stack only the contract scratch word and DATE's buffers (per worker already; nothing
         reads what a score leaves there before rewriting it, and the score reads DATE's buffers only after writing
