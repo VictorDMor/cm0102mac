@@ -11,6 +11,7 @@
 // A mutated call in which both sides fault alike is counted apart, never as a pass.
 // --corrupt is the negative control: a check must then fail.
 #include "manager_manager_checks.hpp"
+#include "check_shards.hpp"
 #include "application_exit.hpp"
 #include "code_fragment_adapter.hpp"
 #include "guest_abi.hpp"
@@ -58,10 +59,7 @@ struct Options {
     std::uint32_t seed = 1;
     std::set<std::uint32_t> only;
     bool corrupt = false, null_page = false, live = true, cases = true, strict = false, require_all = false, show_faults = false, call_trace = false, corrupt_trace = false, production = false;
-    // --shard i/N runs the cases whose ordinal is i modulo N (run_cases); --reached FILE writes the entries this run
-    // compared, and --require-reached DIR checks that the files there cover every entry in production.
-    unsigned shard = 0, shards = 1;
-    std::filesystem::path reached_file, require_reached;
+    check_shards::Options shards;  // --shard i/N, --reached FILE, --require-reached DIR (check_shards.hpp)
 } options;
 
 struct Tally { std::uint64_t returned = 0, faulted = 0, timed_out = 0, calls = 0; };
@@ -730,7 +728,7 @@ void run_cases(State& s, std::uint32_t match) {
         for (auto& item : cases) item.ordinal = next[item.entry]++;
     }
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
-    if (options.shards > 1) std::erase_if(cases, [&](const Case& item) { return item.ordinal % options.shards != options.shard; });
+    if (options.shards.sharded()) std::erase_if(cases, [&](const Case& item) { return !options.shards.runs(check_shards::case_key(item.entry, item.ordinal)); });
     if (only_block || only_label) {
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_MANAGER_MANAGER_BLOCK/LABEL); not a full check\n";
         if (cases.empty()) throw std::runtime_error("The case filter selects no case");
@@ -764,8 +762,7 @@ void run_cases(State& s, std::uint32_t match) {
         s.memory.observer = saved_observer;
         case_answers = &item.answers;
         case_pokes = &item.pokes;
-        std::seed_seq seeds{options.seed, item.entry, item.ordinal, round};
-        std::mt19937 random(seeds);
+        auto random = check_shards::case_random(options.seed, item.entry, item.ordinal, round);
         record_fill = std::uint8_t(random());
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
@@ -808,12 +805,7 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
-    if (!options.reached_file.empty()) {
-        if (options.reached_file.has_parent_path()) std::filesystem::create_directories(options.reached_file.parent_path());
-        std::ofstream out(options.reached_file);
-        for (const auto entry : reached) out << hex_address(entry) << '\n';
-        if (!out) throw std::runtime_error("Cannot write " + options.reached_file.string());
-    }
+    check_shards::write_reached(options.shards, reached);
     if (!options.require_all) return true;
     bool complete = true;
     for (const auto entry : manager_manager_production_entries())
@@ -821,23 +813,6 @@ bool summary(const RoutineChecker* checker) {
     return complete;
 }
 
-// The shards' --reached files together: every entry in production compared in one of them.
-int require_reached(const std::filesystem::path& directory) {
-    std::set<std::uint32_t> reached;
-    unsigned files = 0;
-    for (const auto& file : std::filesystem::directory_iterator(directory)) {
-        if (file.path().extension() != ".reached") continue;
-        ++files;
-        std::ifstream in(file.path());
-        for (std::string line; std::getline(in, line);) if (!line.empty()) reached.insert(std::uint32_t(std::stoul(line, nullptr, 16)));
-    }
-    if (!files) { std::cerr << "No .reached file in " << directory << '\n'; return 1; }
-    bool complete = true;
-    for (const auto entry : manager_manager_production_entries())
-        if (!reached.count(entry)) { std::cerr << "No shard compared " << hex_address(entry) << '\n'; complete = false; }
-    std::cout << "shards=" << files << " entries_compared=" << reached.size() << '\n';
-    return complete ? 0 : 1;
-}
 }
 
 int main(int argc, char** argv) {
@@ -865,16 +840,7 @@ int main(int argc, char** argv) {
             else if (option == "--call-trace") options.call_trace = true;
             else if (option == "--corrupt-trace") options.call_trace = options.corrupt_trace = true;
             else if (option == "--production") options.production = true;
-            else if (option == "--shard") {
-                const auto text = value();
-                const auto slash = text.find('/');
-                if (slash == std::string::npos) throw std::runtime_error("--shard wants i/N");
-                options.shard = unsigned(std::stoul(text.substr(0, slash)));
-                options.shards = unsigned(std::stoul(text.substr(slash + 1)));
-                if (options.shards == 0 || options.shard >= options.shards) throw std::runtime_error("--shard wants i/N with i < N");
-            }
-            else if (option == "--reached") options.reached_file = value();
-            else if (option == "--require-reached") options.require_reached = value();
+            else if (check_shards::parse(options.shards, option, value)) {}
             // Maps low memory, so a path through a null pointer runs on as on the original machine
             // and returns to be compared, instead of counting as a fault on both sides.
             else if (option == "--null-page") options.null_page = true;
@@ -886,9 +852,9 @@ int main(int argc, char** argv) {
             }
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
-        if (!options.require_reached.empty()) return require_reached(options.require_reached);
+        if (!options.shards.require_reached.empty()) return check_shards::require_reached(options.shards.require_reached, manager_manager_production_entries());
         if (options.world.empty() && options.match.empty()) { std::cerr << usage; return 2; }
-        if (options.shards > 1 && (options.live || options.corrupt || options.corrupt_trace || options.production))
+        if (options.shards.sharded() && (options.live || options.corrupt || options.corrupt_trace || options.production))
             throw std::runtime_error("--shard splits the cases only: use it with --no-live, and not with a control or --production");
         routine_child_exit = flush_child;
         set_match_turbo_enabled(false);

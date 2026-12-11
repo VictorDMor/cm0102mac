@@ -12,6 +12,7 @@
 // both sides fault alike is counted apart, never as a pass. --corrupt and --corrupt-trace are the negative
 // controls: a check must then fail.
 #include "competition_engine_checks.hpp"
+#include "check_shards.hpp"
 #include "application_exit.hpp"
 #include "code_fragment_adapter.hpp"
 #include "guest_abi.hpp"
@@ -74,6 +75,7 @@ struct Options {
     std::set<std::uint32_t> only;
     bool corrupt = false, null_page = false, cases = true, strict = false, require_all = false, show_faults = false, show_sites = false, call_trace = false, corrupt_trace = false, production = false,
          verify_rewrite = false;
+    check_shards::Options shards;  // --shard i/N, --reached FILE, --require-reached DIR (check_shards.hpp)
 } options;
 
 struct Tally { std::uint64_t returned = 0, faulted = 0, timed_out = 0, calls = 0; };
@@ -690,7 +692,7 @@ unsigned results_of(std::uint32_t entry) {
 }
 
 std::uint64_t verified_runs = 0, verified_faults = 0;
-void run_cases(State& s, std::mt19937& random) {
+void run_cases(State& s) {
     std::vector<Case> cases;
     // While writing cases: CM_LEAGUE_ENGINE_BLOCK=name runs one block of them, and
     // CM_LEAGUE_ENGINE_LABEL=text keeps the cases whose label contains it. A filtered run says
@@ -699,6 +701,12 @@ void run_cases(State& s, std::mt19937& random) {
     const char* only_label = family_env("LABEL");
     for (const auto& [name, list] : fam->registry->blocks)
         if (!only_block || std::string_view(only_block) == name) list(s, cases);
+    // A case's ordinal, its seed and whether it is traced and mutated depend on the case alone: a shard or a label
+    // filter tests each of its cases exactly as the whole run does, and the shards together are the whole run.
+    {
+        std::map<std::uint32_t, unsigned> next;
+        for (auto& item : cases) item.ordinal = next[item.entry]++;
+    }
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
     if (only_block || only_label) {
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_LEAGUE_ENGINE_BLOCK/LABEL); not a full check\n";
@@ -706,6 +714,7 @@ void run_cases(State& s, std::mt19937& random) {
     }
     // The case counts (the unfiltered lists), printed first, as the family reports them.
     fam->print_case_counts(cases);
+    if (options.shards.sharded()) std::erase_if(cases, [&](const Case& item) { return !options.shards.runs(check_shards::case_key(item.entry, item.ordinal)); });
     guest::Cpu c(s);
     const auto saved = s.registers;
     const auto saved_observer = s.memory.observer;
@@ -772,15 +781,16 @@ void run_cases(State& s, std::mt19937& random) {
             s.memory.observer = saved_observer;
             continue;
         }
+        auto random = check_shards::case_random(options.seed, item.entry, item.ordinal);
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
         // Every case with a poke is traced: the trace is what shows that the poke fired.
-        if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
-            compare_traces(s, item.entry);
+        const bool sampled = item.ordinal < options.mutated_calls * 8 || item.ordinal % 64 == 63;
+        if (options.call_trace && (sampled || !item.pokes.empty())) compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (sampled) mutate_call(s, item.entry, results_of(item.entry), random);
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             store(s, w->first, w->second);
@@ -824,6 +834,7 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
+    check_shards::write_reached(options.shards, reached);
     if (!options.require_all) return true;
     bool complete = true;
     for (const auto entry : fam->production_entries())
@@ -835,7 +846,7 @@ bool summary(const RoutineChecker* checker) {
 namespace cm::aot::competition_engine_checks {
 int run_checks(int argc, char** argv, const Family& family) {
     fam = &family;
-    const auto usage_text = std::string("usage: ") + fam->binary + " [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production] [--verify-rewrite]\n";
+    const auto usage_text = std::string("usage: ") + fam->binary + " [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production] [--verify-rewrite] [--shard i/N] [--reached FILE] [--require-reached DIR]\n";
     const auto usage = usage_text.c_str();
     try {
         for (int n = 1; n < argc; ++n) {
@@ -857,6 +868,7 @@ int run_checks(int argc, char** argv, const Family& family) {
             else if (option == "--show-sites") options.show_sites = options.call_trace = true;
             else if (option == "--corrupt-trace") options.call_trace = options.corrupt_trace = true;
             else if (option == "--production") options.production = true;
+            else if (check_shards::parse(options.shards, option, value)) {}
             else if (option == "--verify-rewrite") options.verify_rewrite = true;
             // Maps low memory, so a path through a null pointer runs on as on the original machine
             // and returns to be compared, instead of counting as a fault on both sides.
@@ -869,7 +881,10 @@ int run_checks(int argc, char** argv, const Family& family) {
             }
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
+        if (!options.shards.require_reached.empty()) return check_shards::require_reached(options.shards.require_reached, fam->production_entries());
         if (options.world.empty()) { std::cerr << usage; return 2; }
+        if (options.shards.sharded() && (options.corrupt || options.corrupt_trace || options.production))
+            throw std::runtime_error("--shard splits the cases only: not with a control or --production");
         routine_child_exit = flush_child;
         set_match_turbo_enabled(false);
         // The assertion's error dialog needs Toolbox imports a snapshot has no host for.
@@ -974,7 +989,6 @@ int run_checks(int argc, char** argv, const Family& family) {
             return true;
         };
         dispatch_probe = scripted_services;
-        std::mt19937 random(options.seed + 1);
         // Other modules' routines run as their originals or their C++ alike on both sides:
         // left out, this module's hooks decline only inside the original runs.
         const auto wanted = [](std::uint32_t entry) {
@@ -1000,7 +1014,7 @@ int run_checks(int argc, char** argv, const Family& family) {
                 // reach them).
                 RoutineChecker routed(wanted, 0, 0);  // wants the same entries, compares none (no call is due with 0, 0)
                 routine_checker = options.verify_rewrite ? &routed : &checker;
-                run_cases(*state, random);
+                run_cases(*state);
                 routine_checker = nullptr;
             }
         }

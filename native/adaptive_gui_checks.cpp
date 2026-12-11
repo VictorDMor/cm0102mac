@@ -4,6 +4,7 @@
 #include "competition_editor_screen.hpp"
 #include <cstring>
 #include "adaptive_gui.hpp"
+#include "check_shards.hpp"
 #include "guest_abi.hpp"
 #include "guest_screen.hpp"
 #include "gui_guest_scope.hpp"
@@ -1456,6 +1457,10 @@ void screen_options(const char* path, unsigned language, bool debugging) {
 }
 int main(int argc, char** argv) {
     try {
+        // --holiday and --player-history take `--shard i/N` after the mode (units per builder; check_shards.hpp).
+        const bool shard_args = argc == 5 && std::string_view(argv[3]) == "--shard";
+        cm::aot::check_shards::Options shards;
+        if (shard_args) cm::aot::check_shards::parse(shards, argv[3], [&] { return std::string(argv[4]); });
         checks(); screens_preference();
         text_fit::install();
         if (argc == 3 && std::string_view(argv[2]) == "--roster") club_builder(argv[1], 1);
@@ -1464,7 +1469,7 @@ int main(int argc, char** argv) {
         }
         else if (argc == 3 && std::string_view(argv[2]) == "--player") player_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--player-injuries") player_builder(argv[1], 2);
-        else if (argc == 3 && std::string_view(argv[2]) == "--player-history") player_history_builder(argv[1]);
+        else if ((argc == 3 || shard_args) && std::string_view(argv[2]) == "--player-history") player_history_builder(argv[1], shards);
         else if (argc == 3 && std::string_view(argv[2]) == "--search") search_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--recruitment") search_builder(argv[1], true);
         else if (argc == 3 && std::string_view(argv[2]) == "--filters") filter_builder(argv[1]);
@@ -1481,7 +1486,7 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--manager-status") manager_status_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--job-information") job_information_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--holiday-digest") holiday_digest_scene(argv[1]);
-        else if (argc == 3 && std::string_view(argv[2]) == "--holiday") holiday_builder(argv[1]);
+        else if ((argc == 3 || shard_args) && std::string_view(argv[2]) == "--holiday") holiday_builder(argv[1], shards);
         else if (argc == 3 && std::string_view(argv[2]) == "--bid-rejection") bid_rejection_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--friendly-countries") friendly_countries_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--friendly-dates") friendly_dates_builder(argv[1]);

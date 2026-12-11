@@ -56,7 +56,7 @@ Benchmark inputs live in `.local/benchmarks`: `match/` (600-advance snapshots), 
 | `tools/dev.sh export` | After editing `tools/discovery_roots.txt` or `tools/ExportRecomp.java`. A few minutes. |
 | `tools/dev.sh generate` | After changing the generator or its audits. Rewrites only changed pages and lists them; check the list matches what you meant to change. |
 | `tools/dev.sh build [targets]` | Incremental build of the app and every test binary already built. Name a target (`cm-platform-checks`) to build one more. |
-| `tools/dev.sh test [ctest args]` | No arguments: every test that can run here without opening an app window. Use `-R` while iterating; the Match Debugger protocol tests open the debugger, so run them (`-R match_debugger`) only when debugger code changes. |
+| `tools/dev.sh test [ctest args]` | No arguments: every test that can run here without opening an app window. Use `-R` while iterating; the Match Debugger protocol tests open the debugger, so run them (`-R match_debugger`) only when debugger code changes. Sharded checker runs (`cm_add_sharded_test`) get a memory budget of a third of the RAM (`CM_TEST_MEMORY_GB`); plain `ctest -j` has none, so don't use it for them. |
 | `tools/dev.sh install` | Installs the built app; refuses while the game runs; saves and game data are preserved. |
 
 Generated pages count instructions per straight-line run, so the PC is exact only at run starts. Code that watches an exact guest PC (compares `pc` with a literal address) needs `tools/dev.sh generate` afterwards, which gives that instruction a run of its own; `generated_block_accounting` fails until then.

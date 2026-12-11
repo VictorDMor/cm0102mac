@@ -50,6 +50,8 @@ struct Case {
     // When nonzero, each answered call of the pointer-call glue 0x10781320 writes r12 (the descriptor the caller loaded from the object's vtable) at glue_log + 4 * the
     // call's ordinal, on both sides: the answer carries no r12 otherwise, so a call through the wrong vtable slot would be invisible.
     std::uint32_t glue_log = 0;
+    // Set by the runner: the case's place among its routine's cases as built (before a label filter or a shard).
+    unsigned ordinal = 0;
     // Entries of this unit the case answers although the checker checks them: allowed only for a routine both sides reach through
     // the dispatcher (the game driver's cases answer 0x1011c330, which the C++ driver calls with c.call and the original's page in
     // place, declining to the dispatcher): the answer then applies to both sides alike.

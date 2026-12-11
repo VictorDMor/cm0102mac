@@ -126,15 +126,42 @@ inline void verify_holiday(TransferScene& t, GuiCanvas size, const HolidayShape&
     require(shape.calendar || moved >= 3, (name + ": fixture found too few settings to check").c_str());
 }
 
-void holiday_builder(const char* path) {
+// Units of work for --shard (check_shards.hpp), by ordinal:
+//   0-5   a scenario's own checks: its original run and its adaptive run (whose command outcome is compared with the
+//         original's, so the pair stays together) up to the canvas sweep; then the redraw, the mutants and the dismissal.
+//   6, 7  the return date's calendar and member (no game), then its dialog on a capture.
+//   8     the layout time audit (scenario 0).
+//   9...  one canvas of the sweep (scenario 0: all of audit_canvases(); scenario 5, the calendar: every other canvas
+//         after the first six), in that order.
+// Every scenario builds its own scene and every sweep canvas rebuilds the screen from the original builder at its size
+// (t.rebuild in build()), so a canvas needs only what its scenario's opening left; a shard that has only sweep units of
+// a scenario runs that opening and none of the scenario's own checks. The gate state each scenario leaves is the one the
+// next finds (New Screens set by select_new_screens, the calendar closed).
+void holiday_builder(const char* path, const cm::aot::check_shards::Options& shards = {}) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     // The original's own links: clicking each setting (action 3) flips its value, and the link's width with it.
     constexpr unsigned scenarios = 6;
     const char* names[scenarios]{"as opened", "first setting flipped", "second", "third", "all flipped", "calendar"};
+    constexpr unsigned unit_returns = scenarios, unit_dialog = scenarios + 1, unit_timing = scenarios + 2, unit_sweeps = scenarios + 3;
+    // The sweep's units: the canvas k of scenario 0 or 5 is run by a shard that runs sweep_unit[scenario][k].
+    const auto sweep = audit_canvases();
+    constexpr unsigned no_unit = ~0u;
+    std::array<std::vector<unsigned>, scenarios> sweep_unit;
+    unsigned next_unit = unit_sweeps;
+    for (const unsigned scenario : {0u, 5u}) {
+        sweep_unit[scenario].assign(sweep.size(), no_unit);
+        for (std::size_t k = 0; k < sweep.size(); ++k)
+            if (scenario == 0 || k < 6 || k % 2 == 0) sweep_unit[scenario][k] = next_unit++;
+    }
     for (unsigned scenario = 0; scenario < scenarios; ++scenario) {
+        const bool own = shards.runs(scenario);
+        bool needed = own || (scenario == 0 && shards.runs(unit_timing));
+        for (const unsigned unit : sweep_unit[scenario]) needed = needed || (unit != no_unit && shards.runs(unit));
+        if (!needed) continue;
         std::vector<std::uint8_t> baseline;
         for (bool adaptive : {false, true}) {
+            if (!adaptive && !own) continue;
             try {
                 select_new_screens(adaptive);
                 TransferScene t(path, temp.path);
@@ -188,9 +215,10 @@ void holiday_builder(const char* path) {
                 const GuiCanvas canvas = adaptive ? GuiCanvas{1280, 900} : GuiCanvas{800, 600};
                 build(canvas);
                 const auto opened = t.meanings();
-                if (adaptive && scenario == 0) {
+                if (adaptive && scenario == 0 && shards.runs(unit_timing)) {
                     audit_layout_time(t, "Holiday", {GuiCanvas{801, 601}, GuiCanvas{2000, 1500}, GuiCanvas{3200, 1800}});
                     build(canvas);
+                    std::cout << "holiday unit " << unit_timing << " (layout time) passed" << std::endl;
                 }
                 if (scenario >= 1 && scenario <= 3) require(flip(scenario - 1), "Holiday has no such setting");
                 if (scenario == 4) for (unsigned k = 0; k < 7; ++k) require(flip(k), "Holiday has too few settings");
@@ -208,17 +236,21 @@ void holiday_builder(const char* path) {
                 if (scenario) { build(canvas); require(t.meanings() != opened, "Holiday flip changed nothing the fixture can see"); }
                 if (scenario == 5) require(shape.calendar, "the calendar was not built");
                 if (adaptive) {
+                    // The width sweep runs for the settings as opened and for the calendar; the other states use the older six.
+                    // (The calendar takes every other canvas of the sweep: each build runs the original picker on every control.)
+                    if (scenario == 0 || scenario == 5) {
+                        for (std::size_t k = 0; k < sweep.size(); ++k)
+                            if (sweep_unit[scenario][k] != no_unit && shards.runs(sweep_unit[scenario][k])) {
+                                build(sweep[k]);
+                                std::cout << "holiday unit " << sweep_unit[scenario][k] << " (scenario " << scenario << " canvas " << sweep[k].width << "x" << sweep[k].height << ") passed" << std::endl;
+                            }
+                    }
+                    if (!own) continue;
                     // Only a career is a state the layout handles.
                     c.put32(t.manager + 4, 0);
                     require(!adaptive_screen_available(t.s, 0x101c9eb0), "Holiday gate accepted a missing instance");
                     c.put32(t.manager + 4, t.instance);
-                    // The width sweep runs for the settings as opened and for the calendar; the other states use the older six.
-                    // (The calendar takes every other canvas of the sweep: each build runs the original picker on every control.)
-                    if (scenario == 0 || scenario == 5) {
-                        const auto sweep = audit_canvases();
-                        for (std::size_t k = 0; k < sweep.size(); ++k) if (scenario == 0 || k < 6 || k % 2 == 0) build(sweep[k]);
-                    }
-                    else { for (const auto size : transfer_canvases()) build(size); build({1000, 770}); }
+                    if (scenario != 0 && scenario != 5) { for (const auto size : transfer_canvases()) build(size); build({1000, 770}); }
                     build(canvas);
                     // The original in-place refresh keeps the layout's bounds.
                     std::vector<std::uint8_t> boxes, again;
@@ -315,11 +347,18 @@ void holiday_builder(const char* path) {
                 throw std::runtime_error(std::string("Holiday scenario ") + names[scenario] + (adaptive ? " adaptive: " : " original: ") + e.what());
             }
         }
-        std::cout << "holiday state " << scenario << " (" << names[scenario] << "): dialog geometry, original input, records/RNG and guest ABI preserved" << std::endl;
+        if (!own) continue;
+        std::cout << "holiday unit " << scenario << " passed\nholiday state " << scenario << " (" << names[scenario] << "): dialog geometry, original input, records/RNG and guest ABI preserved" << std::endl;
     }
-    holiday_return_calendar();
-    holiday_return_member();
-    holiday_return_scene(path);
-    std::cout << "holiday return date: calendar, member, dialog links, binding and the daily hook" << std::endl;
+    if (shards.runs(unit_returns)) {
+        holiday_return_calendar();
+        holiday_return_member();
+        std::cout << "holiday unit " << unit_returns << " (return date calendar and member) passed" << std::endl;
+    }
+    if (shards.runs(unit_dialog)) {
+        holiday_return_scene(path);
+        std::cout << "holiday unit " << unit_dialog << " (return date dialog) passed" << std::endl;
+    }
+    if (!shards.sharded()) std::cout << "holiday return date: calendar, member, dialog links, binding and the daily hook" << std::endl;
     initialize_new_screens();
 }

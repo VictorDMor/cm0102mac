@@ -31,6 +31,7 @@
 #include "routine_check.hpp"
 #include "semantic_io_checks.hpp"
 #include "application_exit.hpp"
+#include "check_shards.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <map>
@@ -357,6 +358,13 @@ struct PopulationState {
     std::map<std::uint32_t, std::uint32_t> allocated, available;
 } population_state;
 bool reference_mode = false, generated_mode = false, balance_prefix = false;
+// --shard i/N (default and --production runs): the run's units (each fixture case, each section after them, each
+// production route) are numbered in a fixed order, and each runs in the one shard its number hashes to (check_shards.hpp).
+// A unit builds its own State from the base and sets every global it reads (active, influence, population_state),
+// so no unit reads what another left; the shards together are the whole run.
+check_shards::Options sharding;
+unsigned shard_unit = 0;
+bool take_unit() { return sharding.runs(shard_unit++); }
 bool construction_prefix = false;
 bool player_response_position = false, player_response_ratings = false, player_response_bytes = false, player_response_returned = false;
 // Routines written native-first (match_pl_adapter's list) are compared under the native contract, as the replay's
@@ -2979,6 +2987,7 @@ void require_production_routes(const State& base, std::uint32_t selected = 0) {
     reference_mode = false;
     for (const auto entry : production_entries) {
         if (selected && selected != entry) continue;
+        if (!take_unit()) continue;
         if (entry == match_pl::shot_event_entry || entry == ball_action::entry) {
             // These roots require an active match, its clocks and its live
             // actor records. Their production checks use captured matches.
@@ -3060,9 +3069,9 @@ void require_production_routes(const State& base, std::uint32_t selected = 0) {
         require_return(*state);
         std::cout << "ok production C++ route " << hex_address(entry) << '\n';
     }
-    if (!selected || goal_line_entry(selected))
+    if ((!selected || goal_line_entry(selected)) && take_unit())
         cm::semantic_io_checks::require(check_goal_line_production(base, selected) == 0, "Goal-line production routes");
-    if (!selected || selected == pressure_entry)
+    if ((!selected || selected == pressure_entry) && take_unit())
         cm::semantic_io_checks::require(check_pressure_gaps(base, "--pressure-production") == 0, "Pressure production route");
     // Legacy original/profile switches must still reach original instructions
     // after a family loses its production hook to MATCH_PL.
@@ -3070,6 +3079,7 @@ void require_production_routes(const State& base, std::uint32_t selected = 0) {
         for (const auto entry : entries) {
             if (selected && selected != entry) continue;
             if (std::ranges::find(production_entries, entry) == std::end(production_entries)) continue;
+            if (!take_unit()) continue;
             active = route_case(entry);
             auto state = cm::semantic_io_checks::clone(base); Cpu c(*state); initialize_case(c);
             state->budget = external_budget(entry); state->pc = entry;
@@ -5462,6 +5472,17 @@ int check_obstruction(const State& base, std::string_view mode) {
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     try {
+        // --shard i/N is taken out of the arguments, so every mode below reads them as without it.
+        std::vector<char*> kept{argv[0]};
+        for (int n = 1; n < argc; ++n) {
+            if (std::string_view(argv[n]) == "--shard") {
+                const auto value = [&] { if (n + 1 >= argc) throw std::runtime_error("--shard wants i/N"); return std::string(argv[++n]); };
+                check_shards::parse(sharding, "--shard", value);
+            } else kept.push_back(argv[n]);
+        }
+        argc = int(kept.size()); argv = kept.data();
+        if (sharding.sharded() && argc > 2 && !(argc == 3 && std::string_view(argv[2]) == "--production"))
+            throw std::runtime_error("--shard splits the default run and --production only");
         auto base = std::make_unique<State>(); load_program(*base, argv[1]); dispatch_probe = probe;
         const auto mode = argc == 3 ? std::string_view(argv[2]) : std::string_view{};
         if (mode == "--goal-line-returned" || mode == "--goal-line-fatal")
@@ -6002,14 +6023,26 @@ int main(int argc, char** argv) {
         if (tests.empty()) throw std::runtime_error("No fixture cases for selected MATCH_PL entry and route");
         unsigned failures = 0, completed = 0;
         std::map<std::uint32_t, unsigned> compared;
+        // What each later section runs on is decided on the whole list, so every shard numbers the sections alike.
+        const auto has_entry = [&](auto&& match) { return std::ranges::any_of(tests, [&](const Case& test) { return match(test.entry); }); };
+        const bool has_fatal = has_entry([](std::uint32_t entry) { return entry == 0x102836a0; });
+        const bool has_core = has_entry([](std::uint32_t entry) { return core_entry(entry); });
+        const bool has_keeper = has_entry([](std::uint32_t entry) { return keeper_entry(entry); });
+        const bool has_balance = has_entry([](std::uint32_t entry) { return entry == 0x10237b50; });
+        const bool has_shot = has_entry([](std::uint32_t entry) { return shot_entry(entry); });
+        const bool has_rating = has_entry([](std::uint32_t entry) { return rating_entry(entry); });
+        const unsigned total_cases = unsigned(tests.size());
+        unsigned ran_cases = 0;
         for (const auto& test : tests) {
+            if (!take_unit()) continue;
+            ++ran_cases;
             active = test;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
             const auto found = compare_checked(*state, active.entry, original, rewrite,
                 RoutineChecker::result_r3 | RoutineChecker::result_f1);
             if (found.empty()) { ++completed; ++compared[active.entry]; }
             else {
-                std::cout << "DIFFERS " << hex_address(active.entry) << " case=" << completed + failures << " side=" << active.side
+                std::cout << "DIFFERS " << hex_address(active.entry) << " case=" << (sharding.sharded() ? unsigned(&test - tests.data()) : completed + failures) << " side=" << active.side
                           << " column=" << active.column << " row=" << active.row << " argument=" << active.argument << '\n';
                 if (active.entry == 0x10278220) std::cout << "  primary restart=" << active.primary.restart << " role=" << active.first_role << " mobility=" << active.primary.mobility << " trait109=" << active.primary.trait109 << " pool=" << active.pool_position << '\n';
                 for (const auto& line : found) std::cout << "  " << line << '\n';
@@ -6017,7 +6050,7 @@ int main(int argc, char** argv) {
                 if (++failures == 5) break;
             }
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return test.entry == 0x102836a0; })) {
+        if (take_unit() && !failures && has_fatal) {
             unsigned prefixes = 0;
             for (int side : {0, 1}) {
                 active = fatal_case(side);
@@ -6036,8 +6069,8 @@ int main(int argc, char** argv) {
             } else std::cout << "ok fatal prefix result corruption detected\n";
             std::cout << prefixes << "/2 expected fatal-boundary prefix comparisons (excluded from guest returns)\n";
         }
-        if (!failures) {
-            if (std::ranges::any_of(tests, [](const Case& test) { return core_entry(test.entry); })) {
+        if (take_unit() && !failures) {
+            if (has_core) {
                 unsigned prefixes = 0;
                 for (int side : {0, 1}) for (int kind : {10, 32, 127}) {
                     active = core_fatal_case(side, kind);
@@ -6064,7 +6097,7 @@ int main(int argc, char** argv) {
                 } else std::cout << "ok core RNG corruption detected\n";
             }
         }
-        if (!failures) {
+        if (take_unit() && !failures) {
             active = {0x102270f0, 0, 4, 5, 1}; active.force_exit = true;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
             const auto found = compare_checked(*state, active.entry, original, rewrite,
@@ -6075,7 +6108,7 @@ int main(int argc, char** argv) {
             if (rejected != 2) { ++failures; std::cout << "FAIL non-returning control was counted as a return\n"; }
             else std::cout << "ok matching non-returning controls rejected\n";
         }
-        if (!failures) for (bool memory : {false, true}) {
+        if (take_unit() && !failures) for (bool memory : {false, true}) {
             active = {memory ? 0x102238a0u : 0x1028acf0u};
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
             const auto found = compare_checked(*state, active.entry, original,
@@ -6085,7 +6118,7 @@ int main(int argc, char** argv) {
             if (!detected) { ++failures; std::cout << "FAIL negative control\n"; }
             else std::cout << "ok " << (memory ? "memory" : "result") << " corruption detected\n";
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return keeper_entry(test.entry); })) {
+        if (take_unit() && !failures && has_keeper) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10251270, 0, 4, 0, 51}; active.strategy_low = 17; active.pool_position = 7;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
@@ -6099,7 +6132,7 @@ int main(int argc, char** argv) {
                                  << " corruption detected\n";
             }
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return test.entry == 0x10237b50; })) {
+        if (take_unit() && !failures && has_balance) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10237b50}; active.first_role = 0; active.pool_position = 1;
                 auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
@@ -6111,7 +6144,7 @@ int main(int argc, char** argv) {
             }
             std::cout << "ok periodic-balance result/memory/RNG/call-argument corruptions detected\n";
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return shot_entry(test.entry); })) {
+        if (take_unit() && !failures && has_shot) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10252080, 0, 4, 5, 51}; active.shot.skill = 32767;
                 active.strategy_low = 17; active.pool_position = 1;
@@ -6126,7 +6159,7 @@ int main(int argc, char** argv) {
                                  << " corruption detected\n";
             }
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return rating_entry(test.entry); })) {
+        if (take_unit() && !failures && has_rating) {
             for (const auto corruption : {corrupt, corrupt_memory, corrupt_core_rng, corrupt_call_argument_trace}) {
                 active = {0x10270c70, 0, 4, 0, 47}; active.first_role = 2;
                 active.strategy_low = 3; active.pool_position = 1;
@@ -6141,7 +6174,7 @@ int main(int argc, char** argv) {
                                  << " corruption detected\n";
             }
         }
-        if (!failures && std::ranges::any_of(tests, [](const Case& test) { return rating_entry(test.entry); })) {
+        if (take_unit() && !failures && has_rating) {
             active = {0x10270c70, 0, 4, 0, 47}; active.first_role = 2; active.rating.holder = 0; active.force_exit = true;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
             const auto changed = compare_checked(*state, active.entry, fatal_original, fatal_rewrite,
@@ -6157,7 +6190,10 @@ int main(int argc, char** argv) {
         if (!failures && generated_mode) require_production_routes(*base, selected_entry);
         for (const auto& [entry, count] : compared)
             std::cout << hex_address(entry) << " returned " << count << '\n';
-        std::cout << completed << '/' << tests.size() << " returned comparisons, " << failures << " failures\n";
+        if (sharding.sharded())
+            std::cout << "shard " << sharding.shard << '/' << sharding.shards << ": " << ran_cases << " of " << total_cases << " cases, "
+                      << shard_unit << " units numbered\n";
+        std::cout << completed << '/' << (sharding.sharded() ? ran_cases : unsigned(tests.size())) << " returned comparisons, " << failures << " failures\n";
         return failures ? 1 : 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
 }

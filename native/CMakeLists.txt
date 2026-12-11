@@ -382,6 +382,44 @@ add_executable(cm-world-replay-phases world_replay_main.cpp match_eng_advance_lo
 target_link_libraries(cm-world-replay-phases PRIVATE cm_aot)
 target_compile_definitions(cm-world-replay-phases PRIVATE CM_MATCH_PHASE_TIMING=1)
 target_compile_options(cm-world-replay-phases PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+# A checker's run split into shards that ctest runs in parallel (native/check_shards.hpp; decided 2026-12-11).
+# Adds NAME_setup, NAME_shard0..N-1 (TARGET ARGS... --shard i/N) and NAME itself, which runs after them all: with
+# REACHED it checks that the shards' --reached files cover every entry in production (TARGET --require-reached),
+# without it it only stands for the set. ENVIRONMENT goes to every shard. Selecting NAME (ctest -R '^NAME$') runs the whole set.
+# 12 shards keep the pieces small; how many run at once is set by memory, not cores (tools/dev.sh test's budget: 12 at
+# once ran the 24 GB machine out of memory). Without the budget (plain ctest -j) nothing limits them.
+set(CM_CHECK_SHARDS 12 CACHE STRING "Shards of a sharded checker run")
+function(cm_add_sharded_test)
+    cmake_parse_arguments(PARSE_ARGV 0 arg "REACHED" "NAME;TARGET;SHARDS" "ARGS;ENVIRONMENT")
+    if(NOT arg_SHARDS)
+        set(arg_SHARDS ${CM_CHECK_SHARDS})
+    endif()
+    math(EXPR last "${arg_SHARDS} - 1")
+    set(reached "${CMAKE_CURRENT_BINARY_DIR}/shards/${arg_NAME}")
+    add_test(NAME ${arg_NAME}_setup COMMAND ${CMAKE_COMMAND} -E rm -rf "${reached}")
+    set_tests_properties(${arg_NAME}_setup PROPERTIES FIXTURES_SETUP ${arg_NAME}_start)
+    foreach(shard RANGE ${last})
+        set(record)
+        if(arg_REACHED)
+            set(record --reached "${reached}/${shard}.reached")
+        endif()
+        add_test(NAME ${arg_NAME}_shard${shard} COMMAND ${arg_TARGET} ${arg_ARGS} --shard ${shard}/${arg_SHARDS} ${record})
+        set_tests_properties(${arg_NAME}_shard${shard} PROPERTIES
+            FIXTURES_REQUIRED ${arg_NAME}_start FIXTURES_SETUP ${arg_NAME}_shards)
+        # Each shard holds about as much as one checker process (~1.5 GB): tools/dev.sh test gives ctest a memory budget
+        # in half-gigabyte slots, so only so many shards run at once whatever -j says.
+        set_tests_properties(${arg_NAME}_shard${shard} PROPERTIES RESOURCE_GROUPS "memory:3")
+        if(arg_ENVIRONMENT)
+            set_tests_properties(${arg_NAME}_shard${shard} PROPERTIES ENVIRONMENT "${arg_ENVIRONMENT}")
+        endif()
+    endforeach()
+    if(arg_REACHED)
+        add_test(NAME ${arg_NAME} COMMAND ${arg_TARGET} --require-reached "${reached}")
+    else()
+        add_test(NAME ${arg_NAME} COMMAND ${CMAKE_COMMAND} -E true)
+    endif()
+    set_tests_properties(${arg_NAME} PROPERTIES FIXTURES_REQUIRED ${arg_NAME}_shards)
+endfunction()
 get_filename_component(CM_DEFAULT_BENCHMARK_DIR "${CMAKE_SOURCE_DIR}/../.local/benchmarks" ABSOLUTE)
 set(CM_BENCHMARK_DIR "${CM_DEFAULT_BENCHMARK_DIR}" CACHE PATH "Captured world operations and match intervals")
 # Each captured world operation must reach its recorded end state. These are
@@ -2678,7 +2716,7 @@ set_tests_properties(adaptive_gui_text_fit_mutant PROPERTIES ENVIRONMENT "CM_TEX
 add_test(NAME adaptive_gui_player_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player)
 add_test(NAME adaptive_gui_player_tabs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player-tabs)
 add_test(NAME adaptive_gui_player_injuries_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player-injuries)
-add_test(NAME adaptive_gui_player_history_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player-history)
+cm_add_sharded_test(NAME adaptive_gui_player_history_state TARGET cm-adaptive-gui-checks SHARDS 8 ARGS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --player-history)
 add_test(NAME adaptive_gui_search_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --search)
 add_test(NAME adaptive_gui_recruitment_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --recruitment)
 add_test(NAME adaptive_gui_filter_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --filters)
@@ -2698,7 +2736,7 @@ add_test(NAME adaptive_gui_job_information_state COMMAND cm-adaptive-gui-checks 
 if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
     add_test(NAME holiday_digest_inbox COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --holiday-digest)
 endif()
-add_test(NAME adaptive_gui_holiday_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --holiday)
+cm_add_sharded_test(NAME adaptive_gui_holiday_state TARGET cm-adaptive-gui-checks ARGS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --holiday)
 add_test(NAME adaptive_gui_friendly_countries_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --friendly-countries)
 add_test(NAME adaptive_gui_friendly_dates_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --friendly-dates)
 add_test(NAME adaptive_gui_friendly_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --friendly-clubs)
@@ -3221,7 +3259,7 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
             "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
         VERBATIM)
     target_sources(cm-news-checks PRIVATE "${CM_NEWS_REFERENCE}")
-    add_test(NAME news_equivalence COMMAND cm-news-checks "${CM_ORACLE_DIR}")
+    cm_add_sharded_test(NAME news_equivalence TARGET cm-news-checks ARGS "${CM_ORACLE_DIR}")
     add_test(NAME news_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_news_audit.py")
 endif()
 
@@ -3442,8 +3480,8 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
             "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
         VERBATIM)
     target_sources(cm-match-pl-checks PRIVATE "${CM_MATCH_PL_REFERENCE}")
-    add_test(NAME match_pl_equivalence COMMAND cm-match-pl-checks "${CM_ORACLE_DIR}")
-    add_test(NAME match_pl_production COMMAND cm-match-pl-checks "${CM_ORACLE_DIR}" --production)
+    cm_add_sharded_test(NAME match_pl_equivalence TARGET cm-match-pl-checks ARGS "${CM_ORACLE_DIR}")
+    cm_add_sharded_test(NAME match_pl_production TARGET cm-match-pl-checks ARGS "${CM_ORACLE_DIR}" --production)
     add_test(NAME match_pl_shot_selection_prefix COMMAND cm-match-pl-checks "${CM_ORACLE_DIR}" --shot-selection-prefix)
     add_test(NAME match_pl_shot_rating_prefix COMMAND cm-match-pl-checks "${CM_ORACLE_DIR}" --shot-rating-prefix)
     add_test(NAME match_pl_shot_context_prefix COMMAND cm-match-pl-checks "${CM_ORACLE_DIR}" --shot-context-prefix)
@@ -3930,29 +3968,13 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
     if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
         # The reference week's world (the season-day fixture is gone); it has no live capture of the module.
         set(CM_MANAGER_MANAGER_INPUTS --world "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --no-live)
-        # The equivalence run in shards that ctest runs in parallel (--shard: each case in exactly one; the
-        # shards together are the whole run), then one test that every entry in production was compared.
-        # 12 shards on the 8+4-core machine: 488 s against 708 s for 8 and 50 minutes unsharded (2026-12-11).
-        set(CM_MANAGER_MANAGER_SHARDS 12)
-        math(EXPR CM_MANAGER_MANAGER_LAST_SHARD "${CM_MANAGER_MANAGER_SHARDS} - 1")
-        set(CM_MANAGER_MANAGER_REACHED "${CMAKE_CURRENT_BINARY_DIR}/manager-manager-reached")
         # The callees' argument registers (tools/call_arguments.py), so the trace compares arguments too.
-        set(CM_MANAGER_MANAGER_MASKS "${CMAKE_SOURCE_DIR}/../.local/rewrites/manager_manager/masks.txt")
         set(CM_MANAGER_MANAGER_TRACE --call-trace)
-        if(EXISTS "${CM_MANAGER_MANAGER_MASKS}")
-            list(APPEND CM_MANAGER_MANAGER_TRACE --argument-masks "${CM_MANAGER_MANAGER_MASKS}")
+        if(EXISTS "${CMAKE_SOURCE_DIR}/../.local/rewrites/manager_manager/masks.txt")
+            list(APPEND CM_MANAGER_MANAGER_TRACE --argument-masks "${CMAKE_SOURCE_DIR}/../.local/rewrites/manager_manager/masks.txt")
         endif()
-        add_test(NAME manager_manager_equivalence_setup COMMAND ${CMAKE_COMMAND} -E rm -rf "${CM_MANAGER_MANAGER_REACHED}")
-        set_tests_properties(manager_manager_equivalence_setup PROPERTIES FIXTURES_SETUP manager_manager_shards)
-        foreach(shard RANGE ${CM_MANAGER_MANAGER_LAST_SHARD})
-            add_test(NAME manager_manager_equivalence_shard${shard}
-                COMMAND cm-manager-manager-checks ${CM_MANAGER_MANAGER_INPUTS} --mutate 4 ${CM_MANAGER_MANAGER_TRACE} --shard ${shard}/${CM_MANAGER_MANAGER_SHARDS}
-                    --reached "${CM_MANAGER_MANAGER_REACHED}/${shard}.reached")
-            set_tests_properties(manager_manager_equivalence_shard${shard} PROPERTIES
-                FIXTURES_REQUIRED manager_manager_shards FIXTURES_SETUP manager_manager_reached)
-        endforeach()
-        add_test(NAME manager_manager_equivalence COMMAND cm-manager-manager-checks --require-reached "${CM_MANAGER_MANAGER_REACHED}")
-        set_tests_properties(manager_manager_equivalence PROPERTIES FIXTURES_REQUIRED manager_manager_reached)
+        cm_add_sharded_test(NAME manager_manager_equivalence TARGET cm-manager-manager-checks REACHED
+            ARGS ${CM_MANAGER_MANAGER_INPUTS} --mutate 4 ${CM_MANAGER_MANAGER_TRACE})
         add_test(NAME manager_manager_production COMMAND cm-manager-manager-checks ${CM_MANAGER_MANAGER_INPUTS} --production --require-all)
     endif()
 endif()
@@ -4756,7 +4778,7 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
 endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
     set(CM_GAME_UNIT_INPUTS --world "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-    add_test(NAME game_unit_equivalence COMMAND cm-game-unit-checks ${CM_GAME_UNIT_INPUTS} --mutate 4 --call-trace)
+    cm_add_sharded_test(NAME game_unit_equivalence TARGET cm-game-unit-checks REACHED ARGS ${CM_GAME_UNIT_INPUTS} --mutate 4 --call-trace)
     add_test(NAME game_unit_production COMMAND cm-game-unit-checks ${CM_GAME_UNIT_INPUTS} --production)
 endif()
 option(CM_GAME_UNIT_COVERAGE "Instrument GAME.CPP checker only" OFF)
@@ -4795,9 +4817,9 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/
     set(CM_LEAGUE_ENGINE_INPUTS --world "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
     # Against the original, under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with
     # its generated body.
-    add_test(NAME league_engine_equivalence COMMAND cm-league-engine-checks ${CM_LEAGUE_ENGINE_INPUTS} --mutate 4 --call-trace)
     # Under the shipped English rules (CM_ENGLISH_RULES_ORIGINAL), so every English entry is compared with its generated body.
-    set_tests_properties(league_engine_equivalence PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
+    cm_add_sharded_test(NAME league_engine_equivalence TARGET cm-league-engine-checks REACHED
+        ARGS ${CM_LEAGUE_ENGINE_INPUTS} --mutate 4 --call-trace ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
     # The English rules the cases pin (`verify`: the promotion places the registry resolves, the expanded First Division season kept by
     # its stored bytes, the Conference's edition flags, the Premier League's named reserves and the several-places exchange), checked on the C++ alone: the edition's rules (cm0102) and the 2000/01 data's.
     string(JOIN "," CM_LEAGUE_ENGINE_ENGLISH_ENTRIES

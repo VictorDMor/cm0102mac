@@ -4,6 +4,7 @@
 #include "news_detail.hpp"
 #include "routine_check.hpp"
 #include "semantic_io_checks.hpp"
+#include "check_shards.hpp"
 #include <array>
 #include <iostream>
 #include <map>
@@ -129,9 +130,25 @@ void rewrite(State& s, std::uint32_t entry) {
 }
 }
 int main(int argc, char** argv) {
-    if (argc != 2) { std::cerr << "Usage: cm-news-checks <original-segments>\n"; return 2; }
+    // --shard i/N: the units (each fixture case, the two negative controls, each of the five sections after the fixtures)
+    // are numbered in a fixed order and each runs in the one shard its number hashes to (check_shards.hpp). A fixture case runs on its
+    // own clone of the base with its own `active`; a section is what its CM_NEWS_*_ONLY switch already runs alone.
+    check_shards::Options sharding;
+    std::string original_segments;
     try {
-        auto base = std::make_unique<State>(); load_program(*base, argv[1]); dispatch_probe = probe;
+        for (int n = 1; n < argc; ++n) {
+            const std::string_view option(argv[n]);
+            const auto value = [&] { if (n + 1 >= argc) throw std::runtime_error("missing value"); return std::string(argv[++n]); };
+            if (option == "--shard") check_shards::parse(sharding, option, value);
+            else if (original_segments.empty() && !option.starts_with("--")) original_segments = option;
+            else throw std::runtime_error("Unknown option " + std::string(option));
+        }
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; original_segments.clear(); }
+    if (original_segments.empty()) { std::cerr << "Usage: cm-news-checks <original-segments> [--shard i/N]\n"; return 2; }
+    unsigned unit = 0;
+    const auto take_unit = [&] { return sharding.runs(unit++); };
+    try {
+        auto base = std::make_unique<State>(); load_program(*base, original_segments); dispatch_probe = probe;
         if (std::getenv("CM_NEWS_SAMPLING_ONLY")) return check_news_sampling(*base) ? 1 : 0;
         if (std::getenv("CM_NEWS_STORAGE_ONLY")) return check_news_storage(*base) ? 1 : 0;
         if (std::getenv("CM_NEWS_QUEUE_ONLY")) return check_news_queue(*base) ? 1 : 0;
@@ -221,7 +238,10 @@ int main(int argc, char** argv) {
         }
         unsigned failures = 0;
         std::map<std::uint32_t, unsigned> returns;
+        unsigned ran = 0;
         for (const auto& test : cases) {
+            if (!take_unit()) continue;
+            ++ran;
             active = test;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize(c, test);
             const bool check_carry = test.entry == 0x102ca450 && test.type == 6000;
@@ -230,7 +250,7 @@ int main(int argc, char** argv) {
             if (!difference.empty()) { ++failures; std::cout << "FAIL " << hex_address(test.entry) << ' ' << test.name << '\n'; for (const auto& line : difference) std::cout << line << '\n'; }
             else ++returns[test.entry];
         }
-        for (const auto& test : {cases.front(), cases.back()}) {
+        for (const auto& test : {cases.front(), cases.back()}) if (take_unit()) {
             active = test;
             auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize(c, test);
             const auto negative = compare_routine_call(*state, test.entry, original, rewrite, RoutineChecker::result_r3, true);
@@ -238,12 +258,14 @@ int main(int argc, char** argv) {
             else std::cout << "ok corrupted result detected at " << hex_address(test.entry) << '\n';
         }
         for (const auto& [entry, count] : returns) std::cout << hex_address(entry) << ": " << count << " returned comparisons\n";
-        std::cout << cases.size() << " returned fixture comparisons, " << failures << " failed\n";
-        failures += check_news_storage(*base);
-        failures += check_news_sampling(*base);
-        failures += check_news_queue(*base);
-        failures += check_news_actions(*base);
-        failures += check_news_messages(*base);
+        std::cout << (sharding.sharded() ? ran : cases.size()) << " returned fixture comparisons, " << failures << " failed\n";
+        if (sharding.sharded())
+            std::cout << "shard " << sharding.shard << '/' << sharding.shards << ": " << ran << " of " << cases.size() << " fixture cases\n";
+        if (take_unit()) failures += check_news_storage(*base);
+        if (take_unit()) failures += check_news_sampling(*base);
+        if (take_unit()) failures += check_news_queue(*base);
+        if (take_unit()) failures += check_news_actions(*base);
+        if (take_unit()) failures += check_news_messages(*base);
         return failures ? 1 : 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
 }

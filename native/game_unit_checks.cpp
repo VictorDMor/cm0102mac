@@ -11,6 +11,7 @@
 // both sides fault alike is counted apart, never as a pass. --corrupt and --corrupt-trace are the negative
 // controls: a check must then fail.
 #include "game_unit_checks.hpp"
+#include "check_shards.hpp"
 #include "application_exit.hpp"
 #include "code_fragment_adapter.hpp"
 #include "guest_abi.hpp"
@@ -90,6 +91,7 @@ struct Options {
     std::uint32_t seed = 1;
     std::set<std::uint32_t> only;
     bool corrupt = false, null_page = false, cases = true, strict = false, require_all = false, show_faults = false, show_sites = false, call_trace = false, corrupt_trace = false, production = false;
+    check_shards::Options shards;  // --shard i/N, --reached FILE, --require-reached DIR (check_shards.hpp)
 } options;
 
 struct Tally { std::uint64_t returned = 0, faulted = 0, timed_out = 0, calls = 0; };
@@ -683,7 +685,7 @@ unsigned results_of(std::uint32_t entry) {
     return (declared & RoutineChecker::result_r3) | RoutineChecker::result_f1;
 }
 
-void run_cases(State& s, std::mt19937& random) {
+void run_cases(State& s) {
     Scenario scenario{s};
     std::vector<Case> cases;
     // While writing cases: CM_GAME_UNIT_BLOCK=name runs one block of them, and
@@ -693,7 +695,14 @@ void run_cases(State& s, std::mt19937& random) {
     const char* only_label = std::getenv("CM_GAME_UNIT_LABEL");
     for (const auto& [name, list] : blocks())
         if (!only_block || std::string_view(only_block) == name) list(scenario, cases);
+    // A case's ordinal, its seed and whether it is traced and mutated depend on the case alone: a shard or a label
+    // filter tests each of its cases exactly as the whole run does, and the shards together are the whole run.
+    {
+        std::map<std::uint32_t, unsigned> next;
+        for (auto& item : cases) item.ordinal = next[item.entry]++;
+    }
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
+    if (options.shards.sharded()) std::erase_if(cases, [&](const Case& item) { return !options.shards.runs(check_shards::case_key(item.entry, item.ordinal)); });
     if (only_block || only_label) {
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_GAME_UNIT_BLOCK/LABEL); not a full check\n";
         if (cases.empty()) throw std::runtime_error("The case filter selects no case");
@@ -732,15 +741,16 @@ void run_cases(State& s, std::mt19937& random) {
         case_exits = &item.exits;
         case_pokes = &item.pokes;
         case_verify = &item.verify;
+        auto random = check_shards::case_random(options.seed, item.entry, item.ordinal);
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
         // Every case with a poke is traced: the trace is what shows that the poke fired.
-        if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
-            compare_traces(s, item.entry);
+        const bool sampled = item.ordinal < options.mutated_calls * 8 || item.ordinal % 64 == 63;
+        if (options.call_trace && (sampled || !item.pokes.empty())) compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (sampled) mutate_call(s, item.entry, results_of(item.entry), random);
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             store(s, w->first, w->second);
@@ -775,6 +785,7 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
+    check_shards::write_reached(options.shards, reached);
     if (!options.require_all) return true;
     bool complete = true;
     for (const auto entry : game_unit_production_entries())
@@ -784,7 +795,7 @@ bool summary(const RoutineChecker* checker) {
 }
 
 int main(int argc, char** argv) {
-    const auto usage = "usage: cm-game-unit-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production]\n";
+    const auto usage = "usage: cm-game-unit-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production] [--shard i/N] [--reached FILE] [--require-reached DIR]\n";
     try {
         for (int n = 1; n < argc; ++n) {
             const std::string_view option(argv[n]);
@@ -805,6 +816,7 @@ int main(int argc, char** argv) {
             else if (option == "--show-sites") options.show_sites = options.call_trace = true;
             else if (option == "--corrupt-trace") options.call_trace = options.corrupt_trace = true;
             else if (option == "--production") options.production = true;
+            else if (check_shards::parse(options.shards, option, value)) {}
             // Maps low memory, so a path through a null pointer runs on as on the original machine
             // and returns to be compared, instead of counting as a fault on both sides.
             else if (option == "--null-page") options.null_page = true;
@@ -816,7 +828,10 @@ int main(int argc, char** argv) {
             }
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
+        if (!options.shards.require_reached.empty()) return check_shards::require_reached(options.shards.require_reached, game_unit_production_entries());
         if (options.world.empty()) { std::cerr << usage; return 2; }
+        if (options.shards.sharded() && (options.corrupt || options.corrupt_trace || options.production))
+            throw std::runtime_error("--shard splits the cases only: not with a control or --production");
         routine_child_exit = flush_child;
         set_match_turbo_enabled(false);
         // The assertion's error dialog needs Toolbox imports a snapshot has no host for.
@@ -876,7 +891,6 @@ int main(int argc, char** argv) {
             return true;
         };
         dispatch_probe = scripted_services;
-        std::mt19937 random(options.seed + 1);
         // Other modules' routines run as their originals or their C++ alike on both sides:
         // left out, this module's hooks decline only inside the original runs.
         const auto wanted = [](std::uint32_t entry) {
@@ -896,7 +910,7 @@ int main(int argc, char** argv) {
             if (options.production) status |= production_proof(*state);
             else if (options.cases) {
                 routine_checker = &checker;
-                run_cases(*state, random);
+                run_cases(*state);
                 routine_checker = nullptr;
             }
         }

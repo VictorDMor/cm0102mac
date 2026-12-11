@@ -257,14 +257,15 @@ Machine time is free, tokens aren't, so prefer a long local run to an agent:
 - **Run the expensive checks once, on final code,** in one command: all entries,
   mutations, trace and coverage on the instrumented binary, then pairs and tests. Do
   this before spawning anything for coverage gaps, because mutations close many.
-- **Shard the full run across the cores, and let the test be the run** (decided
-  2026-12-11). Give the checker `--shard i/N`, which runs the cases whose ordinal within
-  their routine is i modulo N, with seeds and sampling taken from the case alone. Add
-  `--reached FILE` per shard and a final `--require-reached DIR` test, as
-  `manager_manager_equivalence` does: 12 shards (8 performance and 4 efficiency cores)
-  took 8 minutes against 50. While fixing,
-  run the affected blocks (`CM_<MODULE>_BLOCK`), not the full run. Run the full check
-  once, through ctest, rather than a manual run as well.
+- **Shard the full run, and let the test be the run** (decided 2026-12-11). Use
+  `native/check_shards.hpp` in the checker (`--shard i/N` over the cases' ordinals, seeds
+  and sampling from the case alone via `case_random`, `--reached`/`--require-reached`)
+  and `cm_add_sharded_test(... REACHED ...)` in CMake, as `manager_manager_equivalence`
+  does. Prove once that the shards' totals equal an unsharded run's. `tools/dev.sh test`
+  runs at most a third of the RAM's worth of shards at once (each ~1.5 GB; 12 at once ran
+  the machine out of memory), so never launch shards by hand in parallel beyond that.
+  While fixing, run the affected blocks (`CM_<MODULE>_BLOCK`), not the full run, and run
+  the full check once, through ctest.
 - **Close coverage in one pass, by risk.** Paths that reach simulation, RNG or saves
   first. Before spending on cases, sort out what a proof or a compiler mapping settles.
 - **Read reports, not transcripts.** Keep status notes to a line, and don't poll.

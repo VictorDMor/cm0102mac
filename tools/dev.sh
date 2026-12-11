@@ -48,6 +48,8 @@ reconfigure() {
 runnable_tests() {
     ctest --test-dir "$build" --show-only=json-v1 2>/dev/null | python3 -I -c '
 import json, os, re, sys
+# A sharded run writes the records of its shards under the build tree (cm_add_sharded_test): they need not exist yet.
+records = os.path.realpath(sys.argv[1]) + os.sep
 tests = json.load(sys.stdin)["tests"]
 def prop(test, name):
     return next((p["value"] for p in test.get("properties", []) if p["name"] == name), [])
@@ -56,7 +58,7 @@ for test in tests:
     for fixture in prop(test, "FIXTURES_SETUP"): setup.setdefault(fixture, []).append(test["name"])
 # Tests that start an app bundle show it on screen; run those with -R.
 runnable = {t["name"] for t in tests if t.get("command") and
-            all(os.path.exists(arg) for arg in t["command"] if arg.startswith("/")) and
+            all(os.path.exists(arg) for arg in t["command"] if arg.startswith("/") and not os.path.realpath(arg).startswith(records)) and
             not any(".app/" in arg for arg in t["command"])}
 changed = True
 while changed:
@@ -65,7 +67,7 @@ while changed:
         if test["name"] in runnable and any(not set(setup.get(f, [])) <= runnable for f in prop(test, "FIXTURES_REQUIRED")):
             runnable.discard(test["name"]); changed = True
 print(f"Running {len(runnable)} of {len(tests)} tests; the rest lack a built binary or input files, or open an app.", file=sys.stderr)
-print("^(" + "|".join(re.escape(n) for n in sorted(runnable)) + ")$")'
+print("^(" + "|".join(re.escape(n) for n in sorted(runnable)) + ")$")' "$build/shards"
 }
 
 # Profile-guided optimisation. `build` uses $pgo_dir/cm.profdata when `pgo` finished writing it and the marker
@@ -222,7 +224,13 @@ pgo)
 test)
     reconfigure
     if [[ $# -eq 0 ]]; then set -- -R "$(runnable_tests)"; fi
-    ctest --test-dir "$build" -j "$jobs" --output-on-failure "$@"
+    # The memory a sharded checker run may hold at once (cm_add_sharded_test: each shard takes 3 half-gigabyte slots,
+    # about what one checker process holds). 12 shards at once ran a 24 GB machine out of memory (2026-12-11), so the
+    # default is about a third of the RAM; CM_TEST_MEMORY_GB overrides it.
+    memory_gb="${CM_TEST_MEMORY_GB:-$(( $(sysctl -n hw.memsize) / 1073741824 / 3 ))}"
+    resources="$build/ctest-resources.json"
+    printf '{"version":{"major":1,"minor":0},"local":[{"memory":[{"id":"0","slots":%d}]}]}\n' $(( memory_gb * 2 )) > "$resources"
+    ctest --test-dir "$build" -j "$jobs" --resource-spec-file "$resources" --output-on-failure "$@"
     ;;
 install)
     if [[ "$(cache_value CM_PGO_GENERATE)" == ON ]]; then

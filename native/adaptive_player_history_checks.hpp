@@ -4,11 +4,19 @@
 // while the original builder runs, then restore the captured words. Career
 // tables still come from the original current-season records and allocator.
 // Populated achievements/overflow below use declared GUIO-only fixtures.
-void player_history_builder(const char* path) {
+// Units of work for --shard (check_shards.hpp): one view of one player kind, ordinal goalkeeper * 4 + view's place in
+// {1, 2, 4, 8}. A kind loads its own State and each view opens with its own original builds at 800x600 (the setting,
+// the canvas and the display are all set again), so a view needs nothing a view before it left; the opener and the gate
+// checks run once for every kind that a shard has a view of.
+void player_history_builder(const char* path, const cm::aot::check_shards::Options& shards = {}) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     select_new_screens(true);
+    constexpr std::array<unsigned,4> views{1u,2u,4u,8u};
     for (bool goalkeeper : {false, true}) {
+        bool any = false;
+        for (unsigned place = 0; place < views.size(); ++place) any = any || shards.runs((goalkeeper ? 4 : 0) + place);
+        if (!any) continue;
         Clock clock; clock.idle_input = true;
         auto state = std::make_unique<State>(); auto& s = *state;
         load_match_snapshot(s, path); s.code_fragment_observer = &clock;
@@ -166,7 +174,9 @@ void player_history_builder(const char* path) {
             c.put8(staff + 0x62,original_status);
             require(excluded, "Unsupported staff status passed the History gate");
         }
-        for (unsigned view : {1u,2u,4u,8u}) {
+        for (unsigned place = 0; place < views.size(); ++place) {
+            const unsigned view = views[place];
+            if (!shards.runs((goalkeeper ? 4 : 0) + place)) continue;
             active_view = view;
             phase = "warm";
             c.put32(setting(5), view); c.put32(setting(9), 0);
@@ -450,7 +460,8 @@ void player_history_builder(const char* path) {
                         c.u32(discipline_row + 0x24) == ban_archive_size, "History fixture did not restore captured archive sizes");
             }
             std::cout << "Player History " << (goalkeeper ? "GK" : "outfield") << " view " << view
-                      << ": six sizes, original actions/styles, ABI/state and off gate passed\n";
+                      << ": six sizes, original actions/styles, ABI/state and off gate passed\n"
+                      << "player history unit " << (goalkeeper ? 4 : 0) + place << " passed" << std::endl;
         }
     }
     std::cout << "History archive fixtures: Career uses captured current-season records; Bans is explicitly empty. "
