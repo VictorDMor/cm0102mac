@@ -51,6 +51,11 @@ struct Scenario {
     std::uint32_t global(int slot) const { return r32(toc(slot)); }
     // The world's records: club (0x248) and competition (0x6c) tables, and the people
     // (0x70 each, `people()` of them; database_init_detail.hpp's person).
+    // The game creates slots 0, 1, 2 and 41 in every career. Keep the original
+    // case's preferred body where present, otherwise use an active one.
+    int active_body(int preferred, int fallback) const {
+        return r32(r32(global(-0x7aa4)) + 4 * preferred) ? preferred : fallback;
+    }
     std::uint32_t club(unsigned index) const { return global(-0x7be8) + index * 0x248; }
     std::uint32_t competition(unsigned index) const { return global(-0x7bbc) + index * 0x6c; }
     std::uint32_t person(unsigned index) const { return global(-0x7be0) + index * 0x70; }

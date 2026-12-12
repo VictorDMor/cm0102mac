@@ -143,9 +143,14 @@ DISCIPLINE_CASES("review") {
     add("slot 0 names a body without an entry of the person", a.id, 12, 0, 1,
         {{1, row_of(a.id), 7}, {4, row_of(a.id) + 4, 0}});
     add("slot 3 names a body without an entry of the person", a.id, 12, 0, 1, {{1, row_of(a.id) + 24, 9}, {4, row_of(a.id) + 28, 0}});
-    add("no slots, no human manager", without[0], 12, 0, 1, {});
-    add("no slots, no human manager, second person", without.back(), 0, 12, 0, {});
-    add("held ban, the ban's person without a human manager", held[0].person, 12, 0, 1, {{4, scenario.person(held[0].person) + 0x24, 0}});
+    // The external key-date lookup dereferences the manager before the
+    // review's own null check. Supply the missing date and gap for these
+    // four synthetic inputs so both sides actually reach that check.
+    constexpr std::uint32_t key_dates = 0x101929b0;
+    const Answers no_manager{{key_dates, 1}, {date_gap, 0x50}, {news_ruling, 0}};
+    add("no slots, no human manager", without[0], 12, 0, 1, {}, no_manager);
+    add("no slots, no human manager, second person", without.back(), 0, 12, 0, {}, no_manager);
+    add("held ban, the ban's person without a human manager", held[0].person, 12, 0, 1, {{4, scenario.person(held[0].person) + 0x24, 0}}, no_manager);
 
     // ---- The ban built in the frame: 90 or 180 days by the date gap, the cautioned byte, today's date in the ban.
     add("gap below 0x50 (180 days)", a.id, 12, 0, 1, {}, {{news_ruling, 0}, {date_gap, 0x4f}});
@@ -161,7 +166,7 @@ DISCIPLINE_CASES("review") {
     const auto exits = [&](const std::string& what, const Chain& k, Answers answers = {{news_ruling, 0}, {human_flag, 0}, {person_standing, 1}}) {
         chain_case("exit: " + what, a, k, draw_writes(scenario, 0, {20}), std::move(answers));
     };
-    add("no human manager, ban part only", without[0], 12, 0, 1, draw_writes(scenario, 0, {20}));
+    add("no human manager, ban part only", without[0], 12, 0, 1, draw_writes(scenario, 0, {20}), no_manager);
     chain_case("low reputation (the person's own)", low[0], open, draw_writes(scenario, 0, {20}), pass_tests);
     {
         Chain k = open;
@@ -232,11 +237,11 @@ DISCIPLINE_CASES("review") {
     for (const auto& s : seconds) chain_case("draw 2: " + s.what, a, s.k, draw_writes(scenario, 0, s.values), pass_tests);
     // Skipped second draw: the sum reaches 10.
     for (auto [first, standing] : {std::pair{15, -5}, {14, -4}, {127, -4}, {50, -40}})
-        chain_case("sum " + std::to_string(first + standing) + ": no second draw", a, Chain{.first = first, .standing = standing, .limit = 20},
+        chain_case("sum " + std::to_string(first + standing) + ": no second draw", a, Chain{.first = first, .limit = 20, .standing = standing},
                    draw_writes(scenario, 0, {7, 7, 1}), pass_tests);
     // Third draw: tests of the two conduct bytes (read again: signed bytes above 10) and the draw.
-    chain_case("draw 3 multiple of 20 (no second draw)", a, Chain{.first = 20, .standing = -5, .limit = 20}, draw_writes(scenario, 0, {7, 40}), pass_tests);
-    chain_case("draw 3 not a multiple (no second draw)", a, Chain{.first = 20, .standing = -5, .limit = 20}, draw_writes(scenario, 0, {7, 41}), pass_tests);
+    chain_case("draw 3 multiple of 20 (no second draw)", a, Chain{.first = 20, .limit = 20, .standing = -5}, draw_writes(scenario, 0, {7, 40}), pass_tests);
+    chain_case("draw 3 not a multiple (no second draw)", a, Chain{.first = 20, .limit = 20, .standing = -5}, draw_writes(scenario, 0, {7, 41}), pass_tests);
     chain_case("draw 3 after a second draw, multiple of 20", a, Chain{.first = 12, .second = 0, .limit = 20, .standing = -5},
                draw_writes(scenario, 0, {7, 7, 60}), pass_tests);
     chain_case("draw 3 after a second draw, not a multiple", a, Chain{.first = 12, .second = 0, .limit = 20, .standing = -5},
@@ -264,7 +269,7 @@ DISCIPLINE_CASES("review") {
     chain_case("wrap at draw 1, real news", b, open, draw_writes(scenario, 0, {}, 1), {{human_flag, 0}, {person_standing, 1}});
     // The table's last entry lies before the cursor already (unsigned compare).
     chain_case("cursor above the last entry", a, open, {{4, scenario.toc(-0x7b84), 0xfffffff0u}, {4, scenario.toc(-0x7b88), draw_at}, {4, scenario.toc(-0x7b90), 0}}, pass_tests);
-    chain_case("cursor equal to last - 2 (no wrap)", a, Chain{.first = 20, .standing = -5, .limit = 20},
+    chain_case("cursor equal to last - 2 (no wrap)", a, Chain{.first = 20, .limit = 20, .standing = -5},
                {{4, scenario.toc(-0x7b84), draw_at + 0x3e}, {4, scenario.toc(-0x7b88), draw_at + 0x40}, {4, scenario.toc(-0x7b90), 0},
                 {2, draw_at + 0x40, 40}, {2, draw_at + 0x42, 40}}, pass_tests);
     // A ban held and a ruling written up in one call (the person has slots and a human manager).
@@ -274,7 +279,7 @@ DISCIPLINE_CASES("review") {
         if (human && scenario.r32(human + 0x90)) {
             Person p{person, record, human, scenario.r32(human + 0x90), scenario.r32(human), 0};
             chain_case("held ban and a write-up", p, open, draw_writes(scenario, 0, {40}), pass_tests);
-            chain_case("held ban, third draw", p, Chain{.first = 20, .standing = -5, .limit = 20}, draw_writes(scenario, 0, {7, 40}), pass_tests);
+            chain_case("held ban, third draw", p, Chain{.first = 20, .limit = 20, .standing = -5}, draw_writes(scenario, 0, {7, 40}), pass_tests);
         }
     }
 

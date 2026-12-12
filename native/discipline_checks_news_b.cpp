@@ -73,7 +73,11 @@ Case make(const Scenario& sc, const World& w, const Story& s, std::string label)
     field(0, std::uint32_t(s.context));
     field(2, std::uint32_t(s.length));
     field(3, std::uint32_t(s.days));
-    for (unsigned k = 0; k < 4; ++k) field(6 + k, std::uint32_t(std::int32_t(s.bodies[k])));
+    constexpr int fallback[] = {0, 1, 2, 41};
+    for (unsigned k = 0; k < 4; ++k) {
+        const auto body = s.bodies[k];
+        field(6 + k, body < 0 ? -1 : sc.active_body(body, fallback[k]));
+    }
     field(10, std::uint32_t(s.kind));
     field(11, std::uint32_t(s.count));
     field(12, std::uint32_t(s.disc));
@@ -82,6 +86,8 @@ Case make(const Scenario& sc, const World& w, const Story& s, std::string label)
     field(21, w.person_date >> 16);
     field(22, w.person_date & 0xffff);
     const auto home = w.has_fixture ? w.fixture_home : 5, away = w.has_fixture ? w.fixture_away : 7;
+    // The alternate story reads field 23 before decoding the fixture.
+    if (std::int8_t(s.disc)) field(23, 1);
     field(24, w.fixture_date >> 16);
     field(25, (w.fixture_date & 0xffff) + (s.fixture ? 0u : 1u));
     field(30, home);

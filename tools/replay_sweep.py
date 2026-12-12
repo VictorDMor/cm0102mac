@@ -13,8 +13,8 @@ the C++ on its production path (--timing skips those checks and their observer):
 With --relaxed every run takes --relax --state-digest: imports compare only their
 order, so a capture runs past where strict inputs stop it, and MATCH needs the
 original and every C++ run to print the same import digest, state digest outside
-the stacks and end-state difference from the capture (DIFFERS names the first
-that differs). A timeout is a TIMEOUT, never a pass. Exit status 1 on any DIFFERS or TIMEOUT, or
+the stacks, file write digest and byte count (with a transcript), and end-state
+difference from the capture. DIFFERS names the first mismatch. Exit status 1 on any DIFFERS or TIMEOUT, or
 when no capture gives a MATCH. A census counts dispatches and only completed runs
 print them: it misses same-page and in-place calls, so zero proves nothing, and a
 capture that fails or times out says nothing about its entries.
@@ -65,8 +65,14 @@ def counts(output):
     """(instructions, native calls) from the replay's final line; diagnostics only."""
     for line in reversed(output.splitlines()):
         if line.startswith('{"run"'):
-            run = json.loads(line)
-            return run.get("instructions"), run.get("nativeCalls")
+            try:
+                run = json.loads(line)
+            except json.JSONDecodeError:
+                break
+            if run.get("run") == 0 and all(type(run.get(key)) is int and run[key] >= 0
+                                            for key in ("instructions", "nativeCalls")):
+                return run["instructions"], run["nativeCalls"]
+            break
     return None, None
 
 
@@ -95,7 +101,7 @@ def pair_verdict(original, rewrite, production=None):
     if production[0] != 0:
         return "DIFFERS", f"production: {divergence(production[1]) or f'rc={production[0]}'}"
     (instructions, calls), (rewrite_instructions, rewrite_calls) = counts(original_output), counts(rewrite_output)
-    if instructions is None or rewrite_instructions is None:
+    if instructions is None or rewrite_instructions is None or counts(production[1])[0] is None:
         return "DIFFERS", "a run printed no final line"
     if instructions == rewrite_instructions:
         return "SAME", f"{instructions} instructions on both sides"
@@ -109,12 +115,13 @@ RELAXED = ("--relax", "--state-digest")
 def relaxed_results(output):
     """What a --relax --state-digest run printed about its end, by name; absent lines are None."""
     found = lambda pattern: (lambda match: match[1] if match else None)(re.search(pattern, output, re.M))
-    return {"import digest": found(r"^relaxed import digest: (\w+)$"),
-            "state digest outside the stacks": found(r"^state digest outside the stacks: (\w+)$"),
+    return {"import digest": found(r"^relaxed import digest: ([0-9a-fA-F]+)$"),
+            "state digest outside the stacks": found(r"^state digest outside the stacks: ([0-9a-fA-F]+)$"),
+            "written digest": found(r"^written digest: ([0-9a-fA-F]+ over [0-9]+ bytes)$"),
             "end state": found(r"^relaxed end state differs from the capture: (.*)$") or "as captured"}
 
 
-def relaxed_verdict(original, rewrite, production=None):
+def relaxed_verdict(original, rewrite, production=None, *, transcript=False):
     """pair_verdict, then the relaxed runs' end results must agree with the original's."""
     verdict, note = pair_verdict(original, rewrite, production)
     if verdict not in ("MATCH", "SAME"):
@@ -122,6 +129,8 @@ def relaxed_verdict(original, rewrite, production=None):
     expected = relaxed_results(original[1])
     if expected["import digest"] is None or expected["state digest outside the stacks"] is None:
         return "STALE", "the original printed no relaxed digests"
+    if transcript and expected["written digest"] is None:
+        return "STALE", "the original printed no file write digest"
     for name, run in (("C++", rewrite), ("C++ production", production)):
         for key, value in relaxed_results(run[1]).items():
             if value != expected[key]:
@@ -132,13 +141,15 @@ def relaxed_verdict(original, rewrite, production=None):
 def pair(binary, capture, variable, timeout, relaxed=False):
     rewrite_environment = {name: value for name, value in os.environ.items() if name != variable}
     extra = RELAXED if relaxed else ()
-    verdict = relaxed_verdict if relaxed else pair_verdict
     original = replay(binary, capture, extra, environment={**rewrite_environment, variable: "1"}, timeout=timeout)
     rewrite = replay(binary, capture, extra, environment=rewrite_environment, timeout=timeout)
     # A failed original settles the verdict, whatever the production run would do.
     if original[0] != 0 or rewrite[0] != 0:
         return pair_verdict(original, rewrite)
-    return verdict(original, rewrite, replay(binary, capture, ("--timing", *extra), rewrite_environment, timeout))
+    production = replay(binary, capture, ("--timing", *extra), rewrite_environment, timeout)
+    if relaxed:
+        return relaxed_verdict(original, rewrite, production, transcript=(capture / "imports.gz").exists())
+    return pair_verdict(original, rewrite, production)
 
 
 def label(capture, root=ROOT):

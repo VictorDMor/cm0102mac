@@ -934,6 +934,15 @@ bool season_replay_import(State& s, const char* name) {
     if (!input && session_replay) { s.memory.observer = nullptr; throw SeasonReplayComplete{}; }
     if (!input) throw std::runtime_error(std::string("First divergence: ") + name + " called after the transcript ends");
     check_input(*input, s, name);
+    // FSMakeFSSpec writes a file spec and returns a status, leaving the caller's
+    // nonvolatile GPRs alone. A relaxed replay may be running a different caller
+    // implementation than the recording (e.g. DISCIPLINE keeps its pool in r29).
+    // Hash the live input above, keep the transcript delta base intact, and carry
+    // those registers across this callback-free import just as the bridge does.
+    const bool keep_gprs = relaxed_import_inputs && std::string_view(name) == "CarbonLib::FSMakeFSSpec";
+    constexpr auto first_gpr = 13 * 4;
+    std::array<std::uint8_t, (32 - 13) * 4> caller_gprs;
+    if (keep_gprs) std::memcpy(caller_gprs.data(), s.registers.data() + first_gpr, caller_gprs.size());
     if (const std::string_view import(name); import.starts_with("CarbonLib::PBWrite")) digest_write(s, import.starts_with("CarbonLib::PBWriteFork"));
     // A synthetic call (relaxed inputs) allocates where the recording did
     // not; both of its runs get the same recorded outputs regardless.
@@ -982,8 +991,11 @@ bool season_replay_import(State& s, const char* name) {
             while (!rng_checks && event == Event::rng) { skip_rng_write(*replay); event = replay->take<Event>(); }
             if (event != Event::callback_end || replay->take<std::uint32_t>() != result)
                 throw std::runtime_error("First divergence: original native callback result");
-        } else if (event == Event::import_end) { s.memory.observer = replay_observer.get(); return true; }
-        else throw std::runtime_error("Invalid private season transcript event");
+        } else if (event == Event::import_end) {
+            if (keep_gprs) std::memcpy(s.registers.data() + first_gpr, caller_gprs.data(), caller_gprs.size());
+            s.memory.observer = replay_observer.get();
+            return true;
+        } else throw std::runtime_error("Invalid private season transcript event");
     }
 }
 std::string season_state_summary(const State& s) {

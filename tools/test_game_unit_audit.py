@@ -406,7 +406,8 @@ class GameUnitAuditTests(unittest.TestCase):
 
     def test_the_weakest_bounds_the_first_run_and_the_closing_initializer(self):
         # 0x10118ec0, the application's run: loads no slot of either block and asserts nothing; its callee is the unit's driver.
-        first = [r['assembly'] for r in routine_records(sqlite3.connect(EXPORT / 'instructions.sqlite'), 0x10118ec0, 0x10118eec)]
+        with closing(sqlite3.connect(EXPORT / 'instructions.sqlite')) as db:
+            first = [r['assembly'] for r in routine_records(db, 0x10118ec0, 0x10118eec)]
         self.assertEqual(first[:6], ['mfspr r0,LR', 'li r3,0x0', 'stw r0,0x8(r1)', 'stwu r1,-0x40(r1)',
                                      'bl 0x107474a0', 'bl 0x10119530'])
         self.assertFalse(any('(r2)' in text for text in first))
@@ -448,12 +449,23 @@ class GameUnitAuditTests(unittest.TestCase):
         self.assertEqual(sum(1 for a in found_loads if self.entry_of(a) == audit.ENGINE_INITIALIZER), 1)
         self.assertEqual(sorted(a for a in found_loads if not self.entry_of(a)), [0x10347640, 0x1034c234])
 
-    def test_inventory_gap_is_the_added_entries(self):
+    def test_inventory_matches_the_audit_or_the_known_pre_audit_gap(self):
         inventory = ROOT / '.local/inventory/inventory.json'
         if not inventory.exists():
-            self.skipTest('the 2026-11-22 inventory is not kept')
-        records = {int(r['entry'], 16): r for r in json.loads(inventory.read_text())['routines']}
+            self.skipTest('no local inventory')
+        data = json.loads(inventory.read_text())
+        records = {int(r['entry'], 16): r for r in data['routines']}
         attributed = {entry for entry, r in records.items() if r['module'] == 'GAME.CPP'}
+        ranges = [(int(row['start'], 16), int(row['end'], 16))
+                  for row in data.get('audited', []) if row['module'] == 'GAME.CPP']
+        if ranges:
+            self.assertEqual(ranges, [audit.MODULE])
+            self.assertEqual(attributed, set(ENTRIES))
+            for entry, _, count, _ in CONTRACTS:
+                self.assertEqual(records[entry]['attribution'], 'audited')
+                self.assertEqual(records[entry]['instructions'], count, hex(entry))
+            return
+        # The 2026-11-22 inventory predates the audited module boundaries.
         self.assertEqual(len(attributed), 27)
         self.assertEqual(sum(records[e]['instructions'] for e in attributed), 38933)
         self.assertEqual(set(ENTRIES) - attributed, ADDED)

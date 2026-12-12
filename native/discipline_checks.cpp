@@ -22,6 +22,7 @@
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
+#include <cerrno>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -114,6 +115,38 @@ RoutineChecker routed_like_compared_runs() {
     return RoutineChecker([compared](std::uint32_t entry) { return compared && compared->wants(entry); }, 0, 0);
 }
 
+// The read set and call trace are evidence too. A killed child or a
+// partial record must never look like an empty list of observations.
+int child_exit(pid_t pid) {
+    int status = 0;
+    while (::waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR) throw std::runtime_error("Cannot wait for DISCIPLINE child");
+    if (!WIFEXITED(status)) throw std::runtime_error("Abnormal DISCIPLINE child termination");
+    return WEXITSTATUS(status);
+}
+
+template<class T>
+std::vector<T> observations(int fd, pid_t pid) {
+    std::vector<T> records;
+    T record{};
+    std::size_t done = 0;
+    for (;;) {
+        const auto n = ::read(fd, reinterpret_cast<char*>(&record) + done, sizeof record - done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) {
+            ::close(fd);
+            if (child_exit(pid) || n < 0 || done)
+                throw std::runtime_error("Incomplete DISCIPLINE observations");
+            return records;
+        }
+        done += std::size_t(n);
+        if (done == sizeof record) {
+            records.push_back(record);
+            done = 0;
+        }
+    }
+}
+
 // What the original reads on this call, from a child running it.
 std::vector<Read> reads_of(State& s, std::uint32_t entry) {
     int fds[2];
@@ -140,13 +173,7 @@ std::vector<Read> reads_of(State& s, std::uint32_t entry) {
         _exit(0);
     }
     ::close(fds[1]);
-    std::vector<Read> reads;
-    Read read{};
-    while (::read(fds[0], &read, sizeof read) == ssize_t(sizeof read)) reads.push_back(read);
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return reads;
+    return observations<Read>(fds[0], pid);
 }
 
 bool mapped(const State& s, std::uint32_t address) {
@@ -307,23 +334,7 @@ std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner r
         _exit(0);
     }
     ::close(fds[1]);
-    std::vector<TracedCall> calls;
-    TracedCall call{};
-    for (;;) {
-        std::size_t done = 0;
-        auto* bytes = reinterpret_cast<char*>(&call);
-        while (done < sizeof call) {
-            const auto n = ::read(fds[0], bytes + done, sizeof call - done);
-            if (n <= 0) break;
-            done += std::size_t(n);
-        }
-        if (done < sizeof call) break;
-        calls.push_back(call);
-    }
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return calls;
+    return observations<TracedCall>(fds[0], pid);
 }
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
 // Argument findings accepted with evidence for native-first entries (discipline_trace_accepted.inc).
@@ -573,10 +584,9 @@ Route route_of(State& s, std::uint32_t entry, bool original) {
         } catch (...) {}
         _exit(int(s.memory.read<4>(slot) == return_sentinel ? Route::framed : Route::stopped));
     }
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    if (!WIFEXITED(status)) return Route::stopped;
-    return Route(WEXITSTATUS(status));
+    const auto result = child_exit(pid);
+    if (result > int(Route::faulted)) throw std::runtime_error("Invalid DISCIPLINE route result");
+    return Route(result);
 }
 int production_proof(State& s) {
     unsigned returned = 0, framed = 0, controls = 0, failures = 0;
@@ -632,6 +642,7 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
         if (!only_block || std::string_view(only_block) == name) list(scenario, cases);
     if (only_label) std::erase_if(cases, [&](const Case& item) { return item.label.find(only_label) == std::string::npos; });
     if (only_block || only_label) {
+        if (options.require_all) throw std::runtime_error("Cannot filter a --require-all DISCIPLINE run");
         std::cerr << "FILTERED RUN: " << cases.size() << " cases (CM_DISCIPLINE_BLOCK/LABEL); not a full check\n";
         if (cases.empty()) throw std::runtime_error("The case filter selects no case");
     }
@@ -665,6 +676,9 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
+        // A listed case has valid inputs. Only mutations may be inconclusive.
+        if (!outcome.returned)
+            throw std::runtime_error("Incomplete DISCIPLINE case at " + hex_address(item.entry) + ": " + item.label);
         // Every case with a poke is traced: the trace is what shows that the poke fired.
         if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
             compare_traces(s, item.entry);
@@ -702,9 +716,12 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
-    if (!options.require_all) return true;
+    // A targeted run must reach its requested entries. --require-all still
+    // means the entire production module, even if a filter was supplied.
     bool complete = true;
-    for (const auto entry : discipline_production_entries())
+    const auto required = options.require_all ? discipline_production_entries()
+                                              : std::vector<std::uint32_t>(options.only.begin(), options.only.end());
+    for (const auto entry : required)
         if (!reached.count(entry)) { std::cerr << "No comparison reached " << hex_address(entry) << '\n'; complete = false; }
     return complete;
 }
@@ -797,6 +814,9 @@ int main(int argc, char** argv) {
         if (!options.world.empty()) {
             auto state = std::make_unique<State>();
             load_match_snapshot(*state, options.world);
+            // A snapshot inside an OS import (ref-week) has the import's TOC.
+            // The synthetic callers of DISCIPLINE all use the game's TOC.
+            guest::Cpu(*state).set(2, 0x108bba90);
             // The allocator runs its original body on both sides: its C++ owner runs without the
             // dispatcher, so a case's answer for 0x10775130 or 0x107751b0 would reach one side only.
             state->allocator_original = true;
@@ -843,6 +863,6 @@ int main(int argc, char** argv) {
             return kinds.count(wrong_return) && kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
         }
         if (options.corrupt) { std::cerr << "The negative control found no difference\n"; return 1; }
-        return checker.differences() || !complete || !trace_findings.empty() ? 1 : 0;
-    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return options.corrupt && std::string_view(error.what()).find("differs") != std::string_view::npos ? 0 : 2; }
+        return checker.differences() || !complete || !trace_findings.empty() || truncated_traces ? 1 : 0;
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return options.corrupt && std::string_view(error.what()) == "DISCIPLINE.CPP routine differs from the original" ? 0 : 2; }
 }

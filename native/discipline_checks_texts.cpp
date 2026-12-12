@@ -51,6 +51,8 @@ DISCIPLINE_CASES("texts") {
     const auto date_at = scenario.toc(-0x7b80);
     const auto today = scenario.r32(date_at);  // the early halfword, then the late one
     const auto body_object = [&](unsigned index) { return scenario.r32(bodies + index * 4); };
+    const int pattern_bodies[] = {scenario.active_body(3, 0), scenario.active_body(10, 1),
+                                  scenario.active_body(17, 2), scenario.active_body(24, 41)};
     const auto i8 = [&](std::uint32_t at) { return std::int8_t(scenario.s.memory.read<1>(at)); };
 
     // ---- 0x100e7490: which bodies the ban names (all 16 patterns of present bytes), with and without the flag.
@@ -58,36 +60,37 @@ DISCIPLINE_CASES("texts") {
     for (unsigned pattern = 1; pattern < 16; ++pattern)
         for (std::uint32_t flag : {0u, 1u}) {
             std::vector<Write> memory = filled(output, 0x100);
-            for (unsigned k = 0; k < 4; ++k) memory.push_back({1, bytes_at + k, (pattern >> k & 1) ? 3 + 7 * k : 0xffu});
+            for (unsigned k = 0; k < 4; ++k) memory.push_back({1, bytes_at + k, (pattern >> k & 1) ? pattern_bodies[k] : 0xffu});
             cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, 100}, {7, flag}, {8, 4}},
-                             .label = "texts: bodies pattern " + std::to_string(pattern) + (flag ? " refusing a fourth" : ""), .memory = memory});
+                             .memory = memory, .label = "texts: bodies pattern " + std::to_string(pattern) + (flag ? " refusing a fourth" : "")});
         }
     // The flag is a signed byte: bits above it do not count.
     {
         std::vector<Write> memory = filled(output, 0x100);
-        for (unsigned k = 0; k < 4; ++k) memory.push_back({1, bytes_at + k, 3 + 7 * k});
+        for (unsigned k = 0; k < 4; ++k) memory.push_back({1, bytes_at + k, std::uint32_t(pattern_bodies[k])});
         cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, 100}, {7, 0x100}, {8, 4}},
-                         .label = "texts: bodies flag word with only high bits", .memory = memory});
+                         .memory = memory, .label = "texts: bodies flag word with only high bits"});
         cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, 100}, {7, 0x80}, {8, 4}},
-                         .label = "texts: bodies flag byte 0x80", .memory = memory});
+                         .memory = memory, .label = "texts: bodies flag byte 0x80"});
     }
     // The size check (signed, below 0x46 reports and returns -1) and the argument handed to the body's method.
     for (std::uint32_t size : {0x45u, 0x46u, 0xffffffffu, 100u}) {
         std::vector<Write> memory = filled(output, 0x100);
-        memory.push_back({1, bytes_at, 5});
+        memory.push_back({1, bytes_at, std::uint32_t(scenario.active_body(5, 1))});
         for (unsigned k = 1; k < 4; ++k) memory.push_back({1, bytes_at + k, 0xff});
         cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, size}, {7, 0}, {8, 4}},
-                         .label = "texts: bodies size " + std::to_string(std::int32_t(size)), .memory = memory});
+                         .memory = memory, .label = "texts: bodies size " + std::to_string(std::int32_t(size))});
     }
     // The first body named is the one that describes itself and classifies the result: real bodies, then a real
     // body's kind byte (+4), type byte (+5) and byte at +0x21 moved over every outcome of the classification.
     for (unsigned index = 0; index < 42; ++index) {
+        if (!body_object(index)) continue;
         std::vector<Write> memory = filled(output, 0x100);
         memory.push_back({1, bytes_at, 0xff});
         memory.push_back({1, bytes_at + 1, std::uint32_t(index)});
         for (unsigned k = 2; k < 4; ++k) memory.push_back({1, bytes_at + k, 0xff});
         cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, 100}, {7, 0}, {8, 4}},
-                         .label = "texts: body " + std::to_string(index) + " describes itself", .memory = memory});
+                         .memory = memory, .label = "texts: body " + std::to_string(index) + " describes itself"});
     }
     {
         const auto object = body_object(1);
@@ -105,7 +108,7 @@ DISCIPLINE_CASES("texts") {
             memory.push_back({1, object + 5, std::uint32_t(k.type) & 0xff});
             memory.push_back({1, object + 0x21, std::uint32_t(k.extra) & 0xff});
             cases.push_back({.entry = describe_bodies, .registers = {{3, manager}, {4, bytes_at}, {5, output}, {6, 100}, {7, 0}, {8, 4}},
-                             .label = std::string("texts: body classification, ") + k.what, .memory = memory});
+                             .memory = memory, .label = std::string("texts: body classification, ") + k.what});
         }
     }
 
@@ -120,15 +123,19 @@ DISCIPLINE_CASES("texts") {
             if (i8(record + 0xc) == -1) continue;
             ++taken;
             cases.push_back({.entry = ban_line, .registers = {{3, manager}, {4, record}, {5, output}, {6, 100}},
-                             .label = "texts: line of real ban record " + std::to_string(at), .memory = filled(output, 0x100)});
+                             .memory = filled(output, 0x100), .label = "texts: line of real ban record " + std::to_string(at)});
         }
     }
     const auto line = [&](const Ban& b, std::uint32_t size, const std::string& label, std::vector<Write> extra = {}) {
         std::vector<Write> memory = filled(output, 0x100);
-        append(memory, ban_writes(record_at, b));
+        auto active = b;
+        constexpr int fallback[] = {0, 1, 2, 41};
+        for (unsigned i = 0; i < 4; ++i)
+            if (b.bodies[i] >= 0) active.bodies[i] = std::int8_t(scenario.active_body(b.bodies[i], fallback[i]));
+        append(memory, ban_writes(record_at, active));
         append(memory, extra);
-        cases.push_back({.entry = ban_line, .registers = {{3, manager}, {4, record_at}, {5, output}, {6, size}}, .label = "texts: line " + label,
-                         .memory = memory});
+        cases.push_back({.entry = ban_line, .registers = {{3, manager}, {4, record_at}, {5, output}, {6, size}}, .memory = memory,
+                         .label = "texts: line " + label});
     };
     const std::uint16_t today_early = std::uint16_t(today >> 16), today_late = std::uint16_t(today);
     // Date relations: the later halfword ahead, behind, equal with the earlier one above, below, equal and of mixed signs.
@@ -159,7 +166,7 @@ DISCIPLINE_CASES("texts") {
         for (int length : {0, 1, 4})
             for (std::uint8_t flag : {0, 0x40}) {
                 Ban b{.length = std::int8_t(length), .early = today_early, .late = std::uint16_t(today_late + 1), .flag_byte = flag};
-                for (unsigned k = 0; k < 4; ++k) b.bodies[k] = (pattern >> k & 1) ? std::int8_t(3 + 7 * k) : std::int8_t(-1);
+                for (unsigned k = 0; k < 4; ++k) b.bodies[k] = (pattern >> k & 1) ? std::int8_t(pattern_bodies[k]) : std::int8_t(-1);
                 line(b, 100, "bodies pattern " + std::to_string(pattern) + ", length " + std::to_string(length) + (flag ? ", flag" : ""));
             }
     line({.length = 2, .bodies = {3, 5, -1, -1}}, 0x31, "size 0x31 (assertion)");
@@ -177,12 +184,12 @@ DISCIPLINE_CASES("texts") {
             memory.push_back({1, record_at + 0x10, std::uint32_t(kind) & 0xff});
             memory.push_back({2, record_at + 0x12, std::uint32_t(count) & 0xffff});
             cases.push_back({.entry = status_text, .registers = {{3, manager}, {4, record_at}, {5, output}, {6, 100}},
-                             .label = "texts: status kind " + std::to_string(kind) + ", count " + std::to_string(count), .memory = memory});
+                             .memory = memory, .label = "texts: status kind " + std::to_string(kind) + ", count " + std::to_string(count)});
         }
     for (std::uint32_t size : {0xeu, 0xfu, 0xffffffffu}) {
         std::vector<Write> memory = filled(output, 0x80);
         memory.push_back({1, record_at + 0x10, 3});
         cases.push_back({.entry = status_text, .registers = {{3, manager}, {4, record_at}, {5, output}, {6, size}},
-                         .label = "texts: status size " + std::to_string(std::int32_t(size)), .memory = memory});
+                         .memory = memory, .label = "texts: status size " + std::to_string(std::int32_t(size))});
     }
 }

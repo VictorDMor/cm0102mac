@@ -132,7 +132,8 @@ struct FolderLookup final : CodeFragmentBoundaryObserver {
         if (n < 4)
             for (std::uint32_t i = 0; i <= c.u8(folder); ++i) c.put8(name_log + n * 0x100 + i, c.u8(folder + i));
         const auto answer = n < c.u32(control + word::spec_failures) ? std::uint32_t(not_found) : 0;
-        log(c, spec_kind, c.r(3), c.r(4), c.r(6), c.u8(folder), 0, answer);
+        // Include the live folder cursor and pool pointer, just like the replay's import digest.
+        log(c, spec_kind, c.r(3), c.r(4), c.r(6), c.u8(folder), c.r(25), c.r(29));
         // The glue has saved the caller's TOC at 0x14(sp) and loaded the import's: nothing to do here.
         c.set(3, answer);
         s.pc = c.lr();

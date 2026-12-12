@@ -415,9 +415,13 @@ Three things it needed:
   Import inputs show only a file write's parameter block, so a replay with a
   transcript also prints `written digest: D over N bytes`, FNV-1a over every
   PBWrite*'s buffer, count, fork and position: the saved bytes, which a run
-  with `CM_X_ORIGINAL=1` must share. A routine check (`--check-routines`, so
-  `--synthetic` too) does not get through save-load: with the other routines
-  run as their originals the run faults at call 61 of UTILS 0x107460c0 (TASKS.md).
+  with `CM_X_ORIGINAL=1` must share. Both `replay_sweep.py pair --relaxed`
+  and `whole_game_equivalence.py` require matching write digests and lengths
+  on transcripts. Even a screen control must complete and match the writes.
+  The mixed `--relax --check-routines` run now reaches the end of save-load.
+  Relaxed replay hashes the live inputs of FSMakeFSSpec and preserves the
+  caller's nonvolatile registers across this callback-free import. Restoring
+  the recording's r29 instead lost DISCIPLINE's pool pointer in the original.
   Pair a rewrite on ref-week this way too, and compare the whole end state
   (`--write-expected` from the original's run, then `--expected FILE
   --live-diff`): `stack_contract.py module` credits a leftover to the routine
@@ -2252,10 +2256,19 @@ routines 0x100de760 and 0x100deda0 do too, as the strict replay compares them at
 cannot see this (the native contract leaves the dead stack free); the live check and the paired replays of
 season-day and same-save-continue do, and found it.
 
+The full fixture can also use multi-week's initial state (16 pending items).
+Only active competitions get their optional ruling bodies. The checker uses
+present bodies for generated ban examples and the actual date pointer for
+0x100df2d0. Four synthetic managerless reviews answer the external key-date
+lookup and date gap so the review reaches its own null test. Listed cases
+must finish. Faults on mutated inputs are counted separately.
+
 0x100e8d10 is this unit's copy of the range sampler; every bound it gets is a sum of two signed bytes, so its wide
 arm and self-call are dead (as in NEWS.CPP). 0x100df500 copies frame bytes it never writes into pending items: the
 C++ keeps the original's frame and calls so they are the same leftovers. The temp-folder name 0x100de410 interleaves
-from 17- and 16-byte frame copies; with the game's two constant strings (16 and 15 characters) it never reads past them.
+from 17- and 16-byte frame copies. The first copy has no terminator. The loop keeps reading the frame until
+the first zero, so even though the Pascal length limits the name, the import observes a stack-dependent cursor
+in r25. On the historical save-load recording strict replay stops at that register in both implementations.
 
 The ban-news renderers (NEWS types 2002 and 2003: 0x100e0b70, 0x100e59b0) choose among about 160 formats; the C++
 keeps them as tables of (pool offset, return address) per decision. Their link rows (0x1074bab0) copy the renderer's
@@ -3682,9 +3695,10 @@ The closing initializer 0x1013f000 belongs to the engine-initialization adapter 
   sections by entry (`run_section`). Between sections the guest state is the truth (r13-r31, f14-f31, r7-r10 leftovers and the frame's shared locals stay where the
   original holds them; `Daily::reload`/`sync` around each). Each section's checks (`game_unit_checks_daily_<section>.cpp`) are a case block of its own
   (`CM_GAME_UNIT_BLOCK="daily s4"`), most with the pool's end moved so a refill falls at each draw of the section and a marker poke on every answered callee.
-- Quirks of 0x1011c330 kept: after DATE.CPP 0x10717890 at 0x1012a3bc/0x1012a444 (and 0x10129b90) the original copies the 8-byte date with its 3 unwritten padding
-  bytes to another slot and compares from the copy; the rewrite compares where 0x10717890 wrote it, so those stale reads of the routine's own disappear from the
-  stack audit, and the copy's only reader, the import glue 0x10bf7bbc, reads the same values (ref-week). The DATE.CPP readers of s4 (0x101275f8, 0x10127694) and s2's
+- The daily pass compares dates in place. Two extra words of the original date copies reach CLUB_RECORDS 0x10011bd0 as archive
+  padding on ref-week (six bytes in each of 139 records). After 0x10129b90 the second word at sp+0x50 comes from the temporary
+  at sp+0xa0 with only its first byte replaced. After 0x1012a3bc the word at sp+0x48 comes directly from sp+0x70.
+  The DATE.CPP readers of s4 (0x101275f8, 0x10127694) and s2's
   sp+0x294 (0x1011d1d4) keep the routine's stack pointer. A section's `club == 0` arms below a contract test cannot run: s4 begins `cmplwi r27,0; bne; b 0x1012cb38`
   and r28 is nonzero whenever r27 is. In s7, `(flags & 1) == 0x10000` at 0x1012e518 never holds, so the draw at 0x1012e540 is dead. Every second-level draw of the
   routine but 0x10121ddc (s3) and 0x10128cf0 (s5, twice the club's reputation) has a byte or halfword limit and cannot take the large arm.
