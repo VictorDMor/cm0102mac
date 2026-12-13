@@ -69,6 +69,12 @@ take_build_lock() {
     perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9) or die; flock($f, LOCK_EX) or die'
 }
 
+# Keep verification and compilation under the same lock, including PGO builds.
+prepare_build() {
+    take_build_lock
+    python3 "$root/tools/generation_freshness.py" verify "$export_dir" "$generated" --build "$build"
+}
+
 pgo_command() {
     local step="${1:-all}"
     case "$step" in
@@ -80,7 +86,7 @@ pgo_command() {
         # The generated pages the training builds instrument (tools/pgo_pages.py says why not all): the busiest
         # in the game's own workload, sampled on the normal app (tools/pgo_train.py: holiday and season, every
         # thread, workers included). Rewritten only when the list changes.
-        take_build_lock
+        prepare_build
         mkdir -p "$pgo_dir/log"
         reconfigure
         sync_pgo_config
@@ -92,7 +98,7 @@ pgo_command() {
         if cmp -s "$pgo_dir/pages.txt" "$pgo_dir/pages.txt.new"; then rm "$pgo_dir/pages.txt.new"; else mv "$pgo_dir/pages.txt.new" "$pgo_dir/pages.txt"; fi
         ;;
     instrument)
-        take_build_lock
+        prepare_build
         df -h / | tail -1
         reconfigure
         [[ -f "$pgo_dir/pages.txt" ]] || { echo "Run: tools/dev.sh pgo select" >&2; exit 1; }
@@ -163,26 +169,21 @@ export)
     test -f "$out/program.json"
     python3 "$root/tools/index_recomp.py" "$out"
     python3 "$root/tools/check_jump_tables.py" "$out"
+    take_build_lock
     ln -sfn "$out" "$export_dir"
     echo "Current export: $out"
     ;;
 generate)
-    # Pages must not change under a build (the same lock as build).
-    mkdir -p "$build"
-    exec 9>"$build/.dev-build.lock"
-    perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9) or die; flock($f, LOCK_EX) or die'
-    python3 "$root/tools/check_jump_tables.py" "$export_dir"
+    take_build_lock
     stamp="$(mktemp)"
-    python3 "$root/tools/compile_recomp.py" "$export_dir" "$generated" --root 0x10773710 --all-analyzed
+    # Read source even after a same-size edit within the bytecode cache timestamp resolution.
+    python3 -B -X pycache_prefix="$build/.generation-bytecode" "$root/tools/generation_freshness.py" generate "$export_dir" "$generated"
     echo "Changed pages:"
     find "$generated/" -name 'page_*.cpp' -newer "$stamp" | sort | sed 's|.*/|  |'
     rm -f "$stamp"
     ;;
 build)
-    # One build or generation at a time in the shared directories (parallel
-    # authors): an exclusive lock on fd 9, held until this script exits.
-    exec 9>"$build/.dev-build.lock"
-    perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9) or die; flock($f, LOCK_EX) or die'
+    prepare_build
     if [[ $# -eq 0 ]]; then
         targets=()
         while read -r target; do targets+=("$target"); done < <(default_targets)

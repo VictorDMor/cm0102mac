@@ -1,4 +1,5 @@
 """Storage isolation, failed generation and genuine CLI regeneration checks."""
+from contextlib import closing
 import errno
 import hashlib
 import json
@@ -12,7 +13,8 @@ from unittest.mock import Mock, patch
 
 import generation_storage
 from generation_storage import seed_generated
-from formatted_output_audit import SHARED_EDGE
+
+LOCAL = Path(__file__).resolve().parents[1] / ".local"
 
 
 class StorageTests(unittest.TestCase):
@@ -162,24 +164,24 @@ class StorageTests(unittest.TestCase):
         self.assertFalse((self.output / 'compilation.json').exists())
 
     def export(self, broken=False):
-        export = self.root / 'input'
-        export.mkdir()
+        # Keep all whole-index audits active. Add just the selected synthetic
+        # instruction to an independent private copy, never to the live export.
+        temp = tempfile.TemporaryDirectory(dir=LOCAL)
+        self.addCleanup(temp.cleanup)
+        export = Path(temp.name)
+        index = LOCAL / 'current/export/instructions.sqlite'
+        if not index.is_file():
+            raise RuntimeError('Storage CLI checks require the indexed export')
+        generation_storage._copy_independent(index, export / 'instructions.sqlite')
+        self.assertFalse(index.samefile(export / 'instructions.sqlite'))
         digest = '91692f95df17cf851e7c1d6dbdecd0bd0a5809ce1937133e209aee859a6b516b'
         metadata = dict(language='PowerPC:BE:32:default', executableSHA256=digest,
                         symbols=[], segments=[], userops=[])
         (export / 'program.json').write_text(json.dumps(metadata))
         record = dict(address=0x20000000, size=4, assembly='blr', flows=[],
                       ops=[['INVALID' if broken else 'RETURN', None, ['register', '4128', 4]]])
-        with sqlite3.connect(export / 'instructions.sqlite') as db:
-            db.execute('CREATE TABLE metadata(key TEXT, value TEXT)')
-            db.execute('INSERT INTO metadata VALUES (?,?)', ('executableSHA256', digest))
-            db.execute('CREATE TABLE instructions(address INTEGER PRIMARY KEY, body TEXT)')
-            db.execute('INSERT INTO instructions VALUES (?,?)', (record['address'], json.dumps(record)))
-            # The global index audit requires this unrelated edge annotation;
-            # it is outside our selected synthetic root and is never generated.
-            annotation = dict(address=SHARED_EDGE[0], size=4, assembly='synthetic annotation',
-                              ops=[], flows=[SHARED_EDGE[1]])
-            db.execute('INSERT INTO instructions VALUES (?,?)', (annotation['address'], json.dumps(annotation)))
+        with closing(sqlite3.connect(export / 'instructions.sqlite')) as db, db:
+            db.execute('INSERT INTO instructions VALUES (?, ?)', (record['address'], json.dumps(record)))
         return export
 
     def generate(self, export, output, reuse=None):

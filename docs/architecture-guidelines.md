@@ -183,19 +183,28 @@ own modules. Keep competition content in its existing rules files.
 
 ### Make incremental builds reproducible
 
-[dev.sh](../tools/dev.sh) serializes generation and builds. The lock prevents
-concurrent writes but does not prove freshness. Until the following check exists,
-run `tools/dev.sh generate` after changing generator inputs, entry audits or
-host-observed PCs. Review the changed pages before the focused build.
+Use [dev.sh](../tools/dev.sh) for ordinary and instrumented builds. It checks
+the configured export and generated directory, then verifies the full generation
+under the same lock used for compilation and export switching. The first build
+via [build_aot.sh](../tools/build_aot.sh) also verifies its generation.
+Direct `cmake --build` calls bypass this protection.
 
-- Fingerprint the export, generator and imported helpers, audited definitions,
-  registry, flags and host observation inputs. Publish a manifest only after a
-  successful generation. Reject missing, stale or partially written outputs.
-- On build, verify that manifest under the existing lock. Regenerate stale
-  outputs or stop with the exact recovery command. Preserve unchanged files.
-- Test a clean build, a second build with no changes, a hook edit, a watched-PC
-  edit and an interrupted generation. An unrelated UI edit should leave the
-  generated pages untouched. Compare the affected output with clean generation.
+After changing generator inputs, run `tools/dev.sh generate`, review the changed
+pages and repeat the focused build. Changes to discovery roots still require
+`tools/dev.sh export` first. If verification reports an unexpected C++ file,
+inspect it and move it outside the generated directory before regenerating.
+
+[Generation checks](../tools/generation_freshness.py) cover the indexed export
+and segment bytes, local Python imports, entry definitions, route registry,
+generation options, observed PCs and hooks that count declined calls. Extend
+the input list when adding another data source or a dynamic import. Ordinary
+UI edits leave the generation valid when the observed sets stay the same.
+
+Generation removes the old completion marker before updating C++ and preserves
+identical files. It checks the emitted bytes and the input snapshot again
+before atomically publishing `compilation.json`. The `generation_freshness`
+test covers interrupted publication, stale inputs, damaged units, repeated
+builds and clean rendering after a watched PC changes.
 
 ### Split dependencies before directories
 

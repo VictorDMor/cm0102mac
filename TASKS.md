@@ -7,13 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Equivalence test selection (2026-12-13)
+## Generated build inputs (2026-12-13)
 
-- [x] Account for the 22 missing literal equivalence names, including MATCH_ENG and MATCH_MAN.
-- [x] Check both files in the match fixture and honor the configured benchmark root.
-- [x] Report registration, availability and completion separately. Reject empty and incomplete required runs.
-- [ ] Repair the synthetic export in test_generation_storage.py. Both CLI cases stop at the list-search
-  index audit on 3f4aedd5 as well as with the route registry. Keep the real export audits intact.
+- [x] Track the export, generator dependencies, route definitions, native observations and emitted C++.
+- [x] Verify freshness under the generation lock before normal and instrumented builds.
+- [x] Check clean, incremental, interrupted and corrupted runs with independent controls.
+- [x] Run the two storage CLI checks against an independent index copy with all export audits enabled.
 
 ## Equivalence reliability (2026-12-11)
 

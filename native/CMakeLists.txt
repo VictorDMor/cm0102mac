@@ -494,6 +494,7 @@ add_test(NAME main_program_volatile_audit
 add_test(NAME ctest_inventory_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ctest_inventory.py")
 add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generator_workers.py")
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)
+add_test(NAME generation_freshness COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generation_freshness.py")
 add_test(NAME replay_sweep COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_replay_sweep.py")
 add_test(NAME whole_game_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_whole_game_equivalence.py")
 # The whole game against the original over ref-week's week, replayed with relaxed inputs: every

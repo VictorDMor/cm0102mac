@@ -39,12 +39,14 @@ rm -f "$input_dir/oracle.tsv"
     -postScript ExportOracle.java "$input_dir/cases.json" "$input_dir/oracle.tsv" \
     -max-cpu 4 > "$log_dir/aot-oracle.log" 2>&1
 test -f "$input_dir/oracle.tsv"
-mkdir -p "$generated_dir"
-python3 "$task_root/tools/check_jump_tables.py" "$input_dir"
-python3 "$task_root/tools/compile_recomp.py" "$input_dir" "$generated_dir" \
-    --root 0x10773710 --all-analyzed
+"$task_root/tools/dev.sh" generate
+mkdir -p "$build_dir"
+exec 9>"$build_dir/.dev-build.lock"
+perl -e 'use Fcntl ":flock"; open(my $f, ">&=", 9) or die; flock($f, LOCK_EX) or die'
+python3 "$task_root/tools/generation_freshness.py" verify "$input_dir" "$generated_dir"
 cmake -S "$task_root/native" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release \
     -DCM_GENERATED_DIR="$generated_dir" -DCM_ORACLE_DIR="$input_dir"
 cmake --build "$build_dir" -j6
+exec 9>&-
 ctest --test-dir "$build_dir" --output-on-failure
 file "$build_dir/cm-aot-probe"

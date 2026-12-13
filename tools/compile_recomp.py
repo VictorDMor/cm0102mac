@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 import sqlite3
 import struct
+import generation_freshness
 import production_routes
 from generation_storage import seed_generated
 from unsigned_division_audit import require_unsigned_division_routine
@@ -907,18 +908,7 @@ NONSTANDARD_OWNER_MODULES = frozenset({"register_context_adapter", "cpp_object_s
 
 @functools.cache
 def owners_counting_declines(native=Path(__file__).resolve().parent.parent / "native"):
-    """Families whose try_modern hook increments something before its last `return false`."""
-    found = set()
-    hook = re.compile(r"bool try_modern_(\w+)\(State& \w+, std::uint32_t \w+\)\s*\{")
-    for path in sorted(native.glob("*.cpp")):
-        text = path.read_text(errors="replace")
-        for match in hook.finditer(text):
-            body = text[match.end():]
-            body = body[:body.find("\n}")]
-            last = body.rfind("return false")
-            if last >= 0 and re.search(r"\+\+|\+=", body[:last]):
-                found.add(match.group(1))
-    return frozenset(found)
+    return generation_freshness.counting_declines(native)
 
 
 @functools.cache
@@ -1162,18 +1152,11 @@ OBSERVED_INSTRUCTION_TABLES = {0x101355d4, 0x10135614, 0x1024773c, 0x10247768, 0
     0x101f196c, 0x101f1dcc, 0x101f1df4, 0x101f1e2c, 0x101f21c0, 0x10289550, 0x10289570, 0x102895b0, 0x102895f0,
     # Table-driven background getter faults and adapter memory accesses.
     0x100d4ea0, 0x100d53d8, 0x100d5084} | BACKGROUND_SELECTION_ACCESS_INSTRUCTIONS
-PC_COMPARISON = re.compile(r"\bpc\s*[!=]=\s*(0x[0-9a-fA-F]{8})\b|\b(0x[0-9a-fA-F]{8})\s*[!=]=\s*[\w>.-]*\bpc\b")
 
 
 def observed_instructions(native=Path(__file__).resolve().parent.parent / "native", checks=True):
-    """Addresses the native sources compare the PC with, plus the address
-    tables; with checks=False, only those watched by the game's host code."""
-    found = set(OBSERVED_INSTRUCTION_TABLES) if checks else set()
-    for path in sorted(native.glob("*")):
-        if path.suffix in (".cpp", ".hpp", ".mm") and (checks or not re.search(r"checks|fixture|characterization|benchmark", path.name)):
-            for match in PC_COMPARISON.finditer(path.read_text(errors="replace")):
-                found.add(int(match.group(1) or match.group(2), 16))
-    return frozenset(found)
+    watched = generation_freshness.watched_pcs(native, checks)
+    return watched | OBSERVED_INSTRUCTION_TABLES if checks else watched
 
 
 HOST_OBSERVED_INSTRUCTIONS = observed_instructions()
@@ -3609,8 +3592,8 @@ def generate_indexed_page(page):
     path = output / f"page_{page:x}.cpp"
     content = generate_page(page, records, {r["address"] for r in records},
                             block_accounting=True, inlining=inlining, direct_owner_calls=direct_calls, **generation)
-    if not path.exists() or path.read_text() != content: path.write_text(content)
-    return {"name": path.name, "count": len(records),
+    digest = generation_freshness.write_unit(path, content)
+    return {"name": path.name, "digest": digest, "count": len(records),
             "fused_sites": [(r["address"], fused_site_kind(r)) for r in records if fused_mnemonic(r)],
             "call_targets": {r["flows"][0] for r in records
                              if r.get("flow") == "UNCONDITIONAL_CALL" and r.get("flows")},
@@ -3619,7 +3602,7 @@ def generate_indexed_page(page):
 
 
 
-def main():
+def main(argv=None, initial_inputs=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("export", type=Path)
     parser.add_argument("output", type=Path)
@@ -3632,7 +3615,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="Parallel audit and page workers")
     parser.add_argument("--reuse-generated", type=Path,
                         help="Seed an empty output with independent copies of prior C++; every unit is regenerated and audited")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.all_analyzed and initial_inputs is None:
+        initial_inputs = generation_freshness.inputs(args.export)
     routes = production_routes.resolve(production_routes.declarations(), OWNER_REPLACEMENTS)
     if args.limit < 1: raise ValueError("Instruction limit must be positive")
     metadata = json.loads((args.export / "program.json").read_text())
@@ -3732,6 +3717,7 @@ def main():
     pages = defaultdict(list)
     for address, item in sorted(selected.items()): pages[address >> 12].append(item)
     outputs = {}
+    rendered = {}
     direct_calls = DirectOwnerCalls()
     production_hooks = production_hook_options(routes)
     call_targets = {item["flows"][0] for item in selected.values()
@@ -3758,6 +3744,7 @@ def main():
                 direct_calls.entry_hooks.update(result["entry_hooks"])
                 pages[page] = []
                 outputs[result["name"]] = None
+                rendered[result["name"]] = result["digest"]
                 generated_count += result["count"]
         if generated_count != metadata["instructionCount"]: raise ValueError("Incomplete indexed listing")
         queue.clear()
@@ -3840,7 +3827,7 @@ def main():
     for filename, content in outputs.items():
         if content is None: continue
         path = args.output / filename
-        if not path.exists() or path.read_text() != content: path.write_text(content)
+        rendered[filename] = generation_freshness.write_unit(path, content)
     manifest = {"purpose": "Bounded ahead-of-time compilation experiment; not a playable game",
                 "executableSHA256": metadata["executableSHA256"], "roots": args.root,
                 "instructions": generated_count, "pages": len(pages),
@@ -3879,7 +3866,7 @@ def main():
     if args.all_analyzed:
         production_routes.verify_emission(routes, args.output)
         manifest["productionRoutes"] = routes
-    (args.output / "compilation.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    generation_freshness.publish(args.output, manifest, args.export, initial_inputs, rendered)
     print(f"Generated {generated_count:,} original instructions across {len(pages)} native compilation units")
     print(f"Missing static targets: {len(missing)}; pending targets: {len(manifest['pendingTargets'])}")
 
