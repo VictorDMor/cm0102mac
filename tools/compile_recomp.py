@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 import sqlite3
 import struct
+import production_routes
 from generation_storage import seed_generated
 from unsigned_division_audit import require_unsigned_division_routine
 from match_presentation_audit import require_match_presentation_context
@@ -1050,8 +1051,15 @@ GENERATED_FASTER_FAMILIES = (
     # families 255 -> 247 s, the others 255 -> 238 s in original mode.
     "actor_action", "actor_construction", "actor_effects", "actor_encounter", "actor_flags", "actor_motion",
     "actor_order", "actor_policy", "ball_contact", "marking_pressure", "match_actor",
-    "match_discipline", "match_event", "match_random", "match_selection", "match_selection_support",
+    "match_discipline", "match_random", "match_selection", "match_selection_support",
     "match_target", "movement_choice", "pitch_distance", "target_acceptance", "team_line", "team_spatial")
+
+
+def production_hook_options(routes):
+    production_hooks = {f"{family}_hooks": False for family in GENERATED_FASTER_FAMILIES + SHORTLIST_MANAGER_FAMILIES}
+    production_hooks.update({f"{name}_hooks": spec["production"] == "cpp"
+                             for name, spec in routes["family"].items()})
+    return production_hooks
 
 
 # Zero-divisor sites found in play (day advance, two in match play). The
@@ -3625,6 +3633,7 @@ def main():
     parser.add_argument("--reuse-generated", type=Path,
                         help="Seed an empty output with independent copies of prior C++; every unit is regenerated and audited")
     args = parser.parse_args()
+    routes = production_routes.resolve(production_routes.declarations(), OWNER_REPLACEMENTS)
     if args.limit < 1: raise ValueError("Instruction limit must be positive")
     metadata = json.loads((args.export / "program.json").read_text())
     if metadata["language"] != "PowerPC:BE:32:default":
@@ -3724,7 +3733,7 @@ def main():
     for address, item in sorted(selected.items()): pages[address >> 12].append(item)
     outputs = {}
     direct_calls = DirectOwnerCalls()
-    production_hooks = {f"{family}_hooks": False for family in GENERATED_FASTER_FAMILIES + SHORTLIST_MANAGER_FAMILIES}
+    production_hooks = production_hook_options(routes)
     call_targets = {item["flows"][0] for item in selected.values()
                     if item.get("flow") == "UNCONDITIONAL_CALL" and item.get("flows")}
     generated_count = len(selected)
@@ -3867,6 +3876,9 @@ def main():
                 "quotientFreeDivisions": len(divisions),
                 "missingStaticTargets": sorted(missing),
                 "pendingTargets": sorted(set(queue) - seen), "files": sorted(outputs)}
+    if args.all_analyzed:
+        production_routes.verify_emission(routes, args.output)
+        manifest["productionRoutes"] = routes
     (args.output / "compilation.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"Generated {generated_count:,} original instructions across {len(pages)} native compilation units")
     print(f"Missing static targets: {len(missing)}; pending targets: {len(manifest['pendingTargets'])}")

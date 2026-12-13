@@ -63,8 +63,7 @@ class GeneratorWorkerTests(unittest.TestCase):
                 "SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address",
                 (page << 12, (page + 1) << 12))] for page in PAGES}
         metadata = generator.json.loads((EXPORT / "program.json").read_text())
-        hooks = {f"{family}_hooks": False
-                 for family in generator.GENERATED_FASTER_FAMILIES + generator.SHORTLIST_MANAGER_FAMILIES}
+        hooks = generator.production_hook_options(generator.production_routes.declarations())
         options = dict(local_temporaries=True, userops=metadata["userops"], nontrapping_divisions=divisions, **hooks)
         inlining, direct_calls = generator.Inlining(leaves), generator.DirectOwnerCalls()
         serial = {page: generator.generate_page(page, records, {r["address"] for r in records}, block_accounting=True,

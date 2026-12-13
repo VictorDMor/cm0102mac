@@ -10,9 +10,10 @@ changed. Existing code can migrate one tested caller at a time. The fidelity
 and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 [cpp-rewrites.md](cpp-rewrites.md) still govern acceptance.
 
-**First engineering change** — Reconcile the production routes for match events
-and the Croatian Cup in the inventory. This is a small, measurable way to fix
-both directions of a reporting error before using the report to pick work.
+**First engineering change** — The [route registry](../tools/production_routes.toml)
+now reconciles seven generated match-event starts and six native Croatian Cup
+starts. The other families still rely on registration as an estimate. Next,
+classify missing tests before using their counts to select reconstruction work.
 
 ## 1. Measure what actually runs
 
@@ -138,20 +139,32 @@ operation and the wait the player experiences. Retain only reproducible gains.
 
 ## 3. Make the build and the inventory agree
 
-### Pilot a declarative route registry
+### Extend the production route registry
 
-Today [compile_recomp.py](../tools/compile_recomp.py) gives `generate_page`
-150 separate hook parameters. [game_inventory.py](../tools/game_inventory.py)
-reads `semanticReplacements`, which cannot express every production decision.
-Use these two regression cases before changing the format.
+The version 1 registry selects hooks and supplies the CMake sources for two
+families. Full generation writes the resolved entries and their reference,
+checker, fallback and caller metadata under `productionRoutes` in
+`compilation.json`. The legacy `semanticReplacements` list stays unchanged.
+Run `tools/dev.sh generate` after a registry edit. Both CMake configuration
+and the inventory reject stale pilot metadata or incompatible emitted entries.
 
-| Case | Current discrepancy | Acceptance example |
+| Family | C++ implementation | Default production route |
 | --- | --- | --- |
-| `MATCH_EVENTS.CPP` | Seven starts are attributed to `match_event`. Production disables those hooks through `GENERATED_FASTER_FAMILIES`. | Report a C++ implementation and a generated production route for those seven starts. |
-| `cro_cup.cpp` | All six starts appear unowned. The generator emits six direct calls to `croatia_cup::dispatch`. | Identify all six C++ routes, including the indirect callers listed in the [audit](../tools/croatian_cup_audit.py). |
+| `MATCH_EVENTS.CPP` | The component audit covers nine starts. Two belong to `MATCH_ENG` in production. | The other seven execute generated bodies. Their inventory records retain `implementation` and have a null `owner`. |
+| `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
 
-Introduce a versioned TOML registry for these two families first. Each entry
-needs a stable identity, audited entry set, implementation family, production
+This corrects the snapshot above to 3,836 estimated C++ owners and 3,906
+generated starts, including 2,159 at layer zero, on the same export. Of 96
+fully owned modules, 72 still reach generated starts. The original call graph
+now shows 21 below `MATCH_ENG` and 25 below `MATCH_PL`. No executable route
+changed. For other families `production` remains `unknown`.
+
+Run `production_route_registry`, `production_route_dispatch` and both family
+checkers. A rollback removes the pilot and its consumers together and requires
+regeneration. No career migration is involved.
+
+For each extension keep the same contract. Each entry needs a stable identity,
+audited entry set, implementation family, production
 selection, fallback conditions, reference mechanism, build sources and checker.
 Refer to existing audited sets by name. Keep algorithms and audit code in their
 own modules. Keep competition content in its existing rules files.

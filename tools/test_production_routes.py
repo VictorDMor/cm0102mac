@@ -1,0 +1,97 @@
+"""Independent controls for the production route pilot."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+import compile_recomp as compiler
+from croatian_cup_audit import CROATIAN_CUP_ENTRIES, DIRECT_CALLS, SLOTS
+import game_inventory
+from match_event_audit import MATCH_EVENT_ENTRIES, match_event_hook
+import production_routes as routes
+
+GENERATED = Path(__file__).resolve().parents[1] / ".local/current/generated"
+
+
+class RegistryTests(unittest.TestCase):
+    def test_production_defaults_and_takeovers(self):
+        manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
+        flags = compiler.production_hook_options(manifest)
+        self.assertFalse(flags["match_event_hooks"])
+        self.assertTrue(flags["croatian_cup_hooks"])
+        self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
+        self.assertEqual(len(manifest["entries"]), 13)
+        self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
+        self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
+                          for row in manifest["vtable"]], list(SLOTS))
+
+    def test_conflicting_or_missing_owners(self):
+        owners = compiler.OWNER_REPLACEMENTS
+        for extra in (owners[0], (CROATIAN_CUP_ENTRIES[0], "other"), (0x20000000, "match_event_adapter")):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Duplicate|Unknown"):
+                routes.resolve(routes.declarations(), (*owners, extra))
+        for entry in MATCH_EVENT_ENTRIES:
+            with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "takeover|missing audited"):
+                routes.resolve(routes.declarations(), [(e, m) for e, m in owners if e != entry])
+
+    def test_bad_declarations(self):
+        for key, value in (("audit", "unknown"), ("takeover", "unknown"), ("symbol", "missing"),
+                           ("reference", "absent.py"), ("checker", "missing"), ("sources", ["unknown.cpp"]),
+                           ("production", "unknown"), ("fallback", "unknown")):
+            config = routes.declarations()
+            config["family"]["match_event"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                routes.resolve(config, compiler.OWNER_REPLACEMENTS)
+
+
+class EmittedTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = json.loads((GENERATED / "compilation.json").read_text())
+        cls.manifest = routes.verified_routes(GENERATED, cls.data)
+
+    def test_inventory_preserves_implementations_and_resolves_ownership(self):
+        owners, manifest = game_inventory.production_owners(GENERATED, self.data["executableSHA256"])
+        old = {int(row["entry"], 16): row["module"].removesuffix("_adapter")
+               for row in self.data["semanticReplacements"]}
+        changed = {e for e in owners.keys() | old.keys() if owners.get(e) != old.get(e)}
+        self.assertEqual(changed, set(MATCH_EVENT_ENTRIES[2:]) | set(CROATIAN_CUP_ENTRIES))
+        for entry in MATCH_EVENT_ENTRIES[2:]:
+            self.assertNotIn(entry, owners)
+            self.assertEqual(manifest["entries"][hex(entry)], "match_event")
+        for entry in CROATIAN_CUP_ENTRIES:
+            self.assertEqual(owners[entry], "croatia_cup")
+
+    def test_missing_or_stale_manifest_fails(self):
+        data = deepcopy(self.data)
+        data["productionRoutes"]["family"]["croatian_cup"]["production"] = "generated"
+        with self.assertRaisesRegex(ValueError, "stale production routes"):
+            routes.verified_routes(GENERATED, data)
+        del data["productionRoutes"]
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            routes.verified_routes(GENERATED, data)
+
+    def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
+        # Intercept reads only. Never alter a generated unit on disk.
+        event, cup = MATCH_EVENT_ENTRIES[2], CROATIAN_CUP_ENTRIES[0]
+        read = Path.read_text
+        for entry, wrong, reason in (
+            (event, match_event_hook(event), "Expected generated match event"),
+            (cup, "return false;", "Expected Croatian Cup dispatch"),
+        ):
+            page = GENERATED / f"page_{entry >> 12:x}.cpp"
+            code = read(page)
+            step = f"s.step({entry:#x});"
+            self.assertEqual(code.count(step), 1)
+            corrupted = code.replace(step, wrong + "\n" + step)
+            with self.subTest(entry=entry), patch.object(Path, "read_text", lambda p: corrupted if p == page else read(p)):
+                with self.assertRaisesRegex(ValueError, reason):
+                    routes.verify_emission(self.manifest, GENERATED)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        GENERATED = Path(sys.argv.pop(1))
+    unittest.main()

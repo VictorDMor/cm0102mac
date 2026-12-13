@@ -38,7 +38,6 @@ target_compile_options(cm_snapshot_stream PRIVATE -Wall -Wextra -Werror -Wpedant
 target_link_libraries(cm_aot PRIVATE cm_snapshot_stream)
 target_sources(cm_aot PRIVATE vector_context.cpp)
 target_sources(cm_aot PRIVATE database_seasons.cpp database_season_screen.cpp database_season_compatibility.cpp
-    croatia_cup.cpp croatia_cup_rounds.cpp croatia_cup_entrants.cpp
     croatia_country.cpp croatia_second.cpp croatia_second_calendar.cpp croatia_super_cup.cpp
     croatia_first.cpp croatia_first_calendar.cpp croatia_first_split.cpp croatia_first_rollover.cpp
     competition_rules.cpp career_rules.cpp eng_fa_trophy_2000.cpp eng_conference_cup.cpp league_selection_layout.cpp)
@@ -195,7 +194,6 @@ target_sources(cm_aot PRIVATE match_target_policy.cpp match_target_queries.cpp m
 target_sources(cm_aot PRIVATE match_selection_attributes.cpp match_selection_role.cpp match_selection_profile.cpp match_selection_targets.cpp match_selection_adapter.cpp)
 target_sources(cm_aot PRIVATE match_selection_support_context.cpp match_selection_support_mode.cpp match_selection_support_score.cpp match_selection_support_adapter.cpp)
 target_sources(cm_aot PRIVATE actor_encounter_team_scaling.cpp actor_encounter_actor_scaling.cpp actor_encounter_response.cpp actor_encounter_peer.cpp actor_encounter_adapter.cpp)
-target_sources(cm_aot PRIVATE match_event_actor_address.cpp match_event_side.cpp match_event_qualifier.cpp match_event_jitter.cpp match_event_transition.cpp match_event_actor_pair.cpp match_event_context_pair.cpp match_event_emit.cpp match_event_classification.cpp match_event_adapter.cpp)
 target_sources(cm_aot PRIVATE actor_flags.cpp actor_flags_adapter.cpp)
 target_sources(cm_aot PRIVATE actor_effects.cpp actor_effects_adapter.cpp)
 target_sources(cm_aot PRIVATE target_acceptance_facing.cpp target_acceptance_eligibility.cpp target_acceptance_route.cpp target_acceptance_cell.cpp target_acceptance_adapter.cpp)
@@ -473,7 +471,13 @@ set(CM_CRO_CUP_PROFILES "${CMAKE_CURRENT_BINARY_DIR}/croatia_cup_profiles.inc")
 add_custom_command(OUTPUT "${CM_CRO_CUP_PROFILES}"
     COMMAND "${Python3_EXECUTABLE}" "${CM_CRO_CUP_COMPILER}" "${CM_CRO_CUP_RULES}" "${CM_CRO_CUP_PROFILES}"
     DEPENDS "${CM_CRO_CUP_COMPILER}" "${CM_CRO_CUP_RULES}" VERBATIM)
-target_sources(cm_aot PRIVATE croatia_cup_profile.cpp croatia_cup_lifecycle.cpp "${CM_CRO_CUP_PROFILES}")
+set(CM_ROUTE_TOOL "${CMAKE_CURRENT_SOURCE_DIR}/../tools/production_routes.py")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CM_ROUTE_TOOL}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/production_routes.toml"
+    "${CM_GENERATED_DIR}/compilation.json")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CM_ROUTE_TOOL}" "${CM_GENERATED_DIR}"
+    OUTPUT_VARIABLE CM_ROUTE_SOURCES OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+target_sources(cm_aot PRIVATE ${CM_ROUTE_SOURCES} "${CM_CRO_CUP_PROFILES}")
 set_source_files_properties(croatia_cup_profile.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME croatian_cup_profile_authoring COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../tools/test_croatian_cup_profile.py")
@@ -780,6 +784,12 @@ add_test(NAME tactics_routines_ui
 # Generated pages must isolate every instruction that host code or checks
 # watch by exact PC (tools/compile_recomp.py scans native/ for them).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_executable(cm-production-route-checks production_route_checks.cpp)
+target_link_libraries(cm-production-route-checks PRIVATE cm_aot)
+target_compile_options(cm-production-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_test(NAME production_route_dispatch COMMAND cm-production-route-checks)
+add_test(NAME production_route_registry COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_SOURCE_DIR}/../tools/test_production_routes.py" "${CM_GENERATED_DIR}")
 add_test(NAME generated_block_accounting
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_block_accounting.py")
 add_executable(cm-cup-order-389-checks cm0001_cup_order_checks.cpp)

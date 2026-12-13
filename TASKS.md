@@ -7,6 +7,15 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
+## Production route inventory (2026-12-13)
+
+- [x] Reproduce the seven disabled match-event registrations and six missing Croatian Cup routes.
+- [x] Resolve production selection, build sources and inventory from the audited registry.
+- [x] Compare emitted code and dispatch with independent checks, including a wrong route.
+- [ ] Classify missing CTest registrations, starting with match_eng_equivalence and match_man_equivalence.
+- [ ] Repair the synthetic export in test_generation_storage.py. Both CLI cases stop at the list-search
+  index audit on 3f4aedd5 as well as with the route registry. Keep the real export audits intact.
+
 ## Equivalence reliability (2026-12-11)
 
 - [x] Finish the five outstanding GAME shards. All twelve cover the 29 GAME checker entries. Five focused daily cases on god84 also passed.

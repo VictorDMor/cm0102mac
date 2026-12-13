@@ -1,14 +1,13 @@
 """Complete match event pipeline boundaries."""
 from contextlib import closing
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import re
 import sqlite3
 import unittest
 
-from compile_recomp import SEMANTIC_REPLACEMENTS, generate_page, require_unique_semantic_replacements
+from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page, require_unique_semantic_replacements
 import inspect
 from make_match_event_reference import render_reference
 from match_event_audit import (
@@ -22,15 +21,16 @@ INPUT = ROOT / '.local/current/export'
 
 
 class ScopeTests(unittest.TestCase):
-    def test_nine_complete_roots_preserve930_prefix(self):
+    def test_nine_complete_roots_and_two_match_eng_takeovers(self):
         self.assertEqual(tuple(v[2] for v in CONTRACTS), (8, 31, 263, 350, 1346, 16, 48, 810, 45))
         self.assertEqual(sum(v[2] for v in FRAGMENTS), 2917)
         self.assertEqual(MATCH_EVENT_ENTRIES, (0x101e3180, 0x101fea10, 0x101ff1d0, 0x101ff5f0, 0x101ffb70, 0x10201080, 0x102010c0, 0x10201180, 0x10201e30))
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[930:939], tuple((e, 'match_event_adapter') for e in MATCH_EVENT_ENTRIES))
-        prefix = [{'entry': hex(e), 'module': m} for e, m in SEMANTIC_REPLACEMENTS[:930]]
-        self.assertEqual(hashlib.sha256(json.dumps(prefix, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '83d2c4dc5290fddd77f97bdbd2c095eecb3a80612e4f73c3f3fb2bb18eebf5f7')
+        # Global offsets change as unrelated families move to native owners.
+        self.assertEqual(tuple(e for e, m in SEMANTIC_REPLACEMENTS if m == 'match_event_adapter'),
+                         MATCH_EVENT_ENTRIES)
+        owners = dict(OWNER_REPLACEMENTS)
+        self.assertEqual([owners[e] for e in MATCH_EVENT_ENTRIES],
+                         ['match_eng_adapter'] * 2 + ['match_event_adapter'] * 7)
 
     def test_duplicate_owners_fail(self):
         for entry in MATCH_EVENT_ENTRIES:

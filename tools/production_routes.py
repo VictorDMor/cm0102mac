@@ -1,0 +1,128 @@
+"""Resolve the two audited production families without conflating registration with dispatch."""
+import json
+from pathlib import Path
+import re
+import sys
+import tomllib
+
+import croatian_cup_audit as cup
+from match_eng_audit import MATCH_ENG_ENTRIES
+from match_event_audit import MATCH_EVENT_ENTRIES
+
+REGISTRY = Path(__file__).with_suffix(".toml")
+NATIVE = REGISTRY.parent.parent / "native"
+
+
+def declarations():
+    return tomllib.loads(REGISTRY.read_text())
+
+
+def resolve(config, replacements):
+    """Cross-check the legacy owner table before any pages are emitted."""
+    families = config["family"]
+    if config["version"] != 1 or set(families) != {"match_event", "croatian_cup"}:
+        raise ValueError("Unsupported production route registry")
+    legacy = {}
+    for entry, module in replacements:
+        if entry in legacy:
+            raise ValueError(f"Duplicate registered owner at {entry:#x}")
+        legacy[entry] = module.removesuffix("_adapter")
+
+    events = families["match_event"]
+    croatian = families["croatian_cup"]
+    if (events["audit"] != "match_event_audit.MATCH_EVENT_ENTRIES" or
+            events.get("takeover") != "match_eng_audit.MATCH_ENG_ENTRIES" or
+            croatian["audit"] != "croatian_cup_audit.CROATIAN_CUP_ENTRIES" or "takeover" in croatian):
+        raise ValueError("Unknown route audit or ambiguous takeover")
+    taken = set(MATCH_EVENT_ENTRIES) & set(MATCH_ENG_ENTRIES)
+    if len(taken) != 2 or any(legacy.get(entry) != "match_eng" for entry in taken):
+        raise ValueError("Unresolved MATCH_ENG takeover")
+    entries = {
+        "match_event": [entry for entry in MATCH_EVENT_ENTRIES if entry not in taken],
+        "croatian_cup": cup.CROATIAN_CUP_ENTRIES,
+    }
+    if (len(entries["match_event"]) != 7 or len(entries["croatian_cup"]) != 6 or
+            {e for e, owner in legacy.items() if owner == "match_event"} != set(entries["match_event"])):
+        raise ValueError("Unknown or missing audited production entry")
+    # A different policy needs a new emitter check and independent dispatch evidence.
+    if events["production"] != "generated" or croatian["production"] != "cpp":
+        raise ValueError("Unsupported production selection for the route pilot")
+    cmake = (NATIVE / "CMakeLists.txt").read_text()
+    sources = set()
+    routes = {}
+    for name, family in families.items():
+        if family["fallback"] != "none":
+            raise ValueError(f"Unsupported fallback for {name}")
+        if (not (REGISTRY.parent / family["reference"]).is_file() or
+                f'add_executable({family["checker"]} ' not in cmake):
+            raise ValueError(f"Missing reference or checker for {name}")
+        bodies = []
+        for source in family["sources"]:
+            if not re.fullmatch(r"\w+\.cpp", source) or source in sources or not (NATIVE / source).is_file():
+                raise ValueError(f"Invalid or duplicate build source {source}")
+            sources.add(source)
+            bodies.append((NATIVE / source).read_text())
+        symbol = family["symbol"]
+        namespace, _, function = symbol.rpartition("::")
+        if (not re.fullmatch(r"(?:\w+::)?\w+", symbol) or
+                not any(f"bool {function}(" in body and (not namespace or f"namespace cm::aot::{namespace} " in body)
+                        for body in bodies)):
+            raise ValueError(f"Missing implementation symbol for {name}")
+        for entry in entries[name]:
+            if hex(entry) in routes or (name == "croatian_cup" and entry in legacy):
+                raise ValueError(f"Duplicate route at {entry:#x}")
+            routes[hex(entry)] = name
+    return {**config, "entries": routes, "takeovers": {hex(e): legacy[e] for e in sorted(taken)},
+            "directCalls": [[hex(a), hex(b)] for a, b in sorted(cup.DIRECT_CALLS)],
+            "vtable": [{"slot": hex(s), "vector": hex(v), "entry": hex(e)} for s, v, e in cup.SLOTS]}
+
+
+def verify_emission(manifest, generated):
+    """Check the actual entry blocks and the in-place table, independently of hook flags."""
+    pages = {}
+    direct = (generated / "direct_owners.cpp").read_text()
+    for address, name in manifest["entries"].items():
+        entry = int(address, 16)
+        page = entry >> 12
+        if page not in pages:
+            pages[page] = (generated / f"page_{page:x}.cpp").read_text()
+        code = pages[page]
+        if code.count(f"case {address}: goto i_{entry:x};") != 1 or address in direct:
+            raise ValueError(f"Unexpected dispatch path at {address}")
+        family = manifest["family"][name]
+        label = f"\ni_{entry:x}: //"
+        if code.count(label) != 1:
+            raise ValueError(f"Missing or duplicate label at {address}")
+        body = code.split(label)[1].split("\ni_", 1)[0].splitlines()[1:]
+        if name == "match_event":
+            if (family["production"] != "generated" or family["implementation"] != "match_event" or
+                    family["symbol"] != "try_modern_match_event" or len(body) < 3 or
+                    not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[0]) or
+                    body[1] != "{" or "try_modern_match_event(" in code):
+                raise ValueError(f"Expected generated match event at {address}")
+        elif (family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
+              body != [f"s.step({address});", f'return {family["symbol"]}(s, {address});']):
+            raise ValueError(f"Expected Croatian Cup dispatch at {address}")
+    cup.validate_production_page(pages[cup.MODULE[0] >> 12])
+
+
+def verified_routes(generated, data):
+    owners = [(int(row["entry"], 16), row["module"]) for row in data["semanticReplacements"]]
+    expected = resolve(declarations(), owners)
+    if data.get("productionRoutes") != expected:
+        raise ValueError("Missing or stale production routes. Run tools/dev.sh generate")
+    verify_emission(expected, generated)
+    return expected
+
+
+if __name__ == "__main__":
+    # CMake consumes only validated relative filenames, never executable configuration.
+    directory = Path(sys.argv[1])
+    metadata = json.loads((directory / "compilation.json").read_text())
+    if metadata["allAnalyzedInstructions"]:
+        routes = verified_routes(directory, metadata)
+    else:
+        # A bounded export does not contain all audited starts. Validate build inputs only.
+        from compile_recomp import OWNER_REPLACEMENTS
+        routes = resolve(declarations(), OWNER_REPLACEMENTS)
+    print(";".join(source for family in routes["family"].values() for source in family["sources"]))

@@ -36,9 +36,9 @@ routines of the same unit, in address order, belongs to that unit too
 "unnamed". The audited ranges calibrate the heuristic: the report shows how
 often the evidence and filling agree with them.
 
-Ownership. A routine is C++ when the generator's compilation.json lists its
-entry in semanticReplacements (the hooks production pages call). Some owners
-decline in some states and run the generated body; that is not visible here.
+Ownership. For the registry pilot the owner is the verified production route.
+Other families still use semanticReplacements as an estimate. Registration
+alone does not establish production dispatch or rule independence.
 
 Order. Modules call each other too densely to order (on 2026-11-06 all but a
 few formed one cycle), so the order is per routine. A generated routine is at
@@ -46,7 +46,7 @@ layer 0 when it calls no generated routine (every callee is C++ or the OS),
 at layer n when nothing it calls is above n-1; routines that call each other
 share a layer. For each module with C++ owners the report also lists the
 generated routines those owners still reach, judged by the original's calls:
-the module runs with no PowerPC under it once that list is empty.
+indirect calls can hide additional dependencies.
 
 Weights. --profile takes samples from `cm-world-replay --profile`. A
 sample's PC charges the routine whose body holds it (self). The guest PC
@@ -67,6 +67,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_jump_tables import TOC, table_cases  # noqa: E402
+from production_routes import verified_routes  # noqa: E402
 
 CODE_START = 0x10000000
 CODE_END = 0x10781330      # first byte after the last instruction the export holds
@@ -349,10 +350,22 @@ def calibration(routines, evidence, audited, neighbours=None):
     return dict(sorted(counts.items()))
 
 
-def owners(generated):
-    path = Path(generated) / "compilation.json"
-    data = json.loads(path.read_text())
-    return {int(item["entry"], 16): item["module"].removesuffix("_adapter") for item in data["semanticReplacements"]}
+def production_owners(generated, executable):
+    generated = Path(generated)
+    data = json.loads((generated / "compilation.json").read_text())
+    if not data["allAnalyzedInstructions"] or data["executableSHA256"] != executable:
+        raise ValueError("Inventory requires a full generation from the selected export")
+    routes = verified_routes(generated, data)
+    owned = {int(item["entry"], 16): item["module"].removesuffix("_adapter")
+             for item in data["semanticReplacements"]}
+    for address, name in routes["entries"].items():
+        entry = int(address, 16)
+        family = routes["family"][name]
+        if family["production"] == "cpp":
+            owned[entry] = family["implementation"]
+        else:
+            owned.pop(entry)
+    return owned, routes
 
 
 def profile_samples(path):
@@ -470,7 +483,17 @@ def build(export, generated, profiles=(), tools=ROOT / "tools", roots_path=ROOT 
     attribution = attribute(order, evidence, audited, neighbours)
     calibrated = calibration(order, evidence, audited, neighbours)
 
-    owned = owners(generated)
+    owned, routes = production_owners(generated, export.meta["executableSHA256"])
+    if any(int(address, 16) not in routines for address in routes["entries"]):
+        raise ValueError("Production route is not an inventory start")
+
+    # Count original call sites once even when two bodies share instructions.
+    starts_by_family = {int(address, 16): name for address, name in routes["entries"].items()}
+    sites = collections.defaultdict(set)
+    for routine in routines.values():
+        for site, target in routine["calls"]:
+            if target in starts_by_family:
+                sites[starts_by_family[target]].add(site)
 
     # Weights: self samples of generated code, per profile.
     by_address = {}
@@ -501,8 +524,12 @@ def build(export, generated, profiles=(), tools=ROOT / "tools", roots_path=ROOT 
     for entry in order:
         r = routines[entry]
         module, how = attribution[entry]
+        family = routes["entries"].get(hex(entry))
+        route = routes["family"].get(family, {})
         records.append({
             "entry": entry, "module": module, "attribution": how, "owner": owned.get(entry),
+            "implementation": route.get("implementation", owned.get(entry)),
+            "production": route.get("production", "unknown"),
             "instructions": len(r["instructions"]),
             "end": max(r["instructions"]) + 4 if r["instructions"] else entry,
             "calls": sorted({target for _, target in r["calls"] if target is not None}),
@@ -514,7 +541,9 @@ def build(export, generated, profiles=(), tools=ROOT / "tools", roots_path=ROOT 
         })
     shared = sum(1 for count in claimed.values() if count > 1)
     return {
-        "routines": records, "orphan": orphan, "shared_instructions": shared, "glue": sorted(glue),
+        "routines": records, "productionRoutes": routes,
+        "routeCallSites": {name: sorted(map(hex, values)) for name, values in sites.items()},
+        "orphan": orphan, "shared_instructions": shared, "glue": sorted(glue),
         "glue_instructions": len(glue_code), "audited": audited, "calibration": calibrated,
         "unowned_owner_entries": sorted(set(owned) - set(routines)),
         "profiles": {label: {key: w[key] for key in ("total", "glue", "imports", "elsewhere")}
@@ -630,6 +659,18 @@ def report(inventory, summary, layer, components):
                      f"{charged:,}, of which generated code {on_generated:,}.")
     lines.append("")
 
+    routes = inventory["productionRoutes"]
+    lines.extend(["## Verified production routes", "",
+                  "Other families still use registration as an estimate. Static edges are not execution counts.", "",
+                  "| Implementation | Production | Starts | Direct caller sites | Vtable slots |",
+                  "| --- | --- | ---: | ---: | ---: |"])
+    for name, spec in routes["family"].items():
+        starts = {address for address, family in routes["entries"].items() if family == name}
+        slots = sum(slot["entry"] in starts for slot in routes["vtable"])
+        calls = len(inventory["routeCallSites"].get(name, []))
+        lines.append(f"| {spec['implementation']} | {spec['production']} | {len(starts)} | "
+                     f"{calls} | {slots or 'unknown'} |")
+    lines.append("")
     lines.append("## Layers")
     lines.append("")
     lines.append("Layer 0 calls no generated routine: it can be rewritten now. Layer n calls nothing above n-1. "
@@ -677,7 +718,7 @@ def report(inventory, summary, layer, components):
     lines.append("## Generated code below the C++ modules")
     lines.append("")
     lines.append("For each module with C++ owners: the generated routines its owners still reach (closure over the "
-                 "original's calls). A module runs with no PowerPC under it once this is empty.")
+                 "original's calls). An empty closure does not rule out indirect calls.")
     lines.append("")
     lines.append("| Module | C++ | Generated below | Instructions | " + " | ".join(f"{label} self" for label in labels) +
                  " | Mostly in |")
@@ -705,7 +746,8 @@ def json_ready(inventory, summary, layer, components):
             record[key] = hexed(r[key])
         routines.append(record)
     return {
-        "routines": routines, "modules": summary,
+        "routines": routines, "modules": summary, "productionRoutes": inventory["productionRoutes"],
+        "routeCallSites": inventory["routeCallSites"],
         "recursive_groups": [hexed(c) for c in components if len(c) > 1],
         "orphan": hexed(inventory["orphan"]), "glue": hexed(inventory["glue"]),
         "audited": [{"start": f"0x{a:x}", "end": f"0x{b:x}", "module": n} for a, b, n in inventory["audited"]],
