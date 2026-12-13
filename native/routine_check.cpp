@@ -6,6 +6,8 @@
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <chrono>
+#include <cerrno>
+#include <csignal>
 #include <cstdlib>
 #include <unistd.h>
 #include <algorithm>
@@ -127,6 +129,7 @@ public:
         std::size_t done = 0;
         while (done < buffer_.size()) {
             const auto n = ::write(fd_, buffer_.data() + done, buffer_.size() - done);
+            if (n < 0 && errno == EINTR) continue;
             if (n <= 0) _exit(3);
             done += std::size_t(n);
         }
@@ -143,7 +146,9 @@ public:
         auto* p = static_cast<std::uint8_t*>(data);
         while (size) {
             const auto n = ::read(fd_, p, size);
-            if (n <= 0) throw std::runtime_error("Routine check child ended without a complete report");
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0) throw std::runtime_error("Routine check pipe read failed");
+            if (n == 0) throw std::runtime_error("incomplete report");
             p += n; size -= std::size_t(n);
         }
     }
@@ -282,13 +287,23 @@ Report read_report(int fd) {
     return report;
 }
 
+// Only an actual alarm may enter a family's timeout handling. A short pipe
+// read can also be a crash, an early exit or a failed report writer.
+struct ChildAlarm final : std::runtime_error {
+    int status;
+    explicit ChildAlarm(int value) : std::runtime_error("Routine check child ended on SIGALRM"), status(value) {}
+};
+
 Report fork_run(State& s, std::uint32_t entry, RoutineRunner runner, bool corrupt, bool synthetic = false) {
     int fds[2];
     if (::pipe(fds) != 0) throw std::runtime_error("Routine check cannot create a pipe");
     std::cout.flush(); std::cerr.flush(); std::fflush(nullptr);
     const auto before_fork = now_ns();
     const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("Routine check cannot fork");
+    if (pid < 0) {
+        ::close(fds[0]); ::close(fds[1]);
+        throw std::runtime_error("Routine check cannot fork");
+    }
     if (pid == 0) { ::close(fds[0]); run_child(s, entry, runner, fds[1], corrupt, synthetic); }
     const auto forked = now_ns();
     ::close(fds[1]);
@@ -298,7 +313,8 @@ Report fork_run(State& s, std::uint32_t entry, RoutineRunner runner, bool corrup
     const auto reported = now_ns();
     ::close(fds[0]);
     int status = 0;
-    ::waitpid(pid, &status, 0);
+    while (::waitpid(pid, &status, 0) < 0)
+        if (errno != EINTR) throw std::runtime_error("Routine check cannot wait for child");
     if (fork_timing.on) {
         ++fork_timing.forks;
         fork_timing.pages += report.pages.size();
@@ -307,7 +323,14 @@ Report fork_run(State& s, std::uint32_t entry, RoutineRunner runner, bool corrup
         fork_timing.report_ns += reported - forked - std::min(reported - forked, report.run_ns);
         fork_timing.wait_ns += now_ns() - reported;
     }
-    if (!failure.empty()) throw std::runtime_error(failure + " (status " + std::to_string(status) + ")");
+    if (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM && failure == "incomplete report")
+        throw ChildAlarm(status);
+    if (!failure.empty() || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        const auto reason = WIFSIGNALED(status) ? "signal " + std::to_string(WTERMSIG(status))
+            : WIFEXITED(status) ? "exit " + std::to_string(WEXITSTATUS(status)) : "unexpected wait status";
+        throw std::runtime_error("Routine check failed at " + hex_address(entry) + " (" + reason + ")" +
+                                 (failure.empty() ? "" : ": " + failure));
+    }
     return report;
 }
 
@@ -555,33 +578,32 @@ std::string routine_check_stop_message[2];
 std::vector<std::string> compare_routine_call(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
                                               unsigned results, bool corrupt, bool strict_volatile) {
     const auto stack = std::uint32_t(s.r<4>(4));
-    if (!routine_check_record_ended) {
-        const auto expected = fork_run(s, entry, original, false);
-        const auto actual = fork_run(s, entry, rewrite, corrupt);
-        return compare_reports(s, expected, actual, results, stack, strict_volatile);
-    }
-    // The same, but a child that ends without a report does not stop the other from running, and which ended is recorded.
+    // Run the other side after an alarm. Only two alarms are a common timeout.
+    // Four families with custom retry policies also handle a single alarm.
     routine_check_ended_sides = 0;
     routine_check_ended_status[0] = routine_check_ended_status[1] = 0;
     routine_check_stop_message[0].clear();
     routine_check_stop_message[1].clear();
     Report expected, actual;
-    std::string failure;
     const auto run = [&](RoutineRunner runner, bool spoil, Report& into, int side) {
         try {
             into = fork_run(s, entry, runner, spoil);
             if (into.outcome == Outcome::fault) routine_check_stop_message[side] = into.message;
-        } catch (const std::runtime_error& error) {
-            const std::string what = error.what();
-            if (!what.starts_with("Routine check child ended")) throw;
+        } catch (const ChildAlarm& alarm) {
             routine_check_ended_sides |= 1 << side;
-            if (const auto at = what.rfind("(status "); at != std::string::npos) routine_check_ended_status[side] = std::atoi(what.c_str() + at + 8);
-            if (failure.empty()) failure = what;
+            routine_check_ended_status[side] = alarm.status;
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(std::string(side ? "rewrite: " : "original: ") + error.what());
         }
     };
     run(original, false, expected, 0);
     run(rewrite, corrupt, actual, 1);
-    if (routine_check_ended_sides) throw std::runtime_error(failure);
+    if (routine_check_ended_sides) {
+        if (routine_check_record_ended || routine_check_ended_sides == 3)
+            throw ChildAlarm(routine_check_ended_status[routine_check_ended_sides == 2 ? 1 : 0]);
+        const auto who = routine_check_ended_sides == 1 ? "original" : "rewrite";
+        throw std::runtime_error(std::string("Only the ") + who + " timed out at " + hex_address(entry));
+    }
     return compare_reports(s, expected, actual, results, stack, strict_volatile);
 }
 

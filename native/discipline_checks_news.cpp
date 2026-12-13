@@ -42,7 +42,11 @@ Case make(const Scenario& sc, const Story& s, std::string label) {
     field(3, std::uint32_t(s.date));
     field(4, s.end_day);
     field(5, s.end_year);
-    for (unsigned k = 0; k < 4; ++k) field(6 + k, std::uint32_t(s.bodies[k]) & 0xff);
+    for (unsigned k = 0; k < 4; ++k) {
+        const auto id = s.bodies[k];
+        const auto body = id >= 0 && id < 42 ? sc.active_body(id, 1) : id;
+        field(6 + k, std::uint32_t(body) & 0xff);
+    }
     field(10, std::uint32_t(s.kind));
     field(11, std::uint32_t(s.count));
     field(12, std::uint32_t(s.refuse_four));

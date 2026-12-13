@@ -7,10 +7,18 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
+## Equivalence reliability (2026-12-11)
+
+- [x] Finish the five outstanding GAME shards. All twelve cover the 29 GAME checker entries. Five focused daily cases on god84 also passed.
+- [x] Restore all 37 DISCIPLINE comparisons on multi-week with inactive ruling bodies. Require all listed cases to finish.
+- [x] Reject incomplete negative controls and unexpected checker child exits.
+- [x] Trace the DISCIPLINE save-load failure and verify against the existing captures.
+- [x] Compare file writes in relaxed replays and restore GAME's two date words on ref-week.
+- [ ] The historical save-load recording predates the r25 fix. Both implementations stop at FSMakeFSSpec
+  in strict mode. Keep this check intact for a future recording.
+
 ## FIX_MAN.CPP (done 2026-12-08: 35/35 in production; what stays open)
 
-- [ ] With DISCIPLINE.CPP's originals the save-load replay stops at pc 0x10739484 (lr 0x10746118, UTILS 0x107460c0), so
-  `--check-routines` can't run there (`whole_game_equivalence.py scan` names CM_DISCIPLINE_ORIGINAL alone).
 - [ ] No capture reaches 0x1048aea0, 0x1048d460, 0x1048d650, 0x1048a020, the allocation-failure assertions or code 0x15
   of the clash checks: synthetic calls only. date_has_stadium_fixture keeps its kinds natively (the original fills 11 bytes
   at sp+0x38): no reader is known.
@@ -20,10 +28,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 - Risk, noted: the reset's kept-records entry (0x2c0 bytes to the store 0x10748ce0) carries 158 padding bytes of
   stack leftovers from earlier code, in the original as in the rewrite; a native-first routine that ran earlier at
   that depth can change them (the struct-padding class).
-- [ ] `--check-routines` (and `--synthetic`, which runs under it) cannot cover a whole launch capture: with every
-  other listed routine run as its original, save-load drifts and faults at call 61 of UTILS 0x107460c0 (r3 a small
-  value; `replay stopped at pc 0x10739484 lr 0x10746118`, even with `--only 0x1`), while the plain replay passes.
-  Some production routine's original differs from its C++ on this capture's path (host files/paths?); not traced.
 - [ ] Captures started mid-session (automation `capture start`) are not yet shown to replay since host additions
   stand still while recording (2026-12-07; launch captures are). Open from the review: Parallel Matches still plays
   in parallel during such a recording unless the order is forced (CM_MATCH_DAY_ORDER=original); an Options screen

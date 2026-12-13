@@ -503,6 +503,10 @@ std::uint32_t Day::reviews() {
         const auto span = std::int16_t(truncated(fp.fadd(remainder, limit)));
         const auto result = c.sp() + 0x74;
         call(0x10717890, 0x10129b94, {result, c.u32(club + club_row::captain) + 0x4c, std::uint32_t(std::int32_t(span))});
+        // The original copies five date bytes to a temporary, then copies it by words.
+        // CLUB_RECORDS (0x10011bd0) later archives the three trailing bytes from sp+0x50.
+        c.put8(d.local(0xa0), c.u8(result + 4));
+        c.put32(d.local(0x50), c.u32(d.local(0xa0)));
         // The date the callee wrote (day, year, byte), against the game date: later than it stops the review.
         const auto day = half(result);
         const auto year = c.u16(result + 2);

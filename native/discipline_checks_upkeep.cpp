@@ -35,6 +35,7 @@ struct World {
         const auto ban_count = std::int16_t(s.r32(manager + 8));
         for (unsigned body = 0; body < 42; ++body) {
             const auto object = s.r32(bodies + 4 * body);
+            if (!object) continue;  // Inactive competitions leave empty ruling-body slots.
             const auto entries = s.r32(object + 0xc);
             const auto slot = s.r32(object + 4) >> 24, body_byte = s.r32(object + 4) >> 16 & 0xff;
             for (std::int32_t at = 0; at < std::int32_t(s.r32(object + 0x14)); ++at) {
@@ -173,8 +174,8 @@ DISCIPLINE_CASES("upkeep") {
         for (std::uint32_t slot = 0; slot < 5; ++slot)
             cases.push_back({.entry = defer, .registers = {{3, m}, {4, person_word(h)}}, .memory = with(in_slot(h, slot)),
                              .label = label("defer", "ban in slot " + std::to_string(slot))});
-        cases.push_back({.entry = defer, .registers = {{3, m}, {4, person_word(h)}}, .memory = uncovered, .answers = {{database_club, 0}},
-                         .label = label("defer", "no database person (assertion)")});
+        cases.push_back({.entry = defer, .registers = {{3, m}, {4, person_word(h)}}, .memory = uncovered, .label = label("defer", "no database person (assertion)"),
+                         .answers = {{database_club, 0}}});
         cases.push_back({.entry = defer, .registers = {{3, m}, {4, person_word(h)}}, .memory = with({byte(h.row + 0x28, 3)}),
                          .label = label("defer", "pending count 3 before")});
         if (picks.size() > 1) {
@@ -278,39 +279,39 @@ DISCIPLINE_CASES("upkeep") {
         // 4. the person's club: none (the lookup answers null), so every body with a present ban is cleared.
         for (const std::size_t which : {std::size_t(0), std::size_t(3), std::size_t(5)})
             push_restore({.entry = restore, .registers = {{3, m}, {4, person_word(h)}}, .memory = scopes(h.body, club)[which].writes,
-                             .answers = {{database_person, 0}}, .label = label("restore", "no club, " + scopes(h.body, club)[which].what)});
+                             .label = label("restore", "no club, " + scopes(h.body, club)[which].what), .answers = {{database_person, 0}}});
     }
 
     // ---- 0x100df9f0 clear: history appended, bans cleared, pending items dropped, the row reset.
     for (const auto& h : picks)
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .answers = history_append,
-                         .label = label("clear", "person with a ban, body " + std::to_string(h.body_index))});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .label = label("clear", "person with a ban, body " + std::to_string(h.body_index)),
+                         .answers = history_append});
     {
         const auto& h = picks[0];
         for (std::uint32_t slot = 0; slot < 5; ++slot)
-            cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = in_slot(h, slot), .answers = history_append,
-                             .label = label("clear", "ban in slot " + std::to_string(slot))});
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = misplaced(h, (h.slot + 1) % 3), .answers = history_append,
-                         .label = label("clear", "body in a slot that is not its own")});
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(h.entry + 4, 0xffff)}, .answers = history_append,
-                         .label = label("clear", "entry without a ban record")});
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(h.entry, h.person + 1)}, .answers = history_append,
-                         .label = label("clear", "no entry of the person")});
+            cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = in_slot(h, slot), .label = label("clear", "ban in slot " + std::to_string(slot)),
+                             .answers = history_append});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = misplaced(h, (h.slot + 1) % 3), .label = label("clear", "body in a slot that is not its own"),
+                         .answers = history_append});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(h.entry + 4, 0xffff)}, .label = label("clear", "entry without a ban record"),
+                         .answers = history_append});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(h.entry, h.person + 1)}, .label = label("clear", "no entry of the person"),
+                         .answers = history_append});
         for (std::size_t k : {std::size_t(0), std::size_t(1), w.pending.size() / 2, w.pending.size() - 1})
-            cases.push_back({.entry = clear, .registers = {{3, m}, {4, w.pending[k].person}}, .answers = history_append,
-                             .label = label("clear", "person with pending items, item " + std::to_string(k))});
+            cases.push_back({.entry = clear, .registers = {{3, m}, {4, w.pending[k].person}}, .label = label("clear", "person with pending items, item " + std::to_string(k)),
+                             .answers = history_append});
         {   // pending items and a ban together; counts 1, 2 and -1
             for (std::uint32_t count : {1u, 2u, 0xffu, 0u}) {
                 auto memory = std::vector<Write>{word(w.pending[0].payload, h.person), word(w.pending[1].payload, h.person), byte(h.row + 0x28, count)};
-                cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = memory, .answers = history_append,
-                                 .label = label("clear", "two pending items, count " + std::to_string(int(std::int8_t(count))))});
+                cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = memory, .label = label("clear", "two pending items, count " + std::to_string(int(std::int8_t(count)))),
+                                 .answers = history_append});
             }
         }
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(m + 0x20, 0)}, .answers = history_append,
-                         .label = label("clear", "empty pending list")});
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(person_at(h.person) + 0x14, 0)}, .answers = history_append,
-                         .label = label("clear", "incomplete history entry (assertion)")});
-        cases.push_back({.entry = clear, .registers = {{3, m}, {4, 3}}, .answers = history_append, .label = label("clear", "person without bans")});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(m + 0x20, 0)}, .label = label("clear", "empty pending list"),
+                         .answers = history_append});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, h.person}}, .memory = {word(person_at(h.person) + 0x14, 0)}, .label = label("clear", "incomplete history entry (assertion)"),
+                         .answers = history_append});
+        cases.push_back({.entry = clear, .registers = {{3, m}, {4, 3}}, .label = label("clear", "person without bans"), .answers = history_append});
     }
 
     // The person's club in the database lookups (0x10082f20 / 0x10083110 return a record whose word at +4 is the club

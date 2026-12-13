@@ -370,6 +370,10 @@ target_compile_options(cm-season-reference PRIVATE -Wall -Wextra -Werror -Wpedan
 add_executable(cm-shortlist-links-insert-checks shortlist_links_insert_checks.cpp)
 target_link_libraries(cm-shortlist-links-insert-checks PRIVATE cm_aot)
 target_compile_options(cm-shortlist-links-insert-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_executable(cm-routine-child-checks routine_child_checks.cpp)
+target_link_libraries(cm-routine-child-checks PRIVATE cm_aot)
+target_compile_options(cm-routine-child-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_test(NAME routine_child_exits COMMAND cm-routine-child-checks)
 add_executable(cm-world-replay world_replay_main.cpp)
 target_link_libraries(cm-world-replay PRIVATE cm_aot)
 target_compile_options(cm-world-replay PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -479,6 +483,7 @@ add_test(NAME main_program_volatile_audit
 add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generator_workers.py")
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)
 add_test(NAME replay_sweep COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_replay_sweep.py")
+add_test(NAME whole_game_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_whole_game_equivalence.py")
 # The whole game against the original over ref-week's week, replayed with relaxed inputs: every
 # CM_*_ORIGINAL switch on must give the all-C++ end state and import inputs (tools/whole_game_equivalence.py).
 if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/capture.txt")
@@ -4003,11 +4008,30 @@ target_link_libraries(cm-discipline-checks PRIVATE cm_aot)
 target_compile_options(cm-discipline-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME discipline_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_discipline_audit.py")
-    if(EXISTS "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
-        set(CM_DISCIPLINE_INPUTS --world "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
-        # Every routine compared and in production.
-        add_test(NAME discipline_equivalence COMMAND cm-discipline-checks ${CM_DISCIPLINE_INPUTS} --no-live --mutate 4 --call-trace --require-all)
-        add_test(NAME discipline_production COMMAND cm-discipline-checks ${CM_DISCIPLINE_INPUTS} --production --require-all)
+    set(CM_DISCIPLINE_WORLD "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
+    set(CM_DISCIPLINE_WEEK "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    # Both snapshots contain enough bans and pending items for all 37 entries.
+    # Only the initial state is used, independent of transcript replay.
+    if(NOT EXISTS "${CM_DISCIPLINE_WORLD}")
+        set(CM_DISCIPLINE_WORLD "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    endif()
+    add_test(NAME discipline_equivalence COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}" --no-live --mutate 4 --call-trace --require-all)
+    if(NOT EXISTS "${CM_DISCIPLINE_WORLD}")
+        set_tests_properties(discipline_equivalence PROPERTIES DISABLED TRUE)
+        set(CM_DISCIPLINE_WORLD "${CM_DISCIPLINE_WEEK}")
+    endif()
+    if(EXISTS "${CM_DISCIPLINE_WORLD}")
+        add_test(NAME discipline_production COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}" --production --require-all)
+        add_test(NAME discipline_lifecycle COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}"
+                 --no-live --call-trace --only 0x100de410,0x100de660,0x100e7cd0)
+        add_test(NAME discipline_constructor_control COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}"
+                 --no-live --only 0x100de410 --corrupt)
+        set_tests_properties(discipline_lifecycle discipline_constructor_control PROPERTIES ENVIRONMENT "CM_DISCIPLINE_BLOCK=lifecycle")
+    endif()
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/save-load/capture.txt")
+        add_test(NAME discipline_save_load COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/replay_sweep.py"
+                 pair CM_DISCIPLINE_ORIGINAL --relaxed --binary $<TARGET_FILE:cm-world-replay>
+                 --captures "${CM_BENCHMARK_DIR}/world/save-load")
     endif()
 endif()
 option(CM_DISCIPLINE_COVERAGE "Instrument DISCIPLINE.CPP checker only" OFF)

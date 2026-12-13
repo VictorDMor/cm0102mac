@@ -5,6 +5,7 @@
 #include "discipline_checks.hpp"
 #include <algorithm>
 #include <map>
+#include <stdexcept>
 
 namespace {
 using namespace cm::aot::discipline_checks;
@@ -36,7 +37,9 @@ struct World {
         // Each body keeps its bans in one slot (the byte at +4 of its object): the persons whose row holds the body there with a value (not -1).
         for (std::uint32_t person = 0; person < s.people(); ++person)
             for (int body = 0; body < 42; ++body) {
-                const auto slot = i8(s.r32(bodies + body * 4) + 4);
+                const auto object = s.r32(bodies + body * 4);
+                if (!object) continue;
+                const auto slot = i8(object + 4);
                 if (slot < 0 || slot >= 5 || i8(rows + person * row_size + slot * 8) != body || s.r32(rows + person * row_size + slot * 8 + 4) == 0xffffffffu) continue;
                 if (auto& holders = holders_of_body[body]; holders.size() < 4) holders.push_back(person);
             }
@@ -183,16 +186,19 @@ void allocation_cases(const World& w, std::vector<Case>& cases) {
 void notify_cases(const World& w, std::vector<Case>& cases) {
     const auto m = w.manager;
     constexpr auto id_word = scratch_base + 0x40;
-    const std::uint32_t governed[] = {w.competition_of(4), w.competition_of(12), w.competition_of(26), w.competition_of(41), w.competition_of(2)};
-    for (auto id : governed)
+    for (const auto& [body, ids] : w.competitions_of_body) {
+        if (!w.scenario.r32(w.body_pointer_at(body))) continue;
+        const auto id = ids.front();
         cases.push_back({.entry = 0x100df260, .registers = {{3, m}, {4, id_word}}, .memory = {word(id_word, id)}, .label = "table notify competition: governed"});
+    }
     cases.push_back({.entry = 0x100df260, .registers = {{3, m}, {4, id_word}}, .memory = {word(id_word, w.ungoverned.front())}, .label = "table notify competition: no body (-1)"});
     cases.push_back({.entry = 0x100df260, .registers = {{3, m}, {4, id_word}}, .memory = {word(id_word, w.absent.front())}, .label = "table notify competition: no object"});
     cases.push_back({.entry = 0x100df260, .registers = {{3, m}, {4, id_word}},
-                     .memory = {word(id_word, w.competition_of(4)), word(w.body_pointer_at(4), 0)}, .label = "table notify competition: body slot empty"});
-    for (std::uint32_t argument : {0u, 1u, 0x1234u})
-        cases.push_back({.entry = 0x100df2d0, .registers = {{3, m}, {4, argument}}, .label = "table notify all"});
-    cases.push_back({.entry = 0x100df2d0, .registers = {{3, m}, {4, 1}}, .memory = {word(w.body_pointer_at(5), 0), word(w.body_pointer_at(41), 0)},
+                     .memory = {word(id_word, w.competition_of(2)), word(w.body_pointer_at(2), 0)}, .label = "table notify competition: body slot empty"});
+    // Both GAME callers (0x10119248 and 0x10119820) pass the address of today's date.
+    const auto date = w.scenario.toc(-0x7b80);
+    cases.push_back({.entry = 0x100df2d0, .registers = {{3, m}, {4, date}}, .label = "table notify all"});
+    cases.push_back({.entry = 0x100df2d0, .registers = {{3, m}, {4, date}}, .memory = {word(w.body_pointer_at(1), 0), word(w.body_pointer_at(41), 0)},
                      .label = "table notify all: two body slots empty"});
 }
 
@@ -335,7 +341,8 @@ void fixture_cases(const World& w, std::vector<Case>& cases) {
         return object ? w.i8(object + 0x4a) : -1;
     };
     std::uint32_t home = 0, away = 0;
-    for (unsigned club = 0; club < 5000 && !away; ++club) {
+    const auto clubs = w.scenario.global(-0x7b50);
+    for (unsigned club = 0; club < clubs && !away; ++club) {
         const auto candidate = w.scenario.club(club);
         if (league_body(candidate) < 1) continue;
         if (!home) home = candidate;
@@ -358,13 +365,13 @@ void fixture_cases(const World& w, std::vector<Case>& cases) {
                          .label = "table match day: " + label, .answers = std::move(answers)});
     };
     const auto filter = [](std::uint32_t accepts) { return Answers{{0x10494d20, accepts}}; };
-    const auto governed = w.competition_of(4), ungoverned = w.ungoverned.front();
+    const auto governed = w.competition_of(home_body), ungoverned = w.ungoverned.front();
     // The fixture's own competition has a body.
     add(governed, home, away, {}, filter(1), "competition with a body");
     // None (unset, absent, ungoverned, its body's slot empty): the filter decides, answered both ways; a rejected
     // fixture of the friendly competition goes on, any other stops.
     const std::pair<std::uint32_t, std::vector<Write>> no_body[] = {
-        {0xffffffffu, {}}, {w.absent.front(), {}}, {ungoverned, {}}, {governed, {word(w.body_pointer_at(4), 0)}}};
+        {0xffffffffu, {}}, {w.absent.front(), {}}, {ungoverned, {}}, {governed, {word(w.body_pointer_at(home_body), 0)}}};
     for (const auto& [competition, extra] : no_body)
         for (std::uint32_t accepts : {0u, 1u}) add(competition, home, away, extra, filter(accepts), std::string("no body, filter ") + (accepts ? "accepts" : "rejects"));
     add(friendly, home, away, {}, filter(0), "friendly competition, filter rejects");
@@ -392,6 +399,8 @@ DISCIPLINE_CASES("table") {
     if (scenario.match) return;
     if (!scenario.global(-0x7aa4)) return;
     const World w(scenario);
+    if (w.items.empty() || w.absent.empty() || w.ungoverned.empty())
+        throw std::runtime_error("Discipline table cases need pending items, absent and ungoverned competitions");
     table_cases(scenario, cases);
     pending_cases(w, cases);
     history_cases(w, cases);

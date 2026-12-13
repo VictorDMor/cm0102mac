@@ -41,6 +41,7 @@ World read_world(const Scenario& s) {
     }
     for (unsigned body = 0; body < body_count; ++body) {
         const auto object = s.r32(w.bodies + 4 * body);
+        if (!object) continue;  // Inactive competitions leave empty ruling-body slots.
         const auto entries = s.r32(object + 0xc);
         const auto slot = s.r32(object + 4) >> 24, body_byte = s.r32(object + 4) >> 16 & 0xff;
         for (std::int32_t at = 0; at < std::int32_t(s.r32(object + 0x14)); ++at) {
@@ -114,14 +115,14 @@ DISCIPLINE_CASES("bans") {
             if (g.person != h.person && g.four && scenario.r32(people + g.person * 0x70 + 0xc) != scenario.r32(first)) { other = g.person; break; }
         const auto other_pointer = scenario.r32(people + other * 0x70 + 0xc), own_pointer = scenario.r32(first);
         const std::vector<std::pair<unsigned, std::uint32_t>> registers{{3, m}, {4, h.person}, {5, index_of(h)}};
-        cases.push_back({.entry = clear_ban, .registers = registers, .label = "bans: clear first key misses, second record hits",
-                         .memory = {{4, first, other_pointer}, {4, second, own_pointer}}});
-        cases.push_back({.entry = clear_ban, .registers = registers, .label = "bans: clear first key misses, no second record (assertion)",
-                         .memory = {{4, first, other_pointer}, {4, second, 0}}});
-        cases.push_back({.entry = clear_ban, .registers = registers, .label = "bans: clear both keys miss (assertion)",
-                         .memory = {{4, first, other_pointer}, {4, second, other_pointer}}});
-        cases.push_back({.entry = clear_ban, .registers = registers, .label = "bans: clear empty sorted index (assertion)",
-                         .memory = {{2, m + 0x12, 0}, {4, second, 0}}});
+        cases.push_back({.entry = clear_ban, .registers = registers, .memory = {{4, first, other_pointer}, {4, second, own_pointer}},
+                         .label = "bans: clear first key misses, second record hits"});
+        cases.push_back({.entry = clear_ban, .registers = registers, .memory = {{4, first, other_pointer}, {4, second, 0}},
+                         .label = "bans: clear first key misses, no second record (assertion)"});
+        cases.push_back({.entry = clear_ban, .registers = registers, .memory = {{4, first, other_pointer}, {4, second, other_pointer}},
+                         .label = "bans: clear both keys miss (assertion)"});
+        cases.push_back({.entry = clear_ban, .registers = registers, .memory = {{2, m + 0x12, 0}, {4, second, 0}},
+                         .label = "bans: clear empty sorted index (assertion)"});
     }
 
     // ---- 0x100e0250 serve_ban: today around the record's date (the end of a days ban is date + days;
@@ -140,12 +141,14 @@ DISCIPLINE_CASES("bans") {
                         if (h.days) memory.push_back({2, h.record + 2, 0});
                         if (reaches) memory.push_back({1, h.record + 1, (scenario.r32(h.record) >> 24) - 1u});
                         cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, h.person}, {5, h.body}, {6, counted}},
-                                         .label = "bans: serve " + kind(h) + (reaches ? " reaching the limit" : ""), .memory = memory,
+                                         .memory = memory,
+                                         .label = "bans: serve " + kind(h) + (reaches ? " reaching the limit" : ""),
                                          .answers = history_answers});
                     }
     cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, w.free_people[0]}, {5, 0}, {6, 1}}, .label = "bans: serve no entry", .answers = history_answers});
     cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, days_four[0].person}, {5, days_four[0].body}, {6, 1}},
-                     .label = "bans: serve entry without a ban", .memory = {{2, days_four[0].entry + 6, 0xffff}},
+                     .memory = {{2, days_four[0].entry + 6, 0xffff}},
+                     .label = "bans: serve entry without a ban",
                      .answers = history_answers});
     cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, days_four[0].person}, {5, days_four[0].body}, {6, 1}},
                      .label = "bans: serve days ban with real days", .answers = history_answers});
@@ -156,7 +159,8 @@ DISCIPLINE_CASES("bans") {
     const auto reduce = [&](const Held& h, const Args& a, std::vector<Write> memory, const std::string& what) {
         cases.push_back({.entry = reduce_ban,
                          .registers = {{3, m}, {4, h.person}, {5, h.body}, {6, a.counted}, {7, a.matches_default}, {8, a.days}, {9, a.matches}, {10, a.selector}},
-                         .label = "bans: reduce " + what, .memory = std::move(memory)});
+                         .memory = std::move(memory),
+                         .label = "bans: reduce " + what});
     };
     {
         const auto& d = days_four[0];
@@ -189,9 +193,12 @@ DISCIPLINE_CASES("bans") {
     // ---- 0x100e05c0 serve_key_holders: every ruling body (whose key the index does not hold), then bodies
     // pointed at the key source of an index entry (the first, the last, and every key shared by several
     // persons), alone and with every ban expired.
-    for (unsigned body = 0; body < body_count; ++body)
-        cases.push_back({.entry = serve_key_holders, .registers = {{3, m}, {4, scenario.r32(w.bodies + 4 * body)}},
+    for (unsigned body = 0; body < body_count; ++body) {
+        const auto object = scenario.r32(w.bodies + 4 * body);
+        if (!object) continue;
+        cases.push_back({.entry = serve_key_holders, .registers = {{3, m}, {4, object}},
                          .label = "bans: key holders of body " + std::to_string(body), .answers = history_answers});
+    }
     {
         const auto sorted = scenario.r32(m + 0xc);
         const auto count = std::int16_t(scenario.r32(m + 0x10));
@@ -207,8 +214,8 @@ DISCIPLINE_CASES("bans") {
                 std::vector<Write> memory{{4, object + 0x2c, source}};
                 if (expired) memory.push_back({4, date_at, 0x7fff7fff});
                 cases.push_back({.entry = serve_key_holders, .registers = {{3, m}, {4, object}},
-                                 .label = "bans: key holders at index position " + std::to_string(at) + (expired ? ", all expired" : ""),
-                                 .memory = memory, .answers = history_answers});
+                                 .memory = memory,
+                                 .label = "bans: key holders at index position " + std::to_string(at) + (expired ? ", all expired" : ""), .answers = history_answers});
             }
         }
     }
@@ -222,8 +229,8 @@ DISCIPLINE_CASES("bans") {
                                    std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {}, bool free_taken = true) {
         if (free_taken) append(memory, no_free_record);
         append(memory, struct_writes(ban_at, spec));
-        cases.push_back({.entry = register_ban, .registers = {{3, m}, {4, person}, {5, ban_at}}, .label = "bans: register " + what,
-                         .memory = std::move(memory), .answers = std::move(answers)});
+        cases.push_back({.entry = register_ban, .registers = {{3, m}, {4, person}, {5, ban_at}}, .memory = std::move(memory),
+                         .label = "bans: register " + what, .answers = std::move(answers)});
     };
     const auto spec_for = [](std::initializer_list<int> bodies, int matches = 2) {
         Spec s;
@@ -239,29 +246,30 @@ DISCIPLINE_CASES("bans") {
     register_case("merge days into matches (new ban has no matches)", mm.person, spec_for({int(mm.body)}, -1));
     register_case("merge matches into days", dd.person, spec_for({int(dd.body)}));
     register_case("merge days into days", dd.person, spec_for({int(dd.body)}, -1));
-    register_case("merge through the second body", mm.person, spec_for({40, int(mm.body)}));
+    register_case("merge through the second body", mm.person, spec_for({scenario.active_body(40, mm.body == 41 ? 1 : 41), int(mm.body)}));
     register_case("held entry index -1 falls through to a new record", mm.person, spec_for({int(mm.body)}), {{2, mm.entry + 6, 0xffff}});
     // a person without bans: a new record
     const auto free_person = w.free_people[0];
-    register_case("new record, array and index full", free_person, spec_for({0, 1, 2, 3}));
-    register_case("new record, index has room", free_person, spec_for({0, 1, 2, 3}), {{2, m + 0x10, 0x20}});
+    const auto four_bodies = spec_for({0, 1, 2, scenario.active_body(3, 41)});
+    register_case("new record, array and index full", free_person, four_bodies);
+    register_case("new record, index has room", free_person, four_bodies, {{2, m + 0x10, 0x20}});
     register_case("new record, no fourth body", free_person, spec_for({0, 1, -1, -1}));
-    register_case("new record, one body at slot 2", free_person, spec_for({-1, -1, 4, -1}));
-    register_case("new record, array has room", free_person, spec_for({0, 1, 2, 3}), {{2, m + 0xa, std::uint32_t(w.ban_capacity - 1)}});
+    register_case("new record, one body at slot 2", free_person, spec_for({-1, -1, scenario.active_body(4, 2), -1}));
+    register_case("new record, array has room", free_person, four_bodies, {{2, m + 0xa, std::uint32_t(w.ban_capacity - 1)}});
     register_case("new record, array has room, no fourth body", free_person, spec_for({0, 1, 2, -1}), {{2, m + 0xa, std::uint32_t(w.ban_capacity - 1)}});
-    register_case("reuses a free record", free_person, spec_for({0, 1, 2, 3}), {{1, w.records + 5 * 0x18, 0xff}, {2, w.records + 5 * 0x18 + 2, 0xffff}}, {}, false);
-    register_case("reuses the last free record", free_person, spec_for({0, 1, 2, 3}),
+    register_case("reuses a free record", free_person, four_bodies, {{1, w.records + 5 * 0x18, 0xff}, {2, w.records + 5 * 0x18 + 2, 0xffff}}, {}, false);
+    register_case("reuses the last free record", free_person, four_bodies,
                   {{1, w.records + std::uint32_t(w.ban_count - 1) * 0x18, 0xff}, {2, w.records + std::uint32_t(w.ban_count - 1) * 0x18 + 2, 0xffff}}, {}, false);
-    register_case("a record with matches -1 but days set is not free", free_person, spec_for({0, 1, 2, 3}),
+    register_case("a record with matches -1 but days set is not free", free_person, four_bodies,
                   {{1, w.records, 0xff}, {2, w.records + 2, 7}});
-    register_case("first allocation", free_person, spec_for({0, 1, 2, 3}), {{4, m + 4, 0}, {2, m + 8, 0}, {2, m + 0xa, 0}, {2, m + 0x10, 0x20}});
-    register_case("array at its limit (assertion)", free_person, spec_for({0, 1, 2, 3}),
+    register_case("first allocation", free_person, four_bodies, {{4, m + 4, 0}, {2, m + 8, 0}, {2, m + 0xa, 0}, {2, m + 0x10, 0x20}});
+    register_case("array at its limit (assertion)", free_person, four_bodies,
                   {{4, m + 4, scratch_base + 0x1000}, {2, m + 8, 32000}, {2, m + 0xa, 32000}});
-    register_case("array above its limit (assertion)", free_person, spec_for({0, 1, 2, 3}),
+    register_case("array above its limit (assertion)", free_person, four_bodies,
                   {{4, m + 4, scratch_base + 0x1000}, {2, m + 8, 32001}, {2, m + 0xa, 32001}});
-    register_case("reallocation fails (assertion)", free_person, spec_for({0, 1, 2, 3}), {}, {{reallocate, 0}});
-    register_case("first allocation fails (assertion)", free_person, spec_for({0, 1, 2, 3}), {{4, m + 4, 0}, {2, m + 8, 0}, {2, m + 0xa, 0}}, {{allocate, 0}});
-    register_case("index reallocation fails (assertion)", free_person, spec_for({0, 1, 2, 3}), {{2, m + 0xa, std::uint32_t(w.ban_capacity - 1)}}, {{reallocate, 0}});
-    if (w.free_people.size() > 1) register_case("another person, new record", w.free_people[1], spec_for({0, 5, 6, 7}), {{2, m + 0x10, 0x20}});
+    register_case("reallocation fails (assertion)", free_person, four_bodies, {}, {{reallocate, 0}});
+    register_case("first allocation fails (assertion)", free_person, four_bodies, {{4, m + 4, 0}, {2, m + 8, 0}, {2, m + 0xa, 0}}, {{allocate, 0}});
+    register_case("index reallocation fails (assertion)", free_person, four_bodies, {{2, m + 0xa, std::uint32_t(w.ban_capacity - 1)}}, {{reallocate, 0}});
+    if (w.free_people.size() > 1) register_case("another person, new record", w.free_people[1], spec_for({0, scenario.active_body(5, 1), scenario.active_body(6, 2), scenario.active_body(7, 41)}), {{2, m + 0x10, 0x20}});
 }
 }

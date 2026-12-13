@@ -8,7 +8,8 @@ A --relax run (cm-world-replay) compares nothing at the imports but their order,
 ref-week replays its whole week (7 day changes, background matches, the save at the
 end) instead of stopping at the screen where strict inputs stop it. Each run prints
 what every import observed (an import digest) and a digest of guest memory and
-registers outside the stacks: two runs are equal when both digests are.
+registers outside the stacks. With a transcript the file write digest and byte count
+must match too, even for a screen-only control.
 
 `check` turns on every CM_*_ORIGINAL switch the native sources read, so the
 generated original runs wherever a switch can put it, and requires the result of
@@ -25,6 +26,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import NamedTuple
+
+from replay_sweep import counts, relaxed_results
 
 ROOT = Path(__file__).resolve().parent.parent
 REPLAY = ROOT / ".local/current/build/cm-world-replay"
@@ -47,25 +51,43 @@ def switches(native=NATIVE):
     return sorted(names)
 
 
+class Result(NamedTuple):
+    status: str
+    imports: str | None = None
+    outside: str | None = None
+    written: str | None = None
+    note: str = ""
+
+
 def run(binary, capture, on, timeout):
-    """(status, import digest, outside digest, note) of one relaxed run with the switches `on`."""
     environment = {name: value for name, value in os.environ.items() if not name.endswith("_ORIGINAL")}
     environment.update({name: "1" for name in on})
     command = [str(binary), str(capture), "1", "--relax", "--state-digest"]
     try:
         result = subprocess.run(command, env=environment, capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
-        return "TIMEOUT", None, None, ""
+        return Result("TIMEOUT")
     output = result.stdout + result.stderr
-    found = lambda pattern: (lambda match: match[1] if match else None)(re.search(pattern, output, re.M))
-    imports, outside = found(r"^relaxed import digest: (\w+)$"), found(r"^state digest outside the stacks: (\w+)$")
-    note = found(r"^(First divergence: .{0,100})") or found(r"^relaxed end state differs from the capture: (.{0,100})") or ""
-    status = "ok" if result.returncode == 0 and imports and outside else f"rc={result.returncode}"
-    return status, imports, outside, note
+    digests = relaxed_results(output)
+    imports, outside, written = (digests[key] for key in ("import digest", "state digest outside the stacks", "written digest"))
+    note = re.search(r"^First divergence: .{0,100}", output, re.M)
+    status = "ok"
+    if result.returncode:
+        status = f"rc={result.returncode}"
+    elif counts(output)[0] is None:
+        status = "missing or invalid final line"
+    elif not imports or not outside or ((capture / "imports.gz").exists() and not written):
+        status = "missing digest"
+    return Result(status, imports, outside, written, note[0] if note else digests["end state"])
 
 
 def same(a, b):
-    return a[0] == b[0] == "ok" and a[1:3] == b[1:3]
+    return a.status == b.status == "ok" and (a.imports, a.outside, a.written) == (b.imports, b.outside, b.written)
+
+
+def describe(result):
+    return (f"{result.status}; import digest {result.imports}, outside the stacks {result.outside}, "
+            f"writes {result.written}; {result.note}")
 
 
 def main(argv=None):
@@ -90,32 +112,41 @@ def main(argv=None):
     with ThreadPoolExecutor(args.jobs) as pool:
         results = dict(zip(runs, pool.map(lambda on: run(args.binary, args.capture, on, args.timeout), runs.values())))
     base = results["C++"]
-    print(f"C++: {base[0]}; import digest {base[1]}, outside the stacks {base[2]}; {base[3]}")
-    if base[0] != "ok":
+    print(f"C++: {describe(base)}")
+    if base.status != "ok":
         print("FAIL: the all-C++ run did not complete")
         return 1
     if args.mode == "scan":
         differing = [name for name in names if not same(results[name], base)]
+        failed = False
         for name in differing:
-            status, imports, outside, note = results[name]
-            print(f"DIFFERS {name}: {status}; import digest {imports}, outside {outside}; {note}"
-                  + (f" (screen only: {SCREEN_ONLY[name]})" if name in SCREEN_ONLY else ""))
+            result = results[name]
+            screen_only = name in SCREEN_ONLY and result.status == "ok" and result.written == base.written
+            failed |= not screen_only
+            label = "DIFFERS" if result.status == "ok" else "FAILED"
+            print(f"{label} {name}: {describe(result)}"
+                  + (f" (screen only: {SCREEN_ONLY[name]})" if screen_only else ""))
         print(f"{len(names)} switches, {len(differing)} change the result on their own")
-        return 1 if set(differing) - set(SCREEN_ONLY) else 0
+        return int(failed)
     failed = False
     original = results["original"]
-    print(f"original ({len(runs['original'])} switches): {original[0]}; import digest {original[1]}, "
-          f"outside the stacks {original[2]}")
+    print(f"original ({len(runs['original'])} switches): {describe(original)}")
     if not same(original, base):
         print("FAIL: the original differs from the C++ (run `scan` to name the switch)")
         failed = True
     for name in SCREEN_ONLY:
         control = results[f"control {name}"]
-        if same(control, base):
+        if control.status != "ok":
+            print(f"FAIL: control {name} did not complete ({control.status})")
+            failed = True
+        elif control.written != base.written:
+            print(f"FAIL: screen control {name} changed file writes ({control.written})")
+            failed = True
+        elif same(control, base):
             print(f"FAIL: control {name} gives the C++ result, so the comparison would miss a difference")
             failed = True
         else:
-            print(f"control {name}: differs, as it must ({control[0]}; import digest {control[1]})")
+            print(f"control {name}: differs, as it must ({control.status}; import digest {control.imports})")
     print("FAIL" if failed else "PASS")
     return 1 if failed else 0
 

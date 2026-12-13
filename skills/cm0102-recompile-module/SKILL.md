@@ -111,20 +111,12 @@ required authorization before changing simulation results or RNG order.
 
 ## 3. Escalate only the bounded difficult part
 
-Follow `AGENTS.md`: GPT-6.1 Sol coordinates and implements at the session's
-reasoning effort. Use one `recomp_astra` specialist at a time when targeted
-original inspection leaves competing correctness interpretations, or when the
-same observable divergence survives two distinct evidence-based fixes. Size,
-compiler errors and missing dependencies alone are not escalation triggers.
-
-Explain the uncertainty to Victor. Prefer the custom agent; otherwise select
-`gpt-6-astra`, `high`, fresh context. Pass the current instructions from
-`.codex/agents/recomp_astra.toml`, objective, entries/files, expected/observed
-behavior, private evidence, attempted fixes, focused command, exclusive edit
-scope and completion criteria. Check returned evidence before integration.
-Do not recursively escalate from Astra, manufacture failed attempts, import
-Claude model names or change global model settings. Report unavailable routing
-and continue only evidence-supported work.
+Follow the model routing, escalation criteria and handoff in `AGENTS.md`.
+An Astra coordinator handles ambiguous behavior and persistent divergences
+directly. When escalation is required, isolate the smallest unresolved part,
+use the specialist instructions in `.codex/agents/recomp_astra.toml` and
+verify the returned evidence before integration. Keep the session's selected
+reasoning effort and leave global model settings unchanged.
 
 ## 4. Integrate and verify the final configuration
 

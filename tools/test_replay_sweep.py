@@ -110,6 +110,11 @@ class ReplaySweepTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("no final line", output)
 
+    def test_a_missing_production_final_line_is_not_a_match(self):
+        status, output = self.pair("pass", "pass", "silent")
+        self.assertEqual(status, 1)
+        self.assertIn("no final line", output)
+
     def test_a_path_that_is_not_a_capture_is_refused_rather_than_stale(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as error:
             self.sweep("pair", "CM_FAKE_ORIGINAL", "--captures", str(self.root / "missing"))
@@ -179,6 +184,21 @@ class RelaxedVerdictTests(unittest.TestCase):
         for rewrite in ({"imports": "ab"}, {"outside": "bc"}, {"end": "memory at 0x20"}, {"end": None}):
             with self.subTest(rewrite=rewrite):
                 self.assertEqual(self.verdict(**rewrite)[0], "DIFFERS")
+
+    def test_recorded_writes_are_required_even_when_memory_matches(self):
+        def run(count, digest):
+            status, output = self.run_output(count)
+            return status, output + (f"\nwritten digest: {digest}" if digest else "")
+
+        original = run(5, "ff over 42 bytes")
+        good = run(4, "ff over 42 bytes")
+        missing = run(5, None)
+        self.assertEqual(replay_sweep.relaxed_verdict(missing, missing, missing, transcript=True)[0], "STALE")
+        self.assertEqual(replay_sweep.relaxed_verdict(original, good, good, transcript=True)[0], "MATCH")
+        for value in ("fe over 42 bytes", "ff over 43 bytes", None):
+            bad = run(4, value)
+            for pair in ((bad, good), (good, bad)):
+                self.assertEqual(replay_sweep.relaxed_verdict(original, *pair, transcript=True)[0], "DIFFERS")
 
     def test_an_original_without_digests_is_stale(self):
         original = (0, '{"run":0,"instructions":5,"nativeCalls":7}')

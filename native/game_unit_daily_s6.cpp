@@ -18,7 +18,7 @@
 // Stack: the dates 0x10717890 writes (sp+0x6c, sp+0x64) are read by it before it writes them (its stale-byte readers, kept by calling it with
 // the routine's own stack pointer and in the original's order: DATE.CPP's stale reads at 0x1012a3bc and 0x1012a444), the two lists
 // 0x100db060 fills (sp+0x17c and sp+0xb4, their counts at sp+0x39 and sp+0x38), and the club byte sp+0x3a / club-moved byte sp+0x29c the loop
-// wrote. The original's copies of the two dates (sp+0x3c..0x48) are dead scratch no reader reads.
+// wrote. The archive later reads the padding of the date copy at sp+0x48.
 #include "game_unit_daily.hpp"
 #include "game_unit.hpp"
 
@@ -144,6 +144,9 @@ void Body::head() {
     const auto drive = trait(person_at::drive);
     // The dates the contract rules compare with today: one the drive moves on from the shared date, one from the joined date.
     d.owner(0x10717890, 0x1012a3c0, {d.local(0x6c), c.toc(s6_toc::date_now), std::uint32_t(std::int32_t(std::int16_t(drive * 2 + 5)))});
+    // Keep the second word of the date copy, including the padding that
+    // CLUB_RECORDS (0x10011bd0) later writes to the archive on ref-week.
+    c.put32(d.local(0x48), c.u32(d.local(0x70)));
     if (!date_before(c, d.local(0x6c), date)) return grievance();
     d.owner(0x10717890, 0x1012a448, {d.local(0x64), contract + contract_at::joined, std::uint32_t(std::int32_t(std::int16_t(drive * 0x14 + 0xfa)))});
     if (!date_before(c, d.local(0x64), date)) return grievance();

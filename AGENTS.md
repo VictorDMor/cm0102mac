@@ -8,14 +8,17 @@ verification and delivery conventions. Preserve existing unrelated changes.
 Victor authorized this workflow on 2026-10-26. For reconstruction work, this
 policy specializes the delegation guidance in `CLAUDE.md`.
 
-- Use GPT-6.1 Sol (`gpt-6.1-sol`) as the default coordinator and implementer.
+- Use GPT-6.3 Astra (`gpt-6.3-astra`) as the default coordinator and implementer.
   Keep the session's selected reasoning effort. The coordinator owns scope,
   integration, focused verification and delivery.
+- Use GPT-6.2 Sol (`gpt-6.2-sol`) for ordinary subagents when delegation is
+  appropriate. Return unresolved reconstruction questions to the coordinator.
 - Do not delegate routine module conversions or require an Astra review of
   every module. Routine compiler errors, missing dependencies and large
   function counts alone are not reasons to escalate.
-- Automatically delegate the smallest difficult part to GPT-6 Astra
-  (`gpt-6-astra`, reasoning effort `high`) when either:
+- An Astra coordinator resolves difficult cases directly. Other coordinators
+  delegate only the smallest affected part to GPT-6.3 Astra
+  (`gpt-6.3-astra`, reasoning effort `high`) when either condition holds:
   1. Targeted inspection of the original code leaves competing interpretations
      of behavior that matter to correctness, including stack/ABI, memory,
      floating point, RNG ordering or save-format behavior; or
@@ -26,7 +29,7 @@ policy specializes the delegation guidance in `CLAUDE.md`.
   edits merely to reach the two-attempt threshold.
 - Use the project custom agent `recomp_astra` when the client exposes custom
   agent selection. With a spawn tool that exposes model overrides instead,
-  explicitly select `model="gpt-6-astra"`, `reasoning_effort="high"` and a
+  explicitly select `model="gpt-6.3-astra"`, `reasoning_effort="high"` and a
   fresh context (`fork_turns="none"` when supported). Pass the instructions
   from `.codex/agents/recomp_astra.toml` in that agent's task message too.
 - The handoff must include the objective, affected original entries and source
@@ -37,12 +40,11 @@ policy specializes the delegation guidance in `CLAUDE.md`.
   any files it may edit; the coordinator must not edit those files concurrently.
   Keep unrelated work and broad builds out of the escalation.
 - The specialist returns its diagnosis, evidence, changes, checks and remaining
-  uncertainty. Sol checks that evidence, integrates the result and resumes
-  ordinary implementation and delivery. A specialist's confidence alone is
-  not proof of equivalence.
-- Do not recursively spawn specialists. If the current coordinator already
-  uses Astra, handle the difficult reasoning there rather than spawning a
-  duplicate. This policy does not itself switch the active chat's model.
+  uncertainty. The coordinator checks that evidence, integrates the result
+  and resumes implementation and delivery. A specialist's confidence alone
+  is not proof of equivalence.
+- Do not recursively spawn specialists. This policy does not switch the
+  active chat's model.
 - If the requested model or delegation capability is unavailable, report that
   limitation and continue only work supported by the available evidence. Do
   not silently claim that an Astra review occurred or install a workaround.
