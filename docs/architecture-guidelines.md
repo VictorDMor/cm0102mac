@@ -140,6 +140,23 @@ exception applies only there. Measure at least five alternating baseline and
 candidate pairs on identical inputs. Report the median and spread for the hot
 operation and the wait the player experiences. Retain only reproducible gains.
 
+[paired_replay.py](../tools/paired_replay.py) alternates the order of two
+builds. Keep a copy of the baseline under `.local/`. For a long recording
+use one run per process and no discarded warmups, for example
+
+```sh
+python3 tools/paired_replay.py .local/replay-before .local/current/build/cm-world-replay \
+  6 .local/benchmarks/world/ref-week --timing --relaxed --runs 1 --warmups 0
+```
+
+The default requires the recorded end state. Use `--relaxed` only for a
+transcript where the builds can agree with each other despite a common
+difference from the recording. Every run, including each warmup, must agree
+on imports, state outside the stacks, file writes and the reported first
+difference. Compare `--phase advance` or `--phase set_up` separately using
+two `cm-world-replay-phases` builds. Replay time includes verification work.
+Keep it separate from time measured in the running application.
+
 ## 3. Make the build and the inventory agree
 
 ### Extend the production route registry

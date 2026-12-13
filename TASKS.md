@@ -7,11 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## DISCIPLINE review rule (2026-12-13)
+## Native rules and measured replay costs (2026-12-13)
 
-- [x] Separate eligibility and signed ban duration from the existing review binding.
-- [x] Exercise the portable C++23 target, boundary control and original comparison.
-- [x] Check discovery, generated inputs, production routing and the cost of the extraction.
+- [x] Restore independent runs in the replay benchmark. The second relaxed ref-week had failed at SetRect.
+- [x] Require complete comparable results before reporting paired times.
+- [ ] Extract ban service, reduction and expiry decisions. Check history, clearing and the observed writes.
+- [ ] Profile the native match paths and measure candidates in alternating pairs on identical inputs.
 
 ## Equivalence reliability (2026-12-11)
 

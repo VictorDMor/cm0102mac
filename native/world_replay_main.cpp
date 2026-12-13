@@ -99,7 +99,8 @@
 //   --live-diff       list every live byte that differs from the expected end state, by allocation (at most 40
 //                     shown), rather than stopping at the first
 //   --relax-trace <file>
-//                     as --relax, writing one line per import (index, PC, name, its inputs' hash, digest after it, instructions)
+//                     as --relax, writing one line per import (index, PC, name, its inputs' hash, digest after it, instructions).
+//                     Each run starts its own digest and restarts the index at zero.
 #include "list_search.hpp"
 #include "main_thread.hpp"
 #include "match_replay.hpp"
@@ -183,11 +184,13 @@
 #include "shortlist_manager_adapter.hpp"
 #include "club_control.hpp"
 #include <chrono>
+#include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <optional>
@@ -255,6 +258,7 @@ int replay_main(int argc, char** argv) {
         bool live_diff = false;
         std::optional<std::uint32_t> flip;
         std::optional<std::filesystem::path> profile;
+        std::unique_ptr<std::FILE, decltype(&std::fclose)> relaxed_trace(nullptr, &std::fclose);
         bool timing = false, relaxed = false, match_sharing = false, club_sharing = false, advance_on_worker = false, worker_stack = false, worker_heap = false, state_digest = false, match_phases = false, stack_audit = false, stack_audit_all = false, club_control_check = false, club_control_shifted = false;
         std::optional<std::uint64_t> scramble;
         bool checker_corrupted = false;
@@ -279,17 +283,17 @@ int replay_main(int argc, char** argv) {
             else if (option == "--match-phases") match_phases = true;
             else if (option == "--stack-audit") stack_audit = true;
             else if (option == "--match-sharing") match_sharing = true;
-            else if (option == "--club-sharing") { club_sharing = true; season_replay_relax_import_inputs(); }
+            else if (option == "--club-sharing") club_sharing = true;
             else if (option == "--advance-on-worker") advance_on_worker = true;
             else if (option == "--worker-stack") advance_on_worker = worker_stack = true;
-            else if (option == "--worker-heap") { advance_on_worker = worker_stack = worker_heap = true; season_replay_relax_import_inputs(); }
+            else if (option == "--worker-heap") advance_on_worker = worker_stack = worker_heap = true;
             else if (option == "--state-digest") state_digest = true;
-            else if (option == "--relax") { relaxed = true; season_replay_relax_import_inputs(); }
+            else if (option == "--relax") relaxed = true;
             else if (option == "--relax-trace" && i + 1 < argc) {
-                relaxed = true; season_replay_relax_import_inputs();
-                static std::FILE* trace = std::fopen(argv[++i], "w");
-                if (!trace) throw std::runtime_error("cannot write the relaxed import trace");
-                season_replay_trace_relaxed_imports(trace);
+                relaxed = true;
+                if (relaxed_trace) throw std::runtime_error("Only one --relax-trace file is supported");
+                relaxed_trace.reset(std::fopen(argv[++i], "w"));
+                if (!relaxed_trace) throw std::runtime_error("cannot write the relaxed import trace");
             }
             else if (option == "--stack-audit-all") stack_audit = stack_audit_all = true;
             else if (option == "--scramble-stack" && i + 1 < argc) { scramble = std::stoull(argv[++i], nullptr, 0); stack_audit = true; }
@@ -528,7 +532,7 @@ int replay_main(int argc, char** argv) {
         if (flip) initial->memory.write<1>(*flip, initial->memory.read<1>(*flip) ^ 0xff);
         const bool transcript = std::filesystem::exists(capture / "imports.gz");
         if (profile) guest_profiler::reset(4000000);
-                for (unsigned run = 0; run < runs; ++run) {
+        for (unsigned run = 0; run < runs; ++run) {
             auto state = cm::semantic_io_checks::clone(*initial);
             state->budget = UINT64_MAX;
             // Timing measures the game's mode: hardware bounds (a stray access
@@ -540,8 +544,9 @@ int replay_main(int argc, char** argv) {
                 else if (timing) open_timing_replay(capture); else open_operation_replay(capture);
                 seed_season_replay(*state);
                 if (session) begin_session_replay(*state);
-                // The diagnostic needs the run, not the proof: registers no import reads may differ after drawing code.
-                if (match_sharing) season_replay_relax_import_inputs();
+                // Closing a transcript restores strict mode. Apply the requested policy to every run.
+                if (relaxed || match_sharing || club_sharing || worker_heap) season_replay_relax_import_inputs();
+                season_replay_trace_relaxed_imports(relaxed_trace.get());
             }
             std::optional<StackAudit> audit;
             // A capture whose last screen does not replay ends in an exception: the listing made up to there is
@@ -720,6 +725,8 @@ int replay_main(int argc, char** argv) {
                       << "}" << std::endl;
             if (write_expected) break;
         }
+        if (relaxed_trace && (std::ferror(relaxed_trace.get()) || std::fflush(relaxed_trace.get())))
+            throw std::runtime_error("cannot finish the relaxed import trace");
         if (profile) guest_profiler::write(*profile);
         for (const auto& [entry, calls] : census) std::cout << "census " << hex_address(entry) << ' ' << calls << '\n';
         if (checker) {

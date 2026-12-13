@@ -26,11 +26,12 @@ namespace {
 bool semantic_calendar_replay = false;
 bool live_pure_imports = false;
 bool relaxed_import_inputs = false;
-std::uint64_t relaxed_input_digest = 0xcbf29ce484222325;  // FNV-1a over what the imports observed
+constexpr std::uint64_t digest_seed = 0xcbf29ce484222325;
+std::uint64_t relaxed_input_digest = digest_seed;  // FNV-1a over what the imports observed
 // FNV-1a over every file write's bytes, count, fork and position: the
 // serialized bytes the replay hands the file system, which import inputs
 // (the parameter block's address) don't show.
-std::uint64_t written_digest = 0xcbf29ce484222325;
+std::uint64_t written_digest = digest_seed;
 std::uint64_t written_bytes = 0;
 bool free_rng = false;  // season_replay_free_rng
 void digest_write(const State& s, bool fork) {
@@ -521,7 +522,7 @@ void check_input(const Input& input, const State& s, const char* import = nullpt
     const bool masked = live_pure_imports && import;
     const auto contract = masked ? import_contract(import) : ImportContract{};
     if (relaxed_import_inputs) {
-        std::uint64_t own = 0xcbf29ce484222325;  // this import's inputs alone, for the trace
+        std::uint64_t own = digest_seed;  // this import's inputs alone, for the trace
         const auto mix = [&own](std::uint8_t byte) {
             relaxed_input_digest = (relaxed_input_digest ^ byte) * 0x100000001b3;
             own = (own ^ byte) * 0x100000001b3;
@@ -803,7 +804,9 @@ void open_season_replay(const std::filesystem::path& directory, bool semantic_ca
     semantic_calendar_replay = semantic_calendar;
     live_pure_imports = false;
     replay = std::make_unique<Stream>(directory / "imports.gz", false);
-    written_digest = 0xcbf29ce484222325; written_bytes = 0;  // each run digests its own writes
+    // Keep results readable after close, then start each transcript at import zero.
+    relaxed_input_digest = written_digest = digest_seed;
+    relaxed_imports = written_bytes = 0;
     free_rng = false;  // a synthetic call that threw leaves nothing for the next run
     const auto header = replay->take<std::array<char, 8>>();
     if (header != magic && header != magic_v2) { replay.reset(); throw std::runtime_error("Unrecognized private season transcript"); }
@@ -876,6 +879,7 @@ void season_replay_free_rng(bool free) { free_rng = free; }
 void season_replay_trace_relaxed_imports(std::FILE* file) { relaxed_trace = file; }
 void close_season_replay() {
     session_replay = false;
+    relaxed_trace = nullptr;
     semantic_calendar_replay = live_pure_imports = relaxed_import_inputs = false; rng_checks = true; recorded_allocator.reset();
     replay.reset(); replay_observer.reset(); replay_depth = 0; replay_previous_date.reset();
 }
