@@ -48,7 +48,6 @@ inline std::int32_t oriented_remainder(std::uint32_t sum, std::int32_t bound) {
 // The entry the ruling is for (RULING_BODY.CPP's per-player match record).
 namespace entry_field {
 inline constexpr std::uint32_t person = 0, first_flag = 0x2e, second_flag = 0x2f, cautioned = 0x48;
-inline constexpr std::uint8_t ruling_case = 12;
 }
 // The person record (0x70 bytes): +0x24 an object (null: none) the ruling tests; `human` names it below.
 inline constexpr std::uint32_t person_manager = 0x24;

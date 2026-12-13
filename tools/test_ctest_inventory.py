@@ -28,6 +28,19 @@ class InventoryControls(unittest.TestCase):
     def rows(self):
         return ci.inventory(self.spec, self.tests, ci.unavailable(self.tests, self.root))
 
+    def test_only_included_fragments_contribute_declarations(self):
+        (self.root / "CMakeLists.txt").write_text(
+            'if(EXISTS "${DATA}/index")\n    include(engine/discipline.cmake)\nendif()\n')
+        for directory in ("engine", "vendor", "tests", "generated"):
+            path = self.root / directory
+            path.mkdir()
+            (path / "discipline.cmake").write_text(f"add_test(NAME {directory}_equivalence COMMAND check)\n")
+        actual = ci.declarations(ci.declaration_source(self.root), {"DATA": str(self.root)})
+        self.assertEqual(set(actual), {"engine_equivalence"})
+        self.assertEqual(actual["engine_equivalence"]["guards"], [["DATA/index"]])
+        self.assertIn("discipline_equivalence", ci.declarations(ci.declaration_source(ci.ROOT / "native"),
+                                                               {"CM_CHECK_SHARDS": "2"}))
+
     def test_actual_match_guards_follow_the_configured_root(self):
         source = (ci.ROOT / "native/CMakeLists.txt").read_text()
         cache = {"CM_CHECK_SHARDS": "2", "CM_BENCHMARK_DIR": str(self.root), "CM_MATCH_ENGINE_SNAPSHOT": ""}

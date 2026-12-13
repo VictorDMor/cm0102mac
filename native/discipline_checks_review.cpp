@@ -155,7 +155,23 @@ DISCIPLINE_CASES("review") {
     // ---- The ban built in the frame: 90 or 180 days by the date gap, the cautioned byte, today's date in the ban.
     add("gap below 0x50 (180 days)", a.id, 12, 0, 1, {}, {{news_ruling, 0}, {date_gap, 0x4f}});
     add("gap 0x50 (90 days)", a.id, 12, 0, 1, {}, {{news_ruling, 0}, {date_gap, 0x50}});
+    add("gap 0x51 (90 days)", a.id, 12, 0, 1, {}, {{news_ruling, 0}, {date_gap, 0x51}});
     add("gap negative", a.id, 12, 0, 0, {}, {{news_ruling, 0}, {date_gap, 0xffffffff}});
+    // Read the duration at both callbacks into compared memory. A distinct
+    // value left by the second call must survive unless the ban is extended.
+    for (const auto gap : {79u, 80u}) {
+        add("gap callback writes, gap " + std::to_string(gap), a.id, 12, 0, 1, {}, {{news_ruling, 0}, {date_gap, gap}});
+        cases.back().service = [](cm::aot::guest::Cpu& c, std::uint32_t target) {
+            const auto days = c.sp() + 0x4a;
+            if (target == key_dates && c.lr() == 0x100e889c)
+                c.put16(scratch_base + 0x4000, c.u16(days));
+            if (target == date_gap && c.lr() == 0x100e88ac) {
+                c.put16(scratch_base + 0x4002, c.u16(days));
+                c.put16(days, 91);
+            }
+            return false;
+        };
+    }
     add("gap real, cautioned 0", a.id, 12, 0, 0, {});
     add("gap real, cautioned 1, real news", a.id, 12, 0, 1, {}, {});
     add("gap real, cautioned 255", held[0].person, 12, 0, 255, {});

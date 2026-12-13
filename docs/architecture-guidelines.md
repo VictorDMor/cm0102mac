@@ -64,7 +64,7 @@ binding, read an address or choose a platform service.
 | Guest layouts, ABI, dispatch, original bodies and save codecs | `native/compat/` | Engine interfaces, guest runtime and generated entry points |
 | Files, windows, event loop and native services | `native/platform/macos/` | macOS APIs and service contracts |
 | Presentation, layout and user commands | `native/ui/` | Read models and command interfaces |
-| Comparison runners, controlled fixtures and negative controls | `tests/<domain>/` | Public rule interfaces and the adapters being tested |
+| Comparison runners, controlled fixtures and negative controls | `Tests/<domain>/` | Public rule interfaces and the adapters being tested |
 | Entry declarations, validation and page emission | `tools/recompiler/` | Export data, audited metadata and build inputs |
 
 These are target locations. Establish the dependency boundary before moving
@@ -74,26 +74,29 @@ the caller is a generated page, a typed C++ caller, a screen or a test.
 
 ### Worked example — a disciplinary ban
 
-[discipline_review.cpp](../native/discipline_review.cpp) prepares a 90-day ban
-before calling the date-gap routine. If the signed result is below 80, it
-overwrites the duration with 180 days. A proposed portable predicate is small.
+The C++23 [review rule](../native/engine/discipline/review.hpp) determines
+which flags trigger review and whether the signed date gap calls for a 90-day
+or 180-day suspension. Build and test it without a PowerPC export, a save or
+the macOS host.
 
-```cpp
-constexpr bool requires_extended_ban(std::int32_t date_gap) noexcept {
-    return date_gap < 80;
-}
+```sh
+cmake -S native/engine/discipline -B .local/discipline-rules
+cmake --build .local/discipline-rules
+ctest --test-dir .local/discipline-rules --no-tests=error --output-on-failure
 ```
 
-Test the predicate at −1, 79, 80 and 81. In the binding, retain the initial
-90-day write, call the date routine at the original point, then apply the
-conditional overwrite. Delaying both writes until the result arrives changes
-what a callback or a fault can observe. Keep ban registration, news and random
-draws in their established order. Compare the binding on both branches and
-deliberately change the boundary to `<=` in a test double to prove detection.
+The [binding](../native/discipline_review.cpp) reads the second flag only if
+the first does not trigger review. It writes 90 days before looking up the
+key dates. A signed gap below 80 triggers a second write of 180 days. At 80
+and above, any value left by a callback must survive. Registration, news and
+random draws stay in the binding.
 
-This is a design example. Extract the predicate with the surrounding decision
-when working on this block. A separate library per comparison adds no useful
-boundary.
+The [standalone cases](../Tests/discipline/review.cpp) check both sides of
+the threshold and detect an inclusive comparison. The [binding cases](../native/discipline_checks_review.cpp)
+record what the two date calls see and leave 91 days in the frame to expose
+a redundant write. Run `discipline_equivalence` and `discipline_production`
+for the original comparison and route checks. Reverting this extraction
+requires no save migration.
 
 ### Data ownership and persistence
 
@@ -208,8 +211,9 @@ builds and clean rendering after a watched PC changes.
 
 ### Split dependencies before directories
 
-Start with one typed rules target and one binding linked into the existing
-`cm_aot` target. Move its test declarations into a domain CMake fragment.
+Follow [discipline.cmake](../native/discipline.cmake) for a typed rules
+target, a binding in `cm_aot` and the domain's test declarations. Include
+the fragment explicitly so the equivalence inventory retains its guards.
 Keep shared runtime headers small. Extract a macOS service from
 [platform.cpp](../native/platform.cpp) only with its callers and regression test.
 

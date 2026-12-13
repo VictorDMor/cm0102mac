@@ -1,0 +1,52 @@
+# DISCIPLINE.CPP (tools/discipline_audit.py): bans, suspensions, their history and news texts.
+file(GLOB CM_DISCIPLINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/discipline*.cpp")
+list(FILTER CM_DISCIPLINE_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
+add_subdirectory(engine/discipline)
+target_sources(cm_aot PRIVATE ${CM_DISCIPLINE_SOURCES})
+target_link_libraries(cm_aot PRIVATE cm_discipline_rules)
+file(GLOB CM_DISCIPLINE_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/discipline_checks*.cpp")
+add_executable(cm-discipline-checks ${CM_DISCIPLINE_CHECK_SOURCES})
+target_link_libraries(cm-discipline-checks PRIVATE cm_aot)
+target_compile_options(cm-discipline-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/program.json")
+    add_test(NAME discipline_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_discipline_audit.py")
+    set(CM_DISCIPLINE_WORLD "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
+    set(CM_DISCIPLINE_WEEK "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    # Both snapshots contain enough bans and pending items for all 37 entries.
+    # Only the initial state is used, independent of transcript replay.
+    if(NOT EXISTS "${CM_DISCIPLINE_WORLD}")
+        set(CM_DISCIPLINE_WORLD "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+    endif()
+    add_test(NAME discipline_equivalence COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}" --no-live --mutate 4 --call-trace --require-all)
+    if(NOT EXISTS "${CM_DISCIPLINE_WORLD}")
+        set_tests_properties(discipline_equivalence PROPERTIES DISABLED TRUE)
+        set(CM_DISCIPLINE_WORLD "${CM_DISCIPLINE_WEEK}")
+    endif()
+    if(EXISTS "${CM_DISCIPLINE_WORLD}")
+        add_test(NAME discipline_production COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}" --production --require-all)
+        add_test(NAME discipline_lifecycle COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}"
+                 --no-live --call-trace --only 0x100de410,0x100de660,0x100e7cd0)
+        add_test(NAME discipline_constructor_control COMMAND cm-discipline-checks --world "${CM_DISCIPLINE_WORLD}"
+                 --no-live --only 0x100de410 --corrupt)
+        set_tests_properties(discipline_lifecycle discipline_constructor_control PROPERTIES ENVIRONMENT "CM_DISCIPLINE_BLOCK=lifecycle")
+    endif()
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/save-load/capture.txt")
+        add_test(NAME discipline_save_load COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/replay_sweep.py"
+                 pair CM_DISCIPLINE_ORIGINAL --relaxed --binary $<TARGET_FILE:cm-world-replay>
+                 --captures "${CM_BENCHMARK_DIR}/world/save-load")
+    endif()
+endif()
+option(CM_DISCIPLINE_COVERAGE "Instrument DISCIPLINE.CPP checker only" OFF)
+if(CM_DISCIPLINE_COVERAGE)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/discipline-coverage")
+    set(CM_DISCIPLINE_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/discipline-coverage/check-%p.profraw")
+    add_library(cm_discipline_coverage OBJECT ${CM_DISCIPLINE_SOURCES})
+    target_link_libraries(cm_discipline_coverage PRIVATE cm_aot)
+    # Undefined behaviour the guest's wrapping arithmetic must never turn into: reported, not fatal.
+    target_compile_options(cm_discipline_coverage PRIVATE "-fprofile-instr-generate=${CM_DISCIPLINE_PROFILE}" -fcoverage-mapping -ffp-contract=off
+        -fsanitize=signed-integer-overflow,shift,integer-divide-by-zero,float-cast-overflow)
+    target_compile_definitions(cm_discipline_coverage PRIVATE CM_DISCIPLINE_COVERAGE=1)
+    target_sources(cm-discipline-checks PRIVATE $<TARGET_OBJECTS:cm_discipline_coverage>)
+    target_compile_definitions(cm-discipline-checks PRIVATE CM_DISCIPLINE_COVERAGE=1)
+    target_link_options(cm-discipline-checks PRIVATE "-fprofile-instr-generate=${CM_DISCIPLINE_PROFILE}" -fsanitize=undefined)
+endif()

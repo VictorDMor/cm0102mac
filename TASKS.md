@@ -7,12 +7,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Generated build inputs (2026-12-13)
+## DISCIPLINE review rule (2026-12-13)
 
-- [x] Track the export, generator dependencies, route definitions, native observations and emitted C++.
-- [x] Verify freshness under the generation lock before normal and instrumented builds.
-- [x] Check clean, incremental, interrupted and corrupted runs with independent controls.
-- [x] Run the two storage CLI checks against an independent index copy with all export audits enabled.
+- [x] Separate eligibility and signed ban duration from the existing review binding.
+- [x] Exercise the portable C++23 target, boundary control and original comparison.
+- [x] Check discovery, generated inputs, production routing and the cost of the extraction.
 
 ## Equivalence reliability (2026-12-11)
 

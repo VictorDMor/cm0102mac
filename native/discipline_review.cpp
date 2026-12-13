@@ -3,18 +3,18 @@
 #include "discipline_adapter.hpp"
 #include "discipline_bans.hpp"
 #include "discipline_review_detail.hpp"
+#include "engine/discipline/review.hpp"
 
 namespace cm::aot::discipline {
 using guest::Cpu;
 using guest::Frame;
 using namespace review;
+namespace rules = cm::engine::discipline;
 
 namespace {
 // Offsets of the ban the ruling builds in its frame (the layout of a ban record, discipline_bans_detail.hpp),
 // and of the two date buffers 0x101929b0 fills.
 constexpr std::int32_t ban_at = 0x48, today_gap_at = 0x38, key_date_at = 0x40, ban_date_at = 0x4c;
-constexpr std::int16_t default_days = 0x5a, short_days = 0xb4;
-constexpr std::int32_t short_gap = 0x50;  // 0x10718130's result below this gives the longer ban
 constexpr std::uint8_t flag_counted = 0x40, flag_fresh = 0x20;  // bits of the ban's flag byte this ruling sets
 
 // The news write-up (0x106a15f0) the original asks for at each of its four sites.
@@ -80,8 +80,8 @@ std::uint32_t review_player(Cpu& c, std::uint32_t manager, std::uint32_t entry, 
 
     const auto record = people() + c.u32(entry + entry_field::person) * person_record::size;
     c.set(22, record);
-    if (c.u8(entry + entry_field::first_flag) != entry_field::ruling_case &&
-        c.u8(entry + entry_field::second_flag) != entry_field::ruling_case)
+    if (!rules::triggers_review(c.u8(entry + entry_field::first_flag)) &&
+        !rules::triggers_review(c.u8(entry + entry_field::second_flag)))
         return 0;
     const auto held_row = c.u32(manager + manager::people) + c.u32(entry + entry_field::person) * row::size;
     clear_held_bans(c, manager, entry, held_row, [&](std::int8_t slot) {
@@ -96,18 +96,19 @@ std::uint32_t review_player(Cpu& c, std::uint32_t manager, std::uint32_t entry, 
     };
     set_loop_end(r17);
 
-    // The ban: 90 days, or 180 when the gap from the person's key dates to today is short. The words the
-    // original never writes (+3 is part of the days halfword; +9..+0xb, +0x11 and +0x15..+0x17 of the flag word) stay
-    // as the stack had them, and register_ban copies the flag word whole.
+    // Both date calls see the standard duration. Only an extension overwrites it.
+    // Leave +9..+0xb, +0x11 and +0x15..+0x17 intact. register_ban copies the flag word whole.
     c.set(3, frame.at(ban_date_at));
     c.call(outside::date_construct, 0x100e887c);
     c.put8(frame.at(ban_at + ban::matches), 0xff);
-    c.put16(frame.at(ban_at + ban::days), std::uint16_t(default_days));
+    c.put16(frame.at(ban_at + ban::days), std::uint16_t(rules::ReviewBan::standard));
     c.set({{3, c.u32(record + person_manager)}, {4, frame.at(key_date_at)}, {5, frame.at(today_gap_at)}});
     c.call(outside::key_dates, 0x100e889c);
     c.set({{3, frame.at(today_gap_at)}, {4, c.u32(today)}, {5, c.u32(today + 4)}});
     c.call(outside::date_gap, 0x100e88ac);
-    if (std::int32_t(c.r(3)) < short_gap) c.put16(frame.at(ban_at + ban::days), std::uint16_t(short_days));
+    const auto duration = rules::review_ban(std::int32_t(c.r(3)));
+    if (duration != rules::ReviewBan::standard)
+        c.put16(frame.at(ban_at + ban::days), std::uint16_t(duration));
     c.put8(frame.at(ban_at + ban::served), 0);
     c.put16(frame.at(ban_at + ban::date_high), c.u16(today));
     c.put16(frame.at(ban_at + ban::date_low), c.u16(today + 2));

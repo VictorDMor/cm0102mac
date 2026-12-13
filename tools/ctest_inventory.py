@@ -14,6 +14,13 @@ BUILD = ROOT / ".local/current/build"
 DECLARATION = re.compile(r"(add_test|cm_add_sharded_test)\(NAME\s+(\w+_equivalence)\s")
 
 
+def declaration_source(native):
+    """Expand explicit project fragments in place so surrounding guards survive."""
+    source = (native / "CMakeLists.txt").read_text()
+    return re.sub(r'^[ \t]*include\(([\w/-]+\.cmake)\)[ \t]*$', lambda m: (native / m[1]).read_text(),
+                  source, flags=re.M)
+
+
 def missing_inputs(condition, cache):
     """Recognize only the project's simple, conjunctive EXISTS guards."""
     missing = []
@@ -186,7 +193,7 @@ def main():
         return 0
     cache = dict(re.findall(r"^(\w+):\w+=(.*)$", (BUILD / "CMakeCache.txt").read_text(), re.M))
     cache["CMAKE_SOURCE_DIR"] = cache["CMAKE_CURRENT_SOURCE_DIR"] = cache["CMAKE_HOME_DIRECTORY"]
-    declared = declarations((ROOT / "native/CMakeLists.txt").read_text(), cache)
+    declared = declarations(declaration_source(ROOT / "native"), cache)
     if not declared or not tests:
         raise ValueError("Empty equivalence declarations or CTest listing")
     rows = inventory(declared, tests, blocked)

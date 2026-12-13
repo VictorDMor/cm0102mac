@@ -36,12 +36,16 @@ default_targets() {
     done
 }
 
-# New targets and tests in CMakeLists.txt are unknown until CMake reconfigures.
+# New targets and tests in the project and rules fragments need reconfiguration.
 # CMake leaves the Makefile untouched when its content is unchanged.
 reconfigure() {
-    if [[ "$root/native/CMakeLists.txt" -nt "$build/Makefile" ]]; then
-        cmake "$build" >/dev/null && touch "$build/Makefile"
-    fi
+    local input
+    for input in "$root/native/CMakeLists.txt" "$root/native/"*.cmake "$root/native/engine/"*/CMakeLists.txt; do
+        if [[ "$input" -nt "$build/Makefile" ]]; then
+            cmake "$build" >/dev/null && touch "$build/Makefile"
+            return
+        fi
+    done
 }
 
 # Profile-guided optimisation. `build` uses $pgo_dir/cm.profdata when `pgo` finished writing it and the marker
