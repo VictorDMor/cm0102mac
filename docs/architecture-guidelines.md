@@ -12,8 +12,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 
 **First engineering change** — The [route registry](../tools/production_routes.toml)
 now reconciles seven generated match-event starts and six native Croatian Cup
-starts. The other families still rely on registration as an estimate. Next,
-classify missing tests before using their counts to select reconstruction work.
+starts. The other families still rely on registration as an estimate. Use
+`tools/dev.sh equivalence` to check test availability before selecting work.
 
 ## 1. Measure what actually runs
 
@@ -244,18 +244,44 @@ digest and byte count. It cannot replace a strict check of individual inputs.
 ### Count tests at each stage
 
 Track declared, registered, enabled, runnable, executed and passed separately.
-On 13 December, 22 of 177 literal `*_equivalence` names declared through
-`add_test` or `cm_add_sharded_test` were absent by exact name from the local
-CTest listing. This is a configuration-specific discrepancy. Reconcile optional
-inputs, aliases, shards and disabled tests before calling a test lost. Start
-with `match_eng_equivalence` and `match_man_equivalence`. Give each missing
-fixture a reproducible setup or an explicit unavailable status. Fail a required
-selection that runs zero cases. A shard total requires every expected shard.
+Run `tools/dev.sh equivalence` for the current build or add `--json` for
+per-name reasons. The inventory counts literal `*_equivalence` names once
+across conditional branches. It lists additional registered names separately.
+It recognizes simple one-line `EXISTS` guards joined with `AND`. Unexplained
+absences remain unresolved. The headless preflight checks commands, visible
+file arguments and fixture dependencies. Only execution can validate the data.
+
+On 13 December the local build registered and enabled 155 of 177 literal
+names. All five sharded groups had their aggregate and twelve shards. The 27
+additional names came from two match-engine and 25 transfer-manager loop
+iterations. The 22 absent names had the following unavailable inputs.
+
+| Required input under `CM_BENCHMARK_DIR` unless stated | Absent names |
+| --- | ---: |
+| `world/season-day/initial.snapshot` alone | 13 |
+| Season day and `match/2262` (MATCH_MAN and INJURY) | 2 |
+| `match/2262` alone (MATCH_ENG) | 1 |
+| `ui/save-info/initial.snapshot` | 4 |
+| `ui/contract-offer/initial.snapshot` | 1 |
+| Unset `CM_MATCH_ENGINE_SNAPSHOT` cache entry for the initialized live engine | 1 |
+
+A match capture requires both `initial.snapshot` and its own `match.txt`.
+If the original private inputs are restored, reconfigure with
+`cmake .local/current/build` and check availability again. Keep a substitute
+capture separate until its state and coverage are established.
+
+Use `tools/dev.sh equivalence --run match_eng_equivalence match_man_equivalence`
+when both results are required. An unavailable name blocks the entire selection.
+The command checks fresh CTest results for each requested name, including setup
+and every shard. A missing or skipped part cannot count as a complete run.
+Execution counts cover only the current invocation. Ordinary `tools/dev.sh test`
+also fails a selection matching zero tests.
 
 Run only the checks relevant to the change, from the repository root.
 The first group exercises synthetic cases and inspects registration.
 
 ```sh
+python3 tools/test_ctest_inventory.py
 python3 tools/test_game_inventory.py
 python3 tools/test_whole_game_equivalence.py
 python3 tools/test_replay_sweep.py

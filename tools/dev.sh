@@ -4,6 +4,7 @@
 #   generate   regenerate C++ from the export; rewrites only pages that changed
 #   build      incremental build of the app and every test binary already built
 #   test       run every test that can run headless here, or pass ctest arguments
+#   equivalence  list checker availability, or --run NAME... to require complete results
 #   install    install the built app; game data and saves are preserved
 #   pgo        refresh the profile-guided optimisation profile (instrumented build, training runs, merge,
 #              normal build); steps: select, instrument, train, merge, use, status, clear (see docs/native-build-storage.md)
@@ -41,33 +42,6 @@ reconfigure() {
     if [[ "$root/native/CMakeLists.txt" -nt "$build/Makefile" ]]; then
         cmake "$build" >/dev/null && touch "$build/Makefile"
     fi
-}
-
-# Tests whose binary and absolute-path inputs exist, and whose fixture setup
-# tests are runnable too (ctest adds those to any selection), as a regex.
-runnable_tests() {
-    ctest --test-dir "$build" --show-only=json-v1 2>/dev/null | python3 -I -c '
-import json, os, re, sys
-# A sharded run writes the records of its shards under the build tree (cm_add_sharded_test): they need not exist yet.
-records = os.path.realpath(sys.argv[1]) + os.sep
-tests = json.load(sys.stdin)["tests"]
-def prop(test, name):
-    return next((p["value"] for p in test.get("properties", []) if p["name"] == name), [])
-setup = {}
-for test in tests:
-    for fixture in prop(test, "FIXTURES_SETUP"): setup.setdefault(fixture, []).append(test["name"])
-# Tests that start an app bundle show it on screen; run those with -R.
-runnable = {t["name"] for t in tests if t.get("command") and
-            all(os.path.exists(arg) for arg in t["command"] if arg.startswith("/") and not os.path.realpath(arg).startswith(records)) and
-            not any(".app/" in arg for arg in t["command"])}
-changed = True
-while changed:
-    changed = False
-    for test in tests:
-        if test["name"] in runnable and any(not set(setup.get(f, [])) <= runnable for f in prop(test, "FIXTURES_REQUIRED")):
-            runnable.discard(test["name"]); changed = True
-print(f"Running {len(runnable)} of {len(tests)} tests; the rest lack a built binary or input files, or open an app.", file=sys.stderr)
-print("^(" + "|".join(re.escape(n) for n in sorted(runnable)) + ")$")' "$build/shards"
 }
 
 # Profile-guided optimisation. `build` uses $pgo_dir/cm.profdata when `pgo` finished writing it and the marker
@@ -221,16 +195,23 @@ build)
 pgo)
     pgo_command "$@"
     ;;
+equivalence)
+    reconfigure
+    python3 -I "$root/tools/ctest_inventory.py" "$@"
+    ;;
 test)
     reconfigure
-    if [[ $# -eq 0 ]]; then set -- -R "$(runnable_tests)"; fi
+    if [[ $# -eq 0 ]]; then
+        selection="$(python3 -I "$root/tools/ctest_inventory.py" --runnable)"
+        set -- -R "$selection"
+    fi
     # The memory a sharded checker run may hold at once (cm_add_sharded_test: each shard takes 3 half-gigabyte slots,
     # about what one checker process holds). 12 shards at once ran a 24 GB machine out of memory (2026-12-11), so the
     # default is about a third of the RAM; CM_TEST_MEMORY_GB overrides it.
     memory_gb="${CM_TEST_MEMORY_GB:-$(( $(sysctl -n hw.memsize) / 1073741824 / 3 ))}"
     resources="$build/ctest-resources.json"
     printf '{"version":{"major":1,"minor":0},"local":[{"memory":[{"id":"0","slots":%d}]}]}\n' $(( memory_gb * 2 )) > "$resources"
-    ctest --test-dir "$build" -j "$jobs" --resource-spec-file "$resources" --output-on-failure "$@"
+    ctest --test-dir "$build" -j "$jobs" --resource-spec-file "$resources" --output-on-failure --no-tests=error "$@"
     ;;
 install)
     if [[ "$(cache_value CM_PGO_GENERATE)" == ON ]]; then
@@ -240,7 +221,7 @@ install)
     python3 "$root/tools/install_native.py" "$@"
     ;;
 *)
-    sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

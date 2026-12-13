@@ -7,12 +7,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Production route inventory (2026-12-13)
+## Equivalence test selection (2026-12-13)
 
-- [x] Reproduce the seven disabled match-event registrations and six missing Croatian Cup routes.
-- [x] Resolve production selection, build sources and inventory from the audited registry.
-- [x] Compare emitted code and dispatch with independent checks, including a wrong route.
-- [ ] Classify missing CTest registrations, starting with match_eng_equivalence and match_man_equivalence.
+- [x] Account for the 22 missing literal equivalence names, including MATCH_ENG and MATCH_MAN.
+- [x] Check both files in the match fixture and honor the configured benchmark root.
+- [x] Report registration, availability and completion separately. Reject empty and incomplete required runs.
 - [ ] Repair the synthetic export in test_generation_storage.py. Both CLI cases stop at the list-search
   index audit on 3f4aedd5 as well as with the route registry. Keep the real export audits intact.
 
