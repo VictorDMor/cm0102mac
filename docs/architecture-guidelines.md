@@ -1,0 +1,299 @@
+# ReCM architecture guidelines
+
+**Goal** — Make a football rule understandable, changeable and testable without
+booting the PowerPC runtime, while retaining the original Mac program as an
+executable reference.
+
+Use this guide when choosing a reconstruction block, introducing a native type,
+changing dispatch, or reviewing a refactor. Apply it to the boundary being
+changed. Existing code can migrate one tested caller at a time. The fidelity
+and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
+[cpp-rewrites.md](cpp-rewrites.md) still govern acceptance.
+
+**First engineering change** — Reconcile the production routes for match events
+and the Croatian Cup in the inventory. This is a small, measurable way to fix
+both directions of a reporting error before using the report to pick work.
+
+## 1. Measure what actually runs
+
+The 11 December 2026 review found that an entry can have a C++ implementation
+while production still executes generated instructions. The reverse also occurs.
+A fresh run of [game_inventory.py](../tools/game_inventory.py) on 13 December
+using the local export and generated metadata reproduced these counts.
+
+| Question | Snapshot | What the number establishes |
+| --- | ---: | --- |
+| How many routine starts have a registered C++ owner? | 3,837 / 7,742 (49.6%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,905 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,158 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 72 / 95 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 91 / 390 | Delivery status under the workbook's own module definitions |
+
+The graph reports 14 generated routines below `MATCH_ENG`, 18 below `MATCH_PL`,
+51 below `MANAGER_MANAGER` and 82 below `DISCIPLINE`. These sets can overlap.
+Typed calls can bypass old edges, and unresolved indirect calls can hide others.
+Do not sum the counts or infer the fraction of a match spent in generated code.
+Record the export, generation inputs and build used for each new measurement.
+
+### Classify the implementation and the route separately
+
+| Implementation | How to recognize it | Next useful change |
+| --- | --- | --- |
+| Generated AOT | The recompiler emits the executable body from the original instructions. | Establish the contract and an independent comparison. |
+| Semantic C++ retaining the PPC image | Handwritten code reconstructs guest registers, stack operations or instruction sequences, often through a builder. | Name the decisions and isolate the effects that callers observe. |
+| Native-first C++ | Ordinary control flow and typed helpers express the algorithm, but it still reads guest memory or invokes guest callees. | Extract one decision or data contract and migrate a real caller. |
+| Architecture-independent C++ | A standalone test can compile and exercise the rule without the guest runtime, generated pages, macOS or a save image. | Reuse the same rule from other callers and retire redundant implementations. |
+
+Classify at function or decision level. A portable rule inside a guest-bound
+routine does not promote the whole module. For each changed entry, record the
+default route, any conditions that cause a decline or fallback, the reference
+route, and the paths observed by tests. Keep unobserved paths **unknown**.
+Report a module as independent only when its domain code and required callees
+pass the standalone test and its production callers actually use that code.
+
+## 2. Put football decisions behind typed interfaces
+
+**Rules** decide what happens. **Bindings** translate between those decisions
+and the legacy program. A binding can call a rule. A rule cannot include a
+binding, read an address or choose a platform service.
+
+| Responsibility | Proposed home | Allowed dependencies |
+| --- | --- | --- |
+| Domain values, match decisions, competition and staff rules | `native/engine/<domain>/` | Standard C++23, domain types, explicit inputs and narrow service contracts |
+| Guest layouts, ABI, dispatch, original bodies and save codecs | `native/compat/` | Engine interfaces, guest runtime and generated entry points |
+| Files, windows, event loop and native services | `native/platform/macos/` | macOS APIs and service contracts |
+| Presentation, layout and user commands | `native/ui/` | Read models and command interfaces |
+| Comparison runners, controlled fixtures and negative controls | `tests/<domain>/` | Public rule interfaces and the adapters being tested |
+| Entry declarations, validation and page emission | `tools/recompiler/` | Export data, audited metadata and build inputs |
+
+These are target locations. Establish the dependency boundary before moving
+files. Keep existing command paths stable. The application wires the layers
+together. A gameplay rule should have one implementation regardless of whether
+the caller is a generated page, a typed C++ caller, a screen or a test.
+
+### Worked example — a disciplinary ban
+
+[discipline_review.cpp](../native/discipline_review.cpp) prepares a 90-day ban
+before calling the date-gap routine. If the signed result is below 80, it
+overwrites the duration with 180 days. A proposed portable predicate is small.
+
+```cpp
+constexpr bool requires_extended_ban(std::int32_t date_gap) noexcept {
+    return date_gap < 80;
+}
+```
+
+Test the predicate at −1, 79, 80 and 81. In the binding, retain the initial
+90-day write, call the date routine at the original point, then apply the
+conditional overwrite. Delaying both writes until the result arrives changes
+what a callback or a fault can observe. Keep ban registration, news and random
+draws in their established order. Compare the binding on both branches and
+deliberately change the boundary to `<=` in a test double to prove detection.
+
+This is a design example. Extract the predicate with the surrounding decision
+when working on this block. A separate library per comparison adds no useful
+boundary.
+
+### Data ownership and persistence
+
+- Give each record layout one owner. Reuse a checked view for repeated fields
+  such as those in [match_eng_fields.hpp](../native/match_eng_fields.hpp).
+  Convert signedness, byte order, sentinel values and units there. Distinguish
+  a person ID, a club ID, a guest address and a host pointer in public APIs.
+- Keep guest memory authoritative while legacy callers can mutate the record.
+  Start with a scoped view or immutable inputs. After a callback that may
+  mutate them, reread the affected fields. Avoid a second writable copy.
+- Before transferring ownership to a native record, list every reader, writer,
+  alias, callback and serializer. Prove when data crosses the boundary, how
+  partial failure behaves and which bytes survive a round trip. Compare actual
+  serialized bytes, sizes, ordering and observable padding. Never dump a host
+  struct into a legacy save.
+- Separate database edition, simulated season and rules already materialized in
+  a career. Resolve the applicable profile at setup or rollover. Preserve the
+  active season on load. Follow the [season rules plan](season-competition-rules-plan.md)
+  for optional historical changes. Reuse the [Croatian Cup profile](../native/croatia_cup_profile.hpp)
+  for shared round mechanics. Its [binding](../native/croatia_cup.cpp) owns
+  the different failure values expected by construction and rollover.
+
+### Play, reference and performance
+
+Keep verified historical behavior independently selectable for comparisons.
+Put approved gameplay changes behind an explicit policy at the decision point.
+Test the historical and intended outcomes separately. Obtain Victor's approval
+before changing simulation results or RNG order. UI and debug commands must go
+through the responsible game operation so they preserve its invariants.
+
+Keep candidate scoring parallel. Define who owns every mutable input and when
+workers publish results. Preserve ordering and tie breaks wherever they affect
+the result. Keep the original order available to the reference runs. Exercise
+the parallel path independently, including worker failure. A serial replay alone
+cannot establish thread safety.
+
+For a cache, document the key, its lifetime, invalidation and skipped side
+effects. [RatingCacheScope](../native/match_man_rating_c_cache.hpp) bounds reuse
+to a single setup and excludes ratings that consumed RNG. Its approved stack
+exception applies only there. Measure at least five alternating baseline and
+candidate pairs on identical inputs. Report the median and spread for the hot
+operation and the wait the player experiences. Retain only reproducible gains.
+
+## 3. Make the build and the inventory agree
+
+### Pilot a declarative route registry
+
+Today [compile_recomp.py](../tools/compile_recomp.py) gives `generate_page`
+150 separate hook parameters. [game_inventory.py](../tools/game_inventory.py)
+reads `semanticReplacements`, which cannot express every production decision.
+Use these two regression cases before changing the format.
+
+| Case | Current discrepancy | Acceptance example |
+| --- | --- | --- |
+| `MATCH_EVENTS.CPP` | Seven starts are attributed to `match_event`. Production disables those hooks through `GENERATED_FASTER_FAMILIES`. | Report a C++ implementation and a generated production route for those seven starts. |
+| `cro_cup.cpp` | All six starts appear unowned. The generator emits six direct calls to `croatia_cup::dispatch`. | Identify all six C++ routes, including the indirect callers listed in the [audit](../tools/croatian_cup_audit.py). |
+
+Introduce a versioned TOML registry for these two families first. Each entry
+needs a stable identity, audited entry set, implementation family, production
+selection, fallback conditions, reference mechanism, build sources and checker.
+Refer to existing audited sets by name. Keep algorithms and audit code in their
+own modules. Keep competition content in its existing rules files.
+
+1. Validate duplicate owners, unknown entries, missing symbols and ambiguous
+   takeovers before emission. Make any precedence rule explicit.
+2. Generate a resolved route manifest, CMake source lists and inventory input
+   from one declaration. Keep the existing metadata available during migration.
+3. Compare declarations with emitted code and observed dispatch independently.
+   A test that reads the same declaration twice cannot detect a broken emitter.
+   Cover direct, same-page, indirect, callback and fallback paths where present.
+4. Switch one family at a time. For the metadata-only pilot, require unchanged
+   executable routes, corrected classifications for all 13 starts and a failing
+   test for a deliberately incorrect route. Delete duplicate lists only after
+   agreement. Roll back the consumer if the two sources disagree.
+
+### Make incremental builds reproducible
+
+[dev.sh](../tools/dev.sh) serializes generation and builds. The lock prevents
+concurrent writes but does not prove freshness. Until the following check exists,
+run `tools/dev.sh generate` after changing generator inputs, entry audits or
+host-observed PCs. Review the changed pages before the focused build.
+
+- Fingerprint the export, generator and imported helpers, audited definitions,
+  registry, flags and host observation inputs. Publish a manifest only after a
+  successful generation. Reject missing, stale or partially written outputs.
+- On build, verify that manifest under the existing lock. Regenerate stale
+  outputs or stop with the exact recovery command. Preserve unchanged files.
+- Test a clean build, a second build with no changes, a hook edit, a watched-PC
+  edit and an interrupted generation. An unrelated UI edit should leave the
+  generated pages untouched. Compare the affected output with clean generation.
+
+### Split dependencies before directories
+
+Start with one typed rules target and one binding linked into the existing
+`cm_aot` target. Move its test declarations into a domain CMake fragment.
+Keep shared runtime headers small. Extract a macOS service from
+[platform.cpp](../native/platform.cpp) only with its callers and regression test.
+
+Before moving a source, audit the flat directory scans in
+[host_observed.py](../tools/host_observed.py), the generator,
+[replay_sweep.py](../tools/replay_sweep.py) and
+[whole_game_equivalence.py](../tools/whole_game_equivalence.py). Compare the
+discovered sources, watched PCs, original switches and registered tests before
+and after. Include a nested-file fixture and exclude vendor, generated and test
+code from production discovery. A disappearing switch can make a comparison
+pass by silently testing less code.
+
+## 4. Make verification failures visible
+
+The December fixes added child-exit checks, completed-replay requirements and
+file-write comparisons. Preserve those controls whenever a runner changes.
+The historical strict save/load recording still stops at `FSMakeFSSpec` on
+both paths, as recorded in [TASKS.md](../TASKS.md). Keep that limitation visible.
+
+| Observation | Verdict | Required response |
+| --- | --- | --- |
+| Both runs complete, exercise the intended route and agree on the contract | Pass for the covered case | Record the route, inputs and limits. |
+| A deliberate mutation produces the expected mismatch | Valid negative control | Verify both runs completed and the intended field or effect changed. |
+| Crash, timeout, unexpected child exit, truncated output or missing digest | Incomplete comparison | Fail the required check and identify the side. Never count a crash as detection. |
+| Reference cannot finish a recording | Stale or unsupported recording | Preserve it for investigation. Use a valid fixture for the claim. |
+| No calls, same instruction count alone, missing fixture or omitted test | Coverage unproven | Prove routing through instrumentation or a controlled fixture. |
+| Completed runs disagree | Divergence | Find the first differing read, effect or decision before changing code. |
+
+A modeled guest fault can be a valid expected outcome. The harness must finish
+and compare the fault and observable effects up to that point. A host crash
+does not meet that condition.
+
+For reconstruction, compare original and replacement from identical input
+states. Preserve the ABI, callbacks, imports, RNG draws and applicable stack
+and floating-point contracts. Keep the full stack image on watched-match-only
+paths pending evidence. Exercise a mixed route and the normal production route.
+A relaxed replay compares import order during execution. Check its import
+digest, state outside the stacks and, when a transcript exists, file-write
+digest and byte count. It cannot replace a strict check of individual inputs.
+
+### Count tests at each stage
+
+Track declared, registered, enabled, runnable, executed and passed separately.
+On 13 December, 22 of 177 literal `*_equivalence` names declared through
+`add_test` or `cm_add_sharded_test` were absent by exact name from the local
+CTest listing. This is a configuration-specific discrepancy. Reconcile optional
+inputs, aliases, shards and disabled tests before calling a test lost. Start
+with `match_eng_equivalence` and `match_man_equivalence`. Give each missing
+fixture a reproducible setup or an explicit unavailable status. Fail a required
+selection that runs zero cases. A shard total requires every expected shard.
+
+Run only the checks relevant to the change, from the repository root.
+The first group exercises synthetic cases and inspects registration.
+
+```sh
+python3 tools/test_game_inventory.py
+python3 tools/test_whole_game_equivalence.py
+python3 tools/test_replay_sweep.py
+ctest --test-dir .local/current/build --show-only=json-v1
+```
+
+For runner changes, build the child checker and run its focused controls.
+For an inventory comparison, supply the current export and generated metadata
+through the project's usual local paths.
+
+```sh
+tools/dev.sh build cm-routine-child-checks
+tools/dev.sh test --no-tests=error -R '^(routine_child_exits|whole_game_controls|replay_sweep)$'
+python3 tools/game_inventory.py --out .local/inventory-review
+```
+
+For simulation changes, add the affected family checker and relevant existing
+replay pairs. Run the whole-game comparison when the change crosses subsystems
+and the reference week covers the behavior. Keep private inputs and generated
+artifacts under `.local/`. Gameplay QA and new full-season runs remain Victor's.
+
+## 5. Choose the next block
+
+Correctness failures take priority. Respect an explicitly requested module and
+the dependency order in [CLAUDE.md](../CLAUDE.md). For equally eligible work,
+score each factor from 0 to 5 and multiply by its weight. Record unknowns as a
+range and measure the uncertainty if it changes the choice.
+
+| Factor | Weight | Evidence for a high score |
+| --- | ---: | --- |
+| Player-visible time | 30% | A measured share of Continue, holiday processing, match setup or another recurring wait |
+| Removal of PPC dependencies | 25% | Removes the last generated edge or a common dependency for several callers |
+| Native data ownership | 20% | Enables one typed record to replace repeated guest layout access |
+| Reuse | 15% | Several identified callers can use the same decision or contract |
+| Implementation cost | 10% | Small, well-bounded change with ready fixtures and a cheap rollback |
+
+A low-cost block scores **high** on cost. For example, scores of 4, 5, 3, 4
+and 2 give **3.85 / 5**. This is a planning aid. Keep elapsed time, dependency
+counts, standalone rules and verified coverage as separate outcomes.
+
+| Priority | First deliverable | Exit condition |
+| --- | --- | --- |
+| P0 — Trust the checks | Keep the repaired runner controls and DISCIPLINE comparisons green. Isolate the strict save/load gap. | Every required result has completed evidence. The unverified recording remains explicitly open until resolved. |
+| P1 — Trust the inputs | Reconcile the 13 routes, classify missing tests, pilot the registry and check build freshness. | Wrong routes, missing required checks and stale generated pages each fail a focused test. |
+| P2 — Extract one domain boundary | Isolate a rule such as ban duration, migrate a real caller and separate its build target. | Standalone rule tests, binding equivalence, preserved discovery and a measured cost establish the pattern for the next block. |
+
+### Review checklist
+
+- [ ] Name the decision, production caller, current owner and dependency removed.
+- [ ] Identify the authoritative data, callbacks, serialization and failure behavior.
+- [ ] Show the reference route, production route and a negative control that fails for the right reason.
+- [ ] List any unobserved paths, missing inputs and deliberate gameplay differences.
+- [ ] For a speed claim, include paired timings and the effect on the player's wait.
+- [ ] State how to revert the change without migrating or discarding a career.
