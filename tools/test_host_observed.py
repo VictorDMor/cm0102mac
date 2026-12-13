@@ -15,6 +15,7 @@ import font_cpp_audit
 import font_engine_audit
 import graph_carbon_audit
 import host_observed
+from native_sources import source_files
 
 ROOT = Path(__file__).resolve().parent.parent
 EXPORT = ROOT / '.local/current/export'
@@ -139,8 +140,8 @@ class HostObservedTests(unittest.TestCase):
         # renderer, calls it with c.call, so the page runs the observation; only the owner hook (after the page's point) names the typed function.
         import re
         native = ROOT / 'native'
-        typed = sorted(p.name for p in native.glob('*') if p.suffix in ('.cpp', '.hpp', '.inc') and 'checks' not in p.name
-                       and re.search(r'\bnew_scan_converter\s*\(', p.read_text(errors='replace')))
+        typed = sorted(p.relative_to(native).as_posix() for p in source_files(native)
+                       if re.search(r'\bnew_scan_converter\s*\(', p.read_text(errors='replace')))
         self.assertEqual(typed, ['font_engine.hpp', 'font_engine_routines_t2ksc.inc', 'font_engine_t2ksc.cpp'])
         core = (native / 'font_engine_t2k_core.cpp').read_text()
         self.assertEqual(len(re.findall(r'c\.call\(scan_new,', core)), 1)

@@ -247,14 +247,24 @@ the fragment explicitly so the equivalence inventory retains its guards.
 Keep shared runtime headers small. Extract a macOS service from
 [platform.cpp](../native/platform.cpp) only with its callers and regression test.
 
-Before moving a source, audit the flat directory scans in
-[host_observed.py](../tools/host_observed.py), the generator,
-[replay_sweep.py](../tools/replay_sweep.py) and
-[whole_game_equivalence.py](../tools/whole_game_equivalence.py). Compare the
-discovered sources, watched PCs, original switches and registered tests before
-and after. Include a nested-file fixture and exclude vendor, generated and test
-code from production discovery. A disappearing switch can make a comparison
-pass by silently testing less code.
+[Source discovery](../tools/native_sources.py) walks the native tree for the
+generator, host audit and both replay tools. Use a test directory or a
+`_checks` suffix for new diagnostics. Football fixture lists are production
+code. Preserve the host classification of drawing, debugger and platform
+sources when moving them. Compare the discovered sources, watched PCs,
+original switches and registered tests before and after each move. Test
+nested paths and exclude vendor, generated and test code from production.
+
+The replay tools discover literal `getenv("CM_…_ORIGINAL")` reads and the
+application's [per-state selectors](../native/compat/replay/original_routes.cpp).
+Use `original_requested` there for `CM_AOT_*_ORIGINAL`. The replay applies them
+on every clone and reports their names. The runners reject a missing, extra or
+duplicate state selection, including a binary built before the selector was
+wired in. Only the recording app forces Date and RNG for a season reference.
+The two Croatian Cup reference switches belong to the checker alone.
+Selection establishes configuration. Use the specific checker or a trace
+to prove execution. The whole-game scan lists equal instruction counts
+separately for that reason.
 
 ## 4. Make verification failures visible
 

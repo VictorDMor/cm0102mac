@@ -19,6 +19,19 @@ class WholeGameControls(unittest.TestCase):
         self.capture = Path(directory.name)
         (self.capture / "capture.txt").touch()
 
+    def test_state_selection_is_independent_of_the_digests(self):
+        switch = "CM_AOT_DATE_ORIGINAL"
+        route = f"original state route: {switch}\n"
+        normal = FINAL + "relaxed import digest: abcd\nstate digest outside the stacks: 1234\n"
+        for on, report, valid in (([switch], route, True), ([], "", True), ([switch], "", False),
+                                  ([], route, False), ([switch], route * 2, False),
+                                  ([switch], route.replace("DATE", "RNG"), False)):
+            completed = subprocess.CompletedProcess([], 0, normal, report)
+            with self.subTest(on=on, report=report), patch.object(subprocess, "run", return_value=completed):
+                result = whole.run("fake", self.capture, on, 10)
+                self.assertEqual(result.status == "ok", valid)
+                self.assertEqual(whole.same(result, result), valid)
+
     def verdict(self, mode, control):
         screen = "CM_NEWS_SCREENS_ORIGINAL"
         normal = FINAL + "relaxed import digest: abcd\nstate digest outside the stacks: 1234\n"
@@ -40,6 +53,8 @@ class WholeGameControls(unittest.TestCase):
     def test_incomplete_control(self):
         for mode in ("check", "scan"):
             for control in (subprocess.TimeoutExpired("replay", 1), (-11, ""), (0, ""),
+                            (0, FINAL * 2 + "relaxed import digest: 3333\nstate digest outside the stacks: 4321\n"),
+                            (0, FINAL + "relaxed import digest: abcd\nrelaxed import digest: 1234\nstate digest outside the stacks: 4321\n"),
                             (0, FINAL + "relaxed import digest: 3333\n"),
                             (0, "relaxed import digest: 3333\nstate digest outside the stacks: 1234\n"),
                             (0, FINAL + "relaxed import digest: invalid\nstate digest outside the stacks: 1234\n"),

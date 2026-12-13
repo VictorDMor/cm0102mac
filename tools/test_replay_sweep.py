@@ -133,6 +133,39 @@ class ReplaySweepTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("5 and 4 instructions", output)
 
+    def test_a_state_switch_must_be_reported_once_on_the_original_only(self):
+        switch = "CM_AOT_RNG_ORIGINAL"
+        selected = f"original state route: {switch}\n"
+        other = "original state route: CM_AOT_DATE_ORIGINAL\n"
+        capture = self.capture("c", "pass", "pass")
+        for reports, expected in (((selected, "", ""), "MATCH"), (("", "", ""), "DIFFERS"),
+                                  ((other, "", ""), "DIFFERS"), ((selected * 2, "", ""), "DIFFERS"),
+                                  ((selected, other, ""), "DIFFERS"), ((selected, "", selected), "DIFFERS")):
+            runs = [(0, report + f'{{"run":0,"instructions":{count},"nativeCalls":7}}')
+                    for report, count in zip(reports, (5, 4, 4))]
+            with self.subTest(reports=reports), mock.patch.object(replay_sweep, "replay", side_effect=runs) as replay, \
+                 mock.patch.dict(os.environ, {"CM_FAKE_ORIGINAL": "1", switch: "1"}):
+                verdict, note = replay_sweep.pair(self.binary, capture, switch, 10)
+                self.assertEqual(verdict, expected, note)
+                for i, call in enumerate(replay.call_args_list):
+                    env = call.kwargs["environment"] if "environment" in call.kwargs else call.args[3]
+                    self.assertNotIn("CM_FAKE_ORIGINAL", env)
+                    self.assertEqual(switch in env, i == 0)
+
+    def test_strict_pair_also_requires_complete_matching_writes_with_a_transcript(self):
+        capture = self.capture("c", "pass", "pass")
+        (capture / "imports.gz").touch()
+        good = "written digest: ab over 42 bytes\n"
+        wrong = "written digest: ab over 43 bytes\n"
+        for writes, expected in (((good, good, good), "MATCH"), (("", good, good), "STALE"),
+                                 ((good, wrong, good), "DIFFERS"), ((good, good, ""), "DIFFERS"),
+                                 ((good, good, good + wrong), "DIFFERS")):
+            runs = [(0, report + f'{{"run":0,"instructions":{count},"nativeCalls":7}}')
+                    for report, count in zip(writes, (5, 4, 4))]
+            with self.subTest(writes=writes), mock.patch.object(replay_sweep, "replay", side_effect=runs):
+                verdict, note = replay_sweep.pair(self.binary, capture, "CM_FAKE_ORIGINAL", 10)
+                self.assertEqual(verdict, expected, note)
+
     def test_census_lists_only_entries_reached_and_says_when_it_cannot_tell(self):
         entries = self.root / "entries"
         entries.write_text("0x100\n0x200\n")
@@ -150,6 +183,9 @@ class ReplaySweepTests(unittest.TestCase):
         entries.write_text("0x100\n")
         self.assertEqual(self.sweep("census", str(entries), "--captures", str(self.capture("h", "pass", "hang")))[0], 1)
         self.assertEqual(self.sweep("census", str(entries), "--captures", str(self.capture("d", "pass", "diverge")))[0], 1)
+        status, output = self.sweep("census", str(entries), "--captures", str(self.capture("s", "pass", "silent")))
+        self.assertEqual(status, 1)
+        self.assertIn("missing or invalid final line; entries unknown", output)
 
     def test_captures_finds_nested_ones_and_needs_a_capture_file(self):
         root = self.root / "project"

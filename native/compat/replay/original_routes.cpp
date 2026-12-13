@@ -1,0 +1,48 @@
+#include "compat/replay/original_routes.hpp"
+#include "aot_runtime.hpp"
+#include "engine_initialization_adapter.hpp"
+#include "utility_object_adapter.hpp"
+#include "tree_mutation_adapter.hpp"
+#include "aggregate_object_adapter.hpp"
+#include "record_group_adapter.hpp"
+#include "record_query_adapter.hpp"
+#include "record_history_adapter.hpp"
+#include "match_engine_adapter.hpp"
+#include <cstdlib>
+#include <ostream>
+
+namespace cm::aot {
+void select_original_routes(State& state, bool recording, std::ostream* report) {
+    const auto original_requested = [report](const char* name) {
+        if (!std::getenv(name)) return false;
+        if (report) *report << "original state route: " << name << '\n';
+        return true;
+    };
+    state.calendar_original = recording || original_requested("CM_AOT_DATE_ORIGINAL");
+    state.rng_original = recording || original_requested("CM_AOT_RNG_ORIGINAL");
+    state.string_original = original_requested("CM_AOT_STRING_CORE_ORIGINAL");
+    state.formatted_input_original = original_requested("CM_AOT_FORMATTED_INPUT_ORIGINAL");
+    state.formatted_output_original = original_requested("CM_AOT_FORMATTED_OUTPUT_ORIGINAL");
+    state.character_conversion_original = original_requested("CM_AOT_CHARACTER_CONVERSION_ORIGINAL");
+    state.floating_input_original = original_requested("CM_AOT_FLOATING_INPUT_ORIGINAL");
+    state.allocator_original = original_requested("CM_AOT_ALLOCATOR_ORIGINAL");
+    state.stream_buffer_original = original_requested("CM_AOT_STREAM_BUFFER_ORIGINAL");
+    state.stream_io_original = original_requested("CM_AOT_STREAM_IO_ORIGINAL");
+    state.integer_parsing_original = original_requested("CM_AOT_INTEGER_PARSING_ORIGINAL");
+    state.compiler_arithmetic_original = original_requested("CM_AOT_COMPILER_ARITHMETIC_ORIGINAL");
+    state.time_runtime_original = original_requested("CM_AOT_TIME_RUNTIME_ORIGINAL");
+    engine_initialization_diagnostics(state).original = original_requested("CM_AOT_ENGINE_INITIALIZATION_ORIGINAL");
+    record_history_diagnostics(state).original = original_requested("CM_AOT_RECORD_HISTORY_ORIGINAL");
+    match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
+    record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");
+    record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");
+    aggregate_object_diagnostics(state).original = original_requested("CM_AOT_AGGREGATE_OBJECT_ORIGINAL");
+    tree_mutation_diagnostics(state).original = original_requested("CM_AOT_TREE_MUTATION_ORIGINAL");
+    utility_object_diagnostics(state).original = original_requested("CM_AOT_UTILITY_OBJECT_ORIGINAL");
+    state.native_service_original = original_requested("CM_AOT_NATIVE_SERVICE_ORIGINAL");
+    state.import_descriptor_original = original_requested("CM_AOT_IMPORT_DESCRIPTOR_ORIGINAL");
+    state.register_context_original = original_requested("CM_AOT_REGISTER_CONTEXT_ORIGINAL");
+    state.memory_primitives_original = original_requested("CM_AOT_MEMORY_PRIMITIVES_ORIGINAL");
+    state.collection_original = original_requested("CM_AOT_COLLECTION_LOOKUP_ORIGINAL");
+}
+}

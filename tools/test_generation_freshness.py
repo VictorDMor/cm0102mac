@@ -24,7 +24,7 @@ class GenerationTests(unittest.TestCase):
         self.manifest = self.output / "compilation.json"
         for directory in (self.tools, self.native, self.export, self.output):
             directory.mkdir(parents=True)
-        for script in ("generation_freshness.py", "dev.sh"):
+        for script in ("generation_freshness.py", "native_sources.py", "dev.sh"):
             shutil.copy2(fresh.ROOT / "tools" / script, self.tools / script)
         (self.tools / "check_jump_tables.py").write_text("")
         (self.tools / "compile_recomp.py").write_text("from hooks import emit\n")
@@ -62,7 +62,7 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(original, self.manifest.read_bytes())
 
     def test_content_not_time_for_export_registry_transitive_imports_and_entries(self):
-        for path in (self.tools / "helper.py", self.tools / "production_routes.toml",
+        for path in (self.tools / "helper.py", self.tools / "native_sources.py", self.tools / "production_routes.toml",
                      self.native / "entries.inc", self.native / "match_eng_leaves.hpp",
                      self.export / "instructions.sqlite", self.export / "segment.bin"):
             with self.subTest(name=path.name):
@@ -74,6 +74,16 @@ class GenerationTests(unittest.TestCase):
                 path.write_bytes(original)
         (self.native / "more.inc").touch()
         with self.assertRaisesRegex(ValueError, "more.inc"):
+            self.verify()
+
+    def test_nested_entry_file_is_an_input_but_third_party_paths_are_not(self):
+        for directory in ("compat/vendor", "generated", "engine/third_party"):
+            path = self.native / directory
+            path.mkdir(parents=True)
+            (path / "ignored.inc").write_text("pc == 0x10000004")
+        self.verify()
+        (self.native / "engine/entries.inc").write_text("ENTRY(2)")
+        with self.assertRaisesRegex(ValueError, "engine/entries.inc"):
             self.verify()
 
     def test_native_observation_and_declining_owner_changes(self):
@@ -108,7 +118,8 @@ class GenerationTests(unittest.TestCase):
         self.files[self.page.name] = page(generator.observed_instructions(self.native))
         self.render()
         self.assertIn("s.charge(2);", self.page.read_text())
-        (self.native / "host.cpp").write_text("if (s.pc == 0x20000004) stop();")
+        (self.native / "platform/macos").mkdir(parents=True)
+        (self.native / "platform/macos/host.cpp").write_text("if (s.pc == 0x20000004) stop();")
         with self.assertRaisesRegex(ValueError, "hostPCs"):
             self.verify()
         self.files[self.page.name] = page(generator.observed_instructions(self.native))

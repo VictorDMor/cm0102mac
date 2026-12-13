@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from native_sources import literal_pcs, source_files
+
 ROOT = Path(__file__).resolve().parents[1]
 ENTRY = 0x10773710
 VERSION = 1
@@ -18,7 +20,7 @@ def counting_declines(native):
     """Families whose try_modern hook increments something before its last `return false`."""
     found = set()
     hook = re.compile(r"bool try_modern_(\w+)\(State& \w+, std::uint32_t \w+\)\s*\{")
-    for path in sorted(native.glob("*.cpp")):
+    for path in source_files(native):
         text = path.read_text(errors="replace")
         for match in hook.finditer(text):
             body = text[match.end():]
@@ -29,17 +31,9 @@ def counting_declines(native):
     return frozenset(found)
 
 
-PC_COMPARISON = re.compile(r"\bpc\s*[!=]=\s*(0x[0-9a-fA-F]{8})\b|\b(0x[0-9a-fA-F]{8})\s*[!=]=\s*[\w>.-]*\bpc\b")
-
-
 def watched_pcs(native, checks):
     """Find literal PC comparisons, optionally excluding diagnostic sources."""
-    found = set()
-    for path in sorted(native.glob("*")):
-        if path.suffix in (".cpp", ".hpp", ".mm") and (checks or not re.search(r"checks|fixture|characterization|benchmark", path.name)):
-            for match in PC_COMPARISON.finditer(path.read_text(errors="replace")):
-                found.add(int(match.group(1) or match.group(2), 16))
-    return frozenset(found)
+    return literal_pcs(source_files(native, checks=checks))
 
 
 def generator_sources(tools):
@@ -73,7 +67,7 @@ def digest(path):
 def inputs(export, root=ROOT):
     tools, native = root / "tools", root / "native"
     files = generator_sources(tools) | {tools / "production_routes.toml", native / "match_eng_leaves.hpp"}
-    files.update(native.glob("*.inc"))
+    files.update(source_files(native, checks=True, suffixes={".inc"}))
     program = json.loads((export / "program.json").read_text())
     exported = {"program.json", "instructions.sqlite"}
     exported.update(segment["file"] for segment in program["segments"] if segment.get("file"))

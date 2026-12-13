@@ -864,7 +864,7 @@ def program_quotient_free_divisions():
     path = Path(__file__).resolve().parent.parent / ".local/current/export/instructions.sqlite"
     if not path.is_file():
         return None
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
         return quotient_free_divisions(db)
 
 

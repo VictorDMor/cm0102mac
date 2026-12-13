@@ -5,7 +5,8 @@
   replay_sweep.py pair CM_X_ORIGINAL    original/C++ pair per capture
 
 A pair runs the original and the C++ with the replay's RNG and heap checks, then
-the C++ on its production path (--timing skips those checks and their observer):
+the C++ on its production path (--timing skips those checks and their observer).
+With a transcript every mode compares file writes, including the strict replay.
   MATCH     every run reaches the capture's recorded end state
   STALE     the original itself fails, so the capture proves nothing
   DIFFERS   the original passes and a C++ run does not
@@ -28,6 +29,8 @@ import re
 import subprocess
 import sys
 
+from native_sources import original_switches
+
 ROOT = Path(__file__).resolve().parent.parent
 REPLAY = ROOT / ".local/current/build/cm-world-replay"
 NATIVE = ROOT / "native"
@@ -41,8 +44,25 @@ def captures(root=ROOT):
 def require_original_variable(variable, native=None):
     """A misspelled variable would compare the C++ with itself."""
     native = native or NATIVE
-    if not any(f'"{variable}"' in path.read_text(errors="replace") for path in native.glob("*.[ch]pp")):
+    if variable not in original_switches(native):
         raise SystemExit(f"{variable} is not read anywhere in {native}")
+
+
+def replay_environment(on=()):
+    """A shell override must not silently change both sides of a comparison."""
+    environment = {name: value for name, value in os.environ.items()
+                   if not (name.startswith("CM_") and name.endswith("_ORIGINAL"))}
+    environment.update(dict.fromkeys(on, "1"))
+    return environment
+
+
+def selection_error(output, on):
+    """CM_AOT_* selections live on each State. A stale binary silently ignores them."""
+    expected = sorted(name for name in on if name.startswith("CM_AOT_"))
+    reported = sorted(re.findall(r"^original state route: (.*)$", output, re.M))
+    if expected != reported:
+        return f"wrong state routes: requested {expected}, reported {reported}"
+    return None
 
 
 def replay(binary, capture, arguments=(), environment=None, timeout=900):
@@ -63,16 +83,16 @@ def divergence(output):
 
 def counts(output):
     """(instructions, native calls) from the replay's final line; diagnostics only."""
-    for line in reversed(output.splitlines()):
-        if line.startswith('{"run"'):
-            try:
-                run = json.loads(line)
-            except json.JSONDecodeError:
-                break
-            if run.get("run") == 0 and all(type(run.get(key)) is int and run[key] >= 0
-                                            for key in ("instructions", "nativeCalls")):
-                return run["instructions"], run["nativeCalls"]
-            break
+    lines = [line for line in output.splitlines() if line.startswith('{"run"')]
+    if len(lines) != 1:
+        return None, None
+    try:
+        run = json.loads(lines[0])
+    except json.JSONDecodeError:
+        return None, None
+    if run.get("run") == 0 and all(type(run.get(key)) is int and run[key] >= 0
+                                   for key in ("run", "instructions", "nativeCalls")):
+        return run["instructions"], run["nativeCalls"]
     return None, None
 
 
@@ -82,11 +102,13 @@ def census(binary, capture, entries, timeout, relaxed=False):
         return "TIMEOUT", {}
     if status != 0:
         return f"failed: {divergence(output) or f'rc={status}'}", {}
+    if counts(output)[0] is None:
+        return "failed: missing or invalid final line", {}
     return "complete", {entry: int(calls) for entry, calls in re.findall(r"^census (0x[0-9a-f]+) (\d+)$", output, re.M)
                         if int(calls)}
 
 
-def pair_verdict(original, rewrite, production=None):
+def pair_verdict(original, rewrite, production=None, *, transcript=False):
     """The verdict and a note, from (status, output) results. Without a
     production result the original had failed or timed out."""
     (original_status, original_output), (rewrite_status, rewrite_output) = original, rewrite
@@ -103,6 +125,14 @@ def pair_verdict(original, rewrite, production=None):
     (instructions, calls), (rewrite_instructions, rewrite_calls) = counts(original_output), counts(rewrite_output)
     if instructions is None or rewrite_instructions is None or counts(production[1])[0] is None:
         return "DIFFERS", "a run printed no final line"
+    if transcript:
+        expected = relaxed_results(original_output)["written digest"]
+        if expected is None:
+            return "STALE", "the original printed no valid file write digest"
+        for name, run in (("C++", rewrite), ("C++ production", production)):
+            written = relaxed_results(run[1])["written digest"]
+            if written != expected:
+                return "DIFFERS", f"{name}: written digest {written}, original {expected}"
     if instructions == rewrite_instructions:
         return "SAME", f"{instructions} instructions on both sides"
     note = f"{instructions} and {rewrite_instructions} instructions"
@@ -114,7 +144,10 @@ RELAXED = ("--relax", "--state-digest")
 
 def relaxed_results(output):
     """What a --relax --state-digest run printed about its end, by name; absent lines are None."""
-    found = lambda pattern: (lambda match: match[1] if match else None)(re.search(pattern, output, re.M))
+    def found(pattern):
+        matches = re.findall(pattern, output, re.M)
+        return matches[0] if len(matches) == 1 else None
+
     return {"import digest": found(r"^relaxed import digest: ([0-9a-fA-F]+)$"),
             "state digest outside the stacks": found(r"^state digest outside the stacks: ([0-9a-fA-F]+)$"),
             "written digest": found(r"^written digest: ([0-9a-fA-F]+ over [0-9]+ bytes)$"),
@@ -139,7 +172,7 @@ def relaxed_verdict(original, rewrite, production=None, *, transcript=False):
 
 
 def pair(binary, capture, variable, timeout, relaxed=False):
-    rewrite_environment = {name: value for name, value in os.environ.items() if name != variable}
+    rewrite_environment = replay_environment()
     extra = RELAXED if relaxed else ()
     original = replay(binary, capture, extra, environment={**rewrite_environment, variable: "1"}, timeout=timeout)
     rewrite = replay(binary, capture, extra, environment=rewrite_environment, timeout=timeout)
@@ -147,9 +180,13 @@ def pair(binary, capture, variable, timeout, relaxed=False):
     if original[0] != 0 or rewrite[0] != 0:
         return pair_verdict(original, rewrite)
     production = replay(binary, capture, ("--timing", *extra), rewrite_environment, timeout)
+    if production[0] == 0:
+        for name, run, on in (("original", original, [variable]), ("C++", rewrite, ()), ("production", production, ())):
+            if error := selection_error(run[1], on):
+                return "DIFFERS", f"{name}: {error}"
     if relaxed:
         return relaxed_verdict(original, rewrite, production, transcript=(capture / "imports.gz").exists())
-    return pair_verdict(original, rewrite, production)
+    return pair_verdict(original, rewrite, production, transcript=(capture / "imports.gz").exists())
 
 
 def label(capture, root=ROOT):

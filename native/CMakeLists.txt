@@ -37,6 +37,7 @@ target_link_libraries(cm_snapshot_stream PRIVATE zstd::libzstd_static)
 target_compile_options(cm_snapshot_stream PRIVATE -Wall -Wextra -Werror -Wpedantic)
 target_link_libraries(cm_aot PRIVATE cm_snapshot_stream)
 target_sources(cm_aot PRIVATE vector_context.cpp)
+target_sources(cm_aot PRIVATE compat/replay/original_routes.cpp)
 target_sources(cm_aot PRIVATE database_seasons.cpp database_season_screen.cpp database_season_compatibility.cpp
     croatia_country.cpp croatia_second.cpp croatia_second_calendar.cpp croatia_super_cup.cpp
     croatia_first.cpp croatia_first_calendar.cpp croatia_first_split.cpp croatia_first_rollover.cpp
@@ -495,6 +496,11 @@ add_test(NAME ctest_inventory_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_
 add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generator_workers.py")
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)
 add_test(NAME generation_freshness COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generation_freshness.py")
+add_test(NAME native_source_discovery COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_native_sources.py")
+add_executable(cm-original-route-checks ../Tests/replay/original_routes.cpp)
+target_link_libraries(cm-original-route-checks PRIVATE cm_aot)
+target_compile_options(cm-original-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+add_test(NAME replay_original_routes COMMAND cm-original-route-checks)
 add_test(NAME replay_sweep COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_replay_sweep.py")
 add_executable(cm-import-register-checks ../Tests/replay/import_registers.cpp)
 target_include_directories(cm-import-register-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

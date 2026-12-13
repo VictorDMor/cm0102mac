@@ -28,21 +28,18 @@ import functools
 import re
 from pathlib import Path
 
+from native_sources import literal_pcs, source_files
+
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "native"
-# The same comparison compile_recomp.observed_instructions looks for.
-PC_COMPARISON = re.compile(r"\bpc\s*[!=]=\s*(0x[0-9a-fA-F]{8})\b|\b(0x[0-9a-fA-F]{8})\s*[!=]=\s*[\w>.-]*\bpc\b")
-HOST_SOURCE = re.compile(r"(native_drawing|adaptive_gui|platform).*\.(cpp|hpp|mm)$|.*debugger.*\.(cpp|hpp)$|.*\.mm$")
+HOST_SOURCE = re.compile(r"(native_drawing|adaptive_gui|platform).*|.*debugger.*|.*\.mm?$")
 
 
 def watched_by_host(native=NATIVE):
-    """Addresses the host's own sources compare the PC with."""
-    found = set()
-    for path in sorted(native.glob("*")):
-        if HOST_SOURCE.fullmatch(path.name) and not re.search(r"checks|fixture|characterization|benchmark", path.name):
-            for match in PC_COMPARISON.finditer(path.read_text(errors="replace")):
-                found.add(int(match.group(1) or match.group(2), 16))
-    return frozenset(found)
+    """Keep legacy host names and include platform and UI subtrees."""
+    return literal_pcs(path for path in source_files(native)
+                       if HOST_SOURCE.fullmatch(path.name)
+                       or path.relative_to(native).parts[0] in {"host", "platform", "ui"})
 
 
 @functools.lru_cache(maxsize=8)

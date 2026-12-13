@@ -210,6 +210,7 @@ def match_pl_hook(address):
 def main():
     import argparse
     import sqlite3
+    from contextlib import closing
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("entries", nargs="*")
     parser.add_argument("--export", type=Path, default=ROOT / ".local/current/export")
@@ -222,7 +223,7 @@ def main():
     path = args.export / "instructions.sqlite"
     if not path.is_file():
         raise FileNotFoundError(f"Private MATCH_PL export unavailable: {path}")
-    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         require_match_pl_index(db)
     wanted = {int(a, 16) for a in args.entries}
     promoted = set(MATCH_PL_ENTRIES)

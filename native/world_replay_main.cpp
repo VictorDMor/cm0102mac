@@ -108,6 +108,7 @@
 #include "match_speed.hpp"
 #include "match_turbo.hpp"
 #include "guest_profiler.hpp"
+#include "compat/replay/original_routes.hpp"
 #include "season_reference.hpp"
 #include "semantic_io_checks.hpp"
 #include "stack_audit.hpp"
@@ -535,6 +536,7 @@ int replay_main(int argc, char** argv) {
         for (unsigned run = 0; run < runs; ++run) {
             auto state = cm::semantic_io_checks::clone(*initial);
             state->budget = UINT64_MAX;
+            select_original_routes(*state, false, &std::cerr);
             // Timing measures the game's mode: hardware bounds (a stray access
             // stops the process). Checked replays keep exact bounds.
             if (timing && !stack_audit && !flip && !profile && !checker && !std::getenv("CM_AOT_EXACT_BOUNDS"))

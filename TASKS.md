@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Move the match's spatial decisions into standalone rules. Unify the two bindings for role tables.
-- [x] Check the saved words, aliases, observers and partial faults of each scan. Measure the match phase and complete replay in pairs.
-- [ ] Make the replay respect the application's original-route switches and distinguish checker-only switches.
-- [ ] Cover nested production paths in source discovery and verify the generation and test inventories.
+- [x] Make the replay respect the application's original-route switches and distinguish checker-only switches.
+- [x] Cover nested production paths in source discovery and verify the generation and test inventories.
+- [ ] Verify side tendencies on the existing play state, including the missing fixture fault and live call arguments.
+- [ ] Share the condition cost and isolate tendency weights, rating bands and team adjustments. Measure paired replays.
 
 ## Equivalence reliability (2026-12-11)
 

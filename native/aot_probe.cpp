@@ -1,3 +1,4 @@
+#include "compat/replay/original_routes.hpp"
 #include "host_additions.hpp"
 #include "rule_fixes.hpp"
 #include "match_man_rating_c_cache.hpp"
@@ -147,38 +148,11 @@ int cm::aot::run_probe(int argc, char** argv) {
             }
         }
         cm::aot::load_program(*state, argv[1]);
-        // Private reference capture must never record the semantic candidate
-        // as its own oracle. Normal apps retain the production defaults.
-        state->calendar_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_DATE_ORIGINAL") != nullptr;
-        state->rng_original = std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr || std::getenv("CM_AOT_RNG_ORIGINAL") != nullptr;
+        select_original_routes(*state, std::getenv("CM_AOT_SEASON_REFERENCE") != nullptr);
         cm::aot::initialize_rule_fixes();
         cm::aot::suspend_host_additions(cm::aot::session_reproduces_original());
         cm::aot::match_man::initialize_rating_cache();
         cm::aot::initialize_new_game_defaults();
-        state->string_original = std::getenv("CM_AOT_STRING_CORE_ORIGINAL") != nullptr;
-        state->formatted_input_original = std::getenv("CM_AOT_FORMATTED_INPUT_ORIGINAL") != nullptr;
-        state->formatted_output_original = std::getenv("CM_AOT_FORMATTED_OUTPUT_ORIGINAL") != nullptr;
-        state->character_conversion_original = std::getenv("CM_AOT_CHARACTER_CONVERSION_ORIGINAL") != nullptr;
-        state->floating_input_original = std::getenv("CM_AOT_FLOATING_INPUT_ORIGINAL") != nullptr;
-        state->allocator_original = std::getenv("CM_AOT_ALLOCATOR_ORIGINAL") != nullptr;
-        state->stream_buffer_original = std::getenv("CM_AOT_STREAM_BUFFER_ORIGINAL") != nullptr;
-        state->stream_io_original = std::getenv("CM_AOT_STREAM_IO_ORIGINAL") != nullptr;
-        state->integer_parsing_original = std::getenv("CM_AOT_INTEGER_PARSING_ORIGINAL") != nullptr;
-        state->compiler_arithmetic_original = std::getenv("CM_AOT_COMPILER_ARITHMETIC_ORIGINAL") != nullptr;
-        state->time_runtime_original = std::getenv("CM_AOT_TIME_RUNTIME_ORIGINAL") != nullptr;
-        engine_initialization_diagnostics(*state).original = std::getenv("CM_AOT_ENGINE_INITIALIZATION_ORIGINAL") != nullptr;
-        record_history_diagnostics(*state).original = std::getenv("CM_AOT_RECORD_HISTORY_ORIGINAL") != nullptr;
-        match_engine_diagnostics(*state).original = std::getenv("CM_AOT_MATCH_ENGINE_ORIGINAL") != nullptr;
-        record_query_diagnostics(*state).original = std::getenv("CM_AOT_RECORD_QUERY_ORIGINAL") != nullptr;
-        record_group_diagnostics(*state).original = std::getenv("CM_AOT_RECORD_GROUP_ORIGINAL") != nullptr;
-        aggregate_object_diagnostics(*state).original = std::getenv("CM_AOT_AGGREGATE_OBJECT_ORIGINAL") != nullptr;
-        tree_mutation_diagnostics(*state).original = std::getenv("CM_AOT_TREE_MUTATION_ORIGINAL") != nullptr;
-        utility_object_diagnostics(*state).original = std::getenv("CM_AOT_UTILITY_OBJECT_ORIGINAL") != nullptr;
-        state->native_service_original = std::getenv("CM_AOT_NATIVE_SERVICE_ORIGINAL") != nullptr;
-        state->import_descriptor_original = std::getenv("CM_AOT_IMPORT_DESCRIPTOR_ORIGINAL") != nullptr;
-        state->register_context_original = std::getenv("CM_AOT_REGISTER_CONTEXT_ORIGINAL") != nullptr;
-        state->memory_primitives_original = std::getenv("CM_AOT_MEMORY_PRIMITIVES_ORIGINAL") != nullptr;
-        state->collection_original = std::getenv("CM_AOT_COLLECTION_LOOKUP_ORIGINAL") != nullptr;
         state->rng_trace = std::getenv("CM_AOT_VALIDATION_EVENT_POINTER") != nullptr;
         if (state->rng_trace && std::getenv("CM_AOT_RNG_STORAGE_AUDIT"))
             rng_storage = cm::aot::observe_rng_storage(*state);

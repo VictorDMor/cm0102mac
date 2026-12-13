@@ -28,7 +28,8 @@ import subprocess
 import sys
 from typing import NamedTuple
 
-from replay_sweep import counts, relaxed_results
+from native_sources import original_switches
+from replay_sweep import counts, relaxed_results, replay_environment, selection_error
 
 ROOT = Path(__file__).resolve().parent.parent
 REPLAY = ROOT / ".local/current/build/cm-world-replay"
@@ -45,10 +46,7 @@ SCREEN_ONLY = {
 
 
 def switches(native=NATIVE):
-    names = set()
-    for path in native.glob("*.[ch]pp"):
-        names.update(re.findall(r'"(CM_[A-Z0-9_]*_ORIGINAL)"', path.read_text(errors="replace")))
-    return sorted(names)
+    return original_switches(native)
 
 
 class Result(NamedTuple):
@@ -57,11 +55,11 @@ class Result(NamedTuple):
     outside: str | None = None
     written: str | None = None
     note: str = ""
+    instructions: int | None = None
 
 
 def run(binary, capture, on, timeout):
-    environment = {name: value for name, value in os.environ.items() if not name.endswith("_ORIGINAL")}
-    environment.update({name: "1" for name in on})
+    environment = replay_environment(on)
     command = [str(binary), str(capture), "1", "--relax", "--state-digest"]
     try:
         result = subprocess.run(command, env=environment, capture_output=True, text=True, errors="replace", timeout=timeout)
@@ -71,14 +69,16 @@ def run(binary, capture, on, timeout):
     digests = relaxed_results(output)
     imports, outside, written = (digests[key] for key in ("import digest", "state digest outside the stacks", "written digest"))
     note = re.search(r"^First divergence: .{0,100}", output, re.M)
-    status = "ok"
+    instructions, _ = counts(output)
     if result.returncode:
         status = f"rc={result.returncode}"
-    elif counts(output)[0] is None:
+    elif instructions is None:
         status = "missing or invalid final line"
     elif not imports or not outside or ((capture / "imports.gz").exists() and not written):
         status = "missing digest"
-    return Result(status, imports, outside, written, note[0] if note else digests["end state"])
+    else:
+        status = selection_error(output, on) or "ok"
+    return Result(status, imports, outside, written, note[0] if note else digests["end state"], instructions)
 
 
 def same(a, b):
@@ -127,11 +127,17 @@ def main(argv=None):
             print(f"{label} {name}: {describe(result)}"
                   + (f" (screen only: {SCREEN_ONLY[name]})" if screen_only else ""))
         print(f"{len(names)} switches, {len(differing)} change the result on their own")
+        unchanged = [name for name in names if same(results[name], base) and results[name].instructions == base.instructions]
+        if unchanged:
+            print(f"Execution unproven for {len(unchanged)} switches (unchanged instruction count): {', '.join(unchanged)}")
         return int(failed)
     failed = False
     original = results["original"]
     print(f"original ({len(runs['original'])} switches): {describe(original)}")
-    if not same(original, base):
+    if original.status != "ok":
+        print("FAIL: the selected original run did not complete with the requested routes and digests")
+        failed = True
+    elif not same(original, base):
         print("FAIL: the original differs from the C++ (run `scan` to name the switch)")
         failed = True
     for name in SCREEN_ONLY:

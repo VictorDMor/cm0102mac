@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Emit private MATCH_PL reference pages with every replacement hook disabled."""
 import argparse
+from contextlib import closing
 import inspect
 import json
 from pathlib import Path
@@ -17,7 +18,8 @@ def main():
     args = parser.parse_args()
     disabled = {name: False for name in inspect.signature(generate_page).parameters
                 if name.endswith("_hooks") or name == "guest_context_transfers"}
-    with sqlite3.connect((args.input / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
+    uri = (args.input / "instructions.sqlite").resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         require_match_pl_index(db)
         ranges = {entry: end for entry, end, _ in rewritten(drafts=True)}
         records = [json.loads(row[0]) for entry, end in sorted(ranges.items()) for row in db.execute(
