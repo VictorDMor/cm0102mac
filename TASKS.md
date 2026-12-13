@@ -9,9 +9,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Restore independent runs in the replay benchmark. The second relaxed ref-week had failed at SetRect.
-- [x] Require complete comparable results before reporting paired times.
-- [ ] Extract ban service, reduction and expiry decisions. Check history, clearing and the observed writes.
+- [x] Extract ban service, reduction and expiry decisions. Check history, clearing and the observed writes.
+- [ ] Separate the cost of replay verification from the cost of the simulation on ref-week.
 - [ ] Profile the native match paths and measure candidates in alternating pairs on identical inputs.
 
 ## Equivalence reliability (2026-12-11)

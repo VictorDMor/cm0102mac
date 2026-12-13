@@ -4,6 +4,7 @@
 // the formatting calls read and advance), the two text objects (0x44, 0x5c) and the recipient array (0x80).
 #include "discipline_upkeep.hpp"
 #include "discipline_upkeep_detail.hpp"
+#include "engine/discipline/suspension.hpp"
 
 namespace cm::aot::discipline {
 using guest::Cpu;
@@ -19,15 +20,6 @@ inline constexpr std::uint32_t recipients = 0x103fc710, init_list = 0x102bdf90, 
 }
 // The word the news manager's global holds, read at each use.
 std::uint32_t news_object(const Cpu& c) { return c.u32(c.toc(toc::news)); }
-struct Date {
-    std::int16_t high;
-    std::uint16_t low;
-};
-// `today` is before `end` (as in the bans block: the original's sign test is end.high > today.high).
-bool before(Date today, Date end) {
-    if (today.low != end.low) return today.low < end.low;
-    return end.high > today.high;
-}
 }
 
 void post_ban_news(Cpu& c, std::uint32_t person, std::uint32_t ban, std::uint32_t fixture) {
@@ -74,7 +66,7 @@ void post_ban_news(Cpu& c, std::uint32_t person, std::uint32_t ban, std::uint32_
     parameter(byte(ban), 0x100e07e4);
     parameter(half(ban + 2), 0x100e07fc);
     const auto now = c.u32(today);
-    if (before({std::int16_t(now >> 16), std::uint16_t(now)}, {c.i16(ban + 4), c.u16(ban + 6)})) {
+    if (engine::discipline::pending({std::int16_t(now >> 16), std::uint16_t(now)}, {c.i16(ban + 4), c.u16(ban + 6)})) {
         parameter(half(ban + 4), 0x100e0870);
         parameter(c.u16(ban + 6), 0x100e0888);
     } else {

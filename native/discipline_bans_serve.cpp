@@ -3,29 +3,19 @@
 #include "discipline_bans.hpp"
 #include "discipline_bans_detail.hpp"
 #include "discipline_adapter.hpp"
+#include "engine/discipline/suspension.hpp"
 
 #include <array>
+#include <optional>
 
 namespace cm::aot::discipline {
 using guest::Cpu;
 using guest::Frame;
 using namespace manager_arrays;
 
-namespace {
-// A date as the game keeps it in a word: ordered by the low halfword first, then by the high one (signed).
-struct Date {
-    std::int16_t high;
-    std::uint16_t low;
-};
-Date date_of(std::uint32_t word) { return {std::int16_t(word >> 16), std::uint16_t(word)}; }
-// `today` is before `end`. The original computes the high half's test as the sign of
-// (x >> 1) - (x & end_high) with x = end_high ^ today_high, which is end_high > today_high for
-// every pair of halfwords (checked over all 2^32 pairs).
-bool before(Date today, Date end) {
-    if (today.low != end.low) return today.low < end.low;
-    return end.high > today.high;
-}
+namespace rules = cm::engine::discipline;
 
+namespace {
 // Sends the ban to the history file (the table block's 0x100e7160) and clears it.
 void retire(Cpu& c, std::uint32_t manager, std::uint32_t person, std::uint32_t entry, std::uint32_t record,
             std::uint32_t history_back, std::uint32_t clear_back) {
@@ -55,23 +45,23 @@ void serve_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::int8_t 
     const auto record = ban_record(c, manager, c.i16(entry + body_entry_index));
     c.set(30, record);
     const auto today_word = c.u32(today_address), today_second = c.u32(today_address + 4);
-    const auto today = date_of(today_word);
-    if (c.i8(record + ban::matches) == -1) {
+    const calendar::Date today{std::int16_t(today_word >> 16), std::uint16_t(today_word)};
+    BanCounters counters{c, record};
+    if (counters.matches() == rules::by_days) {
         // A days ban: it ends `days` after its start date.
         c.put32(frame.at(0x38), today_word);
         c.put32(frame.at(0x3c), today_second);
         const auto end_at = frame.at(0x48);
-        c.set({{3, end_at}, {4, record + ban::date_high}, {5, std::uint32_t(std::int32_t(c.i16(record + ban::days)))}});
+        c.set({{3, end_at}, {4, record + ban::date_high}, {5, std::uint32_t(std::int32_t(counters.days()))}});
         c.call(callee::add_days, 0x100e0384);
-        if (before(today, {c.i16(end_at), c.u16(end_at + 2)})) return;
+        if (!rules::days_completed(today, {c.i16(end_at), c.u16(end_at + 2)})) return;
         retire(c, manager, person, entry, record, 0x100e03e0, 0x100e03f0);
     } else {
         // A matches ban: its date is compared with today directly; a counted call serves one more match.
         c.put32(frame.at(0x40), today_word);
         c.put32(frame.at(0x44), today_second);
-        if (before(today, {c.i16(record + ban::date_high), c.u16(record + ban::date_low)}) || count_served == 0) return;
-        c.put8(record + ban::served, c.u8(record + ban::served) + 1u);
-        if (c.i8(record + ban::matches) != c.i8(record + ban::served)) return;
+        const calendar::Date start{c.i16(record + ban::date_high), c.u16(record + ban::date_low)};
+        if (!rules::serve_match(counters, today, start, count_served != 0)) return;
         retire(c, manager, person, entry, record, 0x100e0350, 0x100e0360);
     }
 }
@@ -106,32 +96,24 @@ void reduce_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::int8_t
         c.link(back);
         clear_ban(c, manager, person, at);
     };
-    const auto days_at = record + ban::days;
-    if (c.i8(record + ban::matches) == -1) {
-        // A days ban.
-        if (days_selector != -1) {
-            c.put16(days_at, std::uint32_t(c.i16(days_at) - days));
-            if (c.i16(days_at) > 0) return;
-            c.put16(days_at, 0);
-            clear(c.i16(entry + body_entry_index), 0x100e055c);
-        } else if (counted == 0) {
-            clear(index, 0x100e05a0);
-        } else {
-            c.put16(days_at, std::uint32_t(c.i16(days_at) - days));
-            if (c.i16(days_at) > 0) return;
-            clear(c.i16(entry + body_entry_index), 0x100e0590);
+    // Each cause has its own link address. Only an immediate cancellation
+    // reuses the index taken before the reduction.
+    BanCounters counters{c, record};
+    using rules::Reduction;
+    if (counters.matches() == rules::by_days) {
+        switch (rules::reduce_days(counters, days, counted != 0, days_selector != -1)) {
+            case Reduction::active: return;
+            case Reduction::cancelled: return clear(index, 0x100e05a0);
+            case Reduction::default_exhausted: return clear(c.i16(entry + body_entry_index), 0x100e0590);
+            case Reduction::specified_exhausted: return clear(c.i16(entry + body_entry_index), 0x100e055c);
         }
-    } else if (matches == -1) {
-        // A matches ban, default decrement (when counted): it ends when the matches left fall to the served count.
-        if (counted == 0) return clear(index, 0x100e051c);
-        c.put8(record + ban::matches, c.u8(record + ban::matches) - std::uint32_t(std::int32_t(matches_default)));
-        if (c.i8(record + ban::matches) > c.i8(record + ban::served)) return;
-        clear(c.i16(entry + body_entry_index), 0x100e050c);
-    } else {
-        c.put8(record + ban::matches, c.u8(record + ban::matches) - std::uint32_t(std::int32_t(matches)));
-        if (c.i8(record + ban::matches) >= 0) return;
-        c.put8(record + ban::matches, 0);
-        clear(c.i16(entry + body_entry_index), 0x100e04d0);
+    }
+    const auto specified = matches == -1 ? std::nullopt : std::optional{matches};
+    switch (rules::reduce_matches(counters, specified, counted != 0, matches_default)) {
+        case Reduction::active: return;
+        case Reduction::cancelled: return clear(index, 0x100e051c);
+        case Reduction::default_exhausted: return clear(c.i16(entry + body_entry_index), 0x100e050c);
+        case Reduction::specified_exhausted: return clear(c.i16(entry + body_entry_index), 0x100e04d0);
     }
 }
 

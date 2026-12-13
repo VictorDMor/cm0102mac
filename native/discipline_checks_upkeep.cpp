@@ -374,9 +374,20 @@ DISCIPLINE_CASES("upkeep") {
         };
         // Every real ban, without a fixture, as the snapshot has them (the callees answered where they need a screen).
         for (const auto& g : picks) add("snapshot ban, no fixture, body " + std::to_string(g.body_index), 0, {}, quiet);
-        // The date's four relations: today before, equal to, after the ban's date, in each half.
+        // The screen is stubbed. Observe both start-date parameters at the
+        // handoff, including the zero placeholders for a ban already in force.
         for (int low : {-1, 0, 1})
-            for (int high : {-1, 0, 1}) add("date offset " + std::to_string(low) + "/" + std::to_string(high), 0, {date_word(low, high)}, quiet);
+            for (int high : {-1, 0, 1}) {
+                add("date offset " + std::to_string(low) + "/" + std::to_string(high), 0, {date_word(low, high)}, quiet);
+                cases.back().service = [](cm::aot::guest::Cpu& c, std::uint32_t target) {
+                    if (target == 0x102cb4b0 && (c.r(4) == 4 || c.r(4) == 5)) {
+                        const auto slot = scratch_base + 0x7000 + 8 * (c.r(4) - 4);
+                        c.put32(slot, c.lr());
+                        c.put32(slot + 4, c.r(5));
+                    }
+                    return false;
+                };
+            }
         // The amount: up to 0x32 and above; the person's human manager and the news manager's can-post answer.
         for (int amount : {0, 0x32, 0x33, 0x7fff, -1}) {
             const auto answers = answers_with(0x102cdbf0, 1);

@@ -88,6 +88,25 @@ std::vector<Write> struct_writes(std::uint32_t at, const Spec& p) {
 }
 void append(std::vector<Write>& to, const std::vector<Write>& more) { to.insert(to.end(), more.begin(), more.end()); }
 
+// Clearing marks the record free. Preserve the earlier contents for comparison
+// at the history handoff and when the first ruling body releases the player.
+auto observe_retirement(std::uint32_t record) {
+    return [record](cm::aot::guest::Cpu& c, std::uint32_t target) {
+        constexpr auto history = scratch_base + 0x8000, release = history + 0x20;
+        if (target == 0x10748ce0 && c.lr() == 0x100e718c) {
+            c.put32(history, c.r(6));
+            for (unsigned i = 0; i < 0x18; i += 4)
+                c.put32(history + 4 + i, c.u32(c.r(6) + i));
+        }
+        if (target == 0x105bc5c0 && c.lr() == 0x100e0104 && !c.u8(release)) {
+            c.put8(release, 1);
+            c.put32(release + 4, c.u32(record));
+            c.put32(release + 8, c.u32(history));
+        }
+        return false;
+    };
+}
+
 DISCIPLINE_CASES("bans") {
     if (scenario.match) return;
     const auto w = read_world(scenario);
@@ -152,6 +171,21 @@ DISCIPLINE_CASES("bans") {
                      .answers = history_answers});
     cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, days_four[0].person}, {5, days_four[0].body}, {6, 1}},
                      .label = "bans: serve days ban with real days", .answers = history_answers});
+    for (const auto& h : {matches_plain[0], days_four[0]}) {
+        cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, h.person}, {5, h.body}, {6, 1}},
+                         .memory = {{4, date_at, scenario.r32(h.record + 4)}, {2, h.record + 2, 0},
+                                    {1, h.record + 1, (scenario.r32(h.record) >> 24) - 1u}},
+                         .label = "bans: history on final day " + kind(h), .answers = history_answers,
+                         .service = observe_retirement(h.record)});
+    }
+    const auto& holder = matches_plain[0];
+    for (const auto& [limit, served] : {std::pair{2u, 2u}, {0u, 255u}, {128u, 127u}}) {
+        cases.push_back({.entry = serve_ban, .registers = {{3, m}, {4, holder.person}, {5, holder.body}, {6, 1}},
+                         .memory = {{4, date_at, scenario.r32(holder.record + 4)}, {1, holder.record, limit},
+                                    {1, holder.record + 1, served}},
+                         .label = "bans: served before increment " + std::to_string(served),
+                         .answers = history_answers, .service = observe_retirement(holder.record)});
+    }
 
     // ---- 0x100e0410 reduce_ban: (counted, matches by default, days, matches, days selector).
     struct Args { std::uint32_t counted, matches_default, days, matches, selector; };
@@ -160,7 +194,7 @@ DISCIPLINE_CASES("bans") {
         cases.push_back({.entry = reduce_ban,
                          .registers = {{3, m}, {4, h.person}, {5, h.body}, {6, a.counted}, {7, a.matches_default}, {8, a.days}, {9, a.matches}, {10, a.selector}},
                          .memory = std::move(memory),
-                         .label = "bans: reduce " + what});
+                         .label = "bans: reduce " + what, .service = observe_retirement(h.record)});
     };
     {
         const auto& d = days_four[0];
@@ -172,6 +206,8 @@ DISCIPLINE_CASES("bans") {
         reduce(d, {0, 1, 2, none, 3}, five_days, "days, selector 3, days left");
         reduce(d, {0, 1, 9, none, 3}, five_days, "days, selector 3, days run out");
         reduce(d, {0, 1, 5, none, 0}, five_days, "days, selector 0, days reach 0");
+        reduce(d, {0, 1, 1, none, 0}, {{2, d.record + 2, 0x8000}}, "signed day wraps to positive");
+        reduce(d, {1, 1, none, none, none}, {{2, d.record + 2, 0x7fff}}, "signed day wraps to negative");
         reduce(d, {1, 1, 1, 1, none}, {}, "days ban as recorded");
         for (const auto& h : {matches_four[0], matches_plain[0]}) {
             const auto set = [&](int limit, int served) {
@@ -184,6 +220,8 @@ DISCIPLINE_CASES("bans") {
             reduce(h, {1, 0xff, 1, 1, none}, set(5, 2), kind(h) + ", matches 1 leaves matches");
             reduce(h, {1, 0xff, 1, 5, none}, set(5, 2), kind(h) + ", matches 5 reaches 0");
             reduce(h, {1, 0xff, 1, 6, none}, set(5, 2), kind(h) + ", matches 6 runs out");
+            reduce(h, {0, 0, 0, 1, none}, set(128, 1), kind(h) + ", signed limit wraps to positive");
+            reduce(h, {1, 1, 0, none, none}, set(1, 255), kind(h) + ", default limit above negative served");
             reduce(h, {1, 1, 1, 1, none}, {}, kind(h) + " as recorded");
         }
         reduce({.person = w.free_people[0]}, {1, 1, 1, none, none}, {}, "no entry");
@@ -246,6 +284,8 @@ DISCIPLINE_CASES("bans") {
     register_case("merge days into matches (new ban has no matches)", mm.person, spec_for({int(mm.body)}, -1));
     register_case("merge matches into days", dd.person, spec_for({int(dd.body)}));
     register_case("merge days into days", dd.person, spec_for({int(dd.body)}, -1));
+    register_case("merge wraps match limit", mm.person, spec_for({int(mm.body)}, 2), {{1, mm.record, 127}});
+    register_case("merge wraps duration", dd.person, spec_for({int(dd.body)}, -1), {{2, dd.record + 2, 32767}});
     register_case("merge through the second body", mm.person, spec_for({scenario.active_body(40, mm.body == 41 ? 1 : 41), int(mm.body)}));
     register_case("held entry index -1 falls through to a new record", mm.person, spec_for({int(mm.body)}), {{2, mm.entry + 6, 0xffff}});
     // a person without bans: a new record

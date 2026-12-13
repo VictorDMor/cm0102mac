@@ -26,6 +26,19 @@ inline constexpr std::uint32_t size = 0x18, matches = 0, served = 1, days = 2, d
 inline constexpr std::uint8_t merged = 0x80;
 inline constexpr int body_slots = 4;
 }
+// The original stores each result before testing it. Keep the record
+// authoritative even when an observer is active or later writes overlap.
+struct BanCounters {
+    guest::Cpu& cpu;
+    std::uint32_t record;
+
+    std::int8_t matches() const { return cpu.i8(record + ban::matches); }
+    std::int8_t served() const { return cpu.i8(record + ban::served); }
+    std::int16_t days() const { return cpu.i16(record + ban::days); }
+    void set_matches(std::int8_t value) { cpu.put8(record + ban::matches, std::uint8_t(value)); }
+    void set_served(std::int8_t value) { cpu.put8(record + ban::served, std::uint8_t(value)); }
+    void set_days(std::int16_t value) { cpu.put16(record + ban::days, std::uint16_t(value)); }
+};
 // What RULING_BODY.CPP's lookup (0x105bc2b0) returns: the ban's record index is the halfword at +6.
 inline constexpr std::uint32_t body_entry_index = 6;
 // The ruling body object: +0x2c points at the record whose word at +0x68 is its key in the sorted index.

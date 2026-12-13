@@ -1,6 +1,7 @@
 // DISCIPLINE.CPP texts block (discipline_texts.hpp), native-first.
 #include "discipline_texts.hpp"
 #include "discipline_detail.hpp"
+#include "engine/discipline/suspension.hpp"
 #include <array>
 #include <initializer_list>
 #include <span>
@@ -124,21 +125,19 @@ std::uint32_t describe_ban_bodies(guest::Cpu& c, std::uint32_t owner, std::uint3
 }
 
 namespace {
-// Whether the ban starts after today: today's date is a word of two halfwords (the later one compared first, then
-// the earlier, signed, by the compiler's branch-free test of `ban < today`).
+// This caller compares the years first, reading the signed days only for a tie.
 bool ban_is_ahead(guest::Cpu& c, const guest::Frame& frame, std::uint32_t ban) {
     // The original copies today's two date words to the frame (0x38, 0x3c) and compares from there.
     const auto today_words = c.toc(toc::today);
     c.put32(frame.at(0x38), c.u32(today_words));
     c.put32(frame.at(0x3c), c.u32(today_words + 4));
     const auto today = frame.at(0x38);
-    const auto today_late = c.u16(today + 2), ban_late = c.u16(ban + 6);
-    if (today_late < ban_late) return true;
-    if (today_late > ban_late) return false;
-    const auto today_early = std::uint32_t(std::int32_t(c.i16(today))), ban_early = std::uint32_t(std::int32_t(c.i16(ban + 4)));
-    const auto differ = ban_early ^ today_early;
-    const auto half = std::uint32_t(std::int32_t(differ) >> 1);  // srawi
-    return ((half - (differ & ban_early)) >> 31) != 0;
+    calendar::Date now{0, c.u16(today + 2)}, start{0, c.u16(ban + 6)};
+    if (now.year == start.year) {
+        now.day = c.i16(today);
+        start.day = c.i16(ban + 4);
+    }
+    return engine::discipline::pending(now, start);
 }
 }
 

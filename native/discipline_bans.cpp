@@ -1,6 +1,7 @@
 // DISCIPLINE.CPP bans block (discipline_bans.hpp), native-first: registering a ban and clearing one.
 #include "discipline_bans.hpp"
 #include "discipline_bans_detail.hpp"
+#include "engine/discipline/suspension.hpp"
 
 namespace cm::aot::discipline {
 using guest::Cpu;
@@ -83,11 +84,8 @@ void register_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::uint
         const auto held = found ? c.i16(found + body_entry_index) : std::int16_t(-1);
         if (found && held > -1) {
             const auto record = ban_record(c, manager, held);
-            // Both bans count matches: the matches add; else the days of the new ban are added.
-            if (c.i8(record + ban::matches) != -1 && c.i8(ban_at + ban::matches) != -1)
-                c.put8(record + ban::matches, c.u8(record + ban::matches) + c.u8(ban_at + ban::matches));
-            else
-                c.put16(record + ban::days, std::uint32_t(c.i16(record + ban::days) + c.i16(ban_at + ban::days)));
+            BanCounters existing{c, record};
+            engine::discipline::merge_ban(existing, BanCounters{c, ban_at});
             // The flag is set on the caller's ban first and copied to the record from it.
             c.put8(ban_at + ban::flags, c.u8(ban_at + ban::flags) | ban::merged);
             c.put8(record + ban::flags, c.u8(record + ban::flags) | ban::merged);

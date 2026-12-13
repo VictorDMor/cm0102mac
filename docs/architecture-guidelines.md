@@ -98,6 +98,19 @@ a redundant write. Run `discipline_equivalence` and `discipline_production`
 for the original comparison and route checks. Reverting this extraction
 requires no save migration.
 
+The [suspension rules](../native/engine/discipline/suspension.hpp) share
+the same start-date decision between match service, the news and the ban
+description. Their counter view preserves the order of writes and reloads
+at signed byte or halfword width. Serving a match ends a ban on equality.
+A default reduction ends it at or below the number served. An explicit
+match reduction can leave a zero limit in force.
+
+The [standalone counter tests](../Tests/discipline/suspension.cpp) cover
+wraparound, cancellation and expiry. The [guest fixtures](../native/discipline_checks_bans.cpp)
+sample the record at history insertion and at release, before clearing
+can hide a wrong value. The news fixtures check the two date arguments
+even when the screen is absent.
+
 ### Data ownership and persistence
 
 - Give each record layout one owner. Reuse a checked view for repeated fields
