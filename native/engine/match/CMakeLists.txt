@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.28)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(MatchRules LANGUAGES CXX)
+    enable_testing()
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
+add_library(cm_match_rules INTERFACE space.hpp)
+target_compile_features(cm_match_rules INTERFACE cxx_std_23)
+
+add_executable(cm-match-space-rule-checks "../../../Tests/match/space.cpp")
+set_target_properties(cm-match-space-rule-checks PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_libraries(cm-match-space-rule-checks PRIVATE cm_match_rules)
+target_include_directories(cm-match-space-rule-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME match_space_rules COMMAND cm-match-space-rule-checks)

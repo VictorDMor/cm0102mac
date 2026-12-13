@@ -3456,6 +3456,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/match)
+target_link_libraries(cm_aot PRIVATE cm_match_rules)
 file(GLOB CM_MATCH_ENG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_eng_*.cpp")
 list(FILTER CM_MATCH_ENG_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_ENG_SOURCES})

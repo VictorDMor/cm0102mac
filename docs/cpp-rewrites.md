@@ -1994,6 +1994,22 @@ words (`stack_contract.py` over its five captures; on ref-week leaving them out 
 digests). The scans hold r30/r31 as the original at each role lookup, which saves them. The comparator's per-sort
 score cache is gone: computing natively is cheaper than the cache's bookkeeping was.
 
+The two scans use the live player views in `match_eng_space.cpp` and the standalone
+[space rules](../native/engine/match/space.hpp). Nearest distance skips all odd roles.
+The weighted count skips only role 1 and reads the distance limit only for a player off
+the target cell. A nonnegative position can participate even when it has no role slot.
+Both match and player entries use [the same role lookup](../native/compat/match/player_role.hpp).
+The wrapper leaves the player in r4 on an early return and the signed position times two after
+indexing the table. The full-image line scan (0x101e4130) exposes this register when
+the wrapper and table are selected together. An observer can change a position between
+the original's lower bound, upper bound and index reads.
+
+In a call-free scan, the binding can check both role frames as one mapped and unobserved
+span. The line scan acquires a fresh span for each side. It releases the first before
+writing the first line limit. Every lookup still reads the player and table, and stores
+the linkage and saved registers in order. A partial mapping, an overlapping drawing
+surface, a read trace or other diagnostics keep the scalar path.
+
 The directed MATCH_ENG checks use the same per-entry return and stack contracts as the live hook.
 The space, sweep and forward world tests exercise twelve spatial routines, three actor sweeps
 and six referee forwards on the mid-play snapshot at 0x1021b860. The checker verifies that the

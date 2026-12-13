@@ -36,11 +36,11 @@ void run_role(State& s, unsigned index) {
     require(try_modern_match_pl(s, entries[index]), "missing production role route");
 }
 
-// The role lookups are native-first (2026-12-05): under the per-reader contract what they leave in r0, r4-r12, the
-// volatile CR fields, XER, CTR and the generated temporaries is free (callers read only r3). Everything else, every
-// memory byte (the six stack words included), the PC and the r2 save are compared.
+// The role lookups are native-first (2026-12-05). Check r4 as well for the
+// full-image line scan. Ignore only r0, r5-r12, volatile CR fields, XER,
+// CTR and generated temporaries. Compare every memory byte, PC and r2 save.
 void free_volatile(const State& original, State& native) {
-    for (const unsigned n : {0u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) native.wr<4>(n * 4, original.r<4>(n * 4));
+    for (const unsigned n : {0u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u}) native.wr<4>(n * 4, original.r<4>(n * 4));
     for (const unsigned field : {0u, 1u, 5u, 6u, 7u}) native.registers[2304 + field] = original.registers[2304 + field];
     for (const std::size_t byte : {1024u, 1025u, 1026u, 1027u, 1028u, 1029u, 4100u, 4101u, 4102u, 4103u})
         native.registers[byte] = original.registers[byte];
@@ -73,6 +73,33 @@ void frame_alias() {
     s->memory.write<4>(match + 0x7934, stack - 0x48 - 6);
     s->wr<4>(30 * 4, 0xbeef1234);
     exact_return(*s, 0, false);
+}
+
+// Change the position between the lower bound, upper bound and index
+// reads. An observer is allowed to change the value seen on each read.
+void changing_slot(unsigned index) {
+    const auto address = player + (index == 1 ? 0x1a : 0x19);
+    for (const unsigned change : {1u, 2u, 3u}) {
+        auto original = seed(index, 3, 0);
+        auto native = clone(*original);
+        for (auto* s : {original.get(), native.get()}) {
+            Effects effects;
+            effects.state = s;
+            unsigned positions = 0, matches = 0;
+            effects.on_read = [&](State& target, Effects&, std::uint32_t at, unsigned) {
+                if (at == player + 0x1a4) ++matches;
+                if (at == address && ++positions == change)
+                    target.memory.write<1>(address, change == 1 ? 0xff : change == 2 ? 11 : 10);
+            };
+            s->memory.date_observer = &effects;
+            if (s == original.get()) match_family_run_original(*s, entries[index]);
+            else run_role(*s, index);
+            s->memory.date_observer = nullptr;
+            require(positions == change && matches == 2, "role lookup lost an observed read");
+        }
+        free_volatile(*original, *native);
+        Image(*original).compare(*native, "changing role slot");
+    }
 }
 
 void probed_child() {
@@ -120,10 +147,91 @@ void partial_frame() {
     Image(*expected).compare(*actual, "fragmented frame");
 }
 
+// Make the last active player a keeper, so the last call leaves both role
+// frames intact even for a distance scan. Compare the production route to
+// generated bodies for both modules, independently of the observer test.
+void generated_scan(const State& initial, std::uint32_t scan_sp) {
+    const auto entry = initial.pc;
+    auto original = clone(initial);
+    auto native = clone(initial);
+    for (auto* s : {original.get(), native.get()}) {
+        guest::Cpu c(*s);
+        c.set(6, 8); // no player stands on this cell
+        for (unsigned team = 0; team < 2; ++team) {
+            const auto last = match + match_eng::players_at + team * match_eng::side_size + 19 * match_eng::player_size;
+            c.put8(last + 0x19, 0);
+        }
+    }
+    match_family_run_original(*original, entry);
+    require(try_modern_match_eng(*native, entry), "missing production scan");
+    const auto label = "scan " + hex_address(entry);
+    guest::Cpu expected(*original), actual(*native);
+    require(original->pc == return_sentinel && native->pc == return_sentinel, label + " did not return");
+    if (entry == 0x101e4130) require(expected.r(4) == actual.r(4), label + " returned r4");
+    require(expected.lr() == actual.lr() && expected.sp() == actual.sp() && expected.r(2) == actual.r(2) &&
+            original->r<4>(guest::reg::r2_save) == native->r<4>(guest::reg::r2_save), label + " linkage mismatch");
+    for (unsigned n = 13; n < 32; ++n) {
+        require(expected.r(n) == actual.r(n), label + " preserved r" + std::to_string(n));
+        if (n >= 14) require(original->r<8>(guest::reg::fpr(n)) == native->r<8>(guest::reg::fpr(n)), label + " preserved f" + std::to_string(n));
+    }
+    for (unsigned n = 2; n <= 4; ++n) require(expected.cr(n) == actual.cr(n), label + " preserved condition");
+    if (entry == 0x101e3f10)
+        require(original->r<8>(guest::reg::fpr(1)) == native->r<8>(guest::reg::fpr(1)), label + " returned distance");
+    else require(expected.r(3) == actual.r(3), label + " returned value");
+    for (const auto address : {stack + 8, scan_sp, scan_sp + 8, scan_sp - 0x40, scan_sp - 0x44,
+                               scan_sp - 0x48, scan_sp - 0x38, scan_sp - 0x80})
+        require(expected.u32(address) == actual.u32(address), label + " saved word " + hex_address(address));
+    require(original->memory.mapped_ranges() == native->memory.mapped_ranges(), label + " mappings");
+    for (const auto& [at, size] : original->memory.mapped_ranges()) {
+        if (at == stack - 0x200) continue;
+        require(original->memory.copy_out(at, size) == native->memory.copy_out(at, size), label + " memory mismatch");
+    }
+}
+
+void guarded_scan(const State& initial, std::uint32_t frame_size) {
+    const auto entry = initial.pc;
+    // An unmapped spill must fault after the wrapper's two linkage stores.
+    auto sparse = clone(initial);
+    constexpr std::uint32_t caller = 0x60000800;
+    const auto sp = caller - frame_size;
+    sparse->memory.map(sp - 0x40, frame_size + 0x80);
+    guest::Cpu c(*sparse);
+    c.set(1, caller);
+    bool fault = false;
+    try { try_modern_match_eng(*sparse, entry); } catch (const std::runtime_error& error) {
+        fault = std::string(error.what()) == "Unmapped data access at " + hex_address(sp - 0x44);
+    }
+    const auto first_link = entry == 0x101e4130 ? 0x101e4170u : entry == 0x101e3f10 ? 0x101e3f84u : 0x101e408cu;
+    require(fault && c.u32(sp + 8) == first_link && c.u32(sp - 0x40) == sp, "partial role save changed");
+
+    // Compare every byte and the sequence of retained saves. A general
+    // observer and a read trace both have to see the entire scan.
+    auto watched = clone(initial);
+    Effects effects;
+    effects.state = watched.get();
+    watched->memory.observer = &effects;
+    std::vector<std::pair<std::uint32_t, unsigned>> reads;
+    watched->memory.read_trace = &reads;
+    require(try_modern_match_eng(*watched, entry), "missing observed scan");
+    watched->memory.observer = nullptr;
+    watched->memory.read_trace = nullptr;
+    const auto base = stack - frame_size;
+    const auto first = std::ranges::find(effects.log, base + 8, &Effects::Access::address);
+    const std::uint32_t saves[] = {base + 8, base - 0x40, base - 0x44, base - 0x48, base - 0x38, base - 0x80};
+    require(std::distance(first, effects.log.end()) >= 6, "missing observed role stores");
+    for (unsigned i = 0; i < 6; ++i)
+        require(first[i].kind == 2 && first[i].size == 4 && first[i].address == saves[i], "role store order");
+    require(!reads.empty(), "empty scan read trace");
+    auto direct = clone(initial);
+    require(try_modern_match_eng(*direct, entry), "missing unobserved scan");
+    Image(*watched).compare(*direct, "unobserved scan " + hex_address(entry));
+}
+
 unsigned drawing_spatial_callers() {
     constexpr auto constants = fixture + 0x8800, distances = fixture + 0x8200;
     unsigned cases = 0, faults = 0;
-    for (const auto entry : {0x101e4130u, 0x101e32e0u}) for (unsigned side = 0; side < 2; ++side) {
+    for (const auto entry : {0x101e4130u, 0x101e32e0u, 0x101e3f10u, 0x101e4020u}) for (unsigned side = 0; side < 2; ++side) {
+        const auto scan_sp = stack - (entry == 0x101e4130 ? 0x50 : 0x60);
         for (unsigned scenario = 0; scenario < 7; ++scenario) {
             auto initial = seed(0, 3, 0);
             initial->memory.map(stack - 0x200, 0x170);
@@ -135,6 +243,8 @@ unsigned drawing_spatial_callers() {
             c.put32(toc - 0x52c8, constants);
             c.put32(toc - 0x6424, distances);
             c.put_f64(constants + 0x50, 0);
+            c.put_f64(constants + 0x1b8, 2);
+            c.put_f32(constants + 0xc, -3);
             c.put_f32(constants + 0xc8, 1000);
             for (unsigned y = 0; y < 9; ++y) for (unsigned x = 0; x < 9; ++x)
                 c.put_f32(distances + y * 36 + x * 4, float(x + y));
@@ -154,15 +264,17 @@ unsigned drawing_spatial_callers() {
             const auto actor = match + match_eng::players_at + side * match_eng::side_size + 2 * match_eng::player_size;
             if (scenario == 1) c.put8(actor + 0x19, 11);
             if (scenario == 2) c.put32(actor + 0x1a4, 0);
-            if (scenario == 3) c.put32(match + 0x7934 + side * 4, stack - 0xa8);
+            if (scenario == 3) c.put32(match + 0x7934 + side * 4, scan_sp - 0x48);
             if (scenario == 4) c.put32(match + 0x7934 + side * 4, 0xffe00000);
             if (scenario == 5) c.put32(toc - 0x6424, 0xffe00000);
             c.set({{3, match}, {4, side}, {5, 3}, {6, 4}, {7, 0}});
             c.set_lr(return_sentinel);
             initial->pc = entry;
+            if (entry != 0x101e32e0 && scenario <= 2) generated_scan(*initial, scan_sp);
+            if (entry != 0x101e32e0 && scenario == 0) guarded_scan(*initial, stack - scan_sp);
             auto expected = clone(*initial), actual = clone(*initial);
             NativeDrawingObserver old_drawing, new_drawing;
-            const auto surface = scenario == 6 ? stack - 0xa0 : pixels;
+            const auto surface = scenario == 6 ? scan_sp - 0x44 : pixels;
             old_drawing.register_surface(*expected, surface, 1, 1, 2, 16);
             new_drawing.register_surface(*actual, surface, 1, 1, 2, 16);
             // The diagnostic forces the accepted dispatch route. The other
@@ -170,27 +282,26 @@ unsigned drawing_spatial_callers() {
             Effects observe;
             observe.state = expected.get();
             expected->memory.date_observer = &observe;
-            const auto run = [entry, side](State& s) {
-                guest::Cpu c(s);
+            const auto run = [entry](State& s) {
                 try {
-                    if (entry == 0x101e4130) match_eng::update_line_limits(c, match);
-                    else match_eng::nearest_player_to_cell(c, match, side, 3, 4, 0);
-                    c.finish();
+                    if (!try_modern_match_eng(s, entry)) throw std::runtime_error("missing spatial entry");
                     return std::string{};
                 } catch (const std::runtime_error& error) { return std::string(error.what()); }
             };
             const auto old_stop = run(*expected), new_stop = run(*actual);
             require(old_stop == new_stop, "drawing spatial caller fault changed");
-            const auto expected_fault = scenario == 4 || (scenario == 5 && entry == 0x101e32e0);
+            const auto expected_fault = scenario == 4 || (scenario == 5 && entry != 0x101e4130);
             require(old_stop.empty() != expected_fault, "unexpected drawing spatial caller outcome");
             expected->memory.date_observer = nullptr;
             Image(*expected).compare(*actual, "drawing spatial caller " + std::to_string(cases++), !old_stop.empty());
+            const auto left = old_drawing.snapshot(*expected, surface), right = new_drawing.snapshot(*actual, surface);
+            require(left && right && left->background == right->background, "lost observed frame write");
             faults += !old_stop.empty();
             if (!old_stop.empty()) std::cout << hex_address(entry) << " side=" << side << " scenario=" << scenario
                                              << " partial=" << old_stop << '\n';
         }
     }
-    require(faults == 6, "drawing spatial caller fault scenarios " + std::to_string(faults) + "/6");
+    require(faults == 14, "drawing spatial caller fault scenarios " + std::to_string(faults) + "/14");
     return cases;
 }
 }
@@ -198,6 +309,8 @@ unsigned drawing_spatial_callers() {
 int main() try {
     unsigned cases = 0;
     for (unsigned index = 0; index < entries.size(); ++index) {
+        changing_slot(index);
+        exact_return(*seed(index, 3, 0), index, false, true);
         for (int side : {-1, 0, 1, 2}) {
             for (int position : {-128, -1, 0, 3, 10, 11, 127}) {
                 auto s = seed(index, position, side);
@@ -214,10 +327,9 @@ int main() try {
     frame_alias();
     probed_child();
     partial_frame();
-    exact_return(*seed(0, 3, 0), 0, false, true);
     const auto drawing_cases = drawing_spatial_callers();
     std::cout << cases << " generated role comparisons, alias, probe, partial fault and negative control; "
-              << drawing_cases << " drawing spatial caller cases (six partial faults)\n";
+              << "18 generated and 6 observed/fragmented scans, " << drawing_cases << " drawing cases (14 partial faults)\n";
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

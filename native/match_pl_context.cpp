@@ -1,4 +1,5 @@
 #include "match_pl_detail.hpp"
+#include "compat/match/player_role.hpp"
 #include "match_eng.hpp"
 #include "guest_profiler.hpp"
 #include "match_eng_adapter.hpp"
@@ -35,7 +36,8 @@ std::uint32_t test_strategy(Cpu& c, std::uint32_t player, std::uint32_t back, st
 // instruction budgets or profiles, a check run that wants the target, and the original mode take the original
 // route through the target. (The checker's own dirty-page tracker is a read/date observer, so observers alone
 // do not decline: the checks run the native arm.)
-std::uint32_t role_from(Cpu& c, std::uint32_t player, std::uint32_t entry, std::uint32_t target) {
+std::uint32_t role_from(Cpu& c, std::uint32_t player, roles::Lookup lookup) {
+    const auto entry = lookup.entry, target = lookup.target;
     if (dispatch_probe || match_eng_declining || &c.s == match_eng_original_state || c.s.budget != UINT64_MAX ||
         match_eng_call_observer || guest_profiler::running() || match_pc_profile_enabled() ||
         !match_pl_route_allowed(entry)) [[unlikely]] {
@@ -55,21 +57,7 @@ std::uint32_t role_from(Cpu& c, std::uint32_t player, std::uint32_t entry, std::
         }
         return c.r(3);
     }
-    const auto sp = c.sp();
-    c.put32(sp + 8, c.lr());
-    c.put32(sp - 0x40, sp);
-    const auto match = c.u32(player + 0x1a4);
-    if (!match) return result(c, 0);
-    c.put32(sp - 0x44, c.r(31));
-    c.put32(sp - 0x48, c.r(30));
-    c.put32(sp - 0x38, entry + 0x24);
-    c.put32(sp - 0x80, sp - 0x40);
-    c.s.wr<4>(reg::r2_save, c.r(2));
-    c.s.pc = entry + 0x24;
-    const auto position = std::int32_t(c.i8(player + (target == 0x101e3e70 ? 0x1a : 0x19)));
-    if (position < 0 || position > 10) return result(c, 0);
-    const auto table = c.u32(match + (target == 0x101e3de0 ? 0x793c : 0x7934) + std::uint32_t(std::int32_t(c.i8(player + 0x27))) * 4);
-    return result(c, std::uint32_t(std::int32_t(c.i16(table + std::uint32_t(position) * 2))));
+    return roles::player_value(c, player, lookup, [&](std::uint32_t at, std::uint32_t value) { c.put32(at, value); });
 }
 std::uint32_t condition_mask(Cpu& c, std::uint32_t player, std::uint32_t back, std::uint32_t mask) {
     const auto masked = std::uint32_t(read_strategy(c, player, back)) & mask;
@@ -150,9 +138,9 @@ std::int32_t match_context(Cpu& c, std::uint32_t player) {
     if (compare_logical(c, match) == 0) return std::int32_t(result(c, 0));
     return std::int32_t(result(c, std::uint32_t(std::int32_t(c.i8(match + 0x791f)))));
 }
-std::uint32_t current_role(Cpu& c, std::uint32_t player) { return role_from(c, player, 0x10289560, 0x101e3d50); }
-std::uint32_t previous_role(Cpu& c, std::uint32_t player) { return role_from(c, player, 0x102895a0, 0x101e3e70); }
-std::uint32_t secondary_role(Cpu& c, std::uint32_t player) { return role_from(c, player, 0x102895e0, 0x101e3de0); }
+std::uint32_t current_role(Cpu& c, std::uint32_t player) { return role_from(c, player, roles::current); }
+std::uint32_t previous_role(Cpu& c, std::uint32_t player) { return role_from(c, player, roles::previous); }
+std::uint32_t secondary_role(Cpu& c, std::uint32_t player) { return role_from(c, player, roles::secondary); }
 
 std::uint32_t marked_opponent(Cpu& c, std::uint32_t player) {
     Frame frame(c, 0x10285ef0, 0x50, {.first_gpr = 29});

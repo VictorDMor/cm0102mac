@@ -9,8 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Exercise MATCH_ENG space queries on the existing play snapshot. Reject incomplete checker output.
-- [ ] Profile the native match paths and measure candidates in alternating pairs on identical inputs.
+- [x] Move the match's spatial decisions into standalone rules. Unify the two bindings for role tables.
+- [x] Check the saved words, aliases, observers and partial faults of each scan. Measure the match phase and complete replay in pairs.
+- [ ] Make the replay respect the application's original-route switches and distinguish checker-only switches.
+- [ ] Cover nested production paths in source discovery and verify the generation and test inventories.
 
 ## Equivalence reliability (2026-12-11)
 

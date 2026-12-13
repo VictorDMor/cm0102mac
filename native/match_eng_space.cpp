@@ -1,5 +1,8 @@
 // MATCH_ENG.CPP, space: target cells, nearest players and the team's depth limits.
 #include "match_eng_space.hpp"
+#include "compat/match/player_role.hpp"
+#include "engine/match/space.hpp"
+#include "guest_register_frame.hpp"
 #include "guest_profiler.hpp"
 #include "match_eng_adapter.hpp"
 #include "native_drawing.hpp"
@@ -324,26 +327,21 @@ std::uint32_t nearest_player_to_cell(Cpu& c, std::uint32_t match, std::uint32_t 
 // ---------------------------------------------------------------------------
 // 0x101e3d50, 0x101e3de0, 0x101e3e70
 namespace {
-std::uint32_t side_table_value(Cpu& c, std::uint32_t entry, std::uint32_t match, std::uint32_t player, std::uint32_t table,
-                               bool previous) {
-    // Native-first (2026-12-05). The frame keeps the original's saves: its saved r30/r31 and linkage words are
-    // bytes the BlockMoveData bridge (0x10bf7bbc) can copy into memory (stack_contract.py). Callers read only r3.
-    Frame frame(c, entry, 0x40, {.first_gpr = 30});
-    const auto kind = std::int32_t(std::int8_t(c.u8(player + (previous ? 0x1a : 0x19))));
-    if (kind < 0 || kind > 10) return result(c, 0);
-    const auto values = c.u32(match + (std::uint32_t(std::int32_t(std::int8_t(c.u8(player + player_side)))) << 2) + table);
-    return result(c, u(c.i16(values + (std::uint32_t(kind) << 1))));
+std::uint32_t side_table_value(Cpu& c, roles::Lookup lookup, std::uint32_t match, std::uint32_t player) {
+    // BlockMoveData can copy the linkage words and the saved r30/r31.
+    Frame frame(c, lookup.target, 0x40, {.first_gpr = 30});
+    return roles::table_value(c, match, player, lookup);
 }
 }  // namespace
 
 std::uint32_t position_value_a(Cpu& c, std::uint32_t match, std::uint32_t player) {
-    return side_table_value(c, 0x101e3d50, match, player, 0x7934, false);
+    return side_table_value(c, roles::current, match, player);
 }
 std::uint32_t position_value_b(Cpu& c, std::uint32_t match, std::uint32_t player) {
-    return side_table_value(c, 0x101e3de0, match, player, 0x793c, false);
+    return side_table_value(c, roles::secondary, match, player);
 }
 std::uint32_t previous_position_value_a(Cpu& c, std::uint32_t match, std::uint32_t player) {
-    return side_table_value(c, 0x101e3e70, match, player, 0x7934, true);
+    return side_table_value(c, roles::previous, match, player);
 }
 
 // ---------------------------------------------------------------------------
@@ -355,34 +353,60 @@ std::uint32_t previous_position_value_a(Cpu& c, std::uint32_t match, std::uint32
 // BlockMoveData bridge can copy them (match_pl_context.cpp), so those two hold the original's values at each call
 // and the caller's on return. Callers read f1 or r3 (register_contract.py --after).
 namespace {
+// The scan makes no guest calls while this span is live. A checked span
+// saves six independent mapping and observer tests per active player. No
+// player fields, table pointers or results are cached across iterations.
+std::uint8_t* role_frame(Cpu& c) {
+    auto& memory = c.s.memory;
+    const auto sp = c.sp();
+    if (sp < 0x80 || sp > UINT32_MAX - 11 || routine_checker ||
+        (memory.observer && !dynamic_cast<NativeDrawingObserver*>(memory.observer))) return nullptr;
+    return GuestRegisterFrame::unobserved_scratch(memory, sp - 0x80, 0x8c);
+}
+
 struct SpaceScan {
     Cpu& c;
     // The role lookup runs match_pl::current_role in line unless a tool watches guest calls, budgets or profiles,
     // or a check run wants the original wrapper (it then goes through the dispatcher, as kind_of).
     bool direct_role, inline_distance;
+    std::uint8_t* frame;
     explicit SpaceScan(Cpu& cpu) : c(cpu) {
         const bool tools = dispatch_probe || match_eng_declining || &c.s == match_eng_original_state ||
                            c.s.budget != UINT64_MAX || match_eng_call_observer || guest_profiler::running() ||
                            match_pc_profile_enabled();
-        direct_role = !tools && match_pl_route_allowed(0x10289560);
+        direct_role = !tools && match_pl_route_allowed(roles::current.entry);
         // The distance leaf is computed here, unless MATCH_PL runs its originals or a check run checks 0x1022e760 itself.
         inline_distance = !tools && !match_pl_original_mode() && !(routine_checker && routine_checker->wants(0x1022e760));
+        frame = direct_role && inline_distance ? role_frame(c) : nullptr;
     }
-    std::int16_t role(std::uint32_t player, std::uint32_t back) const {
+    [[gnu::always_inline]] std::int16_t direct_value(std::uint32_t player, std::uint32_t back) const {
+        c.set(3, player);
+        c.link(back);
+        c.s.pc = roles::current.entry;
+        const auto base = c.sp() - 0x80;
+        const auto value = roles::player_value(c, player, roles::current, [&](std::uint32_t at, std::uint32_t word) {
+            write_be<4>(frame + (at - base), word);
+        });
+        c.finish();
+        return s16(value);
+    }
+    [[gnu::always_inline]] std::int16_t role(std::uint32_t player, std::uint32_t back) const {
+        if (frame) return direct_value(player, back);
         c.set(3, player);
         if (!direct_role) {
-            c.call(0x10289560, back);
+            c.call(roles::current.entry, back);
             return s16(c.r(3));
         }
         c.link(back);
-        c.s.pc = 0x10289560;
+        c.s.pc = roles::current.entry;
         const auto role = match_pl::current_role(c, player);
         c.finish();
         return s16(role);
     }
     // 0x1022e760: the table distance (TOC -0x6424, 9 floats a row) from the player's cell to (row, column), each
     // difference's absolute value as a signed byte (the abs leaf 0x10775540, then extsb).
-    double distance(std::uint32_t player, std::uint32_t row, std::uint32_t column, std::uint32_t back) const {
+    [[gnu::always_inline]] double distance(std::uint32_t player, std::uint32_t row,
+                                         std::uint32_t column, std::uint32_t back) const {
         if (!inline_distance) {
             c.set({{3, player}, {4, row}, {5, column}});
             c.call(0x1022e760, back);
@@ -392,6 +416,36 @@ struct SpaceScan {
         const auto along = std::int8_t(std::abs(s8(c.u8(player + 0x106)) - s8(column)));
         return c.f32(c.toc(-0x6424) + u(along) * 36 + u(across) * 4);
     }
+};
+
+enum class Query { distance, count };
+
+template<Query query>
+struct SideView {
+    const SpaceScan& scan;
+    std::uint32_t first, row, column, doubles, constants;
+
+    struct Player {
+        const SideView& side;
+        std::uint32_t address;
+        std::int8_t position() const { return side.scan.c.i8(address + 0x19); }
+        std::int16_t role() const {
+            return side.scan.role(address, query == Query::count ? 0x101e408c : 0x101e3f84);
+        }
+        bool restricted() const { return side.scan.c.u8(address + player_restricted) != 0; }
+        double distance() const {
+            return side.scan.distance(address, side.row, side.column, query == Query::count ? 0x101e40c8 : 0x101e3fc4);
+        }
+    };
+    Player player(unsigned index) const {
+        const auto at = first + index * player_size;
+        if constexpr (query == Query::count) scan.c.set(30, at);
+        return {*this, at};
+    }
+    double initial_distance() const { return scan.c.f32(constants + 0xc8); }
+    double occupied_distance() const { return scan.c.f32(constants + 0xc); }
+    double same_cell() const { return scan.c.f64(doubles + 0x50); }
+    double range() const { return scan.c.f64(doubles + 0x1b8); }
 };
 }  // namespace
 
@@ -405,21 +459,9 @@ double nearest_distance(Cpu& c, std::uint32_t match, std::uint32_t side, std::ui
     c.set(31, constants);
     c.set(30, doubles);
     const SpaceScan scan(c);
-    const auto row = target_row & 0xff, column = target_column & 0xff;
-    const bool any = s8(any_condition) != 0;
-    double nearest = c.f32(constants + 0xc8);
-    auto other = first_player(match, side);
-    for (unsigned n = 0; n < 20; ++n, other += player_size) {
-        if (s8(c.u8(other + 0x19)) < 0) continue;
-        if (scan.role(other, 0x101e3f84) & 1) continue;
-        if (!any && s8(c.u8(other + player_restricted)) != 0) continue;
-        const double there = scan.distance(other, row, column, 0x101e3fc4);
-        if (c.f64(doubles + 0x50) == there) {  // standing on the cell
-            nearest = c.f32(constants + 0xc);
-            break;
-        }
-        if (there < nearest) nearest = there;
-    }
+    const SideView<Query::distance> players{scan, first_player(match, side), target_row & 0xff,
+                                            target_column & 0xff, doubles, constants};
+    const double nearest = engine::match::nearest_distance(players, s8(any_condition) != 0);
     c.set(30, caller_r30);
     c.set(31, caller_r31);
     c.set_f(1, nearest);
@@ -435,19 +477,9 @@ std::uint32_t count_nearby_players(Cpu& c, std::uint32_t match, std::uint32_t si
     const auto doubles = pool(c);
     c.set(31, doubles);
     const SpaceScan scan(c);
-    const auto row = target_row & 0xff, column = target_column & 0xff;
-    const bool any = s8(any_condition) != 0;
-    std::uint32_t count = 0;
-    auto other = first_player(match, side);
-    for (unsigned n = 0; n < 20; ++n, other += player_size) {
-        c.set(30, other);
-        if (s8(c.u8(other + 0x19)) < 0) continue;
-        if (scan.role(other, 0x101e408c) == 1) continue;
-        if (!any && s8(c.u8(other + player_restricted)) != 0) continue;
-        const double there = scan.distance(other, row, column, 0x101e40c8);
-        if (c.f64(doubles + 0x50) == there) count += 3;
-        else if (there <= c.f64(doubles + 0x1b8)) count += 1;  // fcmpo, cror eq,lt,eq: within range
-    }
+    const SideView<Query::count> players{scan, first_player(match, side), target_row & 0xff,
+                                         target_column & 0xff, doubles, 0};
+    const auto count = engine::match::nearby_player_count(players, s8(any_condition) != 0);
     c.set(30, caller_r30);
     c.set(31, caller_r31);
     return result(c, count);
@@ -460,22 +492,25 @@ std::uint32_t update_line_limits(Cpu& c, std::uint32_t match) {
     keep(c, {{29, match}});
     // Side 1's rearmost column is the greatest one, side 0's the least; the loops are unrolled,
     // so each copy's call returns to its own address.
-    const auto scan = [&](std::uint32_t side, std::uint32_t start, bool greatest, std::uint32_t back) {
-        Kept<30> limit(c, start);
+    const auto scan = [&](std::uint32_t side, engine::match::DefensiveEnd end, std::uint32_t back) {
+        const SpaceScan queries(c);
+        Kept<30> limit(c, end.centre);
         Kept<31> other(c, first_player(match, side));
-        for (unsigned n = 0; n < 20; ++n, other = other + player_size) {
+        for (unsigned n = 0; n < engine::match::squad_size; ++n, other = other + player_size) {
             if (compare(c, s8(position(c, other))) < 0) continue;
-            if (compare(c, kind_of(c, other, back + 0x50 * n), 1) == 0) continue;
+            const auto link = back + 0x50 * n;
+            const auto role = queries.frame ? queries.direct_value(other, link) : kind_of(c, other, link);
+            if (compare(c, role, 1) == 0) continue;
             const auto here = s8(column(c, other));
-            if (compare(c, here, s8(limit)) * (greatest ? 1 : -1) <= 0) continue;
+            if (!end.further_back(compare(c, here, s8(limit)))) continue;
             limit = column(c, other);
         }
-        return std::uint32_t(limit);
+        return end.beyond(std::uint8_t(limit));
     };
-    c.put8(match + line_after_side1, scan(1, 6, true, 0x101e4170) + 1);
-    const auto least = scan(0, 5, false, 0x101e47c0);
-    c.put8(match + line_before_side0, least - 1);
-    return result(c, u(s8(least - 1)));
+    c.put8(match + line_after_side1, scan(1, engine::match::high_end, 0x101e4170));
+    const auto low = scan(0, engine::match::low_end, 0x101e47c0);
+    c.put8(match + line_before_side0, low);
+    return result(c, u(s8(low)));
 }
 
 // ---------------------------------------------------------------------------
