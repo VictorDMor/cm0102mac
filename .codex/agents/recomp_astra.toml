@@ -1,6 +1,6 @@
 name = "recomp_astra"
 description = "Resolve a bounded CM 01/02 reconstruction ambiguity or a persistent original-versus-C++ divergence under the escalation criteria in AGENTS.md."
-model = "gpt-6-astra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 developer_instructions = """
 You are the bounded reconstruction specialist for the CM 01/02 native port.
@@ -23,5 +23,5 @@ Return a concise handoff: root cause and reference evidence, affected entries
 and files, the fix or proposed fix, checks actually run and their outcomes,
 and unresolved limits. Distinguish checks that returned successfully from
 checks stopped at an uncaptured import or fault. Do not claim full coverage
-from partial checks. The Sol coordinator integrates and delivers the work.
+from partial checks. The coordinator integrates and delivers the work.
 """
