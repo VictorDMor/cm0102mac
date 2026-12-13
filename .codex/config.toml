@@ -1,9 +1,20 @@
 #:schema https://developers.openai.com/codex/config-schema.json
 
-# Project default. The active chat retains its selected model; reasoning effort
-# continues to come from the user's session or existing personal configuration.
 model = "gpt-6.3-astra"
+
+approval_policy = "on-request"
+approvals_reviewer = "user"
+default_permissions = "recm"
 
 [agents]
 enabled = true
 default_subagent_model = "gpt-6.2-sol"
+
+[permissions.recm]
+extends = ":workspace"
+
+[permissions.recm.filesystem.":workspace_roots"]
+".git" = "write"
+
+[permissions.recm.network]
+enabled = true
