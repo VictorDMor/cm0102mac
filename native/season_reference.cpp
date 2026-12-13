@@ -1,4 +1,5 @@
 #include "season_reference.hpp"
+#include "compat/replay/import_registers.hpp"
 #include "match_replay.hpp"
 #include "callbacks.hpp"
 #include "heap_changes.hpp"
@@ -26,7 +27,9 @@ namespace {
 bool semantic_calendar_replay = false;
 bool live_pure_imports = false;
 bool relaxed_import_inputs = false;
-constexpr std::uint64_t digest_seed = 0xcbf29ce484222325;
+using transcript::ImportContract;
+using transcript::observed_by_import;
+using transcript::digest_seed;
 std::uint64_t relaxed_input_digest = digest_seed;  // FNV-1a over what the imports observed
 // FNV-1a over every file write's bytes, count, fork and position: the
 // serialized bytes the replay hands the file system, which import inputs
@@ -316,7 +319,6 @@ void put_chunk(Stream& stream, Registers& base, const State& s, std::vector<Heap
 // r3, f1 and r6), and whether it is pure, computed from guest state alone, so
 // an operation replay can run it live. Unlisted imports are replayed and
 // checked on all eight integer and thirteen floating arguments.
-struct ImportContract { unsigned integer, floating; bool pure; };
 ImportContract import_contract(std::string_view name) {
     static const std::map<std::string_view, ImportContract> known{
         {"CarbonLib::pow", {0, 2, true}}, {"CarbonLib::atan2", {0, 2, true}}, {"CarbonLib::sin", {0, 1, true}},
@@ -464,34 +466,6 @@ ImportContract import_contract(std::string_view name) {
     return found == known.end() ? ImportContract{8, 13, false} : found->second;
 }
 bool pure_import(std::string_view name) { return import_contract(name).pure; }
-// What a callee can observe at entry: its arguments, the stack, TOC and
-// return address, FPSCR control bits, and the registers its caller keeps
-// across the call (r13-r31, f14-f31, cr2-cr4). The replay restores every
-// register from the transcript when an import returns, so a preserved
-// register must be compared here or a difference in it would be erased.
-// The remaining volatile registers are scratch the callee never reads; the
-// single-rounding multiply-add and rewritten routines can leave them
-// different (game-observable equivalence, decided 2026-10-20).
-bool observed_by_import(std::size_t byte, ImportContract arguments) {
-    if (byte < 128) {
-        const auto r = byte / 4;
-        if (r == 0 || r == 11 || r == 12) return false;
-        return r < 3 || r > 10 || r - 3 < arguments.integer;
-    }
-    if (byte >= 16384 && byte < 16384 + 32 * 16) {
-        const auto f = (byte - 16384) / 16;
-        if ((byte - 16384) % 16 >= 8) return false; // VSX half; the PowerPC has none.
-        if (f == 0) return false;
-        return f > 13 || f - 1 < arguments.floating;
-    }
-    if (byte >= 1024 && byte < 1030) return false;  // XER bits
-    if (byte >= 1280 && byte < 1304) return false;  // FPSCR status bits
-    if (byte >= 2304 && byte < 2312) { const auto field = byte - 2304; return field >= 2 && field <= 4; }
-    if (byte >= 2432 && byte < 2444) return false;  // Ghidra's tea and r2Save: P-code scratch, not the processor's
-    if (byte >= 4100 && byte < 4104) return false;  // XER
-    if (byte >= 4132 && byte < 4136) return false;  // CTR
-    return true;
-}
 std::string register_name(std::size_t byte) {
     if (byte < 128) return "r" + std::to_string(byte / 4);
     if (byte >= 16384 && byte < 16384 + 32 * 16) return "f" + std::to_string((byte - 16384) / 16);
@@ -522,14 +496,8 @@ void check_input(const Input& input, const State& s, const char* import = nullpt
     const bool masked = live_pure_imports && import;
     const auto contract = masked ? import_contract(import) : ImportContract{};
     if (relaxed_import_inputs) {
-        std::uint64_t own = digest_seed;  // this import's inputs alone, for the trace
-        const auto mix = [&own](std::uint8_t byte) {
-            relaxed_input_digest = (relaxed_input_digest ^ byte) * 0x100000001b3;
-            own = (own ^ byte) * 0x100000001b3;
-        };
-        for (unsigned shift = 0; shift < 32; shift += 8) mix(std::uint8_t(s.pc >> shift));
-        for (std::size_t byte = 0; byte < s.registers.size(); ++byte)
-            if (!masked || observed_by_import(byte, contract)) mix(s.registers[byte]);
+        const auto [cumulative, own] = transcript::digest_input(relaxed_input_digest, s.pc, s.registers, masked, contract);
+        relaxed_input_digest = cumulative;
         if (relaxed_trace)
             std::fprintf(relaxed_trace, "%llu %08x %s %016llx %016llx %llu\n", static_cast<unsigned long long>(relaxed_imports), s.pc,
                          import ? import : "-", static_cast<unsigned long long>(own),

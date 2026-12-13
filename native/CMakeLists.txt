@@ -496,6 +496,10 @@ add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)
 add_test(NAME generation_freshness COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generation_freshness.py")
 add_test(NAME replay_sweep COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_replay_sweep.py")
+add_executable(cm-import-register-checks ../Tests/replay/import_registers.cpp)
+target_include_directories(cm-import-register-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(cm-import-register-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_test(NAME replay_import_registers COMMAND cm-import-register-checks)
 add_test(NAME paired_replay_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_paired_replay.py")
 add_test(NAME whole_game_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_whole_game_equivalence.py")
 # The whole game against the original over ref-week's week, replayed with relaxed inputs: every
