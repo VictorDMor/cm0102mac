@@ -46,8 +46,23 @@ MATCH_ENG_CASES("contact") {
         return writes;
     };
 
-    // Wrappers: byte and halfword arguments with their high bits set. The discipline routines they call belong to another
-    // module and need the match's discipline object, which a snapshot lacks: both sides answer them.
+    // The mid-play world includes the match referee. Run the real forwards
+    // with two opposing actors and writable outputs in the caller's frame.
+    // In particular the ninth argument to the contact penalty is on the stack.
+    if (scenario.r32(match + 0xe030) == match) {
+        const auto actor = scenario.player(0, 4), victim = scenario.player(1, 4);
+        const auto kind = sp + 0x43, harm = sp + 0x42, incident = sp + 0x44, effect = sp + 0x64;
+        add(0x101f5050, {{3, match}, {4, actor}, {5, victim}, {6, 19}, {7, 0xff}, {8, kind}, {9, harm}, {10, sp + 0x4c}},
+            {}, "contact judgement");
+        add(0x101f50c0, {{3, match}, {4, actor}, {5, 19}, {6, kind}, {7, harm}}, {}, "foul decision");
+        add(0x101f5110, {{3, match}, {4, actor}, {5, victim}, {6, incident}, {7, 1}, {8, 10}, {9, 0}, {10, effect}},
+            {{1, incident, 1}, {1, sp + 0x3b, 1}}, "two-actor penalty");
+        add(0x101f5180, {{3, match}, {4, actor}, {5, incident}, {6, 1}, {7, 10}, {8, 0}, {9, effect}},
+            {{1, incident, 1}}, "single-actor penalty");
+        add(0x101f51e0, {{3, match}, {4, actor}, {5, incident}, {6, 1}, {7, 0}}, {{1, incident, 1}}, "referee response on pitch");
+        add(0x101f5230, {{3, match}, {4, 0}, {5, 6}, {6, 9}, {7, actor}}, {}, "offside with passer");
+    }
+    // Also exercise the narrowing of high bits with both callees answered.
     for (const std::uint32_t answer : {0u, 0x5a5au}) {
         add(0x101f5050, {{3, match}, {4, 0x11223344}, {5, 0x55667788}, {6, 0xfffffe81}, {7, 0xabcdef12}, {8, 9}, {9, 10}, {10, 11}}, {}, "forward", {},
             {{0x1021c260, answer}});

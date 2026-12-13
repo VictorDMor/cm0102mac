@@ -12,6 +12,9 @@ bool try_modern_match_eng(State& s, std::uint32_t entry);
 // For check tools (routine_check.hpp dispatch_probe).
 bool match_eng_dispatch_probe(State& s);
 bool match_eng_lists(std::uint32_t entry);
+// Directed cases and live calls use the same per-reader and return contracts.
+bool match_eng_native_first(std::uint32_t entry);
+unsigned match_eng_result_flags(std::uint32_t entry);
 // The entries that run as C++ in the normal app.
 std::vector<std::uint32_t> match_eng_production_entries();
 // For synthetic calls (routine_check.hpp): run one routine's original body or

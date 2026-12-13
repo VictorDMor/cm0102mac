@@ -3464,6 +3464,27 @@ list(FILTER CM_MATCH_ENG_CHECK_SOURCES EXCLUDE REGEX "/match_eng_tendency_checks
 add_executable(cm-match-eng-checks ${CM_MATCH_ENG_CHECK_SOURCES})
 target_link_libraries(cm-match-eng-checks PRIVATE cm_aot)
 target_compile_options(cm-match-eng-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+# Existing mid-play world capture at 0x1021b860. The directed cases and
+# route probes here are independent of the standalone match/2262 tests.
+if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    set(CM_MATCH_PLAY_WORLD --world "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    string(JOIN "," CM_MATCH_SPACE_ENTRIES
+        0x101e28b0 0x101e3060 0x101e31a0 0x101e32e0 0x101e3d50 0x101e3de0
+        0x101e3e70 0x101e3f10 0x101e4020 0x101e4130 0x101e4e10 0x101e4ed0)
+    add_test(NAME match_eng_space_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block space --only "${CM_MATCH_SPACE_ENTRIES}" --call-trace --mutate 4 --mutated-calls 3)
+    add_test(NAME match_eng_sweeps_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block tactics_a --only 0x101d9080,0x101d93b0,0x101d9460 --call-trace --mutate 4 --mutated-calls 3)
+    add_test(NAME match_eng_forwards_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block contact --only 0x101f5050,0x101f50c0,0x101f5110,0x101f5180,0x101f51e0,0x101f5230
+        --call-trace --mutate 4 --mutated-calls 3)
+    add_test(NAME match_eng_world_production COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --production --require-all)
+    add_test(NAME match_eng_space_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block space --only 0x101e4130 --corrupt)
+    add_test(NAME match_eng_world_trace_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --only 0x101e4130,0x101f5110 --corrupt-trace)
+endif()
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME match_eng_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_eng_audit.py")
 endif()

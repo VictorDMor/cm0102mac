@@ -9,8 +9,7 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Separate the cost of replay verification from the cost of the simulation on ref-week.
-- [ ] Exercise MATCH_ENG space queries on the existing play snapshot. Reject incomplete checker output.
+- [x] Exercise MATCH_ENG space queries on the existing play snapshot. Reject incomplete checker output.
 - [ ] Profile the native match paths and measure candidates in alternating pairs on identical inputs.
 
 ## Equivalence reliability (2026-12-11)

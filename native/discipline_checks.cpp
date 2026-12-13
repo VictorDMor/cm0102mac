@@ -18,11 +18,10 @@
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
-#include <sys/wait.h>
+#include "../Tests/support/production_routes.hpp"
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
-#include <cerrno>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -115,65 +114,24 @@ RoutineChecker routed_like_compared_runs() {
     return RoutineChecker([compared](std::uint32_t entry) { return compared && compared->wants(entry); }, 0, 0);
 }
 
-// The read set and call trace are evidence too. A killed child or a
-// partial record must never look like an empty list of observations.
-int child_exit(pid_t pid) {
-    int status = 0;
-    while (::waitpid(pid, &status, 0) < 0)
-        if (errno != EINTR) throw std::runtime_error("Cannot wait for DISCIPLINE child");
-    if (!WIFEXITED(status)) throw std::runtime_error("Abnormal DISCIPLINE child termination");
-    return WEXITSTATUS(status);
-}
-
-template<class T>
-std::vector<T> observations(int fd, pid_t pid) {
-    std::vector<T> records;
-    T record{};
-    std::size_t done = 0;
-    for (;;) {
-        const auto n = ::read(fd, reinterpret_cast<char*>(&record) + done, sizeof record - done);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) {
-            ::close(fd);
-            if (child_exit(pid) || n < 0 || done)
-                throw std::runtime_error("Incomplete DISCIPLINE observations");
-            return records;
-        }
-        done += std::size_t(n);
-        if (done == sizeof record) {
-            records.push_back(record);
-            done = 0;
-        }
-    }
-}
-
 // What the original reads on this call, from a child running it.
 std::vector<Read> reads_of(State& s, std::uint32_t entry) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    return cm::checks::collect_observations<Read>("original read set " + hex_address(entry), [&](auto send) {
         ReadTrace trace;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         const auto previous = s.memory.date_observer;
         s.memory.date_observer = &trace;
         alarm(30);
-        try { s.budget = s.executed + 4'000'000'000ULL; discipline_run_original(s, entry); } catch (...) {}
+        try { s.budget = s.executed + 4'000'000'000ULL; discipline_run_original(s, entry); }
+        catch (const ApplicationExit&) {}
         s.memory.date_observer = previous;
         for (const auto& [address, size] : trace.seen) {
             const Read read{address, size};
-            if (::write(fds[1], &read, sizeof read) != ssize_t(sizeof read)) _exit(2);
+            send(read);
         }
-        ::close(fds[1]);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    return observations<Read>(fds[0], pid);
+    });
 }
 
 bool mapped(const State& s, std::uint32_t address) {
@@ -306,20 +264,14 @@ bool trace_probe(State& s) {
 }
 std::uint64_t truncated_traces = 0;
 std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner runner) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    return cm::checks::collect_observations<TracedCall>((runner == bounded_original ? "original trace " : "rewrite trace ") + hex_address(entry), [&](auto send) {
         static std::vector<TracedCall> calls;
         traced_calls = &calls;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         discipline_call_observer = nullptr;
         dispatch_probe = trace_probe;
-        try { runner(s, entry); } catch (const std::exception& error) {
+        try { runner(s, entry); } catch (const std::runtime_error& error) {
             if (options.show_faults) {
                 std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
                 for (unsigned n = dispatches_seen > recent_dispatches.size() ? dispatches_seen - unsigned(recent_dispatches.size()) : 0; n < dispatches_seen; ++n) {
@@ -327,15 +279,13 @@ std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner r
                     std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
                 }
             }
-        } catch (...) {}
-        for (const auto& call : calls) if (::write(fds[1], &call, sizeof call) != ssize_t(sizeof call)) _exit(2);
-        ::close(fds[1]);
+            throw;
+        } catch (const ApplicationExit&) {}
+        for (const auto& call : calls) send(call);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    return observations<TracedCall>(fds[0], pid);
+    });
 }
+
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
 // Argument findings accepted with evidence for native-first entries (discipline_trace_accepted.inc).
 struct AcceptedFinding { std::uint32_t back, target; unsigned reg; const char* reason; };  // back: the bl's address
@@ -553,57 +503,13 @@ void observe_call(State& s, std::uint32_t entry, unsigned results) {
     s.pc = pc;
 }
 
-// Whether an entry reached through its generated page runs as C++ in the normal app: with no
-// instruction budget, the page's first instruction would stop. So the routine must return, or
-// have written its saved LR before a dependency's generated code stops (the prologue is the
-// first thing the C++ does). The control is the same call declining to the generated body,
-// which must stop before writing anything.
-enum class Route { returned, framed, stopped, faulted };
-Route route_of(State& s, std::uint32_t entry, bool original) {
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        guest::Cpu c(s);
-        routine_checker = nullptr;
-        dispatch_probe = nullptr;
-        discipline_declining = original;
-        for (unsigned n = 3; n <= 10; ++n) c.set(n, 0);
-        c.set_lr(return_sentinel);
-        const auto slot = c.sp() + 8;
-        s.memory.observer = nullptr;
-        s.memory.write<4>(slot, 0xdeadbeef);
-        s.pc = entry;
-        s.budget = s.executed;
-        alarm(20);
-        try {
-            run_until(s, return_sentinel);
-            _exit(int(Route::returned));
-        } catch (const std::runtime_error& error) {
-            // A guest fault on this artificial argument, not a stop at a generated instruction.
-            if (std::string_view(error.what()) != "Native instruction budget exhausted") _exit(int(Route::faulted));
-        } catch (...) {}
-        _exit(int(s.memory.read<4>(slot) == return_sentinel ? Route::framed : Route::stopped));
-    }
-    const auto result = child_exit(pid);
-    if (result > int(Route::faulted)) throw std::runtime_error("Invalid DISCIPLINE route result");
-    return Route(result);
-}
 int production_proof(State& s) {
-    unsigned returned = 0, framed = 0, controls = 0, failures = 0;
     const auto entries = discipline_production_entries();
-    for (const auto entry : entries) {
-        const auto route = route_of(s, entry, false);
-        if (route == Route::returned || route == Route::faulted) ++returned;
-        else if (route == Route::framed) ++framed;
-        else { std::cerr << "Generated code ran at " << hex_address(entry) << '\n'; ++failures; }
-        const auto control = route_of(s, entry, true);
-        if (control == Route::stopped) ++controls;
-        else { std::cerr << "The original control did not stop at " << hex_address(entry) << '\n'; ++failures; }
-    }
-    std::cout << "production entries=" << entries.size() << " returned_on_no_budget=" << returned << " framed_before_a_dependency=" << framed
-              << " original_controls_stopped=" << controls << " failures=" << failures << '\n';
-    // Until the module is complete, --require-all is left out (a block at a time).
-    return failures || (options.require_all && entries.size() != module_routines) ? 1 : 0;
+    if (entries.size() != module_routines) throw std::runtime_error("Missing DISCIPLINE entries");
+    Scenario scenario{s, 0};
+    std::vector<Case> cases;
+    for (const auto& [name, list] : blocks()) list(scenario, cases);
+    return cm::checks::check_routes(s, discipline_declining, entries, options.only, cases);
 }
 
 void advance(State& s, unsigned count) {
@@ -716,9 +622,8 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
-    // A targeted run must reach its requested entries. --require-all still
-    // means the entire production module, even if a filter was supplied.
-    bool complete = true;
+    // A targeted run must reach every requested entry.
+    bool complete = listed != 0 && timed == 0;
     const auto required = options.require_all ? discipline_production_entries()
                                               : std::vector<std::uint32_t>(options.only.begin(), options.only.end());
     for (const auto entry : required)
@@ -742,7 +647,7 @@ int main(int argc, char** argv) {
             else if (option == "--mutated-calls") options.mutated_calls = unsigned(std::stoul(value()));
             else if (option == "--states") options.states = unsigned(std::stoul(value()));
             else if (option == "--seed") options.seed = std::uint32_t(std::stoul(value()));
-            else if (option == "--only") { std::stringstream list(value()); for (std::string item; std::getline(list, item, ',');) options.only.insert(std::uint32_t(std::stoul(item, nullptr, 16))); }
+            else if (option == "--only") cm::checks::select_entries(options.only, value(), "DISCIPLINE", discipline_lists);
             else if (option == "--corrupt") options.corrupt = true;
             else if (option == "--no-live") options.live = false;
             else if (option == "--no-cases") options.cases = false;
@@ -764,6 +669,10 @@ int main(int argc, char** argv) {
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
         if (options.world.empty() && options.match.empty()) { std::cerr << usage; return 2; }
+        if (options.require_all && !options.only.empty()) throw std::runtime_error("--require-all cannot be filtered");
+        if (options.corrupt && options.corrupt_trace) throw std::runtime_error("Run the result and trace controls separately");
+        if (options.production && (options.world.empty() || options.corrupt || options.call_trace))
+            throw std::runtime_error("Production checks require a world snapshot and a valid entry selection");
         routine_child_exit = flush_child;
         set_match_turbo_enabled(false);
         // The assertion's error dialog needs Toolbox imports a snapshot has no host for.
@@ -819,7 +728,7 @@ int main(int argc, char** argv) {
             guest::Cpu(*state).set(2, 0x108bba90);
             // The allocator runs its original body on both sides: its C++ owner runs without the
             // dispatcher, so a case's answer for 0x10775130 or 0x107751b0 would reach one side only.
-            state->allocator_original = true;
+            state->allocator_original = !options.production;
             state->memory.map(scratch_base, scratch_size);  // for a case's own rows; nothing of the game's lives here
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;
@@ -860,7 +769,8 @@ int main(int argc, char** argv) {
         if (options.corrupt_trace) {
             std::set<unsigned> kinds;
             for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key) < 100 ? 0 : std::get<2>(key));
-            return kinds.count(wrong_return) && kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
+            return complete && !checker.differences() && !truncated_traces && kinds.count(wrong_return) &&
+                   kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
         }
         if (options.corrupt) { std::cerr << "The negative control found no difference\n"; return 1; }
         return checker.differences() || !complete || !trace_findings.empty() || truncated_traces ? 1 : 0;

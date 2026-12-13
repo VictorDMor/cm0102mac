@@ -15,7 +15,7 @@
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
-#include <sys/wait.h>
+#include "../Tests/support/production_routes.hpp"
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
@@ -51,6 +51,8 @@ CaseBlock::CaseBlock(const char* name, CaseList list) { blocks().emplace_back(na
 namespace {
 struct Options {
     std::filesystem::path input;
+    std::string block;
+    bool world = false;
     unsigned advances = 600, all = 40, every = 400, mutate = 0, mutated_calls = 4, states = 3;
     std::uint32_t seed = 1;
     std::set<std::uint32_t> only;
@@ -80,8 +82,8 @@ void flush_child() {
 #endif
 }
 // Mutated inputs can loop for a very long time on both sides.
-void bounded_original(State& s, std::uint32_t entry) { alarm(30); s.budget = 4'000'000'000ULL; match_eng_run_original(s, entry); }
-void bounded_rewrite(State& s, std::uint32_t entry) { alarm(30); s.budget = 4'000'000'000ULL; match_eng_run_rewrite(s, entry); }
+void bounded_original(State& s, std::uint32_t entry) { alarm(30); s.budget = s.executed + 4'000'000'000ULL; match_eng_run_original(s, entry); }
+void bounded_rewrite(State& s, std::uint32_t entry) { alarm(30); s.budget = s.executed + 4'000'000'000ULL; match_eng_run_rewrite(s, entry); }
 
 struct Read { std::uint32_t address; unsigned size; };
 struct ReadTrace final : MemoryObserver {
@@ -102,37 +104,22 @@ RoutineChecker routed_like_compared_runs() {
 
 // What the original reads on this call, from a child running it.
 std::vector<Read> reads_of(State& s, std::uint32_t entry) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    return cm::checks::collect_observations<Read>("original read set " + hex_address(entry), [&](auto send) {
         ReadTrace trace;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         const auto previous = s.memory.date_observer;
         s.memory.date_observer = &trace;
-        alarm(30);
-        try { s.budget = 4'000'000'000ULL; match_eng_run_original(s, entry); } catch (...) {}
+        try { bounded_original(s, entry); }
+        catch (const ApplicationExit&) {}
+        catch (const std::runtime_error&) { if (options.world) throw; }
         s.memory.date_observer = previous;
         for (const auto& [address, size] : trace.seen) {
             const Read read{address, size};
-            if (::write(fds[1], &read, sizeof read) != ssize_t(sizeof read)) _exit(2);
+            send(read);
         }
-        ::close(fds[1]);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<Read> reads;
-    Read read{};
-    while (::read(fds[0], &read, sizeof read) == ssize_t(sizeof read)) reads.push_back(read);
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return reads;
+    });
 }
 
 bool mapped(const State& s, std::uint32_t address) {
@@ -186,12 +173,29 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 struct Comparison { bool returned = false, faulted = false, timed_out = false; std::vector<std::string> differences; };
+bool result_control_checked = false;
 Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
     Comparison outcome;
+    // Use the same declared result and per-reader contract as a live check.
+    // Keep --strict available to diagnose differences in the full image.
+    struct Restore {
+        bool before = routine_check_native_contract;
+        ~Restore() { routine_check_native_contract = before; }
+    } restore;
+    routine_check_native_contract = !strict && match_eng_native_first(entry);
+    if (routine_check_native_contract) results = match_eng_result_flags(entry);
     const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
     std::vector<std::string> found;
     try {
         found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
+        if (options.corrupt && !options.live && !result_control_checked && found.empty()) {
+            const auto changed = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, true, strict);
+            if (changed.empty() || !std::ranges::all_of(changed, [](std::string_view line) {
+                    return line.starts_with("byte ") || line.starts_with("r31 ");
+                })) throw std::runtime_error("Did not detect a corrupted byte or r31 at " + hex_address(entry));
+            std::cout << "Detected deliberate result corruption at " << hex_address(entry) << ": " << changed.front() << '\n';
+            result_control_checked = true;
+        }
     } catch (const std::runtime_error& error) {
         if (std::string_view(error.what()).starts_with("Routine check child ended")) { outcome.timed_out = true; return outcome; }
         throw;
@@ -210,8 +214,8 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
     return outcome;
 }
 
-// --call-trace: what the end state can't show. A callee saves r13-r31 and f14-f31 into the
-// stack image, so they must match at every call, also where no callee on this path saved them.
+// --call-trace: check registers a callee can save to the stack, including
+// r30/r31 at spatial queries. See spatial_local for the audited exceptions.
 // Each side runs in a child recording those registers at each `bl` the module makes through the
 // dispatcher; a same-page call or an in-place owner shows on one side only and isn't paired. The
 // k-th call from one site to one target on each side are compared, as are how many calls each
@@ -222,7 +226,24 @@ struct TracedCall {
     bool after_bl;
     std::array<std::uint32_t, 19> gprs;
     std::array<std::uint64_t, 18> fprs;
+    std::array<std::uint32_t, 8> arguments;
+    std::uint32_t ninth = 0;
 };
+// Argument registers read by the target, from register_contract.py. The
+// two-actor penalty also takes a ninth argument in the parameter area.
+unsigned argument_count(std::uint32_t back, std::uint32_t target) {
+    switch (target) {
+        case 0x10289560: return 1;
+        case 0x1022e760: return 3;
+        case 0x1021c260: return back == 0x101f50a8 ? 8 : 0;
+        case 0x1021b860: return back == 0x101f5100 ? 5 : 0;
+        case 0x10221e00: return back == 0x101f5170 ? 9 : 0;
+        case 0x1021bec0: return back == 0x101f51d0 ? 7 : 0;
+        case 0x10223100: return back == 0x101f5220 ? 5 : 0;
+        case 0x10222290: return back == 0x101f5270 ? 5 : 0;
+        default: return 0;
+    }
+}
 std::vector<TracedCall>* traced_calls = nullptr;
 bool (*scripted_services)(State&) = nullptr;
 std::array<std::pair<std::uint32_t, std::uint32_t>, 24> recent_dispatches;
@@ -230,31 +251,35 @@ unsigned dispatches_seen = 0;
 bool trace_probe(State& s) {
     recent_dispatches[dispatches_seen++ % recent_dispatches.size()] = {s.pc, std::uint32_t(s.r<4>(4128))};
     const auto back = std::uint32_t(s.r<4>(4128));
-    if (back >= 0x101d16a4 && back <= 0x101fef60 && traced_calls->size() < 2'000'000) {
+    if (back >= 0x101d16a4 && back <= 0x101fef60) {
+        if (traced_calls->size() == 2'000'000) _exit(4); // a prefix cannot establish call order
         const auto word = std::uint32_t(s.memory.read<4>(back - 4));
         const auto offset = std::int32_t(word << 6) >> 6 & ~3;
-        TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}};
+        TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}, {}};
         for (unsigned n = 13; n < 32; ++n) call.gprs[n - 13] = std::uint32_t(s.r<4>(guest::reg::gpr(n)));
         for (unsigned n = 14; n < 32; ++n) call.fprs[n - 14] = s.r<8>(guest::reg::fpr(n));
+        const auto count = argument_count(back, s.pc);
+        for (unsigned n = 0; n < std::min(8u, count); ++n)
+            call.arguments[n] = std::uint32_t(s.r<4>(guest::reg::gpr(3 + n)));
+        if (count == 9) {
+            guest::Cpu c(s);
+            call.ninth = c.u32(c.sp() + 0x38);
+        }
         traced_calls->push_back(call);
     }
     return scripted_services(s);
 }
 std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner runner) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    return cm::checks::collect_observations<TracedCall>((runner == bounded_original ? "original trace " : "rewrite trace ") + hex_address(entry), [&](auto send) {
         static std::vector<TracedCall> calls;
         traced_calls = &calls;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         match_eng_call_observer = nullptr;
         dispatch_probe = trace_probe;
-        try { runner(s, entry); } catch (const std::exception& error) {
+        try { runner(s, entry); } catch (const std::runtime_error& error) {
+            // Each directed world case already returned cleanly on both sides.
+            if (options.world) throw;
             if (options.show_faults) {
                 std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
                 for (unsigned n = dispatches_seen > recent_dispatches.size() ? dispatches_seen - unsigned(recent_dispatches.size()) : 0; n < dispatches_seen; ++n) {
@@ -262,37 +287,33 @@ std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner r
                     std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
                 }
             }
-        } catch (...) {}
-        for (const auto& call : calls) if (::write(fds[1], &call, sizeof call) != ssize_t(sizeof call)) _exit(2);
-        ::close(fds[1]);
+        } catch (const ApplicationExit&) {}
+        for (const auto& call : calls) send(call);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<TracedCall> calls;
-    TracedCall call{};
-    for (;;) {
-        std::size_t done = 0;
-        auto* bytes = reinterpret_cast<char*>(&call);
-        while (done < sizeof call) {
-            const auto n = ::read(fds[0], bytes + done, sizeof call - done);
-            if (n <= 0) break;
-            done += std::size_t(n);
-        }
-        if (done < sizeof call) break;
-        calls.push_back(call);
-    }
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return calls;
+    });
 }
+
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
-constexpr unsigned wrong_return = 200, wrong_count = 201, wrong_order = 202;
-bool trace_corrupted = false;
+constexpr unsigned wrong_return = 200, wrong_count = 201, wrong_order = 202, wrong_ninth = 203;
+bool trace_corrupted = false, spatial_corrupted = false, penalty_corrupted = false;
 std::map<std::tuple<std::uint32_t, std::uint32_t, unsigned>, TraceFinding> trace_findings;
 std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> traced_sites;
 std::uint64_t traced_pairs = 0;
+std::uint64_t compared_arguments = 0, local_differences = 0;
+
+// The native distance and count scans keep their loop state in locals.
+// register_contract.py 0x10289560 0x1022e760 gives r3 and r3-r5 respectively.
+// The role query also saves the caller's r30/r31 for the BlockMoveData reader.
+// Audit only these four call sites. Keep all other non-volatile checks intact.
+bool spatial_local(const TracedCall& call, unsigned reg) {
+    if (options.strict) return false;
+    const bool nearest = (call.back == 0x101e3f84 && call.target == 0x10289560) ||
+                         (call.back == 0x101e3fc4 && call.target == 0x1022e760);
+    const bool count = (call.back == 0x101e408c && call.target == 0x10289560) ||
+                       (call.back == 0x101e40c8 && call.target == 0x1022e760);
+    return ((nearest || count) && ((reg >= 27 && reg <= 29) || reg == 131)) || (nearest && reg == 130);
+}
+
 void compare_traces(State& s, std::uint32_t entry) {
     const auto original = trace_run(s, entry, bounded_original);
     auto rewrite = trace_run(s, entry, bounded_rewrite);
@@ -322,10 +343,15 @@ void compare_traces(State& s, std::uint32_t entry) {
         auto& finding = trace_findings[{site.first, site.second, kind}];
         if (!finding.count++) { finding.original = left; finding.rewrite = right; }
     };
+    // A diagnostic dispatch probe forces the audited calls through the
+    // dispatcher. Losing every occurrence must fail as well as losing one.
+    for (const auto& [site, count] : original_calls)
+        if (argument_count(site.first, site.second) && !sites.contains(site)) record(site, wrong_count, count, 0);
     for (const auto& [site, calls] : sites) {
         const auto seen = original_calls.find(site);
         if (seen == original_calls.end()) {
             if (!calls.front()->after_bl) record(site, wrong_return, 0, calls.size());
+            else if (argument_count(site.first, site.second)) record(site, wrong_count, 0, calls.size());
         } else if (seen->second != calls.size()) {
             record(site, wrong_count, seen->second, calls.size());
         }
@@ -350,24 +376,45 @@ void compare_traces(State& s, std::uint32_t entry) {
         if (k >= found->second.size()) continue;
         auto other = *found->second[k++];
         if (options.corrupt_trace && !traced_pairs) other.gprs[0] ^= 1;
+        if (options.corrupt_trace && !spatial_corrupted && call.target == 0x10289560) {
+            other.arguments[0] ^= 1;
+            other.gprs[30 - 13] ^= 1;
+            other.gprs[31 - 13] ^= 1;
+            spatial_corrupted = true;
+        }
+        const auto count = argument_count(call.back, call.target);
+        if (options.corrupt_trace && !penalty_corrupted && count == 9) {
+            other.arguments.back() ^= 1;
+            other.ninth ^= 1;
+            penalty_corrupted = true;
+        }
         ++traced_pairs; ++traced_sites[key];
+        compared_arguments += count;
+        for (unsigned n = 0; n < std::min(8u, count); ++n) {
+            if (call.arguments[n] != other.arguments[n]) record(key, 3 + n, call.arguments[n], other.arguments[n]);
+        }
+        if (count == 9 && call.ninth != other.ninth) record(key, wrong_ninth, call.ninth, other.ninth);
         for (unsigned n = 0; n < 19; ++n) if (call.gprs[n] != other.gprs[n]) {
+            if (spatial_local(call, 13 + n)) { ++local_differences; continue; }
             auto& finding = trace_findings[{call.back, call.target, 13 + n}];
             if (!finding.count++) { finding.original = call.gprs[n]; finding.rewrite = other.gprs[n]; }
         }
         for (unsigned n = 0; n < 18; ++n) if (call.fprs[n] != other.fprs[n]) {
+            if (spatial_local(call, 114 + n)) { ++local_differences; continue; }
             auto& finding = trace_findings[{call.back, call.target, 100 + 14 + n}];
             if (!finding.count++) { finding.original = call.fprs[n]; finding.rewrite = other.fprs[n]; }
         }
     }
 }
 void print_trace_findings() {
-    std::cout << "call_trace_pairs=" << traced_pairs << " sites=" << traced_sites.size() << " findings=" << trace_findings.size() << '\n';
+    std::cout << "call_trace_pairs=" << traced_pairs << " sites=" << traced_sites.size() << " findings=" << trace_findings.size()
+              << " checked_arguments=" << compared_arguments << " native_local_differences=" << local_differences << '\n';
     for (const auto& [key, finding] : trace_findings) {
         const auto& [back, target, reg] = key;
         if (reg >= wrong_return) {
             std::cout << "call " << hex_address(back - 4) << " -> " << hex_address(target)
-                      << (reg == wrong_return ? " returns where no bl of the original does" : reg == wrong_count ? " count" : " out of order")
+                      << (reg == wrong_return ? " returns where no bl of the original does" : reg == wrong_count ? " count" :
+                          reg == wrong_ninth ? " ninth argument" : " out of order")
                       << " x" << finding.count << " original " << std::hex << finding.original << " rewrite " << finding.rewrite << std::dec << '\n';
             continue;
         }
@@ -448,57 +495,14 @@ void observe_call(State& s, std::uint32_t entry, unsigned results) {
     s.pc = pc;
 }
 
-// Whether an entry reached through its generated page runs as C++ in the normal app: with no
-// instruction budget, the page's first instruction would stop. So the routine must return, or
-// have written its saved LR before a dependency's generated code stops (the prologue is the
-// first thing the C++ does). The control is the same call declining to the generated body,
-// which must stop before writing anything.
-enum class Route { returned, framed, stopped, faulted };
-Route route_of(State& s, std::uint32_t entry, std::uint32_t match, bool original) {
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        guest::Cpu c(s);
-        routine_checker = nullptr;
-        dispatch_probe = nullptr;
-        match_eng_declining = original;
-        c.set(3, match); c.set(4, match + 0x311c); c.set(5, 0); c.set(6, 0); c.set(7, 0);
-        c.set_lr(return_sentinel);
-        const auto slot = c.sp() + 8;
-        s.memory.observer = nullptr;
-        s.memory.write<4>(slot, 0xdeadbeef);
-        s.pc = entry;
-        s.budget = s.executed;
-        alarm(20);
-        try {
-            run_until(s, return_sentinel);
-            _exit(int(Route::returned));
-        } catch (const std::runtime_error& error) {
-            // A guest fault on this artificial argument, not a stop at a generated instruction.
-            if (std::string_view(error.what()) != "Native instruction budget exhausted") _exit(int(Route::faulted));
-        } catch (...) {}
-        _exit(int(s.memory.read<4>(slot) == return_sentinel ? Route::framed : Route::stopped));
-    }
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    if (!WIFEXITED(status)) return Route::stopped;
-    return Route(WEXITSTATUS(status));
-}
 int production_proof(State& s) {
-    unsigned returned = 0, framed = 0, controls = 0, failures = 0;
     const auto entries = match_eng_production_entries();
-    for (const auto entry : entries) {
-        const auto route = route_of(s, entry, match_address, false);
-        if (route == Route::returned || route == Route::faulted) ++returned;
-        else if (route == Route::framed) ++framed;
-        else { std::cerr << "Generated code ran at " << hex_address(entry) << '\n'; ++failures; }
-        const auto control = route_of(s, entry, match_address, true);
-        if (control == Route::stopped) ++controls;
-        else { std::cerr << "The original control did not stop at " << hex_address(entry) << '\n'; ++failures; }
-    }
-    std::cout << "production entries=" << entries.size() << " returned_on_no_budget=" << returned << " framed_before_a_dependency=" << framed
-              << " original_controls_stopped=" << controls << " failures=" << failures << '\n';
-    return failures || entries.size() != 235 ? 1 : 0;
+    if (entries.size() != 235) throw std::runtime_error("Missing MATCH_ENG entries");
+    Scenario scenario{s, match_address};
+    std::vector<Case> cases;
+    for (const auto& [name, list] : blocks())
+        if (options.block.empty() || name == options.block) list(scenario, cases);
+    return cm::checks::check_routes(s, match_eng_declining, entries, options.only, cases);
 }
 
 void advance(State& s, unsigned count) {
@@ -519,7 +523,8 @@ unsigned results_of(std::uint32_t) { return RoutineChecker::result_r3 | RoutineC
 void run_cases(State& s, std::mt19937& random) {
     Scenario scenario{s, match_address};
     std::vector<Case> cases;
-    for (const auto& [name, list] : blocks()) list(scenario, cases);
+    for (const auto& [name, list] : blocks())
+        if (options.block.empty() || name == options.block) list(scenario, cases);
     guest::Cpu c(s);
     const auto saved = s.registers;
     const auto saved_observer = s.memory.observer;
@@ -546,6 +551,8 @@ void run_cases(State& s, std::mt19937& random) {
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
+        if (!outcome.returned && (options.world || outcome.timed_out))
+            throw std::runtime_error("Incomplete MATCH_ENG case at " + hex_address(item.entry) + " (" + item.label + ")");
         if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0)) compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
         if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
@@ -581,29 +588,37 @@ bool summary(const RoutineChecker* checker) {
         for (const auto& [entry, tally] : case_tally) out << "case " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
         for (const auto& [entry, tally] : mutated_tally) out << "mutated " << hex_address(entry) << " returned=" << tally.returned << " faulted=" << tally.faulted << " timeout=" << tally.timed_out << '\n';
     }
-    if (!options.require_all) return true;
-    bool complete = true;
-    for (const auto entry : match_eng_production_entries())
+    bool complete = listed != 0 && timed == 0;
+    const auto required = options.require_all ? match_eng_production_entries()
+                                             : std::vector<std::uint32_t>(options.only.begin(), options.only.end());
+    for (const auto entry : required)
         if (!reached.count(entry)) { std::cerr << "No comparison reached " << hex_address(entry) << '\n'; complete = false; }
     return complete;
 }
 }
 
 int main(int argc, char** argv) {
-    if (argc < 2) { std::cerr << "usage: cm-match-eng-checks MATCH_DIR [--advances N] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--states N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-live] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--corrupt-trace] [--production]\n"; return 2; }
+    if (argc < 2) { std::cerr << "usage: cm-match-eng-checks (MATCH_DIR | --world PLAY_SNAPSHOT) [--block NAME] [--advances N] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--states N] [--seed N] [--only 0x..,0x..] [--corrupt] [--no-live] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--corrupt-trace] [--production]\n"; return 2; }
     try {
-        options.input = argv[1];
-        for (int n = 2; n < argc; ++n) {
+        options.world = std::string_view(argv[1]) == "--world";
+        if (options.world) {
+            if (argc < 3) throw std::runtime_error("Missing play snapshot");
+            options.live = false;
+            options.states = 1;
+        }
+        options.input = argv[options.world ? 2 : 1];
+        for (int n = options.world ? 3 : 2; n < argc; ++n) {
             const std::string_view option(argv[n]);
             const auto value = [&] { if (n + 1 >= argc) throw std::runtime_error("missing value"); return std::string(argv[++n]); };
-            if (option == "--advances") options.advances = unsigned(std::stoul(value()));
+            if (option == "--block") options.block = value();
+            else if (option == "--advances") options.advances = unsigned(std::stoul(value()));
             else if (option == "--all") options.all = unsigned(std::stoul(value()));
             else if (option == "--every") options.every = unsigned(std::stoul(value()));
             else if (option == "--mutate") options.mutate = unsigned(std::stoul(value()));
             else if (option == "--mutated-calls") options.mutated_calls = unsigned(std::stoul(value()));
             else if (option == "--states") options.states = unsigned(std::stoul(value()));
             else if (option == "--seed") options.seed = std::uint32_t(std::stoul(value()));
-            else if (option == "--only") { std::stringstream list(value()); for (std::string item; std::getline(list, item, ',');) options.only.insert(std::uint32_t(std::stoul(item, nullptr, 16))); }
+            else if (option == "--only") cm::checks::select_entries(options.only, value(), "MATCH_ENG", match_eng_lists);
             else if (option == "--corrupt") options.corrupt = true;
             else if (option == "--no-live") options.live = false;
             else if (option == "--no-cases") options.cases = false;
@@ -615,10 +630,31 @@ int main(int argc, char** argv) {
             else if (option == "--production") options.production = true;
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
-        std::ifstream(options.input / "match.txt") >> match_address;
-        if (!match_address) throw std::runtime_error("Missing original match identity");
+        if (options.require_all && (!options.block.empty() || !options.only.empty()))
+            throw std::runtime_error("--require-all cannot be filtered");
+        if (options.corrupt && options.corrupt_trace)
+            throw std::runtime_error("Run the result and trace controls separately");
+        if (!options.block.empty() && std::ranges::none_of(blocks(), [](const auto& pair) { return pair.first == options.block; }))
+            throw std::runtime_error("Unknown MATCH_ENG block: " + options.block);
+        if (options.production && (options.corrupt || options.call_trace))
+            throw std::runtime_error("Production checks select entries with --only and run without trace or corruption");
         auto state = std::make_unique<State>();
-        load_match_snapshot(*state, options.input / "initial.snapshot");
+        if (options.world) {
+            // The world snapshot is mid-call. Run directed cases at that
+            // exact state without attempting to resume or advance the match.
+            if (options.states != 1 || (options.only.empty() && !options.require_all) || (!options.production && !options.cases))
+                throw std::runtime_error("A play snapshot needs --only or --require-all and a single state with cases or --production");
+            load_match_snapshot(*state, options.input);
+            if (state->pc != 0x1021b860) throw std::runtime_error("Expected the referee decision play snapshot");
+            guest::Cpu c(*state);
+            match_address = c.u32(c.r(3));
+            if (!match_address || c.r(3) != match_address + 0xe030 || c.u32(c.r(4) + 0x1a4) != match_address)
+                throw std::runtime_error("Actor and referee disagree on the match");
+        } else {
+            std::ifstream(options.input / "match.txt") >> match_address;
+            if (!match_address) throw std::runtime_error("Missing original match identity");
+            load_match_snapshot(*state, options.input / "initial.snapshot");
+        }
         if (state->memory.read<4>(match_address + 0x311c + 0x1a4) != match_address)
             throw std::runtime_error("Captured match lacks its actual player records");
         state->code_fragment_observer = &inputs;
@@ -662,10 +698,14 @@ int main(int argc, char** argv) {
         // decline and calls reach the dispatcher, where exit() and a case's answers are given.
         if (options.production) return production_proof(s);
         const auto wanted = [](std::uint32_t entry) {
+            // World cases invoke the requested root directly. Keep every
+            // dependency on its original route on both sides so adding a
+            // second case cannot change the first case's callee registers.
+            if (options.world) return false;
             return match_eng_lists(entry) && (options.only.empty() || options.only.count(entry) != 0);
         };
         RoutineChecker checker(wanted, options.all, options.every);
-        checker.corrupt_first = options.corrupt;
+        checker.corrupt_first = options.corrupt && options.live;
         checker.compare_f1 = true;
         checker.strict_volatile = options.strict;
         routine_checker = &checker;
@@ -683,10 +723,18 @@ int main(int argc, char** argv) {
         if (options.call_trace) print_trace_findings();
         if (options.corrupt_trace) {
             std::set<unsigned> kinds;
-            for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key) < 100 ? 0 : std::get<2>(key));
-            return kinds.count(wrong_return) && kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
+            for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key));
+            const bool spatial = spatial_corrupted && kinds.contains(3) && kinds.contains(30) && kinds.contains(31);
+            const bool penalty = penalty_corrupted && kinds.contains(10) && kinds.contains(wrong_ninth);
+            return complete && !checker.differences() && trace_corrupted && kinds.contains(wrong_return) &&
+                   kinds.contains(wrong_count) && kinds.contains(wrong_order) && kinds.contains(13) &&
+                   (!options.world || spatial) && (!options.only.contains(0x101f5110) || penalty) ? 0 : 1;
         }
-        if (options.corrupt) { std::cerr << "The negative control found no difference\n"; return 1; }
+        if (options.corrupt && !result_control_checked) { std::cerr << "The negative control found no difference\n"; return 1; }
         return checker.differences() || !complete || !trace_findings.empty() ? 1 : 0;
-    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return options.corrupt && std::string_view(error.what()).find("differs") != std::string_view::npos ? 0 : 2; }
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        const std::string_view message(error.what());
+        return options.corrupt && options.live && message.starts_with("Routine ") && message.ends_with(" differs from the original") ? 0 : 2;
+    }
 }

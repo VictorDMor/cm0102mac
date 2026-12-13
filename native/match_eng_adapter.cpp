@@ -82,6 +82,11 @@ bool run(State& s, const Routine& routine) {
 }
 
 bool match_eng_lists(std::uint32_t entry) { return listed(entry) != nullptr; }
+bool match_eng_native_first(std::uint32_t entry) { return native_first(entry); }
+unsigned match_eng_result_flags(std::uint32_t entry) {
+    const auto* routine = listed(entry);
+    return routine ? routine->results : R3 | F1;
+}
 std::vector<std::uint32_t> match_eng_production_entries() {
     std::vector<std::uint32_t> entries;
     for (const auto& routine : routines) if (routine.production) entries.push_back(routine.entry);

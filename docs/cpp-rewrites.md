@@ -1994,6 +1994,29 @@ words (`stack_contract.py` over its five captures; on ref-week leaving them out 
 digests). The scans hold r30/r31 as the original at each role lookup, which saves them. The comparator's per-sort
 score cache is gone: computing natively is cheaper than the cache's bookkeeping was.
 
+The directed MATCH_ENG checks use the same per-entry return and stack contracts as the live hook.
+The space, sweep and forward world tests exercise twelve spatial routines, three actor sweeps
+and six referee forwards on the mid-play snapshot at 0x1021b860. The checker verifies that the
+referee and actor agree on the match. It invokes each root directly, leaving dispatched
+dependencies on the original route except for explicitly scripted fixture services. The
+forwards include calls through to the referee as well as narrowing cases with scripted answers.
+No match is resumed.
+
+`match_eng_world_production` and `discipline_production` separately probe all 235 and 37 routes.
+Each runs a fixture in a fresh child without scripted services or generated instruction budget.
+A C++ route must return to its caller or save its return address before a dependency runs out
+of budget. The original control must stop at entry with the stack pointer and caller slot intact.
+Faults and partial child output fail the probe. These are dispatch checks, independent of
+behavioral coverage.
+
+At the two distance and two role call sites in 0x101e3f10/0x101e4020, the trace counts differences
+in native loop locals (r27-r29, f31, also f30 in nearest_distance). It compares the actual inputs
+(r3 for roles, r3-r5 for distances, from `tools/register_contract.py`) and keeps r30/r31 in the
+comparison. The six forwards also check the referee's argument registers and the two-actor
+penalty's ninth argument on the stack. `--strict` restores full-image diagnostics. The result
+and trace controls exercise corrupted data, arguments, saved registers, call counts, ordering
+and return addresses.
+
 Then MATCH_PL's PlayerResponse 0x1022ba10 and PlayerInfluence 0x10227460 (2026-12-06). Both keep their frames (0x4f0 and
 0x100) with the prologue saves and every staging and fctiwz word they store: on ref-week BlockMoveData, MAIN
 0x10776a40/0x107769a4 and rating_c read PlayerResponse's frame bytes stale, and rating_c and MAIN read the frames of

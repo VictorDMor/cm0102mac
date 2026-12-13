@@ -19,9 +19,9 @@ MATCH_ENG_CASES("rating_ratings") {
     struct Shape {
         bool national = false;
         unsigned listed = 0;     // 0: the fixture's own competition id, else 1 + the index of a listed id
-        std::uint32_t kind = 10, tier = 0x12, strength = 0x2000, code32 = 0, code30 = 0, band = 0;
+        std::uint32_t kind = 10, tier = 0x12, strength = 0x2000, code32 = 0, code30 = 0;
         bool own_by_competition = false;
-        std::uint32_t sheet_value = 0, sheet_level = 0;
+        std::uint32_t band = 0, sheet_value = 0, sheet_level = 0;
     };
     for (const unsigned side : {0u, 1u}) {
         const unsigned index = side ? 7 : 3;

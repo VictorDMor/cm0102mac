@@ -124,6 +124,11 @@ MATCH_ENG_CASES("tactics_a") {
         }
     }
 
+    // These three sweeps normally get their coverage during live advances.
+    // Their only argument is the match, also available at a play snapshot.
+    for (const auto entry : {0x101d9080u, 0x101d93b0u, 0x101d9460u})
+        add(entry, {{3, match}}, {}, "actor queue and player sweeps");
+
     // 0x101d91b0: the comparator through two queue slots.
     const auto first_slot = match + 0x79f8, second_slot = match + 0x79fc;
     for (const std::uint32_t state : {0u, 8u}) {
