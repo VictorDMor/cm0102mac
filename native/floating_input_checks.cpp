@@ -1,6 +1,7 @@
 #include "floating_input_adapter.hpp"
 #include "formatted_input_adapter.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 using namespace cm::semantic_io_checks;
 namespace {
 std::unique_ptr<State> setup(const char* program, const std::string& input = "-1.5!", unsigned width = 100) {
@@ -23,11 +24,13 @@ Effects compare_pair(State& original, State& modern, const std::string& label, b
     Effects expected, actual; expected.state = &original; actual.state = &modern; expected.on_read = actual.on_read = mutation;
     original.memory.date_observer = &expected; modern.memory.date_observer = &actual;
     std::string a, b;
-    try { run(original); } catch (const std::exception& e) { a = e.what(); }
+    try { cm::checks::FaultReference reference(fault && !mixed); run(original); }
+    catch (const std::exception& e) { a = e.what(); }
     try { run(modern); } catch (const std::exception& e) { b = e.what(); }
     original.memory.date_observer = modern.memory.date_observer = nullptr;
     require(a == b, label + " fault mismatch original=" + a + " semantic=" + b);
     require(fault == !a.empty(), label + " fault expectation: " + a);
+    if (fault) require(a.starts_with("Unmapped data access at "), label + " expected a mapping fault");
     Image(original).compare(modern, label);
     require(expected.bytes == actual.bytes, label + " ordered memory effects");
     require(expected.callbacks == actual.callbacks, label + " callbacks");

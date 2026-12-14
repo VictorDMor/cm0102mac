@@ -831,6 +831,12 @@ add_test(NAME generated_profiling_boundaries
 # Production pages call C++ owners in place; references keep the dispatcher.
 add_test(NAME generated_direct_owner_calls
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_direct_owner_calls.py")
+add_executable(cm-library-route-checks "../Tests/compat/library_routes.cpp")
+target_link_libraries(cm-library-route-checks PRIVATE cm_aot)
+target_compile_options(cm-library-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_test(NAME generated_library_routes
+         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/check_library_routes.py"
+                 "${CM_GENERATED_DIR}" $<TARGET_FILE:cm-library-route-checks>)
 # The zero-divisor proof accepts only quotients that cannot reach the game.
 add_test(NAME generated_quotient_proof
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_quotient_audit.py")
@@ -3012,8 +3018,13 @@ target_link_libraries(cm-memory-primitives-checks PRIVATE cm_aot)
 target_compile_options(cm-memory-primitives-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-string-core-checks string_core_checks.cpp)
 if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
-    foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller)
+    # Rebuild every stepped reference in one pass after a generator change.
+    add_custom_target(cm-library-verification DEPENDS cm-library-route-checks)
+    foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller allocator integer_parsing floating_input)
         string(REPLACE "_" "-" component "${family}")
+        if(family STREQUAL "allocator")
+            set(component "allocator-equivalence")
+        endif()
         set(reference "${CMAKE_BINARY_DIR}/${family}_fault_reference.cpp")
         add_custom_command(OUTPUT "${reference}"
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_fault_reference.py"
@@ -3024,6 +3035,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
             VERBATIM)
         target_sources(cm-${component}-checks PRIVATE "${reference}")
         target_compile_definitions(cm-${component}-checks PRIVATE CM_INSTRUCTION_FAULT_REFERENCE)
+        add_dependencies(cm-library-verification cm-${component}-checks)
         add_test(NAME ${family}_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/test_${family}_audit.py")
     endforeach()
 endif()

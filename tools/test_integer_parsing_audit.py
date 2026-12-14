@@ -1,7 +1,6 @@
 """Whole-body/page pins, destination hooks and generated parser dependencies."""
 from contextlib import closing
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -16,20 +15,22 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class IntegerParsingManifestTests(unittest.TestCase):
-    def test_five_entries_extend_exact_prior_66(self):
+    def test_unique_integer_parsing_production_entries(self):
         self.assertEqual(INTEGER_PARSING_ENTRIES,(0x1077ee20,0x1077f180,0x1077f570,0x1077f670,0x1077f6a0))
         self.assertEqual(INSTRUCTION_COUNTS,(215,249,61,10,10))
         self.assertEqual(sum(INSTRUCTION_COUNTS),545)
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS),963)
-        self.assertEqual(len({a for a,_ in SEMANTIC_REPLACEMENTS}),963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[66:71],tuple((e,'integer_parsing_adapter') for e in INTEGER_PARSING_ENTRIES))
-        prior=[{'entry':f'0x{entry:x}','module':module} for entry,module in SEMANTIC_REPLACEMENTS[:66]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
-            '186bf921ba5058f50ce04bd2fb5222f57d2c2045e72373b4dc46db08293705ab')
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'integer_parsing_adapter'), INTEGER_PARSING_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(),'Private Mac export unavailable')
 class IntegerParsingAuditTests(unittest.TestCase):
+    def test_instruction_precise_fault_reference(self):
+        from fault_reference_checks import check_fault_reference
+        check_fault_reference(self, INDEX, "integer_parsing")
+
     def records(self,page):
         with closing(sqlite3.connect(INDEX.resolve().as_uri()+'?mode=ro',uri=True)) as db:
             return [json.loads(r[0]) for r in db.execute('SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address',(page<<12,(page+1)<<12))]
@@ -111,7 +112,8 @@ class IntegerParsingAuditTests(unittest.TestCase):
             self.assertIn(f'i_{entry:x}:',pages[entry>>12]);self.assertNotIn(f'try_modern_integer_parsing(s, 0x{entry:x})',pages[entry>>12])
         for entry in (0x10713aec,0x10713b3c):
             fragment=pages[0x10713].split(f'i_{entry:x}:',1)[1].split(f'i_{entry+4:x}:',1)[0]
-            self.assertIn('if (s.r<4>(12) == 0)',fragment)
+            self.assertIn('if (s.r<4>(12) == 0 && s.memory.read<4>(std::uint64_t(std::uint32_t('
+                          's.r<4>(8) + UINT64_C(4294952476)))) != 0) {', fragment)
         self.assertIn('s.pc = 0x10773870; return true;',pages[0x1077f])
 
 

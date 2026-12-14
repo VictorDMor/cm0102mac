@@ -2,6 +2,7 @@
 #include "stream_buffer_adapter.hpp"
 #include "semantic_io_checks.hpp"
 #include "../Tests/support/fault_reference.hpp"
+#include <set>
 using namespace cm::semantic_io_checks;
 namespace {
 constexpr std::uint32_t root=fixture+0x1000, stream=fixture+0x2000, vectors=fixture+0x4000,
@@ -28,7 +29,11 @@ using Expect=std::function<void(const State&)>;
 struct Observer:StreamIoBoundaryObserver{
     struct Import{std::string name;decltype(State::registers) registers;std::uint32_t pc,heap;std::uint64_t calls;std::int16_t error;decltype(State::allocated) allocated,available;std::vector<std::pair<std::uint32_t,std::uint64_t>> ranges;bool operator==(const Import&)const=default;};
     std::vector<Import> imports;
-    void enter(const State&,std::uint32_t,bool)override{}
+    std::set<std::uint32_t> orientation;
+    void enter(const State& s, std::uint32_t entry, bool) override {
+        if (entry == 0x1077fa50 && s.r<4>(4128) != return_sentinel)
+            orientation.insert(std::uint32_t(s.r<4>(4128)));
+    }
     void leave(State&,std::uint32_t,bool)override{}
     void capture(const State&s,const char*n){imports.push_back({n,s.registers,s.pc,s.heap_end,s.native_calls,s.memory_error,s.allocated,s.available,s.memory.mapped_ranges()});}
     void import_enter(const State&s,const char*n)override{capture(s,n);}
@@ -55,13 +60,45 @@ struct CallbackPlan{
     }
 };
 unsigned cases=0,faults=0,negatives=0;std::array<std::uint64_t,9>witnesses{},direct{};
+std::set<std::uint32_t> orientation_sites;
+unsigned in_place = 0, in_place_faults = 0;
+
+// A boundary observer selects the diagnostic dispatch path. Repeat the
+// same calls without it and compare the effects, budget and route counts.
+void check_direct(const State& observed, State& actual, const Effects& effects,
+                  const CallbackPlan& plan, const Execute& execute, const std::string& error,
+                  const std::string& label) {
+    Effects trace;
+    trace.state = &actual;
+    plan.attach(trace);
+    actual.memory.date_observer = &trace;
+    std::string stopped;
+    try { execute(actual); } catch (const std::exception& e) { stopped = e.what(); }
+    actual.memory.date_observer = nullptr;
+    require(stopped == error && effects.bytes == trace.bytes && effects.callbacks == trace.callbacks,
+            label + " direct orientation effects");
+    Image(observed).compare(actual, label + " direct orientation");
+    require(actual.executed == observed.executed && actual.stream_io_calls == observed.stream_io_calls &&
+            actual.stream_io_original_calls == observed.stream_io_original_calls && !actual.stream_io_dispatch_escapes,
+            label + " direct orientation route or budget");
+    ++in_place;
+    in_place_faults += !error.empty();
+}
+
 void compare_pair(State&a,State&b,const std::string&label,bool fault=false,bool mixed=false,const CallbackPlan&plan={},const Execute&execute=[](State&s){run(s);}){
     a.stream_io_original=true;Effects ea,eb;ea.state=&a;eb.state=&b;Observer oa,ob;plan.attach(ea);plan.attach(eb);a.memory.date_observer=&ea;b.memory.date_observer=&eb;a.stream_io_observer=&oa;b.stream_io_observer=&ob;
-    std::string ax,bx;try{cm::checks::FaultReference reference(fault && !mixed);execute(a);}catch(const std::exception&e){ax=e.what();}try{execute(b);}catch(const std::exception&e){bx=e.what();}
+    std::string ax,bx;try{cm::checks::FaultReference reference(fault && !mixed);execute(a);}catch(const std::exception&e){ax=e.what();}
+    auto normal = !mixed && (!oa.orientation.empty() || fault) ? clone(b) : nullptr;
+    try{execute(b);}catch(const std::exception&e){bx=e.what();}
     a.memory.date_observer=b.memory.date_observer=nullptr;a.stream_io_observer=b.stream_io_observer=nullptr;
     require(ax==bx,label+" error mismatch original="+ax+" semantic="+bx);require(fault==!ax.empty(),label+" fault expectation "+ax);if(fault)require(ax.starts_with("Unmapped data access at "),label+" budget exhaustion is not mapping-fault acceptance");
     Image(a).compare(b,label);require(ea.bytes==eb.bytes,label+" ordered guest effects");require(ea.callbacks==eb.callbacks,label+" generated CFM arguments/links");require(oa.imports==ob.imports,label+" import/native storage history");require(!b.stream_io_dispatch_escapes,label+" normal escape");if(!mixed)require(b.stream_io_original_calls==std::array<std::uint64_t,9>{},label+" original selection");
     require(!a.stream_buffer_original&&!b.stream_buffer_original&&a.stream_buffer_original_calls==std::array<std::uint64_t,13>{}&&b.stream_buffer_original_calls==std::array<std::uint64_t,13>{}&&!a.allocator_original&&!b.allocator_original&&!a.memory_primitives_original&&!b.memory_primitives_original,"Established semantic dependencies");
+    if (!mixed && !ob.orientation.empty()) {
+        require(normal != nullptr && (fault || oa.orientation == ob.orientation), label + " orientation call sites");
+        check_direct(b, *normal, eb, plan, execute, bx, label);
+        if (!fault) orientation_sites.insert(ob.orientation.begin(), ob.orientation.end());
+    }
     ++cases;if(fault)++faults;if(!fault&&!mixed)for(unsigned i=0;i<9;++i)witnesses[i]+=b.stream_io_calls[i];
 }
 void check(std::unique_ptr<State>a,const std::string&label,const Expect&expected={},bool fault=false,const CallbackPlan&plan={},const Execute&execute=[](State&s){run(s);}){auto b=clone(*a);compare_pair(*a,*b,label,fault,false,plan,execute);if(expected)expected(*b);}
@@ -76,6 +113,138 @@ std::unique_ptr<State> setup(const char*program,unsigned i){
     case 8:args(*s,stream_io_entries[i],{stream,1});break;
     }return s;
 }
+void orientation_paths(const char* program) {
+    constexpr auto entry = stream_io_entries[8];
+    const auto byte = setup(program, 1);
+    auto reference = clone(*byte);
+    reference->stream_io_original = true;
+    run(*reference);
+    const Image expected(*reference);
+    enum class Path { direct, original, resume };
+    for (auto path : {Path::direct, Path::original, Path::resume}) {
+        auto s = clone(*byte);
+        s->stream_io_entry_original[8] = path == Path::original;
+        if (path == Path::resume) s->stream_io_original_resume = entry;
+        run(*s);
+        expected.compare(*s, "Orientation selector");
+        require(!s->stream_io_original_resume && s->stream_io_calls[1] == 1 &&
+                s->stream_io_calls[8] == unsigned(path == Path::direct) &&
+                s->stream_io_original_calls[8] == unsigned(path == Path::original), "Orientation route counters");
+    }
+
+    // The bounded read must stop on the orientation entry with the link
+    // and the reader's frame already published.
+    Observer observer;
+    auto observed = clone(*byte), direct = clone(*byte);
+    observed->stream_io_observer = &observer;
+    for (auto* s : {observed.get(), direct.get()}) {
+        s->budget = s->executed + 1;
+        bool stopped = false;
+        try { run(*s); } catch (const std::runtime_error& e) {
+            stopped = std::string_view(e.what()) == "Native instruction budget exhausted";
+        }
+        require(stopped && s->pc == entry && s->executed == s->budget + 1 && s->r<4>(4128) == 0x10775c2c &&
+                reg(*s, 1) == stack - 64 && s->stream_io_calls[8] == 1, "Orientation budget boundary");
+    }
+    Image(*observed).compare(*direct, "Orientation budget");
+
+    // A dispatch probe can still choose the generated body for just
+    // this call. Its first visit has the original link and arguments.
+    auto probed = clone(*byte);
+    require(!dispatch_probe, "Unexpected enclosing I/O probe");
+    dispatch_probe = [](State& s) {
+        if (s.pc == 0x1077fa50) {
+            require(s.r<4>(4128) == 0x10775c2c && reg(s, 3) == stream && reg(s, 4) == UINT32_MAX,
+                    "Orientation probe ABI");
+            s.stream_io_entry_original[8] = true;
+        }
+        return false;
+    };
+    try { run(*probed); } catch (...) { dispatch_probe = nullptr; throw; }
+    dispatch_probe = nullptr;
+    require(probed->stream_io_original_calls[8] == 1 && !probed->stream_io_calls[8], "Skipped orientation probe");
+    expected.compare(*probed, "Dispatched orientation");
+
+    // A class check cannot stand in for the second read of the flags.
+    // The reserved orientation also lets us revisit the original bl
+    // once by changing the link, with the stream pointer still in r3.
+    for (bool redirect : {false, true}) for (bool original : {true, false}) {
+        auto s = clone(*byte);
+        s->stream_io_original = original;
+        Effects changes;
+        changes.state = s.get();
+        changes.on_read = [redirect](State& state, Effects& log, std::uint32_t address, unsigned size) {
+            if (!log.mutated && address == stream + 4 && size == 2) {
+                log.mutated = true;
+                state.memory.write<1>(stream + 5, redirect ? 0x78 : 0x68);
+                if (redirect) state.wr<4>(4128, 0x10775c28);
+            }
+        };
+        s->memory.date_observer = &changes;
+        run(*s);
+        s->memory.date_observer = nullptr;
+        require(changes.mutated && reg(*s, 3) == UINT32_MAX && s->memory.read<4>(stream + 44) == 4,
+                "Orientation used a stale byte");
+        require((original ? s->stream_io_original_calls[8] : s->stream_io_calls[8]) == 1u + redirect,
+                "Orientation ignored a redirected return");
+        if (original) reference = std::move(s);
+        else Image(*reference).compare(*s, "Live orientation byte");
+    }
+
+    // A memory observer can replace the descriptor between consecutive
+    // loads, or after the load but before the corresponding store.
+    constexpr auto other = fixture + 0x3000;
+    for (auto offset : {4u, 5u, 44u, 40u}) {
+        std::vector<std::uint8_t> accesses;
+        for (bool original : {true, false}) {
+            auto s = clone(*byte);
+            descriptor(*s, other);
+            s->memory.write<1>(other + 5, 0x68);
+            s->memory.write<4>(other + 40, alternate_buffer);
+            s->stream_io_original = original;
+            Effects changes;
+            changes.state = s.get();
+            changes.on_read = [offset](State& state, Effects& log, std::uint32_t address, unsigned size) {
+                if (log.mutated || address != stream + offset || size != (offset == 4 ? 2u : offset == 5 ? 1u : 4u))
+                    return;
+                log.mutated = true;
+                state.wr<4>(4 * (offset < 40 ? 3 : 31), other);
+            };
+            s->memory.date_observer = &changes;
+            run(*s);
+            s->memory.date_observer = nullptr;
+            require(changes.mutated, "Missed descriptor replacement");
+            if (original) {
+                reference = std::move(s);
+                accesses = std::move(changes.bytes);
+            } else {
+                Image(*reference).compare(*s, "Live descriptor at " + std::to_string(offset));
+                require(changes.bytes == accesses, "Reordered stream descriptor effects");
+            }
+        }
+    }
+
+    // The fast return must honor a changed link even if the new target
+    // leaves the compiled address space. Count the failed child once.
+    for (bool diagnostic : {true, false}) {
+        auto s = clone(*byte);
+        if (diagnostic) s->stream_io_observer = &observer;
+        Effects changes;
+        changes.state = s.get();
+        changes.on_read = [](State& state, Effects&, std::uint32_t address, unsigned size) {
+            if (address == stream + 5 && size == 1) state.wr<4>(4128, 0x0bad0000);
+        };
+        s->memory.date_observer = &changes;
+        std::string message;
+        try { run(*s); } catch (const std::runtime_error& e) { message = e.what(); }
+        s->memory.date_observer = nullptr;
+        require(message == "Uncompiled original address: " + hex_address(0x0bad0000) && s->pc == 0x0bad0000 &&
+                s->stream_io_dispatch_escapes == 1 && s->stream_io_calls[8] == 1, "Orientation escape " + message);
+        if (diagnostic) reference = std::move(s);
+        else Image(*reference).compare(*s, "Escaped orientation");
+    }
+}
+
 struct Negative:Observer{
     struct Boundary{Image image;std::vector<std::uint8_t> effects;std::vector<Import> imports;};
     std::uint32_t target;std::vector<Boundary> expected;bool mutated=false;unsigned parent_returns=0;Effects*effects=nullptr;
@@ -104,6 +273,7 @@ std::unique_ptr<State> sparse(const State&initial,std::uint64_t omitted=UINT64_M
 }
 int main(int argc,char**argv){
     if(argc!=2)return 2;try{
+        orientation_paths(argv[1]);
         for(unsigned i=0;i<9;++i){check(setup(argv[1],i),"direct entry "+hex_address(stream_io_entries[i]));++direct[i];}
         for(unsigned i=0;i<9;++i){auto s=setup(argv[1],i);s->memory.write<4>(fixture,stream_io_entries[i]);s->memory.write<4>(fixture+4,toc);s->wr<4>(48,fixture);s->pc=0x10781320;check(std::move(s),"generated indirect entry "+std::to_string(i));}
         for(unsigned i=0;i<9;++i)negative(setup(argv[1],i),stream_io_entries[i]);negative(setup(argv[1],1),0x1077fa50);
@@ -172,6 +342,12 @@ int main(int argc,char**argv){
         }
         for(unsigned i:{1u,2u,4u,5u,6u,7u})for(bool parent:{false,true}){auto s=setup(argv[1],i);auto t=clone(*s);if(parent)t->stream_io_entry_original[i]=true;else for(unsigned child:{0u,5u,7u,8u})if(child!=i)t->stream_io_entry_original[child]=true;compare_pair(*s,*t,"mixed dispatch "+std::to_string(i)+"/"+std::to_string(parent),false,true);}
         {auto s=base(argv[1]);s->stream_io_original=true;s->stream_io_entry_original.fill(true);s->stream_io_calls.fill(7);s->stream_io_original_calls.fill(9);s->stream_io_original_resume=stream_io_entries[0];s->stream_io_dispatch_escapes=3;Observer o;s->stream_io_observer=&o;s->stream_buffer_calls[0]=42;reset_stream_io_diagnostics(*s);require(!s->stream_io_original&&!s->stream_io_observer&&!s->stream_io_original_resume&&!s->stream_io_dispatch_escapes&&s->stream_io_calls==std::array<std::uint64_t,9>{}&&s->stream_io_original_calls==std::array<std::uint64_t,9>{}&&s->stream_io_entry_original==std::array<bool,9>{}&&s->stream_buffer_calls[0]==42,"Independent diagnostic reset");}
+        const std::set<std::uint32_t> expected_sites{
+            0x10775c2c, 0x10775ccc, 0x10775db4, 0x1077602c, 0x10776040, 0x10776140, 0x107763ac, 0x107763c0
+        };
+        std::cout << "Orientation direct=" << in_place << " faults=" << in_place_faults
+                  << " sites=" << orientation_sites.size() << '\n';
+        require(orientation_sites == expected_sites && in_place_faults, "Missing direct orientation coverage");
         for(unsigned i=0;i<9;++i)require(witnesses[i]>0,"Missing normal entry witness");std::cout<<cases<<" stream I/O comparisons, "<<faults<<" expected faults, "<<negatives<<" rejected negatives\n";
         for(unsigned i=0;i<9;++i)std::cout<<hex_address(stream_io_entries[i])<<" modern="<<witnesses[i]<<" direct="<<direct[i]<<" original=0 escapes=0\n";return 0;
     }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}

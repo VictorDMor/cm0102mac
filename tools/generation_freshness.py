@@ -16,17 +16,32 @@ ENTRY = 0x10773710
 VERSION = 1
 
 
+HOOK = re.compile(r"\bbool\s+try_modern_(\w+)\s*\(\s*(?:\w+::)*State\s*&\s*\w+\s*,\s*"
+                  r"(?:std::)?uint32_t\s+\w+\s*\)\s*(?:noexcept\s*)?\{")
+NON_CODE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|(?<!\w)'(?:\\.|[^'\\\n])*'""", re.S)
+
+
+def hook_body(source, start):
+    depth = 1
+    for brace in re.finditer(r"[{}]", source[start:]):
+        depth += 1 if brace[0] == "{" else -1
+        if not depth:
+            return source[start:start + brace.start()]
+    raise ValueError("Unclosed try_modern hook")
+
+
 def counting_declines(native):
-    """Families whose try_modern hook increments something before its last `return false`."""
+    """Hooks that can count or consume an original selection before declining."""
     found = set()
-    hook = re.compile(r"bool try_modern_(\w+)\(State& \w+, std::uint32_t \w+\)\s*\{")
     for path in source_files(native):
         text = path.read_text(errors="replace")
-        for match in hook.finditer(text):
-            body = text[match.end():]
-            body = body[:body.find("\n}")]
-            last = body.rfind("return false")
-            if last >= 0 and re.search(r"\+\+|\+=", body[:last]):
+        if "try_modern_" not in text:
+            continue
+        text = NON_CODE.sub(" ", text)
+        for match in HOOK.finditer(text):
+            body = hook_body(text, match.end())
+            last = max((m.start() for m in re.finditer(r"\breturn\s+false\b", body)), default=-1)
+            if last >= 0 and re.search(r"\+\+|\+=|\w+_original_resume\s*=(?!=)", body[:last]):
                 found.add(match.group(1))
     return frozenset(found)
 

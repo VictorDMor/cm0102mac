@@ -28,14 +28,8 @@ class StreamBufferManifestTests(unittest.TestCase):
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
 class StreamBufferAuditTests(unittest.TestCase):
     def test_instruction_precise_fault_reference(self):
-        from make_fault_reference import render
-        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-            code = render(db, json.loads((INDEX.parent / 'program.json').read_text())['userops'], 'stream_buffer')
-        self.assertNotIn('try_modern_', code)
-        self.assertNotIn('s.charge(', code)
-        self.assertEqual(code.count('s.step('), sum(INSTRUCTION_COUNTS))
-        for entry in STREAM_BUFFER_ENTRIES:
-            self.assertIn(f's.step({entry:#x});', code)
+        from fault_reference_checks import check_fault_reference
+        check_fault_reference(self, INDEX, "stream_buffer")
 
     @classmethod
     def setUpClass(cls):

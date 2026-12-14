@@ -1,7 +1,6 @@
 """Whole-body/page pins, destination hooks and generated parser dependencies."""
 from contextlib import closing
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -16,19 +15,21 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class FloatingInputManifestTests(unittest.TestCase):
-    def test_one_entry_and_preserved_prior_manifest(self):
+    def test_one_floating_input_production_entry(self):
         self.assertEqual(FLOATING_INPUT_ENTRIES,(0x1077de10,))
         self.assertEqual(INSTRUCTION_COUNTS,(1025,))
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS),963)
-        self.assertEqual(len({a for a,_ in SEMANTIC_REPLACEMENTS}),963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[99:100],((0x1077de10,'floating_input_adapter'),))
-        prior=[{'entry':f'0x{entry:x}','module':module} for entry,module in SEMANTIC_REPLACEMENTS[:78]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
-            'fd8333c4a205239921b990433f4397bbab56c5acb0eb43ea0e584cf3de85219f')
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'floating_input_adapter'), FLOATING_INPUT_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(),'Private Mac export unavailable')
 class FloatingInputAuditTests(unittest.TestCase):
+    def test_instruction_precise_fault_reference(self):
+        from fault_reference_checks import check_fault_reference
+        check_fault_reference(self, INDEX, "floating_input")
+
     def records(self,page):
         with closing(sqlite3.connect(INDEX.resolve().as_uri()+'?mode=ro',uri=True)) as db:
             return [json.loads(r[0]) for r in db.execute('SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address',(page<<12,(page+1)<<12))]

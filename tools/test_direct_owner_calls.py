@@ -5,7 +5,7 @@ from unittest import mock
 from pathlib import Path
 from compile_recomp import (DirectOwnerCalls, direct_owner_entries, generate_page, owners_counting_declines,
                             plain_direct_call, render_direct_owners, direct_owner_table, require_watched_in_place,
-                            CPP_IN_PLACE_WATCHED)
+                            CPP_IN_PLACE_WATCHED, GUARDED_LIBRARIES)
 
 PAGE = 0x10001
 
@@ -121,6 +121,48 @@ class InPlaceOwnerCalls(unittest.TestCase):
             self.assertEqual(owners_counting_declines(Path(directory)), {'counted'})
         self.assertIn('string_core', owners_counting_declines())
         self.assertNotIn('string_core', set(direct_owner_entries().values()))
+
+    def test_decline_detection_handles_spacing_nested_blocks_and_resume_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, 'hooks.cpp').write_text('''
+                bool try_modern_compact(State& s,std::uint32_t entry){
+                    if(s.original){++s.calls;return false;} return true;
+                }
+                bool try_modern_resume (
+                    State &s, std::uint32_t pc) noexcept {
+                    if (pc == s.test_original_resume) {
+                        s.test_original_resume = 0;
+                        return
+                          false;
+                    }
+                    return true;
+                }
+                bool try_modern_one_line(State&s,uint32_t pc){s.calls+=1;return false;}
+                bool try_modern_clean(State& s,std::uint32_t pc){
+                    // ++s.calls; return false; }
+                    if (s.test_original_resume == pc) return false;
+                    ++s.calls; log("} return false"); return true;
+                }
+            ''')
+            self.assertEqual(owners_counting_declines(Path(directory)), {'compact', 'resume', 'one_line'})
+
+    def test_counted_libraries_check_selection_before_either_in_place_call(self):
+        self.assertLessEqual(GUARDED_LIBRARIES | {'date_subsystem'}, owners_counting_declines())
+        self.assertEqual(GUARDED_LIBRARIES, {'allocator', 'stream_io', 'stream_buffer', 'floating_input', 'formatted_output'})
+        for family in GUARDED_LIBRARIES:
+            with self.subTest(family=family):
+                entry = next(address for address, name in direct_owner_entries().items() if name == family)
+                call_text = (f'try_library_owner<0x{entry:x}, {family}_entries, try_modern_{family}>('
+                             f's, s.{family}_original, s.{family}_original_resume')
+                if family != "floating_input":
+                    call_text += f', s.{family}_entry_original'
+                call_text += ')'
+                for code in (self.generate([call(0x10001000, entry), ret(0x10001004)], DirectOwnerCalls()),
+                             self.generate([call(0x10001ffc, entry)], DirectOwnerCalls()),
+                             render_direct_owners({entry: family})):
+                    self.assertIn('#include "compat/runtime/library_owner.hpp"', code)
+                    self.assertEqual(code.count(call_text), 1)
+                    self.assertNotIn(f'try_modern_{family}(s, 0x{entry:x})', code)
 
 
 if __name__ == '__main__':

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build exact instruction PCs for string, formatting and I/O fault comparisons."""
+"""Build exact instruction PCs for runtime-library fault comparisons."""
 import argparse
 import inspect
 import json
@@ -8,13 +8,19 @@ import re
 import sqlite3
 
 from compile_recomp import generate_page
+import allocator_audit
 import file_controller_audit
+import floating_input_audit
 import formatted_output_audit
+import integer_parsing_audit
 import stream_buffer_audit
 import stream_io_audit
 import string_core_audit
 
 FAMILIES = {
+    "allocator": allocator_audit,
+    "floating_input": floating_input_audit,
+    "integer_parsing": integer_parsing_audit,
     "string_core": string_core_audit,
     "formatted_output": formatted_output_audit,
     "stream_buffer": stream_buffer_audit,

@@ -42,6 +42,9 @@ struct MacAbi {
     void finish() { s.pc=std::uint32_t(s.r<4>(4128)); }
     void call(std::uint32_t entry,std::uint32_t link) {
         s.wr<4>(2440,r(2)); s.wr<4>(4128,link); s.pc=entry;
+        resume_call(link);
+    }
+    void resume_call(std::uint32_t link) {
         try { run_until(s,link); }
         catch(const std::runtime_error& error) {
             if(std::string_view(error.what()).starts_with("Uncompiled original address:"))

@@ -3,8 +3,8 @@
 namespace cm::aot::stream_io {
 void write_items(Abi& a) {
     a.words(25,0x10776380); a.capture_link(); a.put(25,a.r(4)); a.put(26,a.r(6)); a.put(27,a.r(3)); a.put(28,a.r(5)); a.put(3,a.r(26)); a.put(4,0); a.save_link(0x107763a0); a.frame(96,0x107763a4);
-    a.call(0x1077fa50,0x107763ac); a.compare(a.signed_r(3));
-    if(!a.r(3)) { a.put(3,a.r(26)); a.put(4,UINT32_MAX); a.call(0x1077fa50,0x107763c0); }
+    a.orient(0x107763ac); a.compare(a.signed_r(3));
+    if(!a.r(3)) { a.put(3,a.r(26)); a.put(4,UINT32_MAX); a.orient(0x107763c0); }
     a.put(29,a.r(25)*a.r(28)); a.record(a.r(29)); bool invalid=!a.r(29);
     if(!invalid) { a.load<1>(0,a.r(26)+13,0x107763c8); a.compare(a.r(0)); invalid=a.r(0)!=0; }
     if(!invalid) { a.load<2>(0,a.r(26)+4,0x107763d4); a.put(0,(a.r(0)>>6)&7); a.record(a.r(0)); invalid=!a.r(0); }

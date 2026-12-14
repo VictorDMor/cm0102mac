@@ -9,7 +9,7 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Verify history rollover, short reads and writes and the exact serialized match packets.
+- [x] Check stream orientation in place for all eight callers and preserve single-use original selections at library calls.
 - [ ] Implement the event constructor and catalog loader with allocation, short-file and error checks.
 - [ ] Share the text expansion rules between the live commentary and archived matches.
 - [ ] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.

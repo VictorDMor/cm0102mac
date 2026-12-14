@@ -1,3 +1,4 @@
+#include "../Tests/support/fault_reference.hpp"
 #include "allocator_adapter.hpp"
 #include "allocator_bridge.hpp"
 #include "semantic_io_checks.hpp"
@@ -90,7 +91,7 @@ void compare_pair(State& original,State& modern,const std::string& label,bool fa
     original.allocator_original=true;
     Effects expected,actual;expected.state=&original;actual.state=&modern;Observer oi,mi;
     original.memory.date_observer=&expected;modern.memory.date_observer=&actual;original.allocator_observer=&oi;modern.allocator_observer=&mi;
-    std::string a,b;try{execute(original);}catch(const std::exception&e){a=e.what();}try{execute(modern);}catch(const std::exception&e){b=e.what();}
+    std::string a,b;try{cm::checks::FaultReference reference(fault && !mixed);execute(original);}catch(const std::exception&e){a=e.what();}try{execute(modern);}catch(const std::exception&e){b=e.what();}
     original.memory.date_observer=modern.memory.date_observer=nullptr;original.allocator_observer=modern.allocator_observer=nullptr;
     require(a==b,label+" fault mismatch original="+a+" semantic="+b);require(fault==!a.empty(),label+" fault expectation "+a+" PC="+hex_address(original.pc));
     if(fault)require(a.starts_with("Unmapped data access at "),label+" expected mapping fault; budget exhaustion is not acceptance");

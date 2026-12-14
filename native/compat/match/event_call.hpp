@@ -1,4 +1,5 @@
 #pragma once
+#include "compat/runtime/library_owner.hpp"
 #include "guest_abi.hpp"
 #include "match_eng_adapter.hpp"
 #include "match_event_adapter.hpp"
@@ -84,9 +85,7 @@ public:
     template<std::uint32_t Entry, auto Owner, const auto& Entries>
     void service(std::uint32_t back, bool original, const auto& overrides, std::uint32_t resume,
                  const auto* observer) {
-        constexpr auto index = std::find(Entries.begin(), Entries.end(), Entry) - Entries.begin();
-        static_assert(index < Entries.size());
-        if (original || overrides[index] || resume == Entry || observer) [[unlikely]]
+        if (observer || !library_selected<Entry, Entries>(original, resume, overrides)) [[unlikely]]
             return external(Entry, back);
         owned<Owner>(Entry, back);
     }

@@ -3,8 +3,8 @@
 namespace cm::aot::stream_io {
 void read_items(Abi& a) {
     a.words(25,0x10776000); a.capture_link(); a.put(26,a.r(4)); a.put(27,a.r(6)); a.put(28,a.r(3)); a.put(25,a.r(5)); a.put(3,a.r(27)); a.put(4,0); a.save_link(0x10776020); a.frame(96,0x10776024);
-    a.call(0x1077fa50,0x1077602c); a.compare(a.signed_r(3));
-    if(!a.r(3)) { a.put(3,a.r(27)); a.put(4,UINT32_MAX); a.call(0x1077fa50,0x10776040); }
+    a.orient(0x1077602c); a.compare(a.signed_r(3));
+    if(!a.r(3)) { a.put(3,a.r(27)); a.put(4,UINT32_MAX); a.orient(0x10776040); }
     a.put(29,a.r(26)*a.r(25)); a.record(a.r(29)); bool invalid=!a.r(29);
     if(!invalid) { a.load<1>(0,a.r(27)+13,0x10776048); a.compare(a.r(0)); invalid=a.r(0)!=0; }
     if(!invalid) { a.load<2>(0,a.r(27)+4,0x10776054); a.put(0,(a.r(0)>>6)&7); a.record(a.r(0)); invalid=!a.r(0); }
@@ -28,7 +28,7 @@ void read_items(Abi& a) {
         a.load<1>(0,a.r(27)+8,0x10776120); a.put(0,(a.r(0)>>5)&7); a.compare(a.r(0),3);
         if(a.r(0)>=3) {
             do {
-                a.put(3,a.r(27)); a.put(4,0); a.call(0x1077fa50,0x10776140); a.compare(a.signed_r(3),1);
+                a.put(3,a.r(27)); a.put(4,0); a.orient(0x10776140); a.compare(a.signed_r(3),1);
                 if(a.r(3)==1) {
                     a.load<1>(0,a.r(27)+8,0x10776148); a.put(28,a.r(28)+2); a.put(29,a.r(29)-2); a.put(3,(a.r(0)>>5)&7); a.put(0,a.r(3)-3);
                     a.put(3,((a.r(0)<<1)|(a.r(0)>>31))&0xfffffffeu); a.put(0,a.r(3)+22); a.load<2>(0,a.r(27)+a.r(0),0x10776164); a.store<2>(a.r(30),a.r(0),0x10776168); a.put(30,a.r(30)+2);

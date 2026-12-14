@@ -1,3 +1,4 @@
+#include "../Tests/support/fault_reference.hpp"
 #include "integer_parsing_adapter.hpp"
 #include <algorithm>
 #include <functional>
@@ -128,7 +129,7 @@ Comparison compare_pair(State& original,State& modern,const std::string& label,b
     expected.on_read=actual.on_read=mutation;
     original.memory.date_observer=&expected;modern.memory.date_observer=&actual;
     std::string a,b;
-    try{execute(original);}catch(const std::exception& e){a=e.what();}
+    try{cm::checks::FaultReference reference(expect_fault);execute(original);}catch(const std::exception& e){a=e.what();}
     try{execute(modern);}catch(const std::exception& e){b=e.what();}
     original.memory.date_observer=modern.memory.date_observer=nullptr;
     require(a==b,label+" fault mismatch original="+a+" semantic="+b);

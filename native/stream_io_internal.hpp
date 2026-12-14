@@ -5,6 +5,7 @@
 namespace cm::aot::stream_io {
 struct Abi : MacAbi {
     explicit Abi(State& state):MacAbi(state,state.stream_io_dispatch_escapes) {}
+    void orient(std::uint32_t back);
     std::int32_t signed_r(unsigned n) const { return std::bit_cast<std::int32_t>(r(n)); }
     void decrement_record(unsigned dest,unsigned source) {
         const auto value=r(source);
