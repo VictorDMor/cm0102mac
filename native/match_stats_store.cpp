@@ -123,7 +123,7 @@ std::uint32_t store_record(Cpu& c, std::uint32_t index_at, std::uint32_t fixture
         c.set(23, 1);
     }
     c.set({{3, incidents}, {4, record_at + record::events_summary}, {5, std::uint32_t(std::int32_t(std::int8_t(c.r(23))))}});
-    c.call(routine::events_summary, 0x1029f070);
+    c.call_in_place(routine::events_summary, 0x1029f070);
     c.set({{3, pool + text::folder}, {4, pool + text::name}});
     c.call(routine::folder_path, 0x1029f07c);
     c.set(4, pool + text::mode);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "commentary_archive.hpp"
 #include "commentary_mentions.hpp"
 #include "commentary_playback.hpp"
 #include "commentary_player.hpp"
@@ -26,6 +27,8 @@ inline void run(State& state, std::uint32_t entry, SemanticDependencyDispatch* d
     case 0x10201e30: return classify_event(state);
     case 0x10201ef0: return next_commentary(state, dependencies);
     case 0x102036f0: return commentary_ready(state, dependencies);
+    case 0x10204710: return write_history(state, dependencies);
+    case 0x10204b20: return read_history(state, dependencies);
     case 0x10206210: return describe_player(state, dependencies);
     case 0x10206470: return first_part_width(state, dependencies);
     case 0x102064e0: return named_reference(state, dependencies);

@@ -1,6 +1,7 @@
 // Enter the shipping pages through real call sites and a CFM vector.
 // Script only services outside the routine being compared.
 #include "support/commentary_input.hpp"
+#include "support/commentary_files.hpp"
 #include "match_event_adapter.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
@@ -21,6 +22,8 @@ std::set<Word> roots;
 
 bool service(State& s) {
     switch (s.pc) {
+    case 0x10746280: case 0x10739de0: case 0x10777f10: case 0x10775fe0: case 0x10776360:
+    case 0x107766f0: case 0x10777cc0:
     case 0x107735a0: case 0x1077dbd0: case 0x10746a30: case 0x10742b00: case 0x10742b80:
     case 0x100d06f0: case 0x100cb590: case 0x107465f0: case 0x1077b770:
     case 0x1076d1e0: case 0x100cbf60: case 0x10727890:
@@ -32,6 +35,9 @@ bool service(State& s) {
 
 Word answer(State& s, Word target, unsigned number) {
     switch (target) {
+    case 0x10746280: case 0x10739de0: case 0x10777f10: case 0x10775fe0: case 0x10776360:
+    case 0x107766f0: case 0x10777cc0:
+        return history::Files{}(s, target, number);
     case 0x107735a0: return 0;
     case 0x1077dbd0: return text_length(s, target, number);
     case 0x10746a30: return 500;
@@ -46,6 +52,7 @@ Word answer(State& s, Word target, unsigned number) {
 std::unique_ptr<State> prepare(Word entry) {
     auto s = input(entry);
     switch (entry) {
+    case history::writer: case history::reader: return history::Files{}.prepare(entry);
     case 0x101ff140: s->wr<4>(16, 1); break;
     case 0x101ff180:
         s->wr<4>(16, 0x9f40);
@@ -86,6 +93,9 @@ struct Session {
     Session(State& s, Services& services, Effects& effects) : state(s) {
         require(!dispatch_probe && !active && !routine_checker, "Unexpected nested commentary probe");
         active = &services;
+        // The generated archive reader calls fread in place. Ask that
+        // owner to decline so the service probe sees the dependency.
+        s.stream_io_original = true;
         routine_checker = &select;
         dispatch_probe = service;
         effects.state = &s;
@@ -242,6 +252,8 @@ int main(int argc, char** argv) try {
     exercise(0x101ff180, {0x101cce9c, 0x101ccf6c});
     exercise(0x10201ef0, {0x101cce88, 0x101ccf58});
     exercise(0x102036f0, {0x101cce38});
+    exercise(history::writer, {0x1029f06c});
+    exercise(history::reader, {0x10294cac});
     exercise(0x10206210, {0x102024d0, 0x1020267c, 0x10203994, 0x10203b04, 0x10290814, 0x1029087c,
                           0x102908e8, 0x10290964, 0x102909d0, 0x10291034, 0x10291098, 0x10299430,
                           0x10299530, 0x10299608, 0x102996ac, 0x10299744, 0x1030ba70, 0x1030bd6c});

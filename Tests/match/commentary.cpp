@@ -1,3 +1,4 @@
+#include "archive.hpp"
 #include "catalog.hpp"
 #include "commentary.hpp"
 #include "mentions.hpp"
@@ -11,6 +12,80 @@ namespace {
 using namespace cm::engine::match::commentary;
 void require(bool ok, const char* reason) {
     if (!ok) throw std::runtime_error(reason);
+}
+
+struct Pair {
+    using File = cm::engine::match::archive::File;
+    using Mode = cm::engine::match::archive::Mode;
+    std::array<std::int32_t, 2> serials{23, 17};
+    std::array<std::int32_t, 2> used{2500, 2500};
+    std::array<bool, 2> exists{true, true};
+    unsigned slot = 0, known = 17, version = 1, transferred = 2;
+    bool allow_create = true;
+    std::string events;
+    bool open(File file, Mode mode) {
+        slot = unsigned(file);
+        events += slot ? 'b' : 'a';
+        if (mode != Mode::create) return exists[slot];
+        events += '+';
+        return allow_create;
+    }
+    unsigned header(File) const { return version; }
+    void invalid(File) { events += '!'; }
+    void close_invalid(File) { events += 'x'; }
+    void cannot_create() { events += '?'; }
+    void selected() { events += '='; }
+    std::int32_t matches() const { return used[slot]; }
+    void close(File) { events += '-'; }
+    std::int32_t serial(File file) const { return exists[unsigned(file)] ? serials[unsigned(file)] : -1; }
+    void initialize() { events += 'i'; }
+    void publish_location() { events += 'p'; }
+    unsigned write_packets() { events += 'w'; return transferred; }
+    void update_count(bool result) {
+        require(result == bool(transferred), "Lost short write status");
+        events += 'c';
+    }
+    bool same_serial() const { return unsigned(serials[slot]) == known; }
+    unsigned read_packets() { events += 'r'; return transferred; }
+    void restore_count(bool result) {
+        require(result == bool(transferred), "Lost short read status");
+        events += 'n';
+    }
+    void finish() { events += '.'; }
+};
+
+void history() {
+    using namespace cm::engine::match::archive;
+    static_assert(packet_bytes == 20 && format == 1 && capacity == 2500);
+    Pair files;
+    require(append(files) && files.events == "a-b-b+ipwc.", "Did not truncate oldest file");
+    files = Pair{};
+    files.serials[1] = 23;
+    files.transferred = 0;
+    require(!append(files) && files.events == "a-b-a+ipwc.", "Tie or failed write count");
+    files = Pair{};
+    files.used = {2499, -1};
+    require(append(files) && files.events == "a=pwc.", "Premature rollover");
+    files.events.clear();
+    files.exists[0] = false;
+    require(append(files) && files.events == "ab=pwc.", "Negative count is available");
+    files = Pair{};
+    files.exists = {false, false};
+    files.allow_create = false;
+    require(!append(files) && files.events == "aba+?", "Create failure");
+    files = Pair{};
+    files.version = 2;
+    require(!append(files) && files.events == "a!x", "Invalid update did not close");
+    files.events.clear();
+    require(!load(files) && files.events == "a!", "Invalid read closed a file");
+    files = Pair{};
+    require(load(files) && files.events == "a-brn.", "Serial lookup or short read");
+    files.events.clear();
+    files.transferred = 0;
+    require(!load(files) && files.events == "a-brn.", "Failed read did not restore count");
+    files.events.clear();
+    files.known = 42;
+    require(!load(files) && files.events == "a-b-", "Wrong serial accepted");
 }
 
 struct Catalog {
@@ -138,11 +213,12 @@ void names() {
 } // namespace
 
 int main() try {
+    history();
     catalog_release();
     waits();
     passages();
     names();
-    std::cout << "Commentary cleanup, waits, continuations and names passed\n";
+    std::cout << "Commentary history, cleanup, waits, continuations and names passed\n";
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

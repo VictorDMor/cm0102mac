@@ -1,6 +1,7 @@
 #include "stream_buffer_adapter.hpp"
 #include "allocator_adapter.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 using namespace cm::semantic_io_checks;
 namespace {
 constexpr std::uint32_t root=fixture+0x1000, stream=fixture+0x2000, second=fixture+0x2200,
@@ -67,7 +68,7 @@ std::array<std::uint64_t,13>witnesses{},direct{};
 void compare_pair(State&a,State&b,const std::string&label,bool fault=false,bool mixed=false,const CallbackPlan&plan={},const Execute&execute=[](State&s){run(s);}){
     a.stream_buffer_original=true;Effects ea,eb;ea.state=&a;eb.state=&b;Observer oa,ob;plan.attach(ea);plan.attach(eb);
     a.memory.date_observer=&ea;b.memory.date_observer=&eb;a.stream_buffer_observer=&oa;b.stream_buffer_observer=&ob;
-    std::string ax,bx;try{execute(a);}catch(const std::exception&e){ax=e.what();}try{execute(b);}catch(const std::exception&e){bx=e.what();}
+    std::string ax,bx;try{cm::checks::FaultReference reference(fault && !mixed);execute(a);}catch(const std::exception&e){ax=e.what();}try{execute(b);}catch(const std::exception&e){bx=e.what();}
     a.memory.date_observer=b.memory.date_observer=nullptr;a.stream_buffer_observer=b.stream_buffer_observer=nullptr;
     require(ax==bx,label+" error mismatch original="+ax+" semantic="+bx);require(fault==!ax.empty(),label+" fault expectation "+ax);
     if(fault)require(ax.starts_with("Unmapped data access at "),label+" budget exhaustion is not mapping-fault acceptance");

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build exact instruction PCs for the string and formatting checkers' fault comparisons."""
+"""Build exact instruction PCs for string, formatting and I/O fault comparisons."""
 import argparse
 import inspect
 import json
@@ -8,10 +8,19 @@ import re
 import sqlite3
 
 from compile_recomp import generate_page
+import file_controller_audit
 import formatted_output_audit
+import stream_buffer_audit
+import stream_io_audit
 import string_core_audit
 
-FAMILIES = {"formatted_output": formatted_output_audit, "string_core": string_core_audit}
+FAMILIES = {
+    "string_core": string_core_audit,
+    "formatted_output": formatted_output_audit,
+    "stream_buffer": stream_buffer_audit,
+    "stream_io": stream_io_audit,
+    "file_controller": file_controller_audit,
+}
 
 
 def render(db, userops, family):
@@ -26,15 +35,14 @@ def render(db, userops, family):
             raise ValueError(f"Missing original {family} body at {start:#x}")
         for row in rows:
             bodies.setdefault(row["address"] >> 12, []).append(row)
-    if family == "formatted_output":
-        audit.require_formatted_output_bodies([r for page in bodies.values() for r in page])
+    if family != "string_core":
+        check_bodies = getattr(audit, f"require_{family}_bodies")
+        check_bodies([r for page in bodies.values() for r in page])
+    check_page = getattr(audit, f"require_{family}_contract")
     units, cases = [], []
     selected = {r["address"] for rows in bodies.values() for r in rows}
     for page, rows in sorted(bodies.items()):
-        if family == "string_core":
-            audit.require_string_core_contract(page, rows)
-        else:
-            audit.require_formatted_output_contract(page, rows)
+        check_page(page, rows)
         code = generate_page(page, rows, selected, userops=userops, block_accounting=False, **disabled)
         fun = f"{family}_faults_{page:x}"
         code = code.replace(f"page_{page:x}", fun)

@@ -4,6 +4,7 @@
 #include "match_event_adapter.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
+#include <algorithm>
 
 namespace cm::aot::match_event::native::detail {
 
@@ -36,16 +37,20 @@ public:
         cpu.set(0, cpu.lr());
         if constexpr (First < 32) transfer<First, false>();
     }
-    void push(std::uint32_t bytes, unsigned signed_byte_register = 0) {
+    void save_link() { cpu.put32(cpu.sp() + 8, cpu.r(0)); }
+    void allocate_frame(std::uint32_t bytes) {
         const auto caller = cpu.sp();
-        cpu.put32(caller + 8, cpu.r(0));
+        cpu.put32(caller - bytes, caller);
+        cpu.set(1, caller - bytes);
+        scope.frame(cpu.sp());
+    }
+    void push(std::uint32_t bytes, unsigned signed_byte_register = 0) {
+        save_link();
         if (signed_byte_register) {
             cpu.set(0, std::uint32_t(std::int8_t(cpu.r(signed_byte_register))));
             record(cpu.r(0));
         }
-        cpu.put32(caller - bytes, caller);
-        cpu.set(1, caller - bytes);
-        scope.frame(cpu.sp());
+        allocate_frame(bytes);
     }
     template<unsigned First> void finish(std::uint32_t bytes, std::uint32_t result) {
         cpu.set(3, result);
@@ -73,6 +78,17 @@ public:
         cpu.s.pc = target;
         if (!Owner(cpu.s, target) || cpu.s.pc != back) run_until(cpu.s, back);
         if (cpu.sp() != stack) throw std::logic_error("Event call returned on a different stack: " + hex_address(target));
+    }
+    // Library hooks count a declined call. A forced or resumed original
+    // must reach its page once, with the same observer and return context.
+    template<std::uint32_t Entry, auto Owner, const auto& Entries>
+    void service(std::uint32_t back, bool original, const auto& overrides, std::uint32_t resume,
+                 const auto* observer) {
+        constexpr auto index = std::find(Entries.begin(), Entries.end(), Entry) - Entries.begin();
+        static_assert(index < Entries.size());
+        if (original || overrides[index] || resume == Entry || observer) [[unlikely]]
+            return external(Entry, back);
+        owned<Owner>(Entry, back);
     }
     void event(std::uint32_t target, std::uint32_t back) { owned<try_modern_match_event>(target, back); }
     void engine(std::uint32_t target, std::uint32_t back) { owned<try_modern_match_eng>(target, back); }

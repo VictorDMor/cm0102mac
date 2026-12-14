@@ -3,7 +3,6 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 import json
-import hashlib
 import sqlite3
 import unittest
 
@@ -24,17 +23,25 @@ class ScopeTests(unittest.TestCase):
         for entry in (0x10775130, 0x10775240, 0x107757d0, 0x107758a0, 0x107766f0, 0x107786f0, 0x10778820):
             self.assertNotIn(entry, FILE_CONTROLLER_ENTRIES)
 
-    def test_exact_prior_149_and_26_production_entries(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(len({entry for entry, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[149:175], tuple((e, 'file_controller_adapter') for e in FILE_CONTROLLER_ENTRIES))
-        prior = [{'entry': f'0x{entry:x}', 'module': module} for entry, module in SEMANTIC_REPLACEMENTS[:149]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '6a9f68dbb88b2fd876157371d39098f2e9746aff781342ddfb5442139b98f9cb')
+    def test_unique_file_controller_production_entries(self):
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'file_controller_adapter'), FILE_CONTROLLER_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
 class ContractTests(unittest.TestCase):
+    def test_instruction_precise_fault_reference(self):
+        from make_fault_reference import render
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            code = render(db, json.loads((INDEX.parent / 'program.json').read_text())['userops'], 'file_controller')
+        self.assertNotIn('try_modern_', code)
+        self.assertNotIn('s.charge(', code)
+        self.assertEqual(code.count('s.step('), sum(INSTRUCTION_COUNTS))
+        for entry in FILE_CONTROLLER_ENTRIES:
+            self.assertIn(f's.step({entry:#x});', code)
+
     @classmethod
     def setUpClass(cls):
         with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:

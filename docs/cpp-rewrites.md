@@ -1850,6 +1850,15 @@ signed count after each pair, then frees the table even with a negative
 count. The final register restore leaves the effective address at the
 caller's stack pointer. The populated-catalog check runs cleanup twice.
 
+Each match archive uses two files with a version, serial and signed match
+count followed by 20-byte packets. A count of 2,500 fills a file. A
+missing serial takes precedence over the oldest serial. Any nonzero item
+transfer succeeds. The writer updates the header even after zero items and
+the reader reloads the descriptor count after a short read. An invalid
+version leaves the reader's handle open. The writer closes it.
+`match_commentary_storage` compares actual private files and then checks
+the full image with identical OS replies because FSRefs vary across files.
+
 ## MATCH_ENG.CPP: the match object and its tick
 
 `CM3_MATCH_ENGINE`, 235 hooks at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`),

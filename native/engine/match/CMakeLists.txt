@@ -6,7 +6,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_library(cm_match_rules INTERFACE condition.hpp draw.hpp space.hpp tendencies.hpp
-    events.hpp qualification.hpp transitions.hpp emission.hpp catalog.hpp commentary.hpp mentions.hpp)
+    events.hpp qualification.hpp transitions.hpp emission.hpp archive.hpp catalog.hpp commentary.hpp mentions.hpp)
 target_compile_features(cm_match_rules INTERFACE cxx_std_23)
 
 foreach(rule IN ITEMS space tendency events commentary)

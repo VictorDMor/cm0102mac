@@ -1660,7 +1660,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
-    add_executable(cm-commentary-world-checks ../Tests/match/commentary_world.cpp)
+    add_executable(cm-commentary-world-checks ../Tests/match/commentary_world.cpp ../Tests/match/commentary_storage.cpp)
     target_link_libraries(cm-commentary-world-checks PRIVATE cm_aot)
     target_compile_options(cm-commentary-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_executable(cm-match-event-world-checks ../Tests/match/event_world.cpp)
@@ -1668,6 +1668,8 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     target_compile_options(cm-match-event-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
         add_test(NAME match_commentary_world COMMAND cm-commentary-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+        add_test(NAME match_commentary_storage COMMAND cm-commentary-world-checks
+            "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot" --storage)
         add_test(NAME match_event_world COMMAND cm-match-event-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
     endif()
 
@@ -2932,7 +2934,9 @@ add_executable(cm-file-path-checks file_path_checks.cpp)
 target_link_libraries(cm-file-path-checks PRIVATE cm_aot)
 target_compile_options(cm-file-path-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-file-controller-checks file_controller_checks.cpp)
-target_link_libraries(cm-file-controller-checks PRIVATE cm_aot)
+# The checker calls FSGetForkPosition and related functions directly.
+# Shared-check builds do not propagate the runtime's private frameworks.
+target_link_libraries(cm-file-controller-checks PRIVATE cm_aot "-framework CoreServices")
 target_compile_options(cm-file-controller-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-file-reference-checks file_reference_checks.cpp)
 target_link_libraries(cm-file-reference-checks PRIVATE cm_aot "-framework Carbon")
@@ -3008,7 +3012,7 @@ target_link_libraries(cm-memory-primitives-checks PRIVATE cm_aot)
 target_compile_options(cm-memory-primitives-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-string-core-checks string_core_checks.cpp)
 if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
-    foreach(family IN ITEMS string_core formatted_output)
+    foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller)
         string(REPLACE "_" "-" component "${family}")
         set(reference "${CMAKE_BINARY_DIR}/${family}_fault_reference.cpp")
         add_custom_command(OUTPUT "${reference}"
@@ -3537,6 +3541,15 @@ endif()
 
 add_subdirectory(engine/match)
 target_link_libraries(cm_aot PRIVATE cm_match_rules)
+if(TARGET cm-commentary-checks)
+    # Consumers of the event diagnostics must agree on the route array
+    # dimensions, including when the checks share the runtime library.
+    add_custom_target(cm-match-event-verification DEPENDS
+        cm-world-replay cm-production-route-checks cm-match-event-production-checks
+        cm-match-event-checks cm-match-event-world-checks cm-match-events-rule-checks
+        cm-commentary-checks cm-commentary-route-checks cm-commentary-world-checks
+        cm-match-commentary-rule-checks)
+endif()
 file(GLOB CM_MATCH_ENG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_eng_*.cpp")
 list(FILTER CM_MATCH_ENG_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_MATCH_ENG_SOURCES})

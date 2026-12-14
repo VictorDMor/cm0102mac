@@ -11,14 +11,9 @@ class CatalogRelease : private EventLayout {
     guest::Cpu& c;
 
     void dispose(std::uint32_t back) {
-        constexpr std::uint32_t entry = 0x10775170;
-        constexpr auto index = std::find(allocator_entries.begin(), allocator_entries.end(), entry)
-                               - allocator_entries.begin();
-        static_assert(index < allocator_entries.size());
-        if (c.s.allocator_original || c.s.allocator_entry_original[index] || c.s.allocator_original_resume == entry ||
-            c.s.allocator_observer) [[unlikely]]
-            return call.external(entry, back);
-        call.owned<try_modern_allocator>(entry, back);
+        auto& s = c.s;
+        call.service<0x10775170, try_modern_allocator, allocator_entries>(
+            back, s.allocator_original, s.allocator_entry_original, s.allocator_original_resume, s.allocator_observer);
     }
 
 public:

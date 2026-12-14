@@ -10,8 +10,9 @@ inline constexpr std::array<std::uint32_t, 9> entries{
     0x101e3180, 0x101fea10, 0x101ff1d0, 0x101ff5f0, 0x101ffb70,
     0x10201080, 0x102010c0, 0x10201180, 0x10201e30
 };
-inline constexpr std::array<std::uint32_t, 7> commentary_entries{
-    0x101ff140, 0x101ff180, 0x10201ef0, 0x102036f0, 0x10206210, 0x10206470, 0x102064e0
+inline constexpr std::array<std::uint32_t, 9> commentary_entries{
+    0x101ff140, 0x101ff180, 0x10201ef0, 0x102036f0, 0x10206210, 0x10206470, 0x102064e0,
+    0x10204710, 0x10204b20
 };
 // Keep existing component indices stable for diagnostics and replay controls.
 inline constexpr auto routes = [] {

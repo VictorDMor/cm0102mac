@@ -17,16 +17,9 @@ class CommentaryText : private EventLayout {
     const std::uint32_t packet_address, row;
 
     void measure(std::uint32_t back) {
-        constexpr std::uint32_t length = 0x1077dbd0;
-        constexpr auto index = std::find(string_core_entries.begin(), string_core_entries.end(), length)
-                               - string_core_entries.begin();
-        static_assert(index < string_core_entries.size());
-        // A declining string hook counts the call. Pass those selections
-        // through the page once, including a suspended original body.
-        if (c.s.string_original || c.s.string_entry_original[index] || c.s.string_original_resume == length ||
-            c.s.string_observer) [[unlikely]]
-            return call.external(length, back);
-        call.owned<try_modern_string_core>(length, back);
+        auto& s = c.s;
+        call.service<0x1077dbd0, try_modern_string_core, string_core_entries>(
+            back, s.string_original, s.string_entry_original, s.string_original_resume, s.string_observer);
     }
 
 public:

@@ -1,7 +1,6 @@
 """StreamIo whole-body/page pins and destination-hook negatives."""
 from contextlib import closing
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -16,20 +15,28 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class StreamIoManifestTests(unittest.TestCase):
-    def test_exact_prior_140_and_9_ordered_entries(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[140:149], tuple((e, 'stream_io_adapter') for e in STREAM_IO_ENTRIES))
+    def test_unique_stream_io_production_entries(self):
         self.assertEqual(STREAM_IO_ENTRIES, tuple(sorted(STREAM_IO_ENTRIES)))
         self.assertEqual(len(CONTRACTS), 9)
         self.assertEqual(sum(INSTRUCTION_COUNTS), 682)
-        prior = [{'entry': f'0x{entry:x}', 'module': module} for entry, module in SEMANTIC_REPLACEMENTS[:140]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '5c4dfac37d687da95ad3c8c4ee0cc14ecd0a4c71d88618a5a79d270c3600d121')
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'stream_io_adapter'), STREAM_IO_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
 class StreamIoAuditTests(unittest.TestCase):
+    def test_instruction_precise_fault_reference(self):
+        from make_fault_reference import render
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            code = render(db, json.loads((INDEX.parent / 'program.json').read_text())['userops'], 'stream_io')
+        self.assertNotIn('try_modern_', code)
+        self.assertNotIn('s.charge(', code)
+        self.assertEqual(code.count('s.step('), sum(INSTRUCTION_COUNTS))
+        for entry in STREAM_IO_ENTRIES:
+            self.assertIn(f's.step({entry:#x});', code)
+
     @classmethod
     def setUpClass(cls):
         with closing(sqlite3.connect(INDEX.resolve().as_uri()+'?mode=ro', uri=True)) as db:

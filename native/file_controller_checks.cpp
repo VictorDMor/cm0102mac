@@ -5,6 +5,7 @@
 #include "file_controller_adapter.hpp"
 #include "file_controller_fixture.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 #include "stream_io_adapter.hpp"
 #include "platform.hpp"
 #include <map>
@@ -158,7 +159,7 @@ void check(std::unique_ptr<State> original, const std::string& label, const Expe
     original->memory.date_observer = &ea; semantic->memory.date_observer = &eb;
     original->file_controller_observer = &ia; semantic->file_controller_observer = &ib;
     std::string ax, bx;
-    try { run(*original); } catch (const std::exception& e) { ax = e.what(); }
+    try { cm::checks::FaultReference reference(fault); run(*original); } catch (const std::exception& e) { ax = e.what(); }
     if (restore_host) restore_host();
     try { state_body(*semantic); } catch (const std::exception& e) { bx = e.what(); }
     original->memory.date_observer = semantic->memory.date_observer = nullptr;

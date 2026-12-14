@@ -6,8 +6,8 @@
 // the file. The store's lifecycle is the other seven: the constructor (0x1029e610: finds the scratch file's spec, loads the index from the
 // save or allocates it and writes the empty file), the destructor, the slot query (does slot n hold this fixture), the record reader, the
 // fixture lookup (the FIX_MAN row of a slot) and the index's load and save (a zip member of the save).
-// Native-first (CLAUDE.md, 2026-11-06): native locals, one frame at each entry, the guest ABI at the edge. Dependencies still
-// generated or owned by other modules are called through the dispatcher: MATCH_EVENTS 0x10204710, LANGLIB 0x10739de0,
+// Native locals, one frame at each entry and the guest ABI at the edge. MATCH_EVENTS 0x10204710 runs in place.
+// The dispatcher handles the remaining dependencies including LANGLIB 0x10739de0,
 // SQUAD_MANAGER 0x104ad840 / 0x104add10 / 0x104ae570, WEATHER 0x10433410, FINANCE 0x100f95e0, FORMATION 0x10111240, TACTICS 0x103b0a00.
 // No RNG in the module.
 #include "guest_abi.hpp"

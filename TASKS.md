@@ -9,8 +9,7 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Restore the effective address at 0x101fee90 and verify the populated catalog through the real loader call, including a second cleanup.
-- [ ] Verify history rollover, short reads and writes and the exact serialized match packets.
+- [x] Verify history rollover, short reads and writes and the exact serialized match packets.
 - [ ] Implement the event constructor and catalog loader with allocation, short-file and error checks.
 - [ ] Share the text expansion rules between the live commentary and archived matches.
 - [ ] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
