@@ -1,5 +1,7 @@
 #include "string_core_adapter.hpp"
+#include "guest_register_frame.hpp"
 #include <algorithm>
+#include <cstring>
 #include <sstream>
 
 namespace cm::aot {
@@ -144,6 +146,27 @@ void descriptor_compare(State& s) {
     restore_link(s, 0x1074de20); finish(s);
 }
 void length(State& s) {
+    // One step was charged at entry, then one per byte including NUL.
+    // Repeated commentary scans usually fit in a single mapped span.
+    // Leave every cursor, fault and budget stop to the scalar loop unless
+    // we can complete this call without a read observer or an interruption.
+    const auto start = reg(s, 3);
+    constexpr unsigned window = 256;
+    const auto limit = unsigned(std::min<std::uint64_t>(window, s.budget - s.executed));
+    if (limit) {
+        if (const auto* bytes = GuestRegisterFrame::readable_span(s.memory, start, limit)) {
+            if (const auto* end = static_cast<const std::uint8_t*>(std::memchr(bytes, 0, limit))) {
+                const auto count = std::uint32_t(end - bytes);
+                s.executed += count + 1;
+                set(s, 0, 0);
+                set(s, 3, count);
+                set(s, 4, start + count);
+                compare(s, 0);
+                finish(s);
+                return;
+            }
+        }
+    }
     set(s, 4, reg(s, 3) - 1); set(s, 3, UINT32_MAX);
     do {
         s.step(0x1077dbd8); next_byte(s, 0, 4, 0x1077dbd8);

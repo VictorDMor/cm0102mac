@@ -1614,6 +1614,29 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/actor_flags_coverage.txt")
     set_tests_properties(actor_flags_component_equivalence PROPERTIES TIMEOUT 180)
 
+    set(CM_COMMENTARY_REFERENCE "${CMAKE_BINARY_DIR}/commentary_reference.cpp")
+    add_custom_command(OUTPUT "${CM_COMMENTARY_REFERENCE}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_commentary_reference.py"
+            "${CM_ORACLE_DIR}" "${CM_COMMENTARY_REFERENCE}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_commentary_reference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/match_event_audit.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/turbo_pages.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/tactics_audit.py"
+            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
+        VERBATIM)
+    add_executable(cm-commentary-checks ../Tests/match/commentary_equivalence.cpp "${CM_COMMENTARY_REFERENCE}")
+    target_include_directories(cm-commentary-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+    target_link_libraries(cm-commentary-checks PRIVATE cm_aot)
+    target_compile_options(cm-commentary-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    add_test(NAME match_commentary_equivalence COMMAND cm-commentary-checks)
+    set_tests_properties(match_commentary_equivalence PROPERTIES TIMEOUT 180)
+    add_executable(cm-commentary-route-checks ../Tests/match/commentary_routes.cpp)
+    target_include_directories(cm-commentary-route-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+    target_link_libraries(cm-commentary-route-checks PRIVATE cm_aot)
+    target_compile_options(cm-commentary-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    add_test(NAME match_commentary_routes COMMAND cm-commentary-route-checks)
+    add_test(NAME match_commentary_profile COMMAND cm-commentary-route-checks --profile)
+    set_tests_properties(match_commentary_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+
     set(CM_MATCH_EVENT_REFERENCE "${CMAKE_BINARY_DIR}/match_event_reference.cpp")
     add_custom_command(OUTPUT "${CM_MATCH_EVENT_REFERENCE}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_match_event_reference.py"
@@ -1637,10 +1660,14 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
+    add_executable(cm-commentary-world-checks ../Tests/match/commentary_world.cpp)
+    target_link_libraries(cm-commentary-world-checks PRIVATE cm_aot)
+    target_compile_options(cm-commentary-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_executable(cm-match-event-world-checks ../Tests/match/event_world.cpp)
     target_link_libraries(cm-match-event-world-checks PRIVATE cm_aot)
     target_compile_options(cm-match-event-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+        add_test(NAME match_commentary_world COMMAND cm-commentary-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
         add_test(NAME match_event_world COMMAND cm-match-event-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
     endif()
 
@@ -2980,6 +3007,22 @@ add_executable(cm-memory-primitives-checks memory_primitives_checks.cpp)
 target_link_libraries(cm-memory-primitives-checks PRIVATE cm_aot)
 target_compile_options(cm-memory-primitives-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-string-core-checks string_core_checks.cpp)
+if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
+    foreach(family IN ITEMS string_core formatted_output)
+        string(REPLACE "_" "-" component "${family}")
+        set(reference "${CMAKE_BINARY_DIR}/${family}_fault_reference.cpp")
+        add_custom_command(OUTPUT "${reference}"
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_fault_reference.py"
+                "${family}" "${CM_ORACLE_DIR}" "${reference}"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_fault_reference.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/../tools/${family}_audit.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
+                "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
+            VERBATIM)
+        target_sources(cm-${component}-checks PRIVATE "${reference}")
+        target_compile_definitions(cm-${component}-checks PRIVATE CM_INSTRUCTION_FAULT_REFERENCE)
+        add_test(NAME ${family}_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/test_${family}_audit.py")
+    endforeach()
+endif()
 target_link_libraries(cm-string-core-checks PRIVATE cm_aot)
 target_compile_options(cm-string-core-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-collection-lookup-checks collection_lookup_checks.cpp)

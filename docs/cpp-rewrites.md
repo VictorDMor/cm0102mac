@@ -1830,10 +1830,19 @@ The audit attributes 21 starts to `0x101fee90..0x102065e0`. The catalog
 cleanup at `0x101fee90` uses the loader's private slots and retains its
 `MATCH_ENG` hook. Count it once. The two actor and side helpers in the event
 reference are outside that source range and keep their own engine hooks.
-Seven event owners share typed rules under `engine/match`. The adapters
+Seven emission owners share typed rules under `engine/match`. The adapters
 re-read live weights and history bounds and preserve writes made before
 faults. Check `match_event_component_equivalence` for ordered access and
 dependency traces, and `match_event_production` for the composed emitter.
+
+Playback and naming have seven additional owners. A separator can keep the
+same packet active for multiple lines. The queue rereads the variant and
+text pointer after string calls, and a sound can change handles between
+the busy check and release. `match_commentary_equivalence` isolates each
+original body, including calls into other commentary routines.
+`match_commentary_routes` covers the original call sites with controlled
+services and `match_commentary_world` runs the normal callees on a saved
+match with a fixed clock.
 
 ## MATCH_ENG.CPP: the match object and its tick
 

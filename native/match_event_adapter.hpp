@@ -10,8 +10,8 @@ struct MatchEventBoundaryObserver : SemanticGuestObserver {
 };
 struct MatchEventDiagnostics {
     bool original = false;
-    std::array<bool, match_event::entries.size()> entry_original{};
-    std::array<std::uint64_t, match_event::entries.size()> calls{}, original_calls{}, returns{}, faults{}, budget_stops{}, transfers{}, terminations{}, profile_original_calls{};
+    std::array<bool, match_event::routes.size()> entry_original{};
+    std::array<std::uint64_t, match_event::routes.size()> calls{}, original_calls{}, returns{}, faults{}, budget_stops{}, transfers{}, terminations{}, profile_original_calls{};
     std::uint32_t original_body = 0;
     std::uint64_t dispatch_escapes = 0;
     MatchEventBoundaryObserver* observer = nullptr;

@@ -137,8 +137,8 @@ class MatchEventInventory(unittest.TestCase):
         self.assertEqual(references - self.bodies.keys(), {0x101e3180, 0x101fea10})
         self.assertEqual(set(match_eng_audit.MATCH_ENG_ENTRIES) & self.bodies.keys(), {LO})
         self.assertEqual({entry for entry in self.bodies if entry in owners},
-                         {LO} | (set(audit.MATCH_EVENT_ENTRIES) & self.bodies.keys()))
-        self.assertEqual({owners[e] for e in set(audit.MATCH_EVENT_ENTRIES) & self.bodies.keys()},
+                         {LO} | (set(audit.MATCH_EVENT_ROUTES) & self.bodies.keys()))
+        self.assertEqual({owners[e] for e in set(audit.MATCH_EVENT_ROUTES) & self.bodies.keys()},
                          {"match_event_adapter"})
 
 

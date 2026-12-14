@@ -70,6 +70,29 @@ FRAGMENTS = ((270414208, 66019, 8, 'e2f109bee0273364ad93eb70c47448f36813fd3567a2
 MATCH_EVENT_ENTRIES = tuple(start for start, _, _, _ in CONTRACTS)
 
 
+COMMENTARY_BODIES = tuple(row for row in ROUTINES[1:] if row[0] not in MATCH_EVENT_ENTRIES)
+COMMENTARY_ENTRIES = (
+    0x101ff140, 0x101ff180, 0x10201ef0, 0x102036f0, 0x10206210, 0x10206470, 0x102064e0,
+)
+MATCH_EVENT_ROUTES = MATCH_EVENT_ENTRIES + COMMENTARY_ENTRIES
+
+# Short bodies reuse their inventory digest. Pin both sides of every page
+# boundary so a partial page cannot silently replace an original control.
+COMMENTARY_FRAGMENTS = {
+    (0x101fef60, 0x101fe): (40, "074a036c33b38133"),
+    (0x101fef60, 0x101ff): (78, "3d814260e840f272"),
+    (0x10201ef0, 0x10201): (66, "490a70868e2ed19f"),
+    (0x10201ef0, 0x10202): (119, "40f1f07f056fbf06"),
+    (0x102021e0, 0x10202): (897, "d8f854b644ff7454"),
+    (0x102021e0, 0x10203): (442, "a8fcbfca261d5f61"),
+    (0x10203800, 0x10203): (506, "90216914d8015b76"),
+    (0x10203800, 0x10204): (444, "7aa8a06e3270574a"),
+    (0x10204d70, 0x10204): (164, "25baf87895cf9fe1"),
+    (0x10204d70, 0x10205): (1004, "a5d79a5b7cc6a2bd"),
+    (0x10204d70, 0x10206): (130, "eefe944335078ef8"),
+}
+
+
 def fingerprint(body):
     canonical = [{key: r.get(key) for key in ('address', 'assembly', 'ops', 'flows', 'fallthrough')} for r in body]
     return hashlib.sha256(json.dumps(canonical, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -85,13 +108,25 @@ def require_match_event_bodies(instructions, complete=False):
 
 def require_match_event_edges(edges):
     for source, target in edges:
-        for start, end, _, _ in CONTRACTS:
+        for start, end, _, _ in CONTRACTS[:2] + ROUTINES:
             if start < target < end and not start <= source < end:
                 raise ValueError(f'External match-event interior edge from {source:x} to {target:x}')
 
 
 def require_match_event_contract(page, instructions, selected=None):
+    if page != CONTRACTS[0][0] >> 12 and not CONTRACTS[1][0] >> 12 <= page <= (MODULE[1] - 1) >> 12:
+        return
     addresses = {r['address'] for r in instructions} | set(selected or ())
+    for start, end, total, pinned in COMMENTARY_BODIES:
+        if not start >> 12 <= page <= (end - 1) >> 12:
+            continue
+        low, high = max(start, page << 12), min(end, (page + 1) << 12)
+        if start not in addresses and not any(low <= a < high for a in addresses):
+            continue
+        body = [r for r in instructions if low <= r['address'] < high]
+        count, expected = COMMENTARY_FRAGMENTS.get((start, page), (total, pinned))
+        if len(body) != count or digest(body) != expected:
+            raise ValueError(f'Mac commentary contract changed or missing at {start:x} page {page:x}')
     for start, end, _, _ in CONTRACTS:
         if not start >> 12 <= page <= (end - 1) >> 12: continue
         low, high = max(start, page << 12), min(end, (page + 1) << 12)
@@ -107,12 +142,12 @@ def require_match_event_index(db, selected=None):
         'SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address', (start, end))]
     if selected is None: require_match_event_bodies(records, complete=True)
     else:
-        for page in sorted({f[1] for f in FRAGMENTS}):
+        for page in sorted({f[1] for f in FRAGMENTS} | {page for _, page in COMMENTARY_FRAGMENTS}):
             require_match_event_contract(page, [r for _, r in sorted(selected.items())], selected)
     require_match_event_edges(db.execute("""SELECT i.address,e.value
         FROM instructions AS i,
           json_each(json_insert(json_extract(i.body,'$.flows'),'$[#]',json_extract(i.body,'$.fallthrough'))) AS e
-        WHERE e.value>=? AND e.value<?""", (min(v[0] for v in CONTRACTS), max(v[1] for v in CONTRACTS))))
+        WHERE e.value>=? AND e.value<?""", (min(v[0] for v in CONTRACTS), MODULE[1])))
 
 
 def match_event_hook(entry):
@@ -121,7 +156,7 @@ def match_event_hook(entry):
 
 def require_match_event_hooks(page, instructions, code, taken_over=()):
     addresses = {r['address'] for r in instructions}
-    for entry in MATCH_EVENT_ENTRIES:
+    for entry in MATCH_EVENT_ROUTES:
         if entry >> 12 != page or entry not in addresses or entry in taken_over: continue
         label, hook = f'i_{entry:x}:', match_event_hook(entry)
         fragment = code.split(label, 1)[-1].split(f'i_{entry + 4:x}:', 1)[0]

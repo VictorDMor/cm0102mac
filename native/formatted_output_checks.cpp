@@ -1,5 +1,6 @@
 #include "formatted_output_adapter.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 using namespace cm::semantic_io_checks;
 namespace {
 constexpr std::uint32_t format_address=fixture+0x500, arguments=fixture+0x1000,
@@ -36,7 +37,7 @@ Effects compare_pair(State& original, State& modern, const std::string& label, b
     Effects expected, actual; expected.state = &original; actual.state = &modern; expected.on_read = actual.on_read = mutation;
     original.memory.date_observer = &expected; modern.memory.date_observer = &actual;
     std::string a, b;
-    try { run(original); } catch (const std::exception& e) { a = e.what(); }
+    try { cm::checks::FaultReference reference(fault && !escape && !mixed); run(original); } catch (const std::exception& e) { a = e.what(); }
     try { run(modern); } catch (const std::exception& e) { b = e.what(); }
     original.memory.date_observer = modern.memory.date_observer = nullptr;
     require(a == b, label + " fault mismatch original=" + a + " semantic=" + b);

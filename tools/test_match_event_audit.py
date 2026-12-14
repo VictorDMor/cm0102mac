@@ -10,8 +10,10 @@ import unittest
 from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page, require_unique_semantic_replacements
 import inspect
 from make_match_event_reference import render_reference
+from make_commentary_reference import render as render_commentary
 from match_event_audit import (
-    CONTRACTS, FRAGMENTS, MATCH_EVENT_ENTRIES, require_match_event_bodies,
+    CONTRACTS, FRAGMENTS, MATCH_EVENT_ENTRIES, MATCH_EVENT_ROUTES, COMMENTARY_BODIES,
+    COMMENTARY_ENTRIES, require_match_event_bodies,
     require_match_event_contract, require_match_event_edges,
     require_match_event_index, require_match_event_hooks, match_event_hook,
 )
@@ -27,18 +29,18 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(MATCH_EVENT_ENTRIES, (0x101e3180, 0x101fea10, 0x101ff1d0, 0x101ff5f0, 0x101ffb70, 0x10201080, 0x102010c0, 0x10201180, 0x10201e30))
         # Global offsets change as unrelated families move to native owners.
         self.assertEqual(tuple(e for e, m in SEMANTIC_REPLACEMENTS if m == 'match_event_adapter'),
-                         MATCH_EVENT_ENTRIES)
+                         MATCH_EVENT_ROUTES)
         owners = dict(OWNER_REPLACEMENTS)
         self.assertEqual([owners[e] for e in MATCH_EVENT_ENTRIES],
                          ['match_eng_adapter'] * 2 + ['match_event_adapter'] * 7)
 
     def test_duplicate_owners_fail(self):
-        for entry in MATCH_EVENT_ENTRIES:
+        for entry in MATCH_EVENT_ROUTES:
             with self.assertRaises(ValueError):
                 require_unique_semantic_replacements((*SEMANTIC_REPLACEMENTS, (entry, 'duplicate')))
 
     def test_external_interior_edges_fail_closed(self):
-        for start, end, *_ in CONTRACTS:
+        for start, end, *_ in CONTRACTS + COMMENTARY_BODIES:
             require_match_event_edges([(0, start), (start, end - 4), (end - 4, end)])
             for target in (start + 4, end - 4):
                 with self.subTest(root=hex(start), target=hex(target)), self.assertRaises(ValueError):
@@ -62,6 +64,47 @@ class ContractTests(unittest.TestCase):
             cls.records = [json.loads(row[0]) for start, end, *_ in CONTRACTS for row in db.execute(
                 'SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address', (start, end))]
         cls.userops = json.loads((INPUT / 'program.json').read_text())['userops']
+
+    def test_commentary_references_are_isolated_by_root(self):
+        with closing(sqlite3.connect((INPUT / 'instructions.sqlite').resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            code = render_commentary(db, self.userops)
+            labels = [f'{pc:x}' for start, end, *_ in COMMENTARY_BODIES for pc, in db.execute(
+                'SELECT address FROM instructions WHERE address>=? AND address<? ORDER BY address', (start, end))]
+        self.assertEqual(len(labels), 4638)
+        self.assertEqual(re.findall(r'^i_([0-9a-f]+):', code, re.M), labels)
+        self.assertEqual(re.findall(r'commentary_step\(s, 0x([0-9a-f]+)\)', code), labels)
+        self.assertNotIn("try_modern_", code)
+        self.assertNotIn("complete_context_transfer", code)
+        for start, end, *_ in COMMENTARY_BODIES:
+            self.assertEqual(code.count(f"if (root == {start:#x} &&"), ((end - 1) >> 12) - (start >> 12) + 1)
+
+    def test_commentary_fragments_and_default_hooks(self):
+        with closing(sqlite3.connect((INPUT / 'instructions.sqlite').resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            rows = [json.loads(row[0]) for start, end, *_ in COMMENTARY_BODIES for row in db.execute(
+                'SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address', (start, end))]
+        selected = {v['address'] for v in rows}
+        owners = dict(OWNER_REPLACEMENTS)
+        self.assertTrue(all(owners[entry] == 'match_event_adapter' for entry in COMMENTARY_ENTRIES))
+        for page in sorted({pc >> 12 for pc in selected}):
+            fragment = [row for row in rows if row['address'] >> 12 == page]
+            require_match_event_contract(page, fragment, selected)
+            for start, end, *_ in COMMENTARY_BODIES:
+                if not start >> 12 <= page <= (end - 1) >> 12:
+                    continue
+                first = next(i for i, row in enumerate(fragment) if start <= row['address'] < end)
+                changed = list(fragment)
+                changed[first] = dict(changed[first], flow='altered')
+                for invalid in (changed, fragment[:first] + fragment[first + 1:]):
+                    with self.subTest(entry=hex(start), page=hex(page)), self.assertRaisesRegex(ValueError, "commentary"):
+                        require_match_event_contract(page, invalid, selected)
+            code = generate_page(page, fragment, selected, userops=self.userops)
+            for entry in COMMENTARY_ENTRIES:
+                if entry >> 12 != page:
+                    continue
+                hook = match_event_hook(entry)
+                self.assertEqual(code.count(hook), 1)
+                with self.subTest(entry=hex(entry)), self.assertRaisesRegex(ValueError, "misplaced"):
+                    require_match_event_hooks(page, fragment, code.replace(hook, ""))
 
     def test_source_fields_are_pinned_for_each_fragment(self):
         for entry, page, *_ in FRAGMENTS:

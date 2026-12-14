@@ -129,6 +129,17 @@ remain the focused equivalence boundary.
 
 ## Production integration and focused harness
 
+Commentary can measure the same line at each character. Length now searches
+up to 256 bytes in a single mapped span, bounded by the remaining instruction
+budget. A read observer, a missing terminator in that span or an uncertified
+mapping selects the sequential byte loop. The pointer is read anew after
+each call because a service may replace a line during playback.
+
+With the private export, fault comparisons for strings and formatted output
+use instruction-stepped reference pages. A production block can leave the PC
+at its first instruction when a later load faults. The checkers compare the
+precise failing PC and all earlier effects. Production accounting is unchanged.
+
 Destination-label hooks precede the first original operation on generated pages
 `0x10739`, `0x1074d` and `0x1077d`. Same-page calls/gotos, page dispatch and indirect
 vectors all reach these hooks. The manifest appends fourteen entries to the

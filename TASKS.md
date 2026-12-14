@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Check the 21 MATCH_EVENTS source entries, the shared MATCH_ENG cleanup route, five switch tables and both neighboring units against the local export.
-- [x] Pin the inventory and verify participant comparisons, classification, qualification, jitter, transitions and emission against the reference before changing dispatch.
-- [x] Verify each event route under normal and instrumented dispatch and measure the same event inputs on both builds.
-- [ ] Complete event storage, playback, presentation and catalog handling with error and file checks. Verify the combined module, then update the workbook.
+- [x] Compare queue playback, sound waits, catalog lookup and commentary helpers against independent reference pages, including live reads and callbacks.
+- [ ] Check the populated catalog cleanup at 0x101fee90. Both paths released 6,416 blocks in the same order, but the old MATCH_ENG frame left the effective address at its previous value.
+- [ ] Implement the event constructor, text expansion, history records and catalog loader with allocation, short-file and error checks.
+- [ ] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
 
 ## Equivalence reliability (2026-12-11)
 

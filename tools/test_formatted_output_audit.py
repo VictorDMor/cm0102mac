@@ -1,7 +1,6 @@
 """Whole-body/page pins, destination hooks and generated parser dependencies."""
 from contextlib import closing
 from copy import deepcopy
-import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -16,15 +15,13 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class FormattedOutputManifestTests(unittest.TestCase):
-    def test_six_entries_and_preserved_prior_manifest(self):
+    def test_exact_formatted_output_owners(self):
         self.assertEqual(len(FORMATTED_OUTPUT_ENTRIES),15)
         self.assertEqual(sum(INSTRUCTION_COUNTS),2649)
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS),963)
-        self.assertEqual(len({a for a,_ in SEMANTIC_REPLACEMENTS}),963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[78:93],tuple((e,'formatted_output_adapter') for e in FORMATTED_OUTPUT_ENTRIES))
-        prior=[{'entry':f'0x{entry:x}','module':module} for entry,module in SEMANTIC_REPLACEMENTS[:78]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior,sort_keys=True,separators=(',',':')).encode()).hexdigest(),
-            'fd8333c4a205239921b990433f4397bbab56c5acb0eb43ea0e584cf3de85219f')
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'formatted_output_adapter'), FORMATTED_OUTPUT_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(),'Private Mac export unavailable')
@@ -32,6 +29,15 @@ class FormattedOutputAuditTests(unittest.TestCase):
     def records(self,page):
         with closing(sqlite3.connect(INDEX.resolve().as_uri()+'?mode=ro',uri=True)) as db:
             return [json.loads(r[0]) for r in db.execute('SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address',(page<<12,(page+1)<<12))]
+
+    def test_precise_fault_reference_and_shared_tail(self):
+        from make_fault_reference import render
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            code = render(db, json.loads((INDEX.parent / 'program.json').read_text())['userops'], 'formatted_output')
+        self.assertNotIn('try_modern_', code)
+        self.assertNotIn('s.charge(', code)
+        self.assertEqual(code.count('s.step('), sum(INSTRUCTION_COUNTS))
+        self.assertIn(f's.step({SHARED_EDGE[1]:#x});', code)
 
     def test_full_bodies_page_crossing_and_destination_hooks(self):
         all_records=sum((self.records(p) for p in (0x10778,0x10779,0x1077a,0x1077b)),[])

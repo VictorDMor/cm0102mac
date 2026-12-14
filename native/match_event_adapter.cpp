@@ -18,7 +18,7 @@ struct OriginalBody {
 };
 void run_original(State& s, std::uint32_t entry) {
     OriginalBody selected(s, entry);
-    const auto& entries = match_event::entries;
+    const auto& entries = match_event::routes;
     const auto index = std::find(entries.begin(), entries.end(), entry) - entries.begin();
     run_original_body(s, entry, match_event_diagnostics(s).entry_original[index]);
 }
@@ -34,13 +34,13 @@ void leave(State& s, unsigned index, bool original, MatchEventOutcome outcome) {
         else if (outcome == MatchEventOutcome::terminated) ++d.terminations[index];
         else ++d.faults[index];
     }
-    if (d.observer) d.observer->leave(s, match_event::entries[index], original, outcome);
+    if (d.observer) d.observer->leave(s, match_event::routes[index], original, outcome);
 }
 }
 bool try_modern_match_event(State& s, std::uint32_t entry) {
-    const auto found = std::find(match_event::entries.begin(), match_event::entries.end(), entry);
-    if (found == match_event::entries.end()) throw std::runtime_error("Unknown match-event entry");
-    const auto index = unsigned(found - match_event::entries.begin());
+    const auto found = std::find(match_event::routes.begin(), match_event::routes.end(), entry);
+    if (found == match_event::routes.end()) throw std::runtime_error("Unknown match-event entry");
+    const auto index = unsigned(found - match_event::routes.begin());
     if (index < match_event::first_owner) return false;
     s.pc = entry;
     auto& d = match_event_diagnostics(s);

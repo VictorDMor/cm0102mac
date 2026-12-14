@@ -34,13 +34,13 @@ public:
 
     template<unsigned First> void save() {
         cpu.set(0, cpu.lr());
-        transfer<First, false>();
+        if constexpr (First < 32) transfer<First, false>();
     }
-    void push(std::uint32_t bytes, bool record_side = false) {
+    void push(std::uint32_t bytes, unsigned signed_byte_register = 0) {
         const auto caller = cpu.sp();
         cpu.put32(caller + 8, cpu.r(0));
-        if (record_side) {
-            cpu.set(0, std::uint32_t(std::int8_t(cpu.r(26))));
+        if (signed_byte_register) {
+            cpu.set(0, std::uint32_t(std::int8_t(cpu.r(signed_byte_register))));
             record(cpu.r(0));
         }
         cpu.put32(caller - bytes, caller);
@@ -52,7 +52,7 @@ public:
         cpu.set(0, cpu.u32(cpu.sp() + bytes + 8));
         cpu.set(1, cpu.sp() + bytes);
         cpu.set_lr(cpu.r(0));
-        transfer<First, true>();
+        if constexpr (First < 32) transfer<First, true>();
         cpu.finish();
     }
     void external(std::uint32_t target, std::uint32_t back) {

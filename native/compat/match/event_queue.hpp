@@ -1,5 +1,6 @@
 #pragma once
 #include "guest_abi.hpp"
+#include "event_layout.hpp"
 #include "engine/match/emission.hpp"
 #include <bit>
 
@@ -9,12 +10,9 @@ namespace events = cm::engine::match::events;
 // Addresses and field widths are confined to the live queue view. The
 // producer, history cursor and oldest packet can alias the writer's data.
 // Re-resolve the destination of each write as the original does.
-class EventQueue {
+class EventQueue : private EventLayout {
     guest::Cpu& c;
     const std::uint32_t queue, catalog;
-    static std::uint32_t offset(int pos) { return std::uint32_t(pos) * 20; }
-    static std::uint32_t packet(int pos) { return 0x30 + offset(pos); }
-    static std::uint32_t archive(int pos) { return 0x978 + offset(pos); }
 
     void append(std::uint32_t source, int size) {
         c.set(5, 0xffffffff);

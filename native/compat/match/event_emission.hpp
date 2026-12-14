@@ -354,7 +354,7 @@ inline void emit_event(State& s, SemanticDependencyDispatch* dependencies) {
     c.set(27, c.r(8));
     c.set(28, c.r(9));
     c.set(29, c.r(10));
-    call.push(0xd0, true);
+    call.push(0xd0, 26);
     detail::Emitter(call).run();
     call.finish<17>(0xd0, c.r(3));
 }

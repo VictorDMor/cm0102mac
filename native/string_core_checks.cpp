@@ -2,6 +2,7 @@
 #include "collection_lookup_adapter.hpp"
 #include "background_selection_adapter.hpp"
 #include "callbacks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 #include <algorithm>
 #include <functional>
 #include <iostream>
@@ -129,7 +130,7 @@ Comparison compare_pair(State& original,State& modern,const std::string& label,b
     expected.after_read=actual.after_read=mutation;
     original.memory.date_observer=&expected;modern.memory.date_observer=&actual;
     std::string a,b;
-    try{execute(original);}catch(const std::exception& e){a=e.what();}
+    try{cm::checks::FaultReference reference(expect_fault);execute(original);}catch(const std::exception& e){a=e.what();}
     try{execute(modern);}catch(const std::exception& e){b=e.what();}
     original.memory.date_observer=modern.memory.date_observer=nullptr;
     require(a==b,label+" fault mismatch original="+a+" semantic="+b);
@@ -173,6 +174,111 @@ std::unique_ptr<State> accessed_mapping(const State& initial) {
     for(const auto& [address,size]:result->memory.mapped_ranges())result->memory.copy_in(address,initial.memory.copy_out(address,size));
     return result;
 }
+// The ordinary equivalence fixture logs every memory read. It exercises
+// the scalar path. Compare against both that path and the unhooked body
+// with logging disabled, including the last usable instruction budget.
+void length_boundaries() {
+    constexpr unsigned index = 5;
+    static_assert(string_core_entries[index] == 0x1077dbd0);
+    unsigned returns = 0, stops = 0, faults = 0;
+    const auto seed = [](std::uint32_t base, unsigned size, std::uint8_t value) {
+        auto s = std::make_unique<State>();
+        s->registers.fill(0x5b);
+        s->unique.fill(0xb7);
+        s->pc = string_core_entries[index];
+        s->wr<4>(12, base);
+        s->wr<4>(4128, return_sentinel);
+        s->wr<1>(1024, base & 1);
+        s->memory.map(base, size);
+        s->memory.copy_in(base, std::vector<std::uint8_t>(size, value));
+        s->budget = UINT64_MAX;
+        return s;
+    };
+    const auto execute = [](State& s) -> std::string {
+        try { run(s); }
+        catch (const std::runtime_error& e) { return e.what(); }
+        return {};
+    };
+    const auto check = [&](State& source, unsigned size, bool fault = false) {
+        const auto address = std::uint32_t(source.r<4>(12));
+        const auto label = "Length " + hex_address(address) + " n=" + std::to_string(size);
+        auto page = clone(source), scalar = clone(source), normal = clone(source);
+        page->string_original = true;
+        // Generated code counts each PowerPC instruction. Use it for the
+        // completed image and the single-byte C++ loop for budget stops.
+        page->executed = 0;
+        page->budget = UINT64_MAX;
+        std::vector<std::pair<std::uint32_t, unsigned>> reads;
+        scalar->memory.read_trace = &reads;
+        const auto raw = execute(*page), expected = execute(*scalar), actual = execute(*normal);
+        scalar->memory.read_trace = nullptr;
+        require(normal->string_calls[index] == 1 && !normal->string_original_calls[index] &&
+                page->string_original_calls[index] == 1 && !page->string_calls[index], label + " wrong route");
+        require(expected == actual && scalar->executed == normal->executed, label + " scalar stop");
+        Image(*scalar).compare(*normal, label + " scalar");
+        for (unsigned i = 0; i < reads.size(); ++i)
+            require(reads[i].first == address + i && reads[i].second == 1, label + " skipped read");
+        const auto allowance = source.budget - source.executed;
+        if (allowance < size + 2) {
+            require(actual == "Native instruction budget exhausted" &&
+                    reads.size() == (allowance ? allowance - 1 : 0) &&
+                    normal->pc == (allowance ? 0x1077dbd8 : string_core_entries[index]), label + " budget");
+            ++stops;
+            return;
+        }
+        require(raw == actual && (fault ? raw.starts_with("Unmapped data access at ") : raw.empty()),
+                label + " original stop " + raw);
+        Image(*page).compare(*normal, label + " page");
+        require(reads.size() == size + unsigned(!fault), label + " read count");
+        if (fault) { ++faults; return; }
+        require(normal->pc == return_sentinel && normal->r<4>(12) == size &&
+                normal->r<4>(16) == address + size && normal->executed - source.executed == size + 2,
+                label + " result, cursor or instruction accounting");
+        ++returns;
+    };
+    for (unsigned n = 0; n <= 257; ++n) {
+        const auto base = fixture + (n % 16);
+        auto s = seed(base, 270, n & 1 ? 0x80 : 0xff);
+        s->memory.write<1>(base + n, 0);
+        check(*s, n);
+    }
+    for (auto n : {0u, 1u, 15u, 255u, 256u, 511u}) {
+        auto s = seed(fixture + 0xfff7, n + 1, 'x');
+        s->memory.write<1>(fixture + 0xfff7 + n, 0);
+        for (auto budget : {0u, 1u, n + 1, n + 2, n + 3}) {
+            s->budget = budget;
+            check(*s, n);
+        }
+        s->budget = UINT64_MAX;
+        s->executed = UINT64_MAX - n - 2;
+        check(*s, n);
+    }
+    for (auto n : {1u, 23u, 255u, 256u, 257u, 512u})
+        check(*seed(fixture + 19, n, 'x'), n, true);
+    auto high = seed(0xffffff00u, 256, 'x');
+    high->memory.write<1>(0xffffffffu, 0);
+    check(*high, 255);
+    high->memory.write<1>(0xffffffffu, 'x');
+    high->memory.map(0, 1);
+    high->memory.write<1>(0, 0);
+    check(*high, 256);
+    auto live = seed(fixture, 300, 'x');
+    live->memory.write<1>(fixture + 100, 0);
+    Effects changes;
+    changes.state = live.get();
+    changes.after_read = [](State& s, Effects& e, std::uint32_t address, unsigned) {
+        if (address == fixture + 3) {
+            e.mutated = true;
+            s.memory.write<1>(fixture + 4, 0);
+        }
+    };
+    live->memory.date_observer = &changes;
+    run(*live);
+    live->memory.date_observer = nullptr;
+    require(changes.mutated && live->r<4>(12) == 4, "Length skipped a live terminator change");
+    std::cout << "String length returns=" << returns << " budget=" << stops << " faults=" << faults << '\n';
+}
+
 struct Boundaries final:StringBoundaryObserver {
     struct Boundary { std::uint32_t entry;Image image;Boundary(std::uint32_t e,const State& s):entry(e),image(s){} };
     std::vector<Boundary> expected;
@@ -189,6 +295,7 @@ struct Boundaries final:StringBoundaryObserver {
 int main(int argc,char** argv) {
     if(argc!=2)return 2;
     try {
+        length_boundaries();
         const std::vector<std::vector<std::uint8_t>> texts{
             {0},{'a',0},{'a','b',0},{'a','b','c',0},{'A','B','c',0},
             {'a','b','d',0},{255,0},{128,0},{129,0},{'x',255,0}};

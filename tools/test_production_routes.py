@@ -9,7 +9,7 @@ from unittest.mock import patch
 import compile_recomp as compiler
 from croatian_cup_audit import CROATIAN_CUP_ENTRIES, DIRECT_CALLS, SLOTS
 import game_inventory
-from match_event_audit import MATCH_EVENT_ENTRIES, match_event_hook
+from match_event_audit import MATCH_EVENT_ROUTES, match_event_hook
 import production_routes as routes
 
 GENERATED = Path(__file__).resolve().parents[1] / ".local/current/generated"
@@ -22,7 +22,7 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
-        self.assertEqual(len(manifest["entries"]), 13)
+        self.assertEqual(len(manifest["entries"]), 20)
         self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
         self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
                           for row in manifest["vtable"]], list(SLOTS))
@@ -32,9 +32,16 @@ class RegistryTests(unittest.TestCase):
         for extra in (owners[0], (CROATIAN_CUP_ENTRIES[0], "other"), (0x20000000, "match_event_adapter")):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Duplicate|Unknown"):
                 routes.resolve(routes.declarations(), (*owners, extra))
-        for entry in MATCH_EVENT_ENTRIES:
+        for entry in MATCH_EVENT_ROUTES:
             with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "takeover|missing audited"):
                 routes.resolve(routes.declarations(), [(e, m) for e, m in owners if e != entry])
+
+    def test_bad_commentary_contracts(self):
+        for field in ("audit", "reference", "checker"):
+            config = routes.declarations()
+            del config["family"]["match_event"]["commentary"][field]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                routes.resolve(config, compiler.OWNER_REPLACEMENTS)
 
     def test_bad_declarations(self):
         for key, value in (("audit", "unknown"), ("takeover", "unknown"), ("symbol", "missing"),
@@ -58,7 +65,7 @@ class EmittedTests(unittest.TestCase):
                for row in self.data["semanticReplacements"]}
         changed = {e for e in owners.keys() | old.keys() if owners.get(e) != old.get(e)}
         self.assertEqual(changed, set(CROATIAN_CUP_ENTRIES))
-        for entry in MATCH_EVENT_ENTRIES[2:]:
+        for entry in MATCH_EVENT_ROUTES[2:]:
             self.assertEqual(owners[entry], "match_event")
             self.assertEqual(manifest["entries"][hex(entry)], "match_event")
         for entry in CROATIAN_CUP_ENTRIES:
@@ -77,7 +84,7 @@ class EmittedTests(unittest.TestCase):
         direct = GENERATED / "direct_owners.cpp"
         read = Path.read_text
         table = read(direct)
-        for entry in MATCH_EVENT_ENTRIES[2:]:
+        for entry in MATCH_EVENT_ROUTES[2:]:
             route = f"case {entry:#x}: return try_modern_match_event(s, {entry:#x});"
             if entry == 0x10201180:
                 self.assertNotIn(route, table)
@@ -91,7 +98,7 @@ class EmittedTests(unittest.TestCase):
 
     def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
         # Intercept reads only. Never alter a generated unit on disk.
-        event, cup = MATCH_EVENT_ENTRIES[2], CROATIAN_CUP_ENTRIES[0]
+        event, cup = MATCH_EVENT_ROUTES[2], CROATIAN_CUP_ENTRIES[0]
         read = Path.read_text
         for entry, wrong, reason in (
             (event, match_event_hook(event), r"Expected C\+\+ match event"),

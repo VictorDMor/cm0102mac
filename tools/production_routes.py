@@ -7,7 +7,7 @@ import tomllib
 
 import croatian_cup_audit as cup
 from match_eng_audit import MATCH_ENG_ENTRIES
-from match_event_audit import MATCH_EVENT_ENTRIES, match_event_hook
+from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, match_event_hook
 
 REGISTRY = Path(__file__).with_suffix(".toml")
 NATIVE = REGISTRY.parent.parent / "native"
@@ -30,18 +30,21 @@ def resolve(config, replacements):
 
     events = families["match_event"]
     croatian = families["croatian_cup"]
-    if (events["audit"] != "match_event_audit.MATCH_EVENT_ENTRIES" or
+    if (events["audit"] != "match_event_audit.MATCH_EVENT_ROUTES" or
             events.get("takeover") != "match_eng_audit.MATCH_ENG_ENTRIES" or
             croatian["audit"] != "croatian_cup_audit.CROATIAN_CUP_ENTRIES" or "takeover" in croatian):
         raise ValueError("Unknown route audit or ambiguous takeover")
-    taken = set(MATCH_EVENT_ENTRIES) & set(MATCH_ENG_ENTRIES)
+    if (events.get("commentary", {}).get("audit") != "match_event_audit.COMMENTARY_ENTRIES" or
+            not set(COMMENTARY_ENTRIES) <= {r[0] for r in COMMENTARY_BODIES}):
+        raise ValueError("Unknown commentary audit")
+    taken = set(MATCH_EVENT_ROUTES) & set(MATCH_ENG_ENTRIES)
     if len(taken) != 2 or any(legacy.get(entry) != "match_eng" for entry in taken):
         raise ValueError("Unresolved MATCH_ENG takeover")
     entries = {
-        "match_event": [entry for entry in MATCH_EVENT_ENTRIES if entry not in taken],
+        "match_event": [entry for entry in MATCH_EVENT_ROUTES if entry not in taken],
         "croatian_cup": cup.CROATIAN_CUP_ENTRIES,
     }
-    if (len(entries["match_event"]) != 7 or len(entries["croatian_cup"]) != 6 or
+    if (len(entries["match_event"]) != 14 or len(entries["croatian_cup"]) != 6 or
             {e for e, owner in legacy.items() if owner == "match_event"} != set(entries["match_event"])):
         raise ValueError("Unknown or missing audited production entry")
     # A different policy needs a new emitter check and independent dispatch evidence.
@@ -53,9 +56,11 @@ def resolve(config, replacements):
     for name, family in families.items():
         if family["fallback"] != "none":
             raise ValueError(f"Unsupported fallback for {name}")
-        if (not (REGISTRY.parent / family["reference"]).is_file() or
-                f'add_executable({family["checker"]} ' not in cmake):
-            raise ValueError(f"Missing reference or checker for {name}")
+        checks = (family, family["commentary"]) if name == "match_event" else (family,)
+        for check in checks:
+            if (not (REGISTRY.parent / check.get("reference", "")).is_file() or
+                    f'add_executable({check.get("checker", "")} ' not in cmake):
+                raise ValueError(f"Missing reference or checker for {name}")
         bodies = []
         for source in family["sources"]:
             if not re.fullmatch(r"\w+\.cpp", source) or source in sources or not (NATIVE / source).is_file():

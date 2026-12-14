@@ -298,7 +298,7 @@ from match_selection_support_audit import (require_match_selection_support_contr
 from actor_encounter_audit import (require_actor_encounter_contract, require_actor_encounter_index,
     require_actor_encounter_hooks, actor_encounter_hook, ACTOR_ENCOUNTER_ENTRIES)
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
-    require_match_event_hooks, match_event_hook, MATCH_EVENT_ENTRIES)
+    require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
     require_actor_flags_hooks, actor_flags_hook, ACTOR_FLAGS_ENTRIES)
 from actor_effects_audit import (require_actor_effects_contract, require_actor_effects_index,
@@ -394,7 +394,7 @@ SEMANTIC_REPLACEMENTS = (
     tuple((entry, "match_selection_adapter") for entry in MATCH_SELECTION_ENTRIES) +
     tuple((entry, "match_selection_support_adapter") for entry in MATCH_SELECTION_SUPPORT_ENTRIES) +
     tuple((entry, "actor_encounter_adapter") for entry in ACTOR_ENCOUNTER_ENTRIES) +
-    tuple((entry, "match_event_adapter") for entry in MATCH_EVENT_ENTRIES) +
+    tuple((entry, "match_event_adapter") for entry in MATCH_EVENT_ROUTES) +
     tuple((entry, "actor_flags_adapter") for entry in ACTOR_FLAGS_ENTRIES) +
     tuple((entry, "actor_effects_adapter") for entry in ACTOR_EFFECTS_ENTRIES) +
     tuple((entry, "target_acceptance_adapter") for entry in TARGET_ACCEPTANCE_ENTRIES) +
@@ -1532,7 +1532,8 @@ def staff_score_forwarded_loads(instructions):
 
 
 def generate_page(page, instructions, selected, local_temporaries=True, userops=None, guest_context_transfers=True, exception_runtime_hooks=True, compiler_arithmetic_hooks=True, register_context_hooks=True, stdlib_core_hooks=True, time_runtime_hooks=True, import_descriptor_hooks=True, native_service_hooks=True, engine_initialization_hooks=True, utility_object_hooks=True, tree_mutation_hooks=True, aggregate_object_hooks=True, record_group_hooks=True, record_query_hooks=True, record_history_hooks=True, match_engine_hooks=True, match_actor_hooks=True, actor_construction_hooks=True, spatial_role_hooks=True, marking_pressure_hooks=True, player_decision_hooks=True, actor_motion_hooks=True, player_movement_hooks=True, match_discipline_hooks=True, match_random_hooks=True, team_spatial_hooks=True, pitch_distance_hooks=True, actor_order_hooks=True, movement_choice_hooks=True, team_line_hooks=True, ball_action_hooks=True, ball_contact_hooks=True, actor_attributes_hooks=True, awol_records_hooks=True, contract_query_hooks=True, contract_storage_hooks=True, contract_terms_hooks=True, contract_review_hooks=True, transfer_offer_hooks=True, transfer_offer_unit_hooks=True, injury_unit_hooks=True, finance_hooks=True, human_manager_hooks=True, fog_of_war_hooks=True, comp_hooks=True, league_base_hooks=True, cup_base_hooks=True, comp_util_hooks=True, player_regen_hooks=True, game_unit_hooks=True, font_engine_hooks=True, font_cpp_hooks=True, graph_carbon_hooks=True, assertion_hooks=True, league_engine_hooks=True, cup_engine_hooks=True, match_official_hooks=True, match_stats_hooks=True, weather_hooks=True, comp_stats_hooks=True, fix_man_hooks=True, display_hooks=True, club_shortlist_storage_hooks=True, shortlist_category_hooks=True, shortlist_links_hooks=True, shortlist_recruitment_hooks=True, shortlist_assessment_hooks=True, shortlist_quotation_hooks=True, shortlist_policy_hooks=True, profile_qualification_hooks=True, contract_draft_hooks=True, contract_display_hooks=True, money_value_hooks=True, money_text_hooks=True, money_configuration_hooks=True, game_config_hooks=True, preferences_actions_hooks=True, preferences_screen_hooks=True, localization_lookup_hooks=True, localization_format_hooks=True, localization_catalog_hooks=True, range_sampling_hooks=True, match_target_hooks=True, match_selection_hooks=True, match_selection_support_hooks=True, actor_encounter_hooks=True, match_event_hooks=True, actor_flags_hooks=True, actor_effects_hooks=True, target_acceptance_hooks=True, actor_action_hooks=True, actor_policy_hooks=True, native_record_field_hooks=True, native_sort8_hooks=True, native_leaf_lowering=False, block_accounting=False, inlining=None, nontrapping_divisions=None, list_search_hooks=True, tactics_hooks=True, main_program_hooks=True, player_stats_hooks=True, shortlist_manager_hooks=True, club_history_hooks=True, club_records_hooks=True, match_pl_hooks=True, match_eng_hooks=True, qsort4x_hooks=True, date_hooks=True, bra_reg_central_hooks=True, bra_reg_parana_hooks=True, bra_reg_gaucho_hooks=True, european_cup_hooks=True, media_hooks=True, utils_hooks=True, file_screens_hooks=True, rng_core_hooks=True, inter_amer_cup_hooks=True, competition_retirement_hooks=True, euro_champ_qual_hooks=True, pol_cup_hooks=True, siprint_hooks=True, database_hooks=True, match_man_hooks=True, manager_manager_hooks=True, discipline_hooks=True, cup_stage_hooks=True, db_files_hooks=True, international_awards_hooks=True, nation_awards_hooks=True, fifa_rankings_hooks=True, cash_hooks=True, awol_hooks=True, dispute_hooks=True, award_manager_hooks=True, award_shortlist_hooks=True, transfer_screens_hooks=True, oceania_nations_hooks=True, news_hooks=True, news_screens_hooks=True, contract_screens_hooks=True, screen_manager_hooks=True, contract_manager_hooks=True, staff_contracts_hooks=True, simulated_stats_hooks=True, por_second_hooks=True, ger_first_hooks=True, african_nations_hooks=True,
-                  direct_owner_calls=None, register_frame_lowering=False, transfer_manager_hooks=True, bra_nat_second_hooks=True, rb_greece_hooks=True, hall_of_fame_hooks=True, national_teams_hooks=True, ruling_bodies_hooks=True, croatian_cup_hooks=True):
+                  direct_owner_calls=None, register_frame_lowering=False, transfer_manager_hooks=True, bra_nat_second_hooks=True, rb_greece_hooks=True, hall_of_fame_hooks=True, national_teams_hooks=True, ruling_bodies_hooks=True, croatian_cup_hooks=True,
+                  string_core_hooks=True, formatted_output_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -1916,7 +1917,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "match_selection_support_adapter.hpp"')
     if actor_encounter_hooks and page_addresses & set(ACTOR_ENCOUNTER_ENTRIES):
         code.insert(1, '#include "actor_encounter_adapter.hpp"')
-    if match_event_hooks and page_addresses & set(MATCH_EVENT_ENTRIES):
+    if match_event_hooks and page_addresses & set(MATCH_EVENT_ROUTES):
         code.insert(1, '#include "match_event_adapter.hpp"')
     if actor_flags_hooks and page_addresses & set(ACTOR_FLAGS_ENTRIES):
         code.insert(1, '#include "actor_flags_adapter.hpp"')
@@ -2117,7 +2118,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "player_stats_adapter.hpp"')
     if shortlist_manager_hooks and page_addresses & set(SHORTLIST_MANAGER_ENTRIES):
         code.insert(1, '#include "shortlist_manager_adapter.hpp"')
-    if any(a in selected for a in STRING_CORE_ENTRIES if a >> 12 == page):
+    if string_core_hooks and any(a in selected for a in STRING_CORE_ENTRIES if a >> 12 == page):
         code.insert(1, '#include "string_core_adapter.hpp"')
     if any(a in selected for a in MEMORY_PRIMITIVES_ENTRIES if a >> 12 == page):
         code.insert(1, '#include "memory_primitives_adapter.hpp"')
@@ -2129,7 +2130,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "character_conversion_adapter.hpp"')
     if any(a in selected for a in FLOATING_INPUT_ENTRIES if a >> 12 == page):
         code.insert(1, '#include "floating_input_adapter.hpp"')
-    if any(a in selected for a in (*FORMATTED_OUTPUT_ENTRIES,0x10779ed8) if a >> 12 == page):
+    if formatted_output_hooks and any(a in selected for a in (*FORMATTED_OUTPUT_ENTRIES,0x10779ed8) if a >> 12 == page):
         code.insert(1, '#include "formatted_output_adapter.hpp"')
     if any(a in selected for a in ALLOCATOR_ENTRIES if a >> 12 == page):
         code.insert(1, '#include "allocator_adapter.hpp"')
@@ -2484,7 +2485,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(f"if (try_modern_background_selection(s, 0x{a:x})) return true;")
         if a in COLLECTION_LOOKUP_ENTRIES:
             code.append(f"if (try_modern_collection_lookup(s, 0x{a:x})) return true;")
-        if a in STRING_CORE_ENTRIES:
+        if string_core_hooks and a in STRING_CORE_ENTRIES:
             code.append(f"if (try_modern_string_core(s, 0x{a:x})) return true;")
         if a in MEMORY_PRIMITIVES_ENTRIES:
             code.append(f"if (try_modern_memory_primitives(s, 0x{a:x})) return true;")
@@ -2496,7 +2497,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(f"if (try_modern_character_conversion(s, 0x{a:x})) return true;")
         if a in FLOATING_INPUT_ENTRIES:
             code.append(f"if (try_modern_floating_input(s, 0x{a:x})) return true;")
-        if a in FORMATTED_OUTPUT_ENTRIES:
+        if formatted_output_hooks and a in FORMATTED_OUTPUT_ENTRIES:
             code.append(f"if (try_modern_formatted_output(s, 0x{a:x})) return true;")
         if a in ALLOCATOR_ENTRIES:
             code.append(f"if (try_modern_allocator(s, 0x{a:x})) return true;")
@@ -2661,7 +2662,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(match_selection_support_hook(a))
         if actor_encounter_hooks and a in ACTOR_ENCOUNTER_ENTRIES:
             code.append(actor_encounter_hook(a))
-        if match_event_hooks and a in MATCH_EVENT_ENTRIES:
+        if match_event_hooks and a in MATCH_EVENT_ROUTES:
             code.append(match_event_hook(a))
         if actor_flags_hooks and a in ACTOR_FLAGS_ENTRIES:
             code.append(actor_flags_hook(a))
@@ -2707,7 +2708,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(utility_object_hook(a))
         if native_service_hooks and a in NATIVE_SERVICE_ENTRIES:
             code.append(native_service_hook(a))
-        if a == 0x10779ed8:
+        if formatted_output_hooks and a == 0x10779ed8:
             code.append("if (try_modern_formatted_output_shared_tail(s)) return true;")
         # MANAGER_MANAGER.CPP's owner, once hooked, calls the list search itself (its fast path).
         if list_search_hooks and a == LIST_SEARCH_ENTRY and not (manager_manager_hooks and a in MANAGER_MANAGER_ENTRIES):
@@ -3302,7 +3303,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
     require_formatted_input_hooks(page, instructions, result)
     require_character_conversion_hooks(page, instructions, result)
     require_floating_input_hooks(page, instructions, result)
-    require_formatted_output_hooks(page, instructions, result)
+    if formatted_output_hooks:
+        require_formatted_output_hooks(page, instructions, result)
     require_allocator_hooks(page, instructions, result)
     require_stream_buffer_hooks(page, instructions, result)
     require_stream_io_hooks(page, instructions, result)

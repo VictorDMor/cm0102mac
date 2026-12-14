@@ -44,7 +44,11 @@ struct Capture:MatchEventBoundaryObserver {
     void enter(const State& s,std::uint32_t root,bool original)override {
         if(original)return;
         const auto entry=std::find(selection::entries.begin(),selection::entries.end(),root);
-        require(entry!=selection::entries.end(),"Unknown target capture");
+        if(entry==selection::entries.end()) {
+            require(std::ranges::find(selection::commentary_entries,root)!=selection::commentary_entries.end(),
+                    "Unknown target capture");
+            return; // Commentary has its own route checks.
+        }
         auto& input=inputs[unsigned(entry-selection::entries.begin())];
         if(input)return;
         input=clone(s);input->platform=s.platform;input->wr<4>(4128,return_sentinel);
@@ -64,7 +68,13 @@ struct Negative:MatchEventBoundaryObserver {
     void enter(const State&,std::uint32_t,bool)override{}
     void leave(State& s,std::uint32_t entry,bool original,MatchEventOutcome result)override{
         if(original||result!=MatchEventOutcome::returned)return;
-        const auto found=std::find(selection::entries.begin(),selection::entries.end(),entry);require(found!=selection::entries.end(),"Known target outcome");++returned[unsigned(found-selection::entries.begin())];
+        const auto found=std::find(selection::entries.begin(),selection::entries.end(),entry);
+        if(found==selection::entries.end()){
+            require(std::ranges::find(selection::commentary_entries,entry)!=selection::commentary_entries.end(),
+                    "Unknown target outcome");
+            return;
+        }
+        ++returned[unsigned(found-selection::entries.begin())];
         if(negative&&entry==selection::entries[index]){++corruptions;s.wr<4>(12,s.r<4>(12)^1);}
     }
 };

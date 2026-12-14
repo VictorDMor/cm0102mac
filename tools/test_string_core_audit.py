@@ -15,14 +15,13 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class StringManifestTests(unittest.TestCase):
-    def test_fourteen_entries_extend_existing_46(self):
+    def test_fourteen_unique_string_owners(self):
         self.assertEqual(len(STRING_CORE_ENTRIES), 14)
         self.assertEqual(sum(INSTRUCTION_COUNTS), 295)
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[46:60], tuple(
-            (entry, 'string_core_adapter') for entry in STRING_CORE_ENTRIES))
-        self.assertTrue(all(module != 'string_core_adapter'
-                            for _, module in SEMANTIC_REPLACEMENTS[:46]))
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'string_core_adapter'), STRING_CORE_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertTrue(all(owners.count(entry) == 1 for entry in STRING_CORE_ENTRIES))
 
 
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
@@ -68,6 +67,16 @@ class StringAuditTests(unittest.TestCase):
                 self.assertEqual(operation([kind, None, ['register', '4200', 4]],
                     start - 4, 0, start >> 12, {start}, 1),
                     's.pc = std::uint32_t(s.r<4>(4200)); return true;')
+
+    def test_instruction_precise_fault_reference(self):
+        from make_fault_reference import render
+        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+            code = render(db, json.loads((INDEX.parent / 'program.json').read_text())['userops'], 'string_core')
+        self.assertNotIn('try_modern_', code)
+        self.assertNotIn('s.charge(', code)
+        self.assertEqual(code.count('s.step('), sum(INSTRUCTION_COUNTS))
+        for entry in STRING_CORE_ENTRIES:
+            self.assertIn(f's.step({entry:#x});', code)
 
     def test_changed_or_incomplete_bodies_reject(self):
         for start, end, _ in CONTRACTS:
