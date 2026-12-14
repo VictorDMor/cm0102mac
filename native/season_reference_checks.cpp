@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <string_view>
 #include <unistd.h>
 
 using namespace cm::aot;
@@ -129,12 +130,44 @@ int main(int argc, char** argv) {
         require(!replays(true, "synthetic-native-service", 40, 4), "An unlisted import's r10 was not compared");
         require(!replays(false, "CarbonLib::FSOpenFork", 16384, 8), "A season replay ignored scratch f0");
         const auto transcript = directory.path / "imports.gz";
+        // Opening a bad header must not occupy the process-wide replay slot.
+        // Test legacy and current headers before returning to the synthetic run.
+        Directory retry;
+        const auto path = retry.path / "imports.gz";
+        for (const std::string_view bad : {"CM", "CMDAY000"}) {
+            std::ofstream(path, std::ios::binary) << bad;
+            bool failed = false;
+            try { open_season_replay(retry.path); }
+            catch (const std::runtime_error& error) {
+                const auto expected = bad.size() < 8 ? "Truncated private season transcript"
+                                                     : "Unrecognized private season transcript";
+                if (std::string_view(error.what()) != expected) throw;
+                failed = true;
+            }
+            require(failed, "Bad season header accepted");
+        }
+        for (const auto valid : {"CMDAY001", "CMDAY002"}) {
+            std::ofstream(path, std::ios::binary) << valid;
+            open_season_replay(retry.path);
+            require_season_replay_eof();
+            close_season_replay();
+        }
+        std::filesystem::copy_file(transcript, path, std::filesystem::copy_options::overwrite_existing);
+        std::filesystem::resize_file(path, std::filesystem::file_size(path) - 1);
+        auto short_trailer = initial(directory.path);
+        rejected = false;
+        try { replay_fixture(*short_trailer, retry.path); }
+        catch (const std::runtime_error& error) {
+            if (std::string_view(error.what()) != "Truncated private season transcript") throw;
+            rejected = true;
+        }
+        close_season_replay(); require(rejected, "Incomplete gzip trailer accepted");
         std::filesystem::resize_file(transcript, std::filesystem::file_size(transcript) / 2);
         rejected = false;
         try { auto truncated = initial(directory.path); replay_fixture(*truncated, directory.path); }
         catch (const std::runtime_error&) { rejected = true; }
         close_season_replay(); require(rejected, "Truncated native transcript was accepted");
-        std::cout << "Synthetic season transcript: native writes/clear/map/allocation, original callback, two equivalent executions, RNG/input/memory divergence and truncation checks passed\n";
+        std::cout << "Synthetic season transcript: native writes/clear/map/allocation, original callback, two equivalent executions, RNG/input/memory divergence, header retry and truncation checks passed\n";
         return 0;
     } catch (const std::exception& error) { close_season_replay(); std::cerr << error.what() << '\n'; return 1; }
 }

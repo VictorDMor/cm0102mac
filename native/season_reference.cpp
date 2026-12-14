@@ -1,5 +1,6 @@
 #include "season_reference.hpp"
 #include "compat/replay/import_registers.hpp"
+#include "compat/replay/transcript_stream.hpp"
 #include "match_replay.hpp"
 #include "callbacks.hpp"
 #include "heap_changes.hpp"
@@ -8,9 +9,6 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
-#include <fcntl.h>
-#include <unistd.h>
-#include <zlib.h>
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -63,63 +61,13 @@ constexpr std::array<char, 8> magic{'C','M','D','A','Y','0','0','1'}, magic_v2{'
 unsigned transcript_version = 2;
 using Registers = decltype(State::registers);
 enum class Event : std::uint8_t { import, write, clear, map, chunk, callback, callback_end, import_end, boundary, rng };
-struct Stream {
-    gzFile file = nullptr;
-    bool writing;
-    std::filesystem::path path;
-    int descriptor = -1;
-    explicit Stream(const std::filesystem::path& name, bool output) : writing(output), path(name) {
-        descriptor = output ? ::open(name.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644) : ::open(name.c_str(), O_RDONLY);
-        if (descriptor >= 0) file = gzdopen(descriptor, output ? "wb1" : "rb");
-        if (!file) {
-            if (descriptor >= 0) ::close(descriptor);
-            throw std::runtime_error("Cannot open private season transcript");
-        }
-    }
-    // A forked process shares the descriptor's file offset with its parent;
-    // give the child its own, at the same position, so its reads leave the
-    // parent's transcript where it was.
-    void detach_after_fork() {
-        const int own = ::open(path.c_str(), O_RDONLY);
-        if (own < 0 || ::lseek(own, ::lseek(descriptor, 0, SEEK_CUR), SEEK_SET) < 0 || ::dup2(own, descriptor) < 0)
-            throw std::runtime_error("Cannot detach the private season transcript");
-        ::close(own);
-    }
-    ~Stream() { if (file) gzclose(file); }
-    void bytes(void* data, std::size_t size) {
-        auto* position = static_cast<std::uint8_t*>(data);
-        while (size) {
-            const auto count = unsigned(std::min<std::size_t>(size, 1 << 20));
-            const auto result = writing ? gzwrite(file, position, count) : gzread(file, position, count);
-            if (result != int(count)) throw std::runtime_error("Truncated or unwritable private season transcript");
-            position += count; size -= count;
-        }
-    }
-    template <typename T> void put(const T& value) { auto copy = value; bytes(&copy, sizeof(copy)); }
-    template <typename T> T take() { T value{}; bytes(&value, sizeof(value)); return value; }
-    void finish() {
-        const auto result = gzclose(file); file = nullptr;
-        if (result != Z_OK) throw std::runtime_error("Cannot finalize private season transcript");
-    }
-    bool at_end() {
-        const int next = gzgetc(file);
-        if (next == -1) return gzeof(file);
-        gzungetc(next, file);
-        return false;
-    }
-    void require_eof() {
-        std::uint8_t byte{};
-        if (gzread(file, &byte, 1) != 0 || !gzeof(file))
-            throw std::runtime_error("Private season transcript has trailing data or a checksum error");
-    }
-};
 std::uint32_t pointer(const State& s, std::uint32_t global) { return std::uint32_t(s.memory.read<4>(global)); }
 std::array<std::uint16_t, 3> date(const State& s) {
     const auto address = pointer(s, date_global);
     return {std::uint16_t(s.memory.read<2>(address)), std::uint16_t(s.memory.read<2>(address + 2)),
             std::uint16_t(s.memory.read<1>(pointer(s, phase_global)))};
 }
-void take_table(Stream& stream, std::map<std::uint32_t, std::uint32_t>& table) {
+void take_table(transcript::Reader& stream, std::map<std::uint32_t, std::uint32_t>& table) {
     const auto count = stream.take<std::uint32_t>();
     if (count > 1000000) throw std::runtime_error("Invalid private season allocation count");
     table.clear();
@@ -130,7 +78,7 @@ void take_table(Stream& stream, std::map<std::uint32_t, std::uint32_t>& table) {
 }
 // Version 2 registers: runs of bytes that differ from the previous record's
 // registers (`base`), each as offset, length and bytes; 0xffff ends the list.
-void put_registers(Stream& stream, Registers& base, const Registers& now) {
+void put_registers(transcript::Writer& stream, Registers& base, const Registers& now) {
     constexpr std::size_t block = 64;
     std::size_t at = 0;
     while (at < now.size()) {
@@ -141,13 +89,13 @@ void put_registers(Stream& stream, Registers& base, const Registers& now) {
             const auto start = at;
             while (at < now.size() && now[at] != base[at] && at - start < 0xfffe) ++at;
             stream.put(std::uint16_t(start)); stream.put(std::uint16_t(at - start));
-            stream.bytes(const_cast<std::uint8_t*>(now.data() + start), at - start);
+            stream.bytes(now.data() + start, at - start);
         }
     }
     stream.put(std::uint16_t(0xffff));
     base = now;
 }
-void take_registers(Stream& stream, Registers& base) {
+void take_registers(transcript::Reader& stream, Registers& base) {
     for (;;) {
         const auto start = stream.take<std::uint16_t>();
         if (start == 0xffff) return;
@@ -171,7 +119,7 @@ struct Allocator {
     std::int16_t memory_error = 0;
     explicit Allocator(const State& s)
         : allocated(s.allocated), available(s.available), heap_end(s.heap_end), memory_error(s.memory_error) {}
-    explicit Allocator(Stream& stream) {
+    explicit Allocator(transcript::Reader& stream) {
         heap_end = stream.take<std::uint32_t>(); memory_error = stream.take<std::int16_t>();
         take_table(stream, allocated); take_table(stream, available);
     }
@@ -198,7 +146,7 @@ struct Chunk {
     std::int16_t memory_error = 0;
     std::vector<HeapChange> changes;
 };
-Chunk take_chunk_v2(Stream& stream) {
+Chunk take_chunk_v2(transcript::Reader& stream) {
     Chunk chunk;
     chunk.pc = stream.take<std::uint32_t>();
     take_registers(stream, record_registers);
@@ -222,26 +170,19 @@ void apply_chunk(State& s, const Chunk& chunk) {
     apply_heap_changes(s.allocated, s.available, chunk.changes);
     s.heap_end = chunk.heap_end; s.memory_error = chunk.memory_error;
 }
-void take_chunk(Stream& stream, State& s) {
+void take_chunk(transcript::Reader& stream, State& s) {
     if (transcript_version == 2) { apply_chunk(s, take_chunk_v2(stream)); return; }
     s.pc = stream.take<std::uint32_t>();
     s.registers = stream.take<decltype(s.registers)>();
     s.unique = stream.take<decltype(s.unique)>();
     Allocator(stream).restore(s);
 }
-void skip(Stream& stream, std::uint64_t size) {
-    std::array<std::uint8_t, 65536> scratch;
-    while (size) {
-        const auto count = std::size_t(std::min<std::uint64_t>(size, scratch.size()));
-        stream.bytes(scratch.data(), count); size -= count;
-    }
-}
 // Heap state after the last recorded import. A live replay computes pure
 // imports itself; the heap it reaches must match before each OS import.
 std::optional<Allocator> recorded_allocator;
 // Reads a chunk's allocator state and skips its registers. Version 2
 // applies the chunk's heap changes to the recorded heap instead.
-void skip_chunk(Stream& stream) {
+void skip_chunk(transcript::Reader& stream) {
     if (transcript_version == 2) {
         auto chunk = take_chunk_v2(stream);
         if (!recorded_allocator) return;  // nothing to check against yet
@@ -249,41 +190,41 @@ void skip_chunk(Stream& stream) {
         recorded_allocator->heap_end = chunk.heap_end; recorded_allocator->memory_error = chunk.memory_error;
         return;
     }
-    skip(stream, chunk_registers_size);
+    stream.skip(chunk_registers_size);
     recorded_allocator = Allocator(stream);
 }
-void skip_rng_write(Stream& stream) {
+void skip_rng_write(transcript::Reader& stream) {
     if (transcript_version == 2) {
         stream.take<std::uint8_t>();
         const auto size = stream.take<std::uint8_t>();
         if (size > 8) throw std::runtime_error("Invalid original RNG state width");
-        std::array<std::uint8_t, 8> skipped{}; stream.bytes(skipped.data(), size);
+        stream.skip(size);
         return;
     }
     stream.take<std::uint32_t>();
     const auto size = stream.take<std::uint64_t>();
     if (size > 8) throw std::runtime_error("Invalid original RNG state width");
-    std::array<std::uint8_t, 8> skipped{}; stream.bytes(skipped.data(), size);
+    stream.skip(size);
 }
 // Timing replays never compare the heap: skip the tables unread. Each chunk
 // holds the whole heap table, and rebuilding it as maps dominated replays.
-void skip_unchecked_chunk(Stream& stream) {
+void skip_unchecked_chunk(transcript::Reader& stream) {
     if (transcript_version == 2) {
         // Registers still advance the delta base; the heap changes are skipped unread.
         stream.take<std::uint32_t>();
         take_registers(stream, record_registers);
         if (stream.take<std::uint8_t>() != 0) throw std::runtime_error("Unsupported private season chunk flag");
-        skip(stream, sizeof(std::uint32_t) + sizeof(std::int16_t));
+        stream.skip(sizeof(std::uint32_t) + sizeof(std::int16_t));
         const auto count = stream.take<std::uint32_t>();
         if (count > 10000000) throw std::runtime_error("Invalid private season heap change count");
-        skip(stream, std::uint64_t(count) * (2 + 4 + 4));
+        stream.skip(std::uint64_t(count) * (2 + 4 + 4));
         return;
     }
-    skip(stream, chunk_registers_size + sizeof(std::uint32_t) + sizeof(std::int16_t));
+    stream.skip(chunk_registers_size + sizeof(std::uint32_t) + sizeof(std::int16_t));
     for (unsigned table = 0; table < 2; ++table) {
         const auto count = stream.take<std::uint32_t>();
         if (count > 1000000) throw std::runtime_error("Invalid private season allocation count");
-        skip(stream, std::uint64_t(count) * 8);
+        stream.skip(std::uint64_t(count) * 8);
     }
 }
 std::string heap_difference(const Allocator& expected, const Allocator& actual) {
@@ -304,10 +245,10 @@ std::string heap_difference(const Allocator& expected, const Allocator& actual) 
 }
 // Recorder side (always version 2): `base` holds the registers of the
 // previous record written.
-void put_input(Stream& stream, Registers& base, const State& s) {
+void put_input(transcript::Writer& stream, Registers& base, const State& s) {
     stream.put(s.pc); stream.put(s.executed); stream.put(s.native_calls); put_registers(stream, base, s.registers);
 }
-void put_chunk(Stream& stream, Registers& base, const State& s, std::vector<HeapChange>& changes) {
+void put_chunk(transcript::Writer& stream, Registers& base, const State& s, std::vector<HeapChange>& changes) {
     stream.put(Event::chunk); stream.put(s.pc); put_registers(stream, base, s.registers);
     stream.put(std::uint8_t(0)); stream.put(s.heap_end); stream.put(s.memory_error);
     stream.put(std::uint32_t(changes.size()));
@@ -480,7 +421,7 @@ struct Input {
     std::uint32_t pc;
     std::uint64_t executed, calls;
 };
-Input take_input(Stream& stream) {
+Input take_input(transcript::Reader& stream) {
     Input input;
     input.pc = stream.take<std::uint32_t>();
     input.executed = stream.take<std::uint64_t>(); input.calls = stream.take<std::uint64_t>();
@@ -521,11 +462,11 @@ void check_input(const Input& input, const State& s, const char* import = nullpt
             " (" + register_name(byte) + ") at " + hex_address(s.pc) + (import ? std::string(" calling ") + import : ""));
     }
 }
-void check_input(Stream& stream, const State& s) { check_input(take_input(stream), s); }
+void check_input(transcript::Reader& stream, const State& s) { check_input(take_input(stream), s); }
 struct Recorder final : MemoryObserver {
     State* owner;
     std::filesystem::path directory;
-    Stream stream;
+    transcript::Writer stream;
     std::array<std::uint16_t, 3> initial_date;
     unsigned days, completed = 0, native_depth = 0;
     std::uint64_t rng_writes = 0;
@@ -539,7 +480,7 @@ struct Recorder final : MemoryObserver {
     // memory.observer, which the drawing code requires.
     bool session = false;
     Recorder(State& s, const std::filesystem::path& path, unsigned count, bool session_capture = false)
-        : owner(&s), directory(path), stream(path / "imports.gz", true), initial_date(date(s)), days(count),
+        : owner(&s), directory(path), stream(path / "imports.gz"), initial_date(date(s)), days(count),
           rng_fields{pointer(s, 0x108b3f00), pointer(s, 0x108b3f0c)}, session(session_capture) {
         stream.put(magic_v2);
         save_runtime_snapshot(s, path / "initial.snapshot");
@@ -560,12 +501,12 @@ struct Recorder final : MemoryObserver {
             if (size > 8) throw std::runtime_error("Invalid original RNG state width");
             ++rng_writes;
             stream.put(Event::rng); stream.put(std::uint8_t(field - rng_fields.begin())); stream.put(std::uint8_t(size));
-            stream.bytes(const_cast<std::uint8_t*>(bytes), size);
+            stream.bytes(bytes, size);
             return;
         }
         stream.put(Event::write);
         stream.put(start); stream.put(std::uint64_t(size));
-        stream.bytes(const_cast<std::uint8_t*>(bytes), size);
+        stream.bytes(bytes, size);
     }
     void cleared(std::uint32_t start, std::uint64_t size) override {
         if (!size) return;
@@ -587,7 +528,7 @@ void note_recording() {
 std::optional<std::filesystem::path> session_start;
 bool session_stop = false;
 bool session_replay = false;
-std::unique_ptr<Stream> replay;
+std::unique_ptr<transcript::Reader> replay;
 unsigned replay_depth = 0;
 std::optional<Event> next_event(std::optional<Input>& input);
 struct ReplayObserver final : MemoryObserver {
@@ -769,15 +710,16 @@ void season_record_callback_end(State& s, std::uint32_t result) {
 }
 void open_season_replay(const std::filesystem::path& directory, bool semantic_calendar) {
     if (replay) throw std::runtime_error("A private season replay is already active");
+    auto candidate = std::make_unique<transcript::Reader>(directory / "imports.gz");
+    const auto header = candidate->take<std::array<char, 8>>();
+    if (header != magic && header != magic_v2) throw std::runtime_error("Unrecognized private season transcript");
+    replay = std::move(candidate);
     semantic_calendar_replay = semantic_calendar;
     live_pure_imports = false;
-    replay = std::make_unique<Stream>(directory / "imports.gz", false);
     // Keep results readable after close, then start each transcript at import zero.
     relaxed_input_digest = written_digest = digest_seed;
     relaxed_imports = written_bytes = 0;
     free_rng = false;  // a synthetic call that threw leaves nothing for the next run
-    const auto header = replay->take<std::array<char, 8>>();
-    if (header != magic && header != magic_v2) { replay.reset(); throw std::runtime_error("Unrecognized private season transcript"); }
     transcript_version = header == magic_v2 ? 2 : 1;
     record_registers = {};
     replay_depth = 0;
@@ -863,7 +805,7 @@ void skip_recorded_import() {
         else if (event == Event::map || event == Event::write || event == Event::clear) {
             replay->take<std::uint32_t>();
             const auto size = replay->take<std::uint64_t>();
-            if (event == Event::write) skip(*replay, size);
+            if (event == Event::write) replay->skip(size);
         } else throw std::runtime_error("Invalid private season transcript event in a pure import");
     }
 }
