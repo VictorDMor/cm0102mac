@@ -4,6 +4,7 @@
 #include "aggregate_object_adapter.hpp"
 #include "engine_initialization_adapter.hpp"
 #include "match_engine_adapter.hpp"
+#include "match_event_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
@@ -37,6 +38,7 @@ constexpr Route routes[] = {
     {"CM_AOT_IMPORT_DESCRIPTOR_ORIGINAL", [](const State& s) { return s.import_descriptor_original; }},
     {"CM_AOT_INTEGER_PARSING_ORIGINAL", [](const State& s) { return s.integer_parsing_original; }},
     {"CM_AOT_MATCH_ENGINE_ORIGINAL", [](const State& s) { return match_engine_diagnostics(s).original; }},
+    {"CM_AOT_MATCH_EVENT_ORIGINAL", [](const State& s) { return match_event_diagnostics(s).original; }},
     {"CM_AOT_MEMORY_PRIMITIVES_ORIGINAL", [](const State& s) { return s.memory_primitives_original; }},
     {"CM_AOT_NATIVE_SERVICE_ORIGINAL", [](const State& s) { return s.native_service_original; }},
     {"CM_AOT_RECORD_GROUP_ORIGINAL", [](const State& s) { return record_group_diagnostics(s).original; }},

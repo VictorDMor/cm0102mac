@@ -5,10 +5,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
-add_library(cm_match_rules INTERFACE condition.hpp draw.hpp space.hpp tendencies.hpp)
+add_library(cm_match_rules INTERFACE condition.hpp draw.hpp space.hpp tendencies.hpp
+    events.hpp qualification.hpp transitions.hpp emission.hpp)
 target_compile_features(cm_match_rules INTERFACE cxx_std_23)
 
-foreach(rule IN ITEMS space tendency)
+foreach(rule IN ITEMS space tendency events)
     set(target cm-match-${rule}-rule-checks)
     add_executable(${target} "../../../Tests/match/${rule}.cpp")
     set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
@@ -17,3 +18,4 @@ foreach(rule IN ITEMS space tendency)
 endforeach()
 add_test(NAME match_space_rules COMMAND cm-match-space-rule-checks)
 add_test(NAME match_tendency_rules COMMAND cm-match-tendency-rule-checks)
+add_test(NAME match_event_rules COMMAND cm-match-events-rule-checks)

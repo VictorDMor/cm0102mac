@@ -813,9 +813,12 @@ add_test(NAME tactics_routines_ui
 # watch by exact PC (tools/compile_recomp.py scans native/ for them).
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_executable(cm-production-route-checks production_route_checks.cpp)
+target_include_directories(cm-production-route-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_link_libraries(cm-production-route-checks PRIVATE cm_aot)
 target_compile_options(cm-production-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_test(NAME production_route_dispatch COMMAND cm-production-route-checks)
+add_test(NAME production_route_profile COMMAND cm-production-route-checks --profile)
+set_tests_properties(production_route_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
 add_test(NAME production_route_registry COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/../tools/test_production_routes.py" "${CM_GENERATED_DIR}")
 add_test(NAME generated_block_accounting
@@ -1620,11 +1623,26 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
             "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
         VERBATIM)
     add_executable(cm-match-event-checks match_event_checks.cpp "${CM_MATCH_EVENT_REFERENCE}")
+    # The instruction-level components are a third implementation for
+    # comparisons and forced checkpoints. Only the C++ owners ship.
+    target_sources(cm-match-event-checks PRIVATE
+        match_event_actor_address.cpp match_event_side.cpp match_event_qualifier.cpp
+        match_event_jitter.cpp match_event_transition.cpp match_event_actor_pair.cpp
+        match_event_context_pair.cpp match_event_emit.cpp match_event_classification.cpp)
+    target_include_directories(cm-match-event-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
     target_link_libraries(cm-match-event-checks PRIVATE cm_aot)
     target_compile_options(cm-match-event-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_test(NAME match_event_component_equivalence COMMAND cm-match-event-checks
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
+    add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
+    add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
+    add_executable(cm-match-event-world-checks ../Tests/match/event_world.cpp)
+    target_link_libraries(cm-match-event-world-checks PRIVATE cm_aot)
+    target_compile_options(cm-match-event-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+        add_test(NAME match_event_world COMMAND cm-match-event-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    endif()
 
     set(CM_ACTOR_ENCOUNTER_REFERENCE "${CMAKE_BINARY_DIR}/actor_encounter_reference.cpp")
     add_custom_command(OUTPUT "${CM_ACTOR_ENCOUNTER_REFERENCE}"
@@ -3202,6 +3220,13 @@ target_compile_options(cm-actor-encounter-production-checks PRIVATE -Wall -Wextr
 add_executable(cm-match-event-production-checks match_event_production_checks.cpp)
 target_link_libraries(cm-match-event-production-checks PRIVATE cm_match_debugger_factory)
 target_compile_options(cm-match-event-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    add_test(NAME match_event_production COMMAND cm-match-event-production-checks --play
+        "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
+    add_test(NAME match_event_original_profile COMMAND cm-match-event-production-checks --play
+        "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot" --profile)
+    set_tests_properties(match_event_original_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+endif()
 
 add_executable(cm-actor-flags-production-checks actor_flags_production_checks.cpp)
 target_link_libraries(cm-actor-flags-production-checks PRIVATE cm_match_debugger_factory)

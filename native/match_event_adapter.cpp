@@ -1,4 +1,5 @@
-#include "match_eng_adapter.hpp"
+#include "compat/match/event_owners.hpp"
+#include "routine_check.hpp"
 #include "match_event_adapter.hpp"
 #include "application_exit.hpp"
 #include "guest_context_transfer.hpp"
@@ -15,6 +16,15 @@ struct OriginalBody {
     }
     ~OriginalBody() { match_event_diagnostics(state).original_body = previous; }
 };
+void run_original(State& s, std::uint32_t entry) {
+    OriginalBody selected(s, entry);
+    const auto& entries = match_event::entries;
+    const auto index = std::find(entries.begin(), entries.end(), entry) - entries.begin();
+    run_original_body(s, entry, match_event_diagnostics(s).entry_original[index]);
+}
+void run_rewrite(State& s, std::uint32_t entry) {
+    match_event::native::run(s, entry);
+}
 void leave(State& s, unsigned index, bool original, MatchEventOutcome outcome) {
     auto& d = match_event_diagnostics(s);
     if (!original) {
@@ -30,9 +40,11 @@ void leave(State& s, unsigned index, bool original, MatchEventOutcome outcome) {
 bool try_modern_match_event(State& s, std::uint32_t entry) {
     const auto found = std::find(match_event::entries.begin(), match_event::entries.end(), entry);
     if (found == match_event::entries.end()) throw std::runtime_error("Unknown match-event entry");
-    const auto index = unsigned(found - match_event::entries.begin()); s.pc = entry;
+    const auto index = unsigned(found - match_event::entries.begin());
+    if (index < match_event::first_owner) return false;
+    s.pc = entry;
     auto& d = match_event_diagnostics(s);
-    if (d.original_body == entry) return false;
+    if (d.original_body == entry || (routine_checker && !routine_checker->wants(entry))) return false;
     bool original = d.original || d.entry_original[index];
     if (original) ++d.original_calls[index];
     else if (match_pc_profile_enabled()) { original = true; ++d.profile_original_calls[index]; }
@@ -40,12 +52,11 @@ bool try_modern_match_event(State& s, std::uint32_t entry) {
     if (d.observer) d.observer->enter(s, entry, original);
     try {
         if (original) {
-            OriginalBody selected(s, entry);
-            match_family_run_original(s, entry);
+            run_original(s, entry);
         } else {
-            using Function = void(*)(State&, SemanticDependencyDispatch*, SemanticGuestObserver*);
-            constexpr Function methods[]{match_event::actor_address,match_event::ball_cell_side,match_event::qualify_event,match_event::sample_event_jitter,match_event::select_transition,match_event::same_actor_pair,match_event::compatible_actor_context,match_event::emit_event,match_event::classify_event};
-            methods[index](s, nullptr, d.observer);
+            if (routine_checker) [[unlikely]]
+                routine_checker->check(s, entry, run_original, run_rewrite, RoutineChecker::result_r3);
+            run_rewrite(s, entry);
         }
     } catch (const ApplicationExit&) { leave(s, index, original, MatchEventOutcome::terminated); throw; }
     catch (const GuestContextTransfer&) { leave(s, index, original, MatchEventOutcome::context_transfer); throw; }

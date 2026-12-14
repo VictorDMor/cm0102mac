@@ -19,7 +19,7 @@ class RegistryTests(unittest.TestCase):
     def test_production_defaults_and_takeovers(self):
         manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
         flags = compiler.production_hook_options(manifest)
-        self.assertFalse(flags["match_event_hooks"])
+        self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
         self.assertEqual(len(manifest["entries"]), 13)
@@ -39,7 +39,7 @@ class RegistryTests(unittest.TestCase):
     def test_bad_declarations(self):
         for key, value in (("audit", "unknown"), ("takeover", "unknown"), ("symbol", "missing"),
                            ("reference", "absent.py"), ("checker", "missing"), ("sources", ["unknown.cpp"]),
-                           ("production", "unknown"), ("fallback", "unknown")):
+                           ("production", "generated"), ("production", "unknown"), ("fallback", "unknown")):
             config = routes.declarations()
             config["family"]["match_event"][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -57,9 +57,9 @@ class EmittedTests(unittest.TestCase):
         old = {int(row["entry"], 16): row["module"].removesuffix("_adapter")
                for row in self.data["semanticReplacements"]}
         changed = {e for e in owners.keys() | old.keys() if owners.get(e) != old.get(e)}
-        self.assertEqual(changed, set(MATCH_EVENT_ENTRIES[2:]) | set(CROATIAN_CUP_ENTRIES))
+        self.assertEqual(changed, set(CROATIAN_CUP_ENTRIES))
         for entry in MATCH_EVENT_ENTRIES[2:]:
-            self.assertNotIn(entry, owners)
+            self.assertEqual(owners[entry], "match_event")
             self.assertEqual(manifest["entries"][hex(entry)], "match_event")
         for entry in CROATIAN_CUP_ENTRIES:
             self.assertEqual(owners[entry], "croatia_cup")
@@ -73,12 +73,28 @@ class EmittedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing"):
             routes.verified_routes(GENERATED, data)
 
+    def test_in_place_selection_and_watched_emitter(self):
+        direct = GENERATED / "direct_owners.cpp"
+        read = Path.read_text
+        table = read(direct)
+        for entry in MATCH_EVENT_ENTRIES[2:]:
+            route = f"case {entry:#x}: return try_modern_match_event(s, {entry:#x});"
+            if entry == 0x10201180:
+                self.assertNotIn(route, table)
+                changed = table + route
+            else:
+                self.assertEqual(table.count(route), 1)
+                changed = table.replace(route, "")
+            with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", lambda p: changed if p == direct else read(p)):
+                with self.assertRaisesRegex(ValueError, "match event"):
+                    routes.verify_emission(self.manifest, GENERATED)
+
     def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
         # Intercept reads only. Never alter a generated unit on disk.
         event, cup = MATCH_EVENT_ENTRIES[2], CROATIAN_CUP_ENTRIES[0]
         read = Path.read_text
         for entry, wrong, reason in (
-            (event, match_event_hook(event), "Expected generated match event"),
+            (event, match_event_hook(event), r"Expected C\+\+ match event"),
             (cup, "return false;", "Expected Croatian Cup dispatch"),
         ):
             page = GENERATED / f"page_{entry >> 12:x}.cpp"

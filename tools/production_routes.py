@@ -7,7 +7,7 @@ import tomllib
 
 import croatian_cup_audit as cup
 from match_eng_audit import MATCH_ENG_ENTRIES
-from match_event_audit import MATCH_EVENT_ENTRIES
+from match_event_audit import MATCH_EVENT_ENTRIES, match_event_hook
 
 REGISTRY = Path(__file__).with_suffix(".toml")
 NATIVE = REGISTRY.parent.parent / "native"
@@ -45,7 +45,7 @@ def resolve(config, replacements):
             {e for e, owner in legacy.items() if owner == "match_event"} != set(entries["match_event"])):
         raise ValueError("Unknown or missing audited production entry")
     # A different policy needs a new emitter check and independent dispatch evidence.
-    if events["production"] != "generated" or croatian["production"] != "cpp":
+    if events["production"] != "cpp" or croatian["production"] != "cpp":
         raise ValueError("Unsupported production selection for the route pilot")
     cmake = (NATIVE / "CMakeLists.txt").read_text()
     sources = set()
@@ -87,7 +87,7 @@ def verify_emission(manifest, generated):
         if page not in pages:
             pages[page] = (generated / f"page_{page:x}.cpp").read_text()
         code = pages[page]
-        if code.count(f"case {address}: goto i_{entry:x};") != 1 or address in direct:
+        if code.count(f"case {address}: goto i_{entry:x};") != 1:
             raise ValueError(f"Unexpected dispatch path at {address}")
         family = manifest["family"][name]
         label = f"\ni_{entry:x}: //"
@@ -95,12 +95,21 @@ def verify_emission(manifest, generated):
             raise ValueError(f"Missing or duplicate label at {address}")
         body = code.split(label)[1].split("\ni_", 1)[0].splitlines()[1:]
         if name == "match_event":
-            if (family["production"] != "generated" or family["implementation"] != "match_event" or
-                    family["symbol"] != "try_modern_match_event" or len(body) < 3 or
-                    not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[0]) or
-                    body[1] != "{" or "try_modern_match_event(" in code):
-                raise ValueError(f"Expected generated match event at {address}")
-        elif (family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
+            hook = match_event_hook(entry)
+            # The emitter is a stop point for ball action and player
+            # checkers. Generated callers must still dispatch it by PC.
+            in_place = f"case {address}: return try_modern_match_event(s, {address});"
+            if entry == 0x10201180:
+                if address in direct:
+                    raise ValueError(f"Watched match event bypasses dispatch at {address}")
+            elif direct.count(in_place) != 1 or direct.count(address) != 2:
+                raise ValueError(f"Expected in-place match event at {address}")
+            if (family["production"] != "cpp" or family["implementation"] != "match_event" or
+                    family["symbol"] != "try_modern_match_event" or len(body) < 4 or
+                    body[0] != hook or code.count(hook) != 1 or
+                    not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[1]) or body[2] != "{"):
+                raise ValueError(f"Expected C++ match event at {address}")
+        elif (address in direct or family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
               body != [f"s.step({address});", f'return {family["symbol"]}(s, {address});']):
             raise ValueError(f"Expected Croatian Cup dispatch at {address}")
     cup.validate_production_page(pages[cup.MODULE[0] >> 12])

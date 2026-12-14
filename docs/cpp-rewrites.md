@@ -1824,9 +1824,21 @@ four season parsers all answered non-zero, and the end of the news text's choice
 --relaxed` MATCH. Not verified: the real file layer, the real text object and the callers' own typed calls (the news delegates and the generated callers reach these
 through the dispatcher or in place); the match debugger's world (`match_debugger_factory` builds the weather object with the original constructor).
 
+## MATCH_EVENTS.CPP
+
+The audit attributes 21 starts to `0x101fee90..0x102065e0`. The catalog
+cleanup at `0x101fee90` uses the loader's private slots and retains its
+`MATCH_ENG` hook. Count it once. The two actor and side helpers in the event
+reference are outside that source range and keep their own engine hooks.
+Seven event owners share typed rules under `engine/match`. The adapters
+re-read live weights and history bounds and preserve writes made before
+faults. Check `match_event_component_equivalence` for ordered access and
+dependency traces, and `match_event_production` for the composed emitter.
+
 ## MATCH_ENG.CPP: the match object and its tick
 
-`CM3_MATCH_ENGINE`, 235 entries at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`). All of them
+`CM3_MATCH_ENGINE`, 235 hooks at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`),
+covering 234 source entries and the event cleanup above. All of them
 are hooked in the generator from the start, and 79 older builder entries of 19 families left production
 at that takeover. Their sources still build for checks but no page calls them. The 98 short routines
 in `match_eng_leaves.hpp` run in line at generated call sites. C++ calls into the module go through

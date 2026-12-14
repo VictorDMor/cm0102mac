@@ -207,18 +207,21 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 
 | Family | C++ implementation | Default production route |
 | --- | --- | --- |
-| `MATCH_EVENTS.CPP` | The component audit covers nine starts. Two belong to `MATCH_ENG` in production. | The other seven execute generated bodies. Their inventory records retain `implementation` and have a null `owner`. |
+| `MATCH_EVENTS.CPP` | Nine component references cover the emission pipeline. Two helpers have existing `MATCH_ENG` owners. | Seven dispatch to `match_event`. The component builders are test-only. |
 | `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
 
-This corrects the snapshot above to 3,836 estimated C++ owners and 3,906
-generated starts, including 2,159 at layer zero, on the same export. Of 96
-fully owned modules, 72 still reach generated starts. The original call graph
-now shows 21 below `MATCH_ENG` and 25 below `MATCH_PL`. No executable route
-changed. For other families `production` remains `unknown`.
+Before activation the registry corrected the snapshot above to 3,836 C++
+owners. With the seven event routes active the same export has 3,843 owners
+and 3,899 generated starts, including 2,154 at layer zero. Of 96 fully
+owned modules, 72 still reach generated starts. The original call graph shows
+14 below `MATCH_ENG` and 18 below `MATCH_PL`. For other families `production`
+remains `unknown`.
 
-Run `production_route_registry`, `production_route_dispatch` and both family
-checkers. A rollback removes the pilot and its consumers together and requires
-regeneration. No career migration is involved.
+Run `production_route_registry`, `production_route_dispatch`,
+`production_route_profile` and both family checkers. Use
+`CM_AOT_MATCH_EVENT_ORIGINAL=1` to replay the generated event bodies.
+The PC profiler also selects the original. Reverting the registry and its
+consumers requires regeneration. No career migration is involved.
 
 For each extension keep the same contract. Each entry needs a stable identity,
 audited entry set, implementation family, production

@@ -51,7 +51,8 @@ class MatchEngAudit(unittest.TestCase):
         self.assertEqual(len(audit.CONTRACTS), 235)
         self.assertEqual(sum(count for _, _, count, _ in audit.CONTRACTS), 46271)
         self.assertEqual(audit.CONTRACTS[0][0], audit.MODULE[0])
-        self.assertEqual(audit.CONTRACTS[-1][1], audit.MODULE[1])
+        self.assertEqual(audit.CONTRACTS[-2][1], audit.MODULE[1])
+        self.assertEqual(audit.CONTRACTS[-1][:2], (audit.MODULE[1], audit.OWNER_SPAN[1]))
         for (_, end, _, _), (start, _, _, _) in zip(audit.CONTRACTS, audit.CONTRACTS[1:]):
             self.assertEqual(end, start)
 
@@ -83,8 +84,8 @@ class MatchEngAudit(unittest.TestCase):
         self.assertGreaterEqual(following[0], high)
 
     def test_constructor_and_next_module_constructor_shape(self):
-        # 0x101d16a0 builds this object's arrays and clears +0x3114; 0x101fef60 is
-        # MATCH_EVENTS' first routine, the first to load its pool.
+        # 0x101d16a0 builds this object's arrays and clears +0x3114.
+        # The event constructor follows the catalog cleanup.
         ctor = routine_records(self.db, 0x101d16a0, 0x101d1760)
         text = [r["assembly"] for r in ctor]
         self.assertIn("addi r3,r3,0x311c", text)
@@ -104,7 +105,7 @@ class MatchEngAudit(unittest.TestCase):
         # A wrong return address leaves a wrong word in the stack image, and only a callee that
         # reads it would show. A literal is an entry, a bl, what follows a bl, a fused instruction
         # (multiply-add sites) or a PC the debugger's boundary watches.
-        low, high = audit.MODULE
+        low, high = audit.OWNER_SPAN
         assembly = dict(self.db.execute(
             "select address, json_extract(body, '$.assembly') from instructions where address >= ? and address < ?", (low, high)))
         entries = set(audit.MATCH_ENG_ENTRIES)
@@ -128,7 +129,7 @@ class MatchEngAudit(unittest.TestCase):
     def test_a_call_returns_after_its_own_bl(self):
         # A return address that names the wrong spot leaves a wrong word in the caller's frame,
         # which the call trace can't pair and the end state shows only if nothing overwrites it.
-        low, high = audit.MODULE
+        low, high = audit.OWNER_SPAN
         assembly = dict(self.db.execute(
             "select address, json_extract(body, '$.assembly') from instructions where address >= ? and address < ?", (low, high)))
         entries = set(audit.MATCH_ENG_ENTRIES)

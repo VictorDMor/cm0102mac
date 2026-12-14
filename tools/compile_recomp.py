@@ -297,7 +297,7 @@ from match_selection_support_audit import (require_match_selection_support_contr
     require_match_selection_support_hooks, match_selection_support_hook, MATCH_SELECTION_SUPPORT_ENTRIES)
 from actor_encounter_audit import (require_actor_encounter_contract, require_actor_encounter_index,
     require_actor_encounter_hooks, actor_encounter_hook, ACTOR_ENCOUNTER_ENTRIES)
-from match_event_audit import (require_match_event_contract, require_match_event_index,
+from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ENTRIES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
     require_actor_flags_hooks, actor_flags_hook, ACTOR_FLAGS_ENTRIES)
@@ -3539,7 +3539,7 @@ SELECTABLE_INDEX_AUDITS = (
 )
 INDEX_AUDITS = (
     require_list_search, require_tactics_index, require_main_program_index, require_club_history_index,
-    require_club_records_index, require_match_pl_index, require_match_eng_index,
+    require_club_records_index, require_match_pl_index, require_match_eng_index, require_event_inventory,
     require_qsort4x_index, require_date_index, require_game_config_index, require_ruling_bodies_index, require_transfer_offer_unit_index, require_injury_unit_index, require_finance_index, require_human_manager_index, require_fog_of_war_index, require_comp_index, require_league_base_index, require_cup_base_index, require_display_index, require_bra_reg_central_index, require_bra_reg_parana_index, require_bra_reg_gaucho_index, require_european_cup_index, require_media_index, require_utils_index, require_file_screens_index,
     require_inter_amer_cup_index, require_euro_champ_qual_index, require_pol_cup_index, require_croatian_cup_index,
     require_fifa_rankings_index, require_cash_index, require_awol_index, require_siprint_index, require_database_index, require_match_man_index, require_manager_manager_index, require_discipline_index, require_cup_stage_index,

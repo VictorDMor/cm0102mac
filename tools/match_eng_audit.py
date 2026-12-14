@@ -3,7 +3,10 @@
 The class constructor (0x101d16a0) precedes the first load of the source pool
 (TOC -0x52cc, 0x101d1798); the last load of MATCH_DAY's pool (-0x52f0) lies in
 the routine before it. MATCH_EVENTS' constructor (0x101fef60) loads the next
-module's pool (-0x52a0). Every entry is a direct-call target or the one
+module's pool (-0x52a0). The catalog cleanup just before it shares the
+event loader's private slots and belongs to MATCH_EVENTS. It still runs
+in this adapter, so its flow and pointer guards remain here too.
+Every entry is a direct-call target or the one
 transition vector; no flow enters or leaves a routine except by call or return.
 Seven bounded switch tables hold local labels, not additional entries.
 Original listings and pointer/flow evidence remain private under .local/.
@@ -17,7 +20,8 @@ from pathlib import Path
 from tactics_audit import digest, routine_records
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULE = (0x101d16a0, 0x101fef60)
+MODULE = (0x101d16a0, 0x101fee90)
+OWNER_SPAN = (MODULE[0], 0x101fef60)
 TOC = 0x108bba90
 DATA_BASE = 0x108b3a90
 SOURCE_POOL_SLOT = -0x52cc
@@ -341,7 +345,7 @@ def require_match_eng_owners(owners):
 def require_match_eng_flows(db):
     """No flow enters a routine except at its entry, or leaves one except by a
     call or return; only the seven switch tables and one vector point inside."""
-    low, high = MODULE
+    low, high = OWNER_SPAN
     entries = set(MATCH_ENG_ENTRIES)
     starts = sorted(entries)
     from bisect import bisect_right
@@ -366,7 +370,7 @@ def require_match_eng_data(export):
     """Data pointing into the module is exactly the switch tables and the vector."""
     export = Path(export)
     data = (export / "segment-1.bin").read_bytes()
-    low, high = MODULE
+    low, high = OWNER_SPAN
     allowed = {at for at, _ in TRANSITION_VECTORS}
     for _, slot, table, count, pinned in SWITCH_TABLES:
         raw = data[table - DATA_BASE:table - DATA_BASE + 4 * count]

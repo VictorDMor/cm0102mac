@@ -8,6 +8,7 @@
 #include "record_query_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "match_engine_adapter.hpp"
+#include "match_event_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
 
@@ -33,6 +34,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     state.time_runtime_original = original_requested("CM_AOT_TIME_RUNTIME_ORIGINAL");
     engine_initialization_diagnostics(state).original = original_requested("CM_AOT_ENGINE_INITIALIZATION_ORIGINAL");
     record_history_diagnostics(state).original = original_requested("CM_AOT_RECORD_HISTORY_ORIGINAL");
+    match_event_diagnostics(state).original = original_requested("CM_AOT_MATCH_EVENT_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");
     record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");
