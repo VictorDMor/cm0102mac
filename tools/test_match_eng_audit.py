@@ -62,6 +62,14 @@ class MatchEngAudit(unittest.TestCase):
     def test_no_flow_crosses_a_routine_boundary(self):
         audit.require_match_eng_flows(self.db)
 
+    def test_reference_includes_every_production_owner(self):
+        from make_match_eng_reference import reference_records
+        records = reference_records(self.db)
+        starts = {record["address"] for record in records}
+        self.assertEqual(set(audit.MATCH_ENG_ENTRIES) - starts, set())
+        self.assertEqual(len(records), sum(row[2] for row in audit.CONTRACTS))
+        self.assertEqual(records[-1]["address"] + 4, audit.OWNER_SPAN[1])
+
     def test_data_pointers_are_the_switch_tables_and_the_vector(self):
         audit.require_match_eng_data(EXPORT)
         self.assertEqual(len(audit.SWITCH_TABLES), 7)

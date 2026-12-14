@@ -7,7 +7,15 @@ from pathlib import Path
 import sqlite3
 
 from compile_recomp import generate_page
-from match_eng_audit import MODULE, require_match_eng_index
+from match_eng_audit import OWNER_SPAN, require_match_eng_index
+
+
+def reference_records(db):
+    # The reference follows the 235 hooks, including the event catalog
+    # cleanup that shares their adapter across the source boundary.
+    require_match_eng_index(db)
+    return [json.loads(row[0]) for row in db.execute(
+        "SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address", OWNER_SPAN)]
 
 
 def main():
@@ -18,9 +26,7 @@ def main():
     disabled = {name: False for name in inspect.signature(generate_page).parameters
                 if name.endswith("_hooks") or name == "guest_context_transfers"}
     with sqlite3.connect((args.input / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
-        require_match_eng_index(db)
-        records = [json.loads(row[0]) for row in db.execute(
-            "SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address", MODULE)]
+        records = reference_records(db)
     userops = json.loads((args.input / "program.json").read_text())["userops"]
     selected = {r["address"] for r in records}
     units, routes = [], []
