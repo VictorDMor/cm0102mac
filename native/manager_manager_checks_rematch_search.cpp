@@ -240,6 +240,7 @@ Case object_case(const Scenario& sc, Rng& r, std::uint32_t entry, unsigned flavo
     if (entry == plan_all) {
         s.human = 30;
         s.world(people, clubs);
+        item.table = Case::Table{sc.toc(-0x7b50), sc.global(-0x7b50)};
     }
     if (entry != end_tenure) {
         if (entry == settle) s.world(people, 0);
@@ -573,6 +574,17 @@ MANAGER_MANAGER_CASES("rematch_walk") {
     for (unsigned n = 0; n < 160; ++n) cases.push_back(walker_case(scenario, r, plan, n, "rematch plan " + std::to_string(n)));
     for (unsigned n = 0; n < 200; ++n) cases.push_back(walker_case(scenario, r, approach, n, "rematch approach " + std::to_string(n)));
     for (unsigned n = 0; n < 60; ++n) cases.push_back(object_case(scenario, r, plan_all, n, "rematch plan all " + std::to_string(n)));
+    // Exercise INT_MAX without asking either side to walk two billion
+    // nonexistent clubs. The first call narrows the live table to one row.
+    {
+        auto item = cases.back();
+        item.label = "rematch plan all shrinking table";
+        const auto count = scenario.toc(-0x7b50);
+        item.memory.push_back({4, count, 0x7fffffff});
+        answer(item, routine::pending, 1);
+        item.pokes.push_back({routine::pending, {{4, count, 1}}, 1});
+        cases.push_back(std::move(item));
+    }
     for (unsigned n = 0; n < 60; ++n) cases.push_back(object_case(scenario, r, settle, n, "rematch settle " + std::to_string(n)));
     for (unsigned n = 0; n < 220; ++n) cases.push_back(object_case(scenario, r, end_tenure, n, "rematch end tenure " + std::to_string(n)));
 }

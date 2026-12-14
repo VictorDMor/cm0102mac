@@ -34,8 +34,20 @@ struct Case {
     // The routine must reach the dispatcher on both sides (not a routine under check, a leaf run in
     // place or a tactics owner); with --call-trace a poke that fires on one side more than on the
     // other is a finding, and the ones that fire on neither are counted (pokes_unfired).
-    struct Poke { std::uint32_t entry; std::vector<Write> writes; };
+    struct Poke {
+        std::uint32_t entry;
+        std::vector<Write> writes;
+        std::optional<unsigned> required_calls = {};
+    };
     std::vector<Poke> pokes = {};
+    // Bound positive mutations of a table's signed count by its backing
+    // storage. Negative values still exercise the signed entry test.
+    struct Table { std::uint32_t count_cell, capacity; };
+    std::optional<Table> table = {};
+    // The case must fault at this address after a particular store. A
+    // second comparison flips the stored byte before reporting the fault.
+    struct FaultControl { std::uint32_t address, stored_byte; };
+    std::optional<FaultControl> fault_control = {};
     // Set by the runner: the case's place among its routine's cases as built (before a label filter or a shard).
     unsigned ordinal = 0;
 };

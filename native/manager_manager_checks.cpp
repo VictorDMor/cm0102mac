@@ -19,7 +19,8 @@
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
-#include <sys/wait.h>
+#include "guest_context_transfer.hpp"
+#include "../Tests/support/production_routes.hpp"
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
@@ -116,39 +117,49 @@ RoutineChecker routed_like_compared_runs() {
     return RoutineChecker([compared](std::uint32_t entry) { return compared && compared->wants(entry); }, 0, 0);
 }
 
+const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
+
+std::array<std::pair<std::uint32_t, std::uint32_t>, 24> recent_dispatches;
+unsigned dispatches_seen = 0;
+
+// Directed observations must reach the same stop as the preceding
+// comparison. Otherwise a short call trace could hide a missing call.
+void observe_run(State& s, std::uint32_t entry, RoutineRunner runner) {
+    const auto& expected = routine_check_stop_message[runner == bounded_original ? 0 : 1];
+    try { runner(s, entry); }
+    catch (const GuestContextTransfer&) {}
+    catch (const ApplicationExit&) {}
+    catch (const std::runtime_error& error) {
+        if (options.show_faults) {
+            std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
+            const auto count = std::min(dispatches_seen, unsigned(recent_dispatches.size()));
+            for (unsigned n = dispatches_seen - count; n < dispatches_seen; ++n) {
+                const auto& [target, back] = recent_dispatches[n % recent_dispatches.size()];
+                std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
+            }
+        }
+        if (!case_answers || expected.empty() || expected != error.what()) throw;
+        return;
+    }
+    if (case_answers && !expected.empty()) throw std::runtime_error("Missing directed stop: " + expected);
+}
+
 // What the original reads on this call, from a child running it.
 std::vector<Read> reads_of(State& s, std::uint32_t entry) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    return cm::checks::collect_observations<Read>("original read set " + hex_address(entry), [&](auto send) {
         ReadTrace trace;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         const auto previous = s.memory.date_observer;
         s.memory.date_observer = &trace;
-        alarm(30);
-        try { s.budget = s.executed + 4'000'000'000ULL; manager_manager_run_original(s, entry); } catch (...) {}
+        observe_run(s, entry, bounded_original);
         s.memory.date_observer = previous;
         for (const auto& [address, size] : trace.seen) {
             const Read read{address, size};
-            if (::write(fds[1], &read, sizeof read) != ssize_t(sizeof read)) _exit(2);
+            send(read);
         }
-        ::close(fds[1]);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<Read> reads;
-    Read read{};
-    while (::read(fds[0], &read, sizeof read) == ssize_t(sizeof read)) reads.push_back(read);
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return reads;
+    });
 }
 
 bool mapped(const State& s, std::uint32_t address) {
@@ -200,7 +211,6 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 }
 
 std::string current_label;
-const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 void store(State& s, const Write& write, std::uint32_t value) {
     if (write.size == 1) s.memory.write<1>(write.address, value & 0xff);
@@ -217,10 +227,21 @@ void fill_offer_record(State& s) {
     const auto sp = guest::Cpu(s).sp();
     for (std::uint32_t at = 0; at < 0x28; ++at) s.memory.write<1>(sp - 0x90 + at, std::uint8_t(record_fill + at * 37));
 }
+// Used only by the second, deliberately corrupted fork of a fault case.
+std::uint32_t fault_byte;
+void corrupt_before_stop(State& s, std::uint32_t entry) {
+    try { bounded_rewrite(s, entry); }
+    catch (const std::runtime_error&) {
+        s.memory.write<1>(fault_byte, s.memory.read<1>(fault_byte) ^ 1);
+        throw;
+    }
+}
 struct Comparison { bool returned = false, faulted = false, timed_out = false; std::vector<std::string> differences; };
-Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
+Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false,
+                        RoutineRunner rewrite = bounded_rewrite) {
     Comparison outcome;
-    record_fill = std::uint8_t(record_fill * 5 + 17);
+    // A repeated corruption control must start with the same offer bytes.
+    if (rewrite == bounded_rewrite) record_fill = std::uint8_t(record_fill * 5 + 17);
     const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
     std::vector<std::string> found;
     routine_check_native_contract = manager_manager_native(entry);
@@ -229,7 +250,7 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
     routine_check_volatile_mask = manager_manager_volatile_mask(entry);
     routine_check_native_callees = true;  // the full-image routines call native-first ones (routine_check.hpp)
     try {
-        found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
+        found = compare_routine_call(s, entry, bounded_original, rewrite, results, false, strict);
     } catch (const std::runtime_error& error) {
         if (std::string_view(error.what()).starts_with("Routine check child ended")) { outcome.timed_out = true; return outcome; }
         throw;
@@ -239,14 +260,15 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
         if (line.starts_with(stop_rewrite)) rewrite_stop = line.substr(std::string_view(stop_rewrite).size());
         if (line.starts_with(stop_original)) original_stop = line.substr(std::string_view(stop_original).size());
     }
-    // The instruction budget counts generated instructions only: a native-first routine's own loops are not
-    // charged, so a mutated input that keeps the original looping until the budget runs out may let the native
-    // side finish. Neither side's result is known then: count it with the timeouts, not as a difference.
-    if (manager_manager_native(entry) && original_stop.starts_with("Native instruction budget exhausted")) {
+    // Only generated instructions consume this budget. Even two matching
+    // budget stops are incomplete comparisons, never matching guest faults.
+    constexpr std::string_view exhausted = "Native instruction budget exhausted";
+    if (original_stop.starts_with(exhausted) || rewrite_stop.starts_with(exhausted)) {
         outcome.timed_out = true;
         return outcome;
     }
-    if (!rewrite_stop.empty() && rewrite_stop == original_stop) {
+    // A matching stop does not cancel earlier memory or import differences.
+    if (found.size() == 2 && !rewrite_stop.empty() && rewrite_stop == original_stop) {
         outcome.faulted = true;
         if (options.show_faults) std::cerr << "both faulted at " << hex_address(entry) << " [" << current_label << "]: " << rewrite_stop << '\n';
     }
@@ -276,12 +298,11 @@ std::map<std::uint32_t, unsigned> argument_masks;
 constexpr std::size_t trace_limit = 2'000'000;
 std::vector<TracedCall>* traced_calls = nullptr;
 bool (*scripted_services)(State&) = nullptr;
-std::array<std::pair<std::uint32_t, std::uint32_t>, 24> recent_dispatches;
-unsigned dispatches_seen = 0;
 bool trace_probe(State& s) {
-    recent_dispatches[dispatches_seen++ % recent_dispatches.size()] = {s.pc, std::uint32_t(s.r<4>(4128))};
     const auto back = std::uint32_t(s.r<4>(4128));
-    if (back > module_start && back <= module_end && traced_calls->size() < trace_limit) {
+    if (options.show_faults) recent_dispatches[dispatches_seen++ % recent_dispatches.size()] = {s.pc, back};
+    if (back > module_start && back <= module_end) {
+        if (traced_calls->size() == trace_limit) throw std::runtime_error("Incomplete call trace");
         const auto word = std::uint32_t(s.memory.read<4>(back - 4));
         const auto offset = std::int32_t(word << 6) >> 6 & ~3;
         TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}, {}};
@@ -292,53 +313,19 @@ bool trace_probe(State& s) {
     }
     return scripted_services(s);
 }
-std::uint64_t truncated_traces = 0;
 std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner runner) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+    const auto label = (runner == bounded_original ? "original trace " : "rewrite trace ") + hex_address(entry);
+    return cm::checks::collect_observations<TracedCall>(label, [&](auto send) {
         static std::vector<TracedCall> calls;
         traced_calls = &calls;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         manager_manager_call_observer = nullptr;
         dispatch_probe = trace_probe;
-        try { runner(s, entry); } catch (const std::exception& error) {
-            if (options.show_faults) {
-                std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
-                for (unsigned n = dispatches_seen > recent_dispatches.size() ? dispatches_seen - unsigned(recent_dispatches.size()) : 0; n < dispatches_seen; ++n) {
-                    const auto& [target, back] = recent_dispatches[n % recent_dispatches.size()];
-                    std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
-                }
-            }
-        } catch (...) {}
-        for (const auto& call : calls) if (::write(fds[1], &call, sizeof call) != ssize_t(sizeof call)) _exit(2);
-        ::close(fds[1]);
+        observe_run(s, entry, runner);
+        for (const auto& call : calls) send(call);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<TracedCall> calls;
-    TracedCall call{};
-    for (;;) {
-        std::size_t done = 0;
-        auto* bytes = reinterpret_cast<char*>(&call);
-        while (done < sizeof call) {
-            const auto n = ::read(fds[0], bytes + done, sizeof call - done);
-            if (n <= 0) break;
-            done += std::size_t(n);
-        }
-        if (done < sizeof call) break;
-        calls.push_back(call);
-    }
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return calls;
+    });
 }
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
 // Argument findings accepted with evidence for native-first entries (manager_manager_trace_accepted.inc).
@@ -395,18 +382,17 @@ void compare_traces(State& s, std::uint32_t entry) {
         auto& finding = trace_findings[{site.first, site.second, kind}];
         if (!finding.count++) { finding.original = left; finding.rewrite = right; }
     };
-    // A truncated trace still pairs its calls (both record the same prefix), but how many
-    // calls each site made and the order of the rest are unknown.
-    const bool truncated = original.size() >= trace_limit || rewrite.size() >= trace_limit;
-    truncated_traces += truncated;
     // A case's poke must fire as often on each side: on one side only, the two bodies ran from
     // different states. One that fires on neither (the path ended before its call) is counted and
     // printed: that case passes without testing what its label says. Only the calls the routine
     // makes itself are traced, which is where a poke belongs.
-    if (case_pokes && !truncated) for (const auto& poke : *case_pokes) {
+    if (case_pokes) for (const auto& poke : *case_pokes) {
         // A poke on a routine under check writes nothing on either side (scripted_services), and the module's
         // own routines call each other directly, untraced: nothing to count.
-        if (routine_checker && routine_checker->wants(poke.entry)) continue;
+        if (routine_checker && routine_checker->wants(poke.entry)) {
+            if (poke.required_calls) throw std::runtime_error("Required poke targets a routine under check");
+            continue;
+        }
         // Calls the case's routine makes itself: the original's trace also holds its callees' calls (0x101b1620's
         // walk calls 0x10738e00 too), which the rewrite makes natively, untraced.
         const auto end = manager_manager_routine_end(entry);
@@ -416,15 +402,16 @@ void compare_traces(State& s, std::uint32_t entry) {
             }));
         };
         const auto left = fired(original), right = fired(rewrite);
-        if (left != right) {
-            std::cerr << "poke of " << hex_address(poke.entry) << " fired " << left << " and " << right << " times [" << current_label << "]\n";
+        if (left != right || (poke.required_calls && left != *poke.required_calls)) {
+            std::cerr << "poke of " << hex_address(poke.entry) << " fired " << left << " and " << right << " times";
+            if (poke.required_calls) std::cerr << ", expected " << *poke.required_calls;
+            std::cerr << " [" << current_label << "]\n";
             record({0, poke.entry}, poke_missed, left, right);
         }
         else if (left == 0) ++pokes_unfired;
         else ++pokes_fired;
     }
     for (const auto& [site, calls] : sites) {
-        if (truncated) break;
         const auto seen = original_calls.find(site);
         if (seen == original_calls.end()) {
             if (!calls.front()->after_bl && !accepted_finding(site.first, site.second, wrong_return)) record(site, wrong_return, 0, calls.size());
@@ -437,9 +424,7 @@ void compare_traces(State& s, std::uint32_t entry) {
         return at < calls.size();
     };
     const auto both = [&](Site site) { return sites.count(site) != 0 && original_calls.count(site) != 0; };
-    // A truncated trace's order past the shared calls is unknown too (a native routine's direct calls are not
-    // traced, so the two prefixes cover different stretches of the run).
-    for (std::size_t a = 0, b = 0; !truncated && next_shown(original, a, both) && next_shown(rewrite, b, both); ++a, ++b)
+    for (std::size_t a = 0, b = 0; next_shown(original, a, both) && next_shown(rewrite, b, both); ++a, ++b)
         if (original[a].back != rewrite[b].back || original[a].target != rewrite[b].target) {
             record({original[a].back, original[a].target}, wrong_order, rewrite[b].back, rewrite[b].target);
             break;
@@ -485,7 +470,7 @@ void compare_traces(State& s, std::uint32_t entry) {
 }
 void print_trace_findings() {
     std::cout << "call_trace_pairs=" << traced_pairs << " sites=" << traced_sites.size() << " findings=" << trace_findings.size()
-              << " truncated_traces=" << truncated_traces << " accepted_argument_differences=" << accepted_seen << '\n';
+              << " accepted_argument_differences=" << accepted_seen << '\n';
     if (pokes_fired || pokes_unfired)
         std::cout << "pokes_fired=" << pokes_fired << " pokes_unfired=" << pokes_unfired << " (unfired: the case's path ended before the poked call)\n";
     for (const auto& [key, finding] : trace_findings) {
@@ -516,7 +501,8 @@ void report_difference(std::uint32_t entry, std::string_view kind, const std::ve
 }
 
 // Repeats the call now due with changed inputs; undoes them afterwards.
-void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& random) {
+void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& random,
+                 std::optional<Case::Table> table = {}) {
     if (!options.mutate) return;
     auto reads = reads_of(s, entry);
     std::vector<Read> candidates;
@@ -548,7 +534,10 @@ void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& 
             };
             const auto before = load();
             undo.emplace_back(read, before);
-            const auto value = replacement(read, before, random);
+            auto value = replacement(read, before, random);
+            if (table && read.address == table->count_cell && read.size == 4 &&
+                std::int32_t(value) > std::int32_t(table->capacity))
+                value = table->capacity;
             store(value);
             detail << hex_address(read.address) << ":" << read.size << "=" << std::hex << value << std::dec << " ";
         }
@@ -560,6 +549,8 @@ void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& 
         }
         ++tally.calls;
         tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
+        if (outcome.timed_out)
+            throw std::runtime_error("Incomplete mutated comparison at " + hex_address(entry) + " " + detail.str());
         if (!outcome.differences.empty()) {
             s.memory.observer = saved_observer;
             report_difference(entry, "Mutated", outcome.differences, detail.str());
@@ -577,59 +568,6 @@ void observe_call(State& s, std::uint32_t entry, unsigned results) {
     if (options.call_trace) compare_traces(s, entry);
     mutate_call(s, entry, results, live_random);
     s.pc = pc;
-}
-
-// Whether an entry reached through its generated page runs as C++ in the normal app: with no
-// instruction budget, the page's first instruction would stop. So the routine must return, or
-// have written its saved LR before a dependency's generated code stops (the prologue is the
-// first thing the C++ does). The control is the same call declining to the generated body,
-// which must stop before writing anything.
-enum class Route { returned, framed, stopped, faulted };
-Route route_of(State& s, std::uint32_t entry, bool original) {
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        guest::Cpu c(s);
-        routine_checker = nullptr;
-        dispatch_probe = nullptr;
-        manager_manager_declining = original;
-        for (unsigned n = 3; n <= 10; ++n) c.set(n, 0);
-        c.set_lr(return_sentinel);
-        const auto slot = c.sp() + 8;
-        s.memory.observer = nullptr;
-        s.memory.write<4>(slot, 0xdeadbeef);
-        s.pc = entry;
-        s.budget = s.executed;
-        alarm(20);
-        try {
-            run_until(s, return_sentinel);
-            _exit(int(Route::returned));
-        } catch (const std::runtime_error& error) {
-            // A guest fault on this artificial argument, not a stop at a generated instruction.
-            if (std::string_view(error.what()) != "Native instruction budget exhausted") _exit(int(Route::faulted));
-        } catch (...) {}
-        _exit(int(s.memory.read<4>(slot) == return_sentinel ? Route::framed : Route::stopped));
-    }
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    if (!WIFEXITED(status)) return Route::stopped;
-    return Route(WEXITSTATUS(status));
-}
-int production_proof(State& s) {
-    unsigned returned = 0, framed = 0, controls = 0, failures = 0;
-    const auto entries = manager_manager_production_entries();
-    for (const auto entry : entries) {
-        const auto route = route_of(s, entry, false);
-        if (route == Route::returned || route == Route::faulted) ++returned;
-        else if (route == Route::framed) ++framed;
-        else { std::cerr << "Generated code ran at " << hex_address(entry) << '\n'; ++failures; }
-        const auto control = route_of(s, entry, true);
-        if (control == Route::stopped) ++controls;
-        else { std::cerr << "The original control did not stop at " << hex_address(entry) << '\n'; ++failures; }
-    }
-    std::cout << "production entries=" << entries.size() << " returned_on_no_budget=" << returned << " framed_before_a_dependency=" << framed
-              << " original_controls_stopped=" << controls << " failures=" << failures << '\n';
-    return failures || (options.require_all && entries.size() != module_routines) ? 1 : 0;
 }
 
 void advance(State& s, unsigned count) {
@@ -705,6 +643,33 @@ void prepare_offer_list(State& s) {
     std::cerr << "fixture: 53 offers filed in the empty offer list (prepare_offer_list)\n";
 }
 
+int production_proof(State& s) {
+    const auto entries = manager_manager_production_entries();
+    if (entries.size() != module_routines) throw std::runtime_error("Missing MANAGER_MANAGER entries");
+    manager_manager_record_probe = nullptr;
+    prepare_offer_list(s);
+    Scenario scenario{s, 0};
+    // The first directed cases at these entries need scripted answers
+    // or intentionally fault. Use a real buffer, an empty setup pass and
+    // a matching primary contract instead. No dependency is intercepted.
+    const auto object = scenario.global(-0x79f0);
+    const auto person = scenario.person(0), club = scenario.club(0);
+    const auto index = scenario.global(-0x7b9c) + scenario.r32(person) * 100;
+    const auto contract = scenario.r32(scenario.global(-0x7b7c));
+    std::vector<Case> cases{
+        {.entry = 0x10194dc0, .registers = {{3, object}},
+         .memory = {{4, scenario.toc(-0x7be4), 0}, {4, scenario.toc(-0x7b50), 0}}, .label = "empty setup"},
+        {.entry = 0x1019c590, .registers = {{3, object}, {4, scratch_base}, {5, 0}, {6, 0}},
+         .label = "text without club"},
+        {.entry = 0x101a2480, .registers = {{3, object}, {4, person}, {5, club}},
+         .memory = {{4, index, 0}, {4, contract + 4, scenario.r32(club)}, {1, contract + 0x38, 4}},
+         .label = "primary contract"},
+    };
+    for (const auto& [name, list] : blocks()) list(scenario, cases);
+    guest::Cpu(s).set(2, 0x108bba90);  // the game's TOC, as in run_cases
+    return cm::checks::check_routes(s, manager_manager_declining, entries, options.only, cases);
+}
+
 unsigned case_round = 0;
 void run_cases(State& s, std::uint32_t match) {
     const auto round = case_round++;
@@ -767,13 +732,26 @@ void run_cases(State& s, std::uint32_t match) {
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
+        if (outcome.timed_out) throw std::runtime_error("Incomplete directed comparison at " + hex_address(item.entry));
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
-        // Every case with a poke is traced: the trace is what shows that the poke fired. Not a timed-out one: the
-        // original's trace ends where its budget ran out, and native-first loops are not charged (compare_call).
+        if (item.fault_control && !options.null_page && options.only.empty()) {
+            const auto stop = "Unmapped data access at " + hex_address(item.fault_control->address);
+            if (!outcome.faulted || routine_check_stop_message[0] != stop)
+                throw std::runtime_error("Missing expected guest fault: " + stop);
+            fault_byte = item.fault_control->stored_byte;
+            const auto changed = compare_call(s, item.entry, results_of(item.entry), options.strict, corrupt_before_stop);
+            const auto& lines = changed.differences;
+            if (lines.size() != 3 || lines[0] != "the original stopped: " + stop ||
+                lines[1] != "the rewrite stopped: " + stop ||
+                !lines[2].starts_with("byte " + hex_address(fault_byte).substr(2) + " original "))
+                throw std::runtime_error("Fault comparison did not isolate the deliberately changed byte");
+            std::cout << "Detected deliberate pre-fault corruption: " << lines[2] << '\n';
+        }
+        // Every case with a poke is traced: the trace is what shows that the poke fired.
         const bool sampled = item.ordinal < options.mutated_calls * 8 || item.ordinal % 64 == 63;
-        if (options.call_trace && !outcome.timed_out && (sampled || !item.pokes.empty())) compare_traces(s, item.entry);
+        if (options.call_trace && (sampled || !item.pokes.empty())) compare_traces(s, item.entry);
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (sampled) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (sampled) mutate_call(s, item.entry, results_of(item.entry), random, item.table);
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             store(s, w->first, w->second);
@@ -830,7 +808,7 @@ int main(int argc, char** argv) {
             else if (option == "--mutated-calls") options.mutated_calls = unsigned(std::stoul(value()));
             else if (option == "--states") options.states = unsigned(std::stoul(value()));
             else if (option == "--seed") options.seed = std::uint32_t(std::stoul(value()));
-            else if (option == "--only") { std::stringstream list(value()); for (std::string item; std::getline(list, item, ',');) options.only.insert(std::uint32_t(std::stoul(item, nullptr, 16))); }
+            else if (option == "--only") cm::checks::select_entries(options.only, value(), "MANAGER_MANAGER", manager_manager_lists);
             else if (option == "--corrupt") options.corrupt = true;
             else if (option == "--no-live") options.live = false;
             else if (option == "--no-cases") options.cases = false;
@@ -853,6 +831,11 @@ int main(int argc, char** argv) {
             else throw std::runtime_error("Unknown option " + std::string(option));
         }
         if (!options.shards.require_reached.empty()) return check_shards::require_reached(options.shards.require_reached, manager_manager_production_entries());
+        if (options.production && options.world.empty()) throw std::runtime_error("--production requires --world");
+        // The two live reads of r24's cell in hire must supply the object
+        // in r3 and person in r4 even without the private argument file.
+        argument_masks[0x10084a80] |= 3;
+        argument_masks[0x10082f20] |= 3;
         if (options.world.empty() && options.match.empty()) { std::cerr << usage; return 2; }
         if (options.shards.sharded() && (options.live || options.corrupt || options.corrupt_trace || options.production))
             throw std::runtime_error("--shard splits the cases only: use it with --no-live, and not with a control or --production");

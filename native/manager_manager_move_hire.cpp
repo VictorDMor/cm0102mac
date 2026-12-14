@@ -340,10 +340,14 @@ void renew_club_row(Cpu& c, std::uint32_t object, std::uint32_t club) {
 // ---- 0x101b0100 ----
 void hire_manager(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t person) {
     guest::Frame frame(c, 0x101b0100, 0x2c0, {.first_gpr = 22});
-    const auto pool_str = c.toc(slots::pool), message_buffer = c.toc(slots::message), success_flag = c.toc(slots::success);
-    const auto count_cell = c.toc(cell::people_count), today = c.toc(cell::today);
-    guest::keep(c, {{22, count_cell}, {23, today}, {24, c.toc(cell::object)}, {25, c.toc(slots::success)},
-                    {26, c.toc(slots::message)}, {27, pool_str}, {28, object}, {29, club}, {31, person}});
+    // The vacancy planner can return from reporting a failed search with
+    // another TOC in r2. Both the notice and the deal lookup read the live
+    // pointer through the cell kept in r24 at entry (0x101b0110).
+    const guest::Kept<24> object_cell(c, c.toc(cell::object));
+    const auto today = c.toc(cell::today), count_cell = c.toc(cell::people_count);
+    const auto success_flag = c.toc(slots::success), message_buffer = c.toc(slots::message), pool_str = c.toc(slots::pool);
+    guest::keep(c, {{22, count_cell}, {23, today}, {25, success_flag}, {26, message_buffer},
+                    {27, pool_str}, {28, object}, {29, club}, {31, person}});
     const auto is_human = [&](std::uint32_t back) { return i8(out(c, 0x100c7d00, back, {club})) != 0; };
     const auto leagues = [&](std::uint32_t id) { return c.u32(c.u32(c.toc(cell::leagues)) + id * 4); };
     const auto status_is = [&](std::uint32_t at, std::int32_t a, std::int32_t b) {
@@ -378,12 +382,13 @@ void hire_manager(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_
         }
     }
     if (employer != 0 && !is_human(0x101b02a0) && status_is(person + person::status, 0xf, 0xc))
-        out(c, 0x10084a80, 0x101b02e0, {c.u32(c.toc(cell::object)), person});
+        out(c, 0x10084a80, 0x101b02e0, {c.u32(object_cell), person});
 
     // The hiring date goes into the club's row (+0x20).
     out(c, 0x107156f0, 0x101b02f8, {frame.at(0x38), 0x17, 7, 0x7b3, 0xffffffff});
     {
-        const auto dest = c.u32(object) + c.u32(club) * row::size + row::date;
+        const auto club_id = c.u32(club);
+        const auto dest = c.u32(object) + club_id * row::size + row::date;
         c.put16(dest + 2, c.u16(frame.at(0x3a)));
         c.put16(dest, c.u16(frame.at(0x38)));
         c.put8(dest + 4, c.u8(frame.at(0x3c)));
@@ -564,7 +569,7 @@ void hire_manager(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_
             const auto holder = c.u32(club + club::applicants + n * 4);
             guest::keep(c, {{22, n * 4}, {25, n}});
             if (holder == 0 || c.u32(holder + person::post_a) == 0) continue;
-            const auto deal = out(c, 0x10082f20, 0x101b0e50, {c.u32(c.toc(cell::object)), holder});
+            const auto deal = out(c, 0x10082f20, 0x101b0e50, {c.u32(object_cell), holder});
             if (deal == 0) continue;
             guest::keep(c, {{23, deal}});
             struct Release {

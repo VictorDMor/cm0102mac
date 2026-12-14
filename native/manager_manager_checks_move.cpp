@@ -708,7 +708,13 @@ void hire_scene(Fx& f, Hire h) {
     renew_scene(f, h.base, 0x2c0);
     f.item.entry = hire;
     f.item.registers.clear();
-    const u32 club = at::club(h.base.club), person = at::person(5), employer = at::club(3), other = at::club(0);
+    const u32 club = at::club(h.base.club), person = at::person(5), employer = at::club(3);
+    // Only the full 24-person scene can run the vacancy planner. With a
+    // synthetic count, club 0 as both destination and previous job can pass
+    // its league to that job and start the nonterminating walk below 17.
+    // Keep the same-club cases on the full table and a distinct, unpopulated
+    // club for the boundary counts. The old job can still have a claim.
+    const u32 other = at::club(h.count != 24 && h.base.club == 0 ? 1 : 0);
     f.regs({{3, at::object}, {4, club}, {5, person}});
     const auto pick = [&](int k) { return k == 0 ? 0u : k == 1 ? employer : other; };
     f.w4(person + 0x20, pick(h.side));
@@ -769,6 +775,10 @@ void hire_cases(const Scenario& sc, std::vector<Case>& cases) {
                     Hire h{.label = label("switch", human * 1000 + status, post * 10 + staff), .human = human, .side = 1, .job = 1,
                            .side_status = status, .status = status, .post = post, .staff = staff};
                     add(h);
+                    // After the planner reports an empty search, the notice
+                    // and hiring date must precede the missing-staff fault.
+                    if (!human && status == 0xc && !post && !staff)
+                        cases.back().fault_control = Case::FaultControl{0, at::row(h.base.club) + 0x20};
                 }
     // the plan's conditions
     for (const int human : {0, 1})
@@ -856,6 +866,13 @@ void hire_cases(const Scenario& sc, std::vector<Case>& cases) {
         h.slots = (std::uint64_t(r.next()) << 32 | r.next()) & r.pick<std::uint64_t>({0ULL, ~0ULL, 0x5555555555555ULL, 3ULL, 1ULL << 49});
         add(h);
     }
+    // The first deal changes both the entry in the TOC and the contents
+    // of the original cell. The second must follow r24 and read that cell
+    // again. An early capture of its value gets the wrong r3 argument.
+    Fx f(sc, hire, "move hire live deal object");
+    hire_scene(f, {.label = {}, .post_value = -32768, .holder_post = 1, .slots = 3});
+    f.item.pokes.push_back({routine::deal, {{4, 0x108bba90 - 0x7b7c, 0}, {4, f.cell(-0x7b7c), at::object}}, 2});
+    cases.push_back(f.done());
 }
 
 // ======================================================================================================
