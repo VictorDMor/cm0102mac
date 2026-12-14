@@ -1,5 +1,6 @@
 // MATCH_ENG.CPP, rating block, part two: tests and scans over a side's 20 players, and the record tables' release.
 #include "match_eng_rating_pick.hpp"
+#include "compat/match/commentary_catalog.hpp"
 
 namespace cm::aot::match_eng {
 using namespace guest;
@@ -140,39 +141,8 @@ void apply_record_a(Cpu& c, std::uint32_t match, std::uint32_t second) { apply_r
 void apply_record_b(Cpu& c, std::uint32_t match, std::uint32_t second) { apply_record(c, 0x101fee30, 0x10118a40, match, second); }
 
 // ---------------------------------------------------------------------------
-// 0x101fee90
+// Retain the historical MATCH_ENG entry for the MATCH_EVENTS catalog.
 void free_record_tables(Cpu& c) {
-    Frame frame(c, 0x101fee90, 0x60, {.first_gpr = 24});
-    Kept<30> sentinel(c, c.toc(-0x529c));
-    Kept<25> n(c, 0);
-    Kept<31> records(c, c.toc(-0x5298));
-    Kept<28> offset(c, 0);
-    Kept<26> record(c, c.r(26));
-    Kept<27> slot(c, c.r(27));
-    Kept<24> k(c, c.r(24));
-    Kept<29> table_offset(c, c.r(29));
-    do {
-        record = records + offset;
-        slot = record + 8;
-        const auto table = c.u32(slot);
-        if (compare_logical(c, table, sentinel) != 0 && compare_logical(c, table, 0) != 0) {
-            k = 0;
-            table_offset = 0;
-            for (; compare(c, k, c.i16(record + 0xc)) < 0; k = k + 1, table_offset = table_offset + 0x10c) {
-                c.set(3, c.u32(c.u32(slot) + table_offset + 0x104));
-                if (compare_logical(c, c.r(3)) != 0) c.call(0x10775170, 0x101feef0);
-                c.set(3, c.u32(c.u32(slot) + table_offset + 0x108));
-                if (compare_logical(c, c.r(3)) != 0) c.call(0x10775170, 0x101fef08);
-            }
-            c.set(3, c.u32(slot));
-            c.call(0x10775170, 0x101fef24);
-            c.put32(slot, 0);
-        }
-        n = n + 1;
-        offset = offset + 0x14;
-    } while (compare(c, std::int32_t(n), 0x2a5) < 0);
-    c.set(3, 0);
-    c.put8(c.r(2) - 0x3903, 0);  // two bytes of the data area: cleared and -1
-    c.put8(c.r(2) - 0x390c, 0xff);
+    match_event::native::release_catalog(c.s);
 }
 }

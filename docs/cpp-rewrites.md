@@ -1844,6 +1844,12 @@ original body, including calls into other commentary routines.
 services and `match_commentary_world` runs the normal callees on a saved
 match with a fixed clock.
 
+Catalog rows borrow the shared default table. Only private tables own the
+live and history strings. Cleanup reloads the slot between frees and the
+signed count after each pair, then frees the table even with a negative
+count. The final register restore leaves the effective address at the
+caller's stack pointer. The populated-catalog check runs cleanup twice.
+
 ## MATCH_ENG.CPP: the match object and its tick
 
 `CM3_MATCH_ENGINE`, 235 hooks at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`),

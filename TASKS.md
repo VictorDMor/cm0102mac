@@ -9,9 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Compare queue playback, sound waits, catalog lookup and commentary helpers against independent reference pages, including live reads and callbacks.
-- [ ] Check the populated catalog cleanup at 0x101fee90. Both paths released 6,416 blocks in the same order, but the old MATCH_ENG frame left the effective address at its previous value.
-- [ ] Implement the event constructor, text expansion, history records and catalog loader with allocation, short-file and error checks.
+- [x] Restore the effective address at 0x101fee90 and verify the populated catalog through the real loader call, including a second cleanup.
+- [ ] Verify history rollover, short reads and writes and the exact serialized match packets.
+- [ ] Implement the event constructor and catalog loader with allocation, short-file and error checks.
+- [ ] Share the text expansion rules between the live commentary and archived matches.
 - [ ] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
 
 ## Equivalence reliability (2026-12-11)

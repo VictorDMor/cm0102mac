@@ -1,5 +1,6 @@
 #include "support/commentary_oracle.hpp"
 #include "support/commentary_names.hpp"
+#include "support/commentary_cleanup.hpp"
 #include "compat/match/commentary_wait.hpp"
 #include "compat/match/commentary_playback.hpp"
 
@@ -169,6 +170,7 @@ void playback_cases() {
 } // namespace
 
 int main() try {
+    cleanup_cases();
     lookup_cases();
     destruction_cases();
     sound_cases();

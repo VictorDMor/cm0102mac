@@ -1,3 +1,4 @@
+#include "catalog.hpp"
 #include "commentary.hpp"
 #include "mentions.hpp"
 #include <array>
@@ -10,6 +11,34 @@ namespace {
 using namespace cm::engine::match::commentary;
 void require(bool ok, const char* reason) {
     if (!ok) throw std::runtime_error(reason);
+}
+
+struct Catalog {
+    int rows = 0, tables = 0, limit = 2;
+    bool reset_done = false;
+    std::string texts;
+    bool owns_lines(int row) {
+        require(rows++ == row, "Catalog row order");
+        return row == 0 || row == catalog_size - 1;
+    }
+    int count(int variant) {
+        require(variant == 0 || variant == 1, "Stale catalog variant count");
+        return tables ? -1 : limit;
+    }
+    void release(int, LineText text) {
+        texts += text == LineText::playback ? 'p' : 'h';
+        limit = 0;
+    }
+    void release_table() { ++tables; }
+    void reset() {
+        require(rows == 677 && tables == 2 && texts == "ph", "Borrowed table released or stale count");
+        reset_done = true;
+    }
+};
+void catalog_release() {
+    Catalog catalog;
+    clear_catalog(catalog);
+    require(catalog.reset_done, "Catalog flags survived cleanup");
 }
 
 struct Channel {
@@ -109,10 +138,11 @@ void names() {
 } // namespace
 
 int main() try {
+    catalog_release();
     waits();
     passages();
     names();
-    std::cout << "Commentary waits, continuations and names passed\n";
+    std::cout << "Commentary cleanup, waits, continuations and names passed\n";
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

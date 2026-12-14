@@ -10,7 +10,7 @@ import unittest
 from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page, require_unique_semantic_replacements
 import inspect
 from make_match_event_reference import render_reference
-from make_commentary_reference import render as render_commentary
+from make_commentary_reference import REFERENCE_BODIES, render as render_commentary
 from match_event_audit import (
     CONTRACTS, FRAGMENTS, MATCH_EVENT_ENTRIES, MATCH_EVENT_ROUTES, COMMENTARY_BODIES,
     COMMENTARY_ENTRIES, require_match_event_bodies,
@@ -68,14 +68,14 @@ class ContractTests(unittest.TestCase):
     def test_commentary_references_are_isolated_by_root(self):
         with closing(sqlite3.connect((INPUT / 'instructions.sqlite').resolve().as_uri() + '?mode=ro', uri=True)) as db:
             code = render_commentary(db, self.userops)
-            labels = [f'{pc:x}' for start, end, *_ in COMMENTARY_BODIES for pc, in db.execute(
+            labels = [f'{pc:x}' for start, end, *_ in REFERENCE_BODIES for pc, in db.execute(
                 'SELECT address FROM instructions WHERE address>=? AND address<? ORDER BY address', (start, end))]
-        self.assertEqual(len(labels), 4638)
+        self.assertEqual(len(labels), 4690)
         self.assertEqual(re.findall(r'^i_([0-9a-f]+):', code, re.M), labels)
         self.assertEqual(re.findall(r'commentary_step\(s, 0x([0-9a-f]+)\)', code), labels)
         self.assertNotIn("try_modern_", code)
         self.assertNotIn("complete_context_transfer", code)
-        for start, end, *_ in COMMENTARY_BODIES:
+        for start, end, *_ in REFERENCE_BODIES:
             self.assertEqual(code.count(f"if (root == {start:#x} &&"), ((end - 1) >> 12) - (start >> 12) + 1)
 
     def test_commentary_fragments_and_default_hooks(self):

@@ -8,18 +8,19 @@ import re
 import sqlite3
 
 from compile_recomp import generate_page
-from match_event_audit import COMMENTARY_BODIES, require_event_inventory
+from match_event_audit import COMMENTARY_BODIES, ROUTINES, require_event_inventory
+
+REFERENCE_BODIES = ROUTINES[:1] + COMMENTARY_BODIES
 
 
 def render(db, userops):
     require_event_inventory(db)
-    # Keep the independent emission oracle and the existing MATCH_ENG
-    # catalog cleanup. All remaining calls cross an explicit dependency
-    # boundary, including calls to another commentary routine.
+    # Include catalog cleanup without changing its MATCH_ENG hook.
+    # Each reference stops at every dependency, even within commentary.
     disabled = {arg: False for arg in inspect.signature(generate_page).parameters
                 if arg.endswith("_hooks") or arg == "guest_context_transfers"}
     units, routes = [], []
-    for start, stop, *_ in COMMENTARY_BODIES:
+    for start, stop, *_ in REFERENCE_BODIES:
         records = [json.loads(row[0]) for row in db.execute(
             "SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address", (start, stop))]
         selected = {r["address"] for r in records}
