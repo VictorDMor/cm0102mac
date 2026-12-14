@@ -15,6 +15,7 @@
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
+#include "../Tests/support/match_accesses.hpp"
 #include "../Tests/support/production_routes.hpp"
 #include <unistd.h>
 #include <algorithm>
@@ -81,9 +82,45 @@ void flush_child() {
     __llvm_profile_write_file();
 #endif
 }
-// Mutated inputs can loop for a very long time on both sides.
-void bounded_original(State& s, std::uint32_t entry) { alarm(30); s.budget = s.executed + 4'000'000'000ULL; match_eng_run_original(s, entry); }
-void bounded_rewrite(State& s, std::uint32_t entry) { alarm(30); s.budget = s.executed + 4'000'000'000ULL; match_eng_run_rewrite(s, entry); }
+const ChangeOnRead* case_change = nullptr;
+// Change a real record on the selected read in each child. If one side
+// collapsed the reads, it must fail even when rounding hides the difference.
+struct ChangingRead final : MemoryObserver {
+    Memory& memory;
+    MemoryObserver* previous;
+    unsigned reads = 0;
+    explicit ChangingRead(Memory& m) : memory(m), previous(m.date_observer) { memory.date_observer = this; }
+    ~ChangingRead() { memory.date_observer = previous; }
+    void mapped(std::uint32_t at, std::uint64_t size) override { if (previous) previous->mapped(at, size); }
+    void written(std::uint32_t at, const std::uint8_t* bytes, std::size_t size) override {
+        if (previous) previous->written(at, bytes, size);
+    }
+    void cleared(std::uint32_t at, std::uint64_t size) override { if (previous) previous->cleared(at, size); }
+    void read(std::uint32_t at, const std::uint8_t* bytes, unsigned size) override {
+        if (previous) previous->read(at, bytes, size);
+        const auto& w = case_change->write;
+        if (w.address != at || w.size != size || ++reads != case_change->occurrence) return;
+        if (size == 1) memory.write<1>(at, w.value);
+        else if (size == 2) memory.write<2>(at, w.value);
+        else throw std::runtime_error("Unsupported changed read size");
+    }
+};
+void bounded(State& s, std::uint32_t entry, auto run) {
+    // Mutated inputs can loop for a very long time on both sides.
+    alarm(30);
+    s.budget = s.executed + 4'000'000'000ULL;
+    if (!case_change) return run(s, entry);
+    ChangingRead change(s.memory);
+    run(s, entry);
+    if (change.reads < case_change->occurrence) throw std::runtime_error("Missing repeated read");
+}
+void bounded_original(State& s, std::uint32_t entry) { bounded(s, entry, match_eng_run_original); }
+void bounded_rewrite(State& s, std::uint32_t entry) { bounded(s, entry, match_eng_run_rewrite); }
+void corrupt_draw(State& s, std::uint32_t entry) {
+    bounded_rewrite(s, entry);
+    guest::Cpu c(s);
+    c.set(3, c.r(3) ^ 1);
+}
 
 struct Read { std::uint32_t address; unsigned size; };
 struct ReadTrace final : MemoryObserver {
@@ -172,9 +209,14 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 
 std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
-struct Comparison { bool returned = false, faulted = false, timed_out = false; std::vector<std::string> differences; };
+struct Comparison {
+    bool returned = false, timed_out = false;
+    std::string fault;
+    std::vector<std::string> differences;
+};
 bool result_control_checked = false;
-Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
+cm::checks::MatchAccessChecks accesses;
+Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false, bool corrupt_fault = false) {
     Comparison outcome;
     // Use the same declared result and per-reader contract as a live check.
     // Keep --strict available to diagnose differences in the full image.
@@ -187,8 +229,14 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
     const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
     std::vector<std::string> found;
     try {
-        found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
+        found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, corrupt_fault, strict);
         if (options.corrupt && !options.live && !result_control_checked && found.empty()) {
+            if (entry == 0x101d3c90) {
+                const auto value = compare_routine_call(s, entry, bounded_original, corrupt_draw, results, false, strict);
+                if (value.size() != 1 || !value.front().starts_with("r3 "))
+                    throw std::runtime_error("Missed a one-bit error in the draw result");
+                std::cout << "Detected deliberate draw result corruption: " << value.front() << '\n';
+            }
             const auto changed = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, true, strict);
             if (changed.empty() || !std::ranges::all_of(changed, [](std::string_view line) {
                     return line.starts_with("byte ") || line.starts_with("r31 ");
@@ -205,8 +253,10 @@ Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool st
         if (line.starts_with(stop_rewrite)) rewrite_stop = line.substr(std::string_view(stop_rewrite).size());
         if (line.starts_with(stop_original)) original_stop = line.substr(std::string_view(stop_original).size());
     }
-    if (!rewrite_stop.empty() && rewrite_stop == original_stop) {
-        outcome.faulted = true;
+    // Exactly the two stop records. A differing byte, map, heap or import
+    // still fails the comparison even when both sides fault at the same address.
+    if (found.size() == 2 && !rewrite_stop.empty() && rewrite_stop == original_stop) {
+        outcome.fault = rewrite_stop;
         if (options.show_faults) std::cerr << "both faulted at " << hex_address(entry) << " [" << current_label << "]: " << rewrite_stop << '\n';
     }
     else if (found.empty()) outcome.returned = true;
@@ -228,19 +278,25 @@ struct TracedCall {
     std::array<std::uint64_t, 18> fprs;
     std::array<std::uint32_t, 8> arguments;
     std::uint32_t ninth = 0;
+    std::uint64_t f1 = 0;
 };
-// Argument registers read by the target, from register_contract.py. The
-// two-actor penalty also takes a ninth argument in the parameter area.
-unsigned argument_count(std::uint32_t back, std::uint32_t target) {
+// Bits 0-7 are r3-r10 in register_contract.py. The penalty takes a
+// stack argument. The work call reads r3, r5 and f1, with a hole at r4.
+constexpr unsigned ninth_argument = 1u << 8, work_argument = 1u << 9;
+constexpr std::uint32_t refill_return = 0x101d3ce4, rand_entry = 0x1077b770;
+unsigned argument_mask(std::uint32_t back, std::uint32_t target) {
     switch (target) {
-        case 0x10289560: return 1;
-        case 0x1022e760: return 3;
-        case 0x1021c260: return back == 0x101f50a8 ? 8 : 0;
-        case 0x1021b860: return back == 0x101f5100 ? 5 : 0;
-        case 0x10221e00: return back == 0x101f5170 ? 9 : 0;
-        case 0x1021bec0: return back == 0x101f51d0 ? 7 : 0;
-        case 0x10223100: return back == 0x101f5220 ? 5 : 0;
-        case 0x10222290: return back == 0x101f5270 ? 5 : 0;
+        case 0x10289560: return 0x01;
+        case 0x1022e760: return 0x07;
+        case 0x10239590: return back == 0x101df294 ? 0x05 | work_argument : 0;
+        case 0x102875f0: return back == 0x101e01bc ? 0x03 : 0;
+        case 0x10494d20: return back == 0x101e0f98 ? 0x03 : 0;
+        case 0x1021c260: return back == 0x101f50a8 ? 0xff : 0;
+        case 0x1021b860: return back == 0x101f5100 ? 0x1f : 0;
+        case 0x10221e00: return back == 0x101f5170 ? 0xff | ninth_argument : 0;
+        case 0x1021bec0: return back == 0x101f51d0 ? 0x7f : 0;
+        case 0x10223100: return back == 0x101f5220 ? 0x1f : 0;
+        case 0x10222290: return back == 0x101f5270 ? 0x1f : 0;
         default: return 0;
     }
 }
@@ -258,10 +314,11 @@ bool trace_probe(State& s) {
         TracedCall call{back, s.pc, (word & 0xfc000003) == 0x48000001 && back - 4 + std::uint32_t(offset) == s.pc, {}, {}, {}};
         for (unsigned n = 13; n < 32; ++n) call.gprs[n - 13] = std::uint32_t(s.r<4>(guest::reg::gpr(n)));
         for (unsigned n = 14; n < 32; ++n) call.fprs[n - 14] = s.r<8>(guest::reg::fpr(n));
-        const auto count = argument_count(back, s.pc);
-        for (unsigned n = 0; n < std::min(8u, count); ++n)
-            call.arguments[n] = std::uint32_t(s.r<4>(guest::reg::gpr(3 + n)));
-        if (count == 9) {
+        const auto mask = argument_mask(back, s.pc);
+        for (unsigned n = 0; n < 8; ++n)
+            if (mask & (1u << n)) call.arguments[n] = std::uint32_t(s.r<4>(guest::reg::gpr(3 + n)));
+        if (mask & work_argument) call.f1 = s.r<8>(guest::reg::fpr(1));
+        if (mask & ninth_argument) {
             guest::Cpu c(s);
             call.ninth = c.u32(c.sp() + 0x38);
         }
@@ -295,7 +352,8 @@ std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner r
 
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
 constexpr unsigned wrong_return = 200, wrong_count = 201, wrong_order = 202, wrong_ninth = 203;
-bool trace_corrupted = false, spatial_corrupted = false, penalty_corrupted = false;
+bool trace_corrupted = false, spatial_corrupted = false, penalty_corrupted = false, work_corrupted = false;
+bool refill_corrupted = false;
 std::map<std::tuple<std::uint32_t, std::uint32_t, unsigned>, TraceFinding> trace_findings;
 std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> traced_sites;
 std::uint64_t traced_pairs = 0;
@@ -312,6 +370,22 @@ bool spatial_local(const TracedCall& call, unsigned reg) {
     const bool count = (call.back == 0x101e408c && call.target == 0x10289560) ||
                        (call.back == 0x101e40c8 && call.target == 0x1022e760);
     return ((nearest || count) && ((reg >= 27 && reg <= 29) || reg == 131)) || (nearest && reg == 130);
+}
+
+// These four callees take only the arguments above. The ref-week stack
+// audit finds no reader of the side calculation's locals. Still compare
+// r30/r31 at every site, including the role lookup that spills them.
+bool tendency_local(std::uint32_t entry, const TracedCall& call, unsigned reg) {
+    if (options.strict) return false;
+    // rand is a leaf taking no arguments. Only the side caller has native
+    // locals here. Keep the pool's r28-r30 and the caller's r31 checked.
+    if (entry == 0x101df110 && call.back == refill_return && call.target == rand_entry)
+        return reg == 15 || (reg >= 19 && reg <= 27) || (reg >= 124 && reg <= 131);
+    const bool site = (call.back == 0x101df294 && call.target == 0x10239590) ||
+                      (call.back == 0x101df29c && call.target == 0x10289560) ||
+                      (call.back == 0x101e01bc && call.target == 0x102875f0) ||
+                      (call.back == 0x101e0f98 && call.target == 0x10494d20);
+    return site && (reg == 15 || (reg >= 19 && reg <= 29) || (reg >= 124 && reg <= 131));
 }
 
 void compare_traces(State& s, std::uint32_t entry) {
@@ -345,13 +419,16 @@ void compare_traces(State& s, std::uint32_t entry) {
     };
     // A diagnostic dispatch probe forces the audited calls through the
     // dispatcher. Losing every occurrence must fail as well as losing one.
+    const auto audited = [](Site site) {
+        return argument_mask(site.first, site.second) || site == Site{refill_return, rand_entry};
+    };
     for (const auto& [site, count] : original_calls)
-        if (argument_count(site.first, site.second) && !sites.contains(site)) record(site, wrong_count, count, 0);
+        if (audited(site) && !sites.contains(site)) record(site, wrong_count, count, 0);
     for (const auto& [site, calls] : sites) {
         const auto seen = original_calls.find(site);
         if (seen == original_calls.end()) {
             if (!calls.front()->after_bl) record(site, wrong_return, 0, calls.size());
-            else if (argument_count(site.first, site.second)) record(site, wrong_count, 0, calls.size());
+            else if (audited(site)) record(site, wrong_count, 0, calls.size());
         } else if (seen->second != calls.size()) {
             record(site, wrong_count, seen->second, calls.size());
         }
@@ -382,25 +459,35 @@ void compare_traces(State& s, std::uint32_t entry) {
             other.gprs[31 - 13] ^= 1;
             spatial_corrupted = true;
         }
-        const auto count = argument_count(call.back, call.target);
-        if (options.corrupt_trace && !penalty_corrupted && count == 9) {
+        const auto mask = argument_mask(call.back, call.target);
+        if (options.corrupt_trace && !refill_corrupted && key == Site{refill_return, rand_entry}) {
+            for (unsigned reg = 28; reg <= 30; ++reg) other.gprs[reg - 13] ^= 1;
+            refill_corrupted = true;
+        }
+        if (options.corrupt_trace && !work_corrupted && (mask & work_argument)) {
+            other.arguments[2] ^= 1;
+            other.f1 ^= 1;
+            work_corrupted = true;
+        }
+        if (options.corrupt_trace && !penalty_corrupted && (mask & ninth_argument)) {
             other.arguments.back() ^= 1;
             other.ninth ^= 1;
             penalty_corrupted = true;
         }
         ++traced_pairs; ++traced_sites[key];
-        compared_arguments += count;
-        for (unsigned n = 0; n < std::min(8u, count); ++n) {
-            if (call.arguments[n] != other.arguments[n]) record(key, 3 + n, call.arguments[n], other.arguments[n]);
+        compared_arguments += std::popcount(mask);
+        for (unsigned n = 0; n < 8; ++n) {
+            if ((mask & (1u << n)) && call.arguments[n] != other.arguments[n]) record(key, 3 + n, call.arguments[n], other.arguments[n]);
         }
-        if (count == 9 && call.ninth != other.ninth) record(key, wrong_ninth, call.ninth, other.ninth);
+        if ((mask & work_argument) && call.f1 != other.f1) record(key, 101, call.f1, other.f1);
+        if ((mask & ninth_argument) && call.ninth != other.ninth) record(key, wrong_ninth, call.ninth, other.ninth);
         for (unsigned n = 0; n < 19; ++n) if (call.gprs[n] != other.gprs[n]) {
-            if (spatial_local(call, 13 + n)) { ++local_differences; continue; }
+            if (spatial_local(call, 13 + n) || tendency_local(entry, call, 13 + n)) { ++local_differences; continue; }
             auto& finding = trace_findings[{call.back, call.target, 13 + n}];
             if (!finding.count++) { finding.original = call.gprs[n]; finding.rewrite = other.gprs[n]; }
         }
         for (unsigned n = 0; n < 18; ++n) if (call.fprs[n] != other.fprs[n]) {
-            if (spatial_local(call, 114 + n)) { ++local_differences; continue; }
+            if (spatial_local(call, 114 + n) || tendency_local(entry, call, 114 + n)) { ++local_differences; continue; }
             auto& finding = trace_findings[{call.back, call.target, 100 + 14 + n}];
             if (!finding.count++) { finding.original = call.fprs[n]; finding.rewrite = other.fprs[n]; }
         }
@@ -475,7 +562,7 @@ void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& 
                                  case 4: s.memory.write<4>(read.address, std::uint32_t(value)); break; default: s.memory.write<8>(read.address, value); }
         }
         ++tally.calls;
-        tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
+        tally.returned += outcome.returned; tally.faulted += !outcome.fault.empty(); tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) {
             s.memory.observer = saved_observer;
             report_difference(entry, "Mutated", outcome.differences, detail.str());
@@ -547,15 +634,35 @@ void run_cases(State& s, std::mt19937& random) {
         s.memory.observer = saved_observer;
         current_label = item.label;
         case_answers = &item.answers;
+        case_change = item.on_read ? &*item.on_read : nullptr;
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
+        case_change = nullptr;
         auto& tally = case_tally[item.entry];
-        ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
+        ++tally.calls; tally.returned += outcome.returned; tally.faulted += !outcome.fault.empty(); tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
-        if (!outcome.returned && (options.world || outcome.timed_out))
+        if (item.unmapped) {
+            if (outcome.fault != "Unmapped data access at " + hex_address(*item.unmapped))
+                throw std::runtime_error("Expected unmapped access at " + hex_address(*item.unmapped) + " (" + item.label + ")");
+            if (options.corrupt) {
+                const auto changed = compare_call(s, item.entry, results_of(item.entry), options.strict, true);
+                const auto& lines = changed.differences;
+                if (lines.size() != 3 || lines[0] != "the original stopped: " + outcome.fault ||
+                    lines[1] != "the rewrite stopped: " + outcome.fault || !lines[2].starts_with("byte "))
+                    throw std::runtime_error("Did not detect a changed byte alongside the expected fault");
+                std::cout << "Detected deliberate memory corruption at the guest fault: " << lines[2] << '\n';
+            }
+        } else if (!outcome.returned && (options.world || outcome.timed_out))
             throw std::runtime_error("Incomplete MATCH_ENG case at " + hex_address(item.entry) + " (" + item.label + ")");
-        if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0)) compare_traces(s, item.entry);
+        if (options.world && options.call_trace && item.check_accesses) {
+            if (!outcome.returned || !item.answers.empty() || item.on_read)
+                throw std::runtime_error("Ordered access checks require a returning case without scripted answers");
+            accesses.check(s, item.entry, bounded_original, bounded_rewrite, options.corrupt_trace, flush_child);
+        }
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (outcome.returned && !item.on_read && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0)) {
+            if (options.call_trace) compare_traces(s, item.entry);
+            mutate_call(s, item.entry, results_of(item.entry), random);
+        }
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             if (w->first.size == 1) s.memory.write<1>(w->first.address, w->second & 0xff);
@@ -581,6 +688,9 @@ bool summary(const RoutineChecker* checker) {
     std::cout << "live_comparisons=" << live << " case_returned=" << cases << " case_faults=" << case_faults
               << " mutated_returned=" << returned << " mutated_faults=" << faulted << " mutated_timeouts=" << timed
               << " entries_compared=" << listed << '\n';
+    if (accesses.cases)
+        std::cout << "access_cases=" << accesses.cases << " ordered_reads=" << accesses.loads
+                  << " production_stores=" << accesses.stores << '\n';
     if (const char* file = std::getenv("CM_MATCH_ENG_REPORT")) {
         std::ofstream out(file);
         if (checker) for (const auto& [entry, totals] : checker->totals()) if (match_eng_lists(entry))
@@ -726,9 +836,15 @@ int main(int argc, char** argv) {
             for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key));
             const bool spatial = spatial_corrupted && kinds.contains(3) && kinds.contains(30) && kinds.contains(31);
             const bool penalty = penalty_corrupted && kinds.contains(10) && kinds.contains(wrong_ninth);
+            const bool refill = refill_corrupted && trace_findings.contains({refill_return, rand_entry, 28}) &&
+                                trace_findings.contains({refill_return, rand_entry, 29}) &&
+                                trace_findings.contains({refill_return, rand_entry, 30});
+            const bool work = work_corrupted && kinds.contains(5) && kinds.contains(101) && refill &&
+                              accesses.reordered && accesses.changed;
             return complete && !checker.differences() && trace_corrupted && kinds.contains(wrong_return) &&
                    kinds.contains(wrong_count) && kinds.contains(wrong_order) && kinds.contains(13) &&
-                   (!options.world || spatial) && (!options.only.contains(0x101f5110) || penalty) ? 0 : 1;
+                   (!options.world || spatial) && (!options.only.contains(0x101f5110) || penalty) &&
+                   (!options.only.contains(0x101df110) || work) ? 0 : 1;
         }
         if (options.corrupt && !result_control_checked) { std::cerr << "The negative control found no difference\n"; return 1; }
         return checker.differences() || !complete || !trace_findings.empty() ? 1 : 0;

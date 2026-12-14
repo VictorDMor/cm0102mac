@@ -228,6 +228,20 @@ MATCH_ENG_CASES("setup") {
     for (const std::uint32_t limit : {0u, 1u, 2u, 7u, 100u, 0xffffu, 0x10000u, 0x12345u, 1000000u, 0xffffffffu, 0xffff0001u,
                                       0xfffefffeu, 0x80000000u, 0x7fffffffu})
         add(0x101d3c90, {{3, limit}}, {}, "draw");
+    // Use the actual pool in the play state. Step onto the last word,
+    // refill immediately, or let the recursive correction trigger the refill.
+    const auto cursor = global(-0x7b84), salt = global(-0x7b90);
+    const auto end = scenario.r32(global(-0x7b88));
+    for (const auto limit : {0, 1, -1, 20, -127, 65535, -65535, 65536, -65536, 65537, -65537, INT32_MAX, INT32_MIN})
+        for (const auto start : {end - 2, end}) {
+            add(0x101d3c90, {{3, std::uint32_t(limit)}}, {{4, cursor, start}}, "draw at pool end");
+            cases.back().check_accesses = true;
+        }
+    // The sum wraps to a signed word. Include INT_MIN divided by -1.
+    for (const auto sum : {0u, 1u, 0xffffu, 0x10000u, 0x7fffffffu, 0x80000000u, 0x80000001u, 0xffffffffu})
+        for (const auto limit : {-1, -17, 20, 65535, -65535, 65536, -65536, 123456789, INT32_MIN, INT32_MAX})
+            add(0x101d3c90, {{3, std::uint32_t(limit)}},
+                {{4, cursor, end - 2}, {2, end, 1}, {4, salt, sum - 1}}, "signed draw sum");
     // The first player of a side: which of the fixture's two flag bytes (+0x40, +0x41) selects the slot.
     for (const std::uint32_t side : {0u, 1u}) for (const std::uint32_t first : {0u, 1u, 0xffu}) for (const std::uint32_t second : {0u, 1u, 0x80u})
         add(0x101d3b60, {{3, match}, {4, side}}, {{1, fixture + 0x40, first}, {1, fixture + 0x41, second}}, "side player");

@@ -3488,6 +3488,16 @@ if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
         --call-trace --mutate 4 --mutated-calls 3)
     add_test(NAME match_eng_world_production COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
         --production --require-all)
+    add_test(NAME match_eng_tendencies_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block shots --only 0x101df110 --call-trace --mutate 8 --mutated-calls 4)
+    add_test(NAME match_eng_draw_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block setup --only 0x101d3c90 --call-trace --mutate 8 --mutated-calls 4)
+    add_test(NAME match_eng_draw_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block setup --only 0x101d3c90 --corrupt)
+    add_test(NAME match_eng_tendencies_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block shots --only 0x101df110 --corrupt)
+    add_test(NAME match_eng_tendencies_trace_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block shots --only 0x101df110 --corrupt-trace)
     add_test(NAME match_eng_space_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
         --block space --only 0x101e4130 --corrupt)
     add_test(NAME match_eng_world_trace_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}

@@ -1,4 +1,5 @@
 #include "match_pl_detail.hpp"
+#include "compat/match/condition.hpp"
 #include "guest_fpu.hpp"
 #include "native_fp.hpp"
 #include <bit>
@@ -68,26 +69,13 @@ void refresh_condition(Cpu& c, std::uint32_t player) {
 
 void consume_condition(Cpu& c, std::uint32_t player, std::int16_t action, double work) {
     const auto doubles = c.u32(c.r(2) - 0x51e8);
+    c.set(7, doubles);
+    compare(c, action, -1);
     const auto singles = c.u32(c.r(2) - 0x51e0);
-    c.set(7, doubles); compare(c, action, -1); c.set(6, singles);
+    c.set(6, singles);
     Fpu fp(c);
     if (action == -1) {
-        unsigned factor = 0xcc;
-        for (const auto [threshold, coefficient] : {std::pair{0xb8u, 0x64u},
-                 std::pair{0xc0u, 0x5cu}, std::pair{0xc4u, 0xc8u}}) {
-            c.set_f(2, c.f32(player + 0x50));
-            fp.fcmp(0, c.f(2), c.f32(singles + threshold));
-            if (c.cr(0) & 4) { factor = coefficient; break; }
-        }
-        c.set_f(2, c.f32(singles + factor));
-        c.set_f(1, fp.fmuls(c.f(2), work));
-        c.set_f(2, c.f32(player + 0x50));
-        const auto cost = fp.fdivs(c.f(1), c.f32(singles + 0xbc));
-        const auto condition = fp.fsubs(c.f(2), cost);
-        c.put_f32(player + 0x50, float(condition));
-        c.set_f(1, c.f32(player + 0x50)); fp.fcmp(0, c.f(1), c.f32(singles));
-        // bgelr is !LT, including an unordered comparison.
-        if (c.cr(0) & 8) c.put32(player + 0x50, c.u32(singles));
+        condition::consume_work<true>(c, fp, player, singles, work);
         return;
     }
 
@@ -105,14 +93,27 @@ void consume_condition(Cpu& c, std::uint32_t player, std::int16_t action, double
     }
     const auto factor = destination == 0x10239690 ? 0x28u : destination == 0x102396e4 ? 0x170u : 0x2f8u;
     const auto fused_site = destination + 0x10;
-    const auto resistance = c.f32(player + 0xd8);
-    auto cost = fp.multiply_add(fused_site, c.f64(doubles + 0x2e8), resistance, c.f64(doubles + 0x38));
-    c.set_f(3, c.f64(doubles + factor)); c.set_f(4, c.f64(doubles + 0x1f0));
+    // All three action formulas take the resistance after its coefficient,
+    // then sample the condition and its floor before the first store.
+    c.set_f(2, c.f64(doubles + 0x2e8));
+    c.set_f(1, c.f32(player + 0xd8));
+    c.set_f(0, c.f64(doubles + 0x38));
+    c.set_f(3, c.f64(doubles + factor));
+    c.set_f(2, fp.multiply_add(fused_site, c.f(2), c.f(1), c.f(0)));
+    c.set_f(4, c.f64(doubles + 0x1f0));
+    c.set_f(1, c.f64(doubles + 0x2f0));
     c.set_f(5, c.f32(player + 0x50));
-    cost = fp.fmul(c.f(3), cost); cost = fp.fmul(c.f(4), cost); c.set_f(2, cost);
-    c.set_f(1, fp.frsp(fp.fdiv(cost, c.f64(doubles + 0x2f0))));
-    c.set_f(1, fp.fsubs(c.f(5), c.f(1))); c.put_f32(player + 0x50, float(c.f(1)));
-    c.set_f(1, c.f32(player + 0x50)); fp.fcmp(0, c.f(1), c.f32(singles));
-    if (c.cr(0) & 8) c.put32(player + 0x50, c.u32(singles));
+    c.set_f(0, c.f32(singles));
+    const auto effort = fp.fmul(c.f(3), c.f(2));
+    c.set_f(2, fp.fmul(c.f(4), effort));
+    const auto cost = fp.frsp(fp.fdiv(c.f(2), c.f(1)));
+    c.set_f(1, fp.fsubs(c.f(5), cost));
+    c.put_f32(player + 0x50, float(c.f(1)));
+    c.set_f(1, c.f32(player + 0x50));
+    fp.fcmp(0, c.f(1), c.f(0));
+    if (c.cr(0) & 8) {
+        c.set_f(0, c.f32(singles));
+        c.put_f32(player + 0x50, float(c.f(0)));
+    }
 }
 }

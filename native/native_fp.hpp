@@ -39,11 +39,13 @@ public:
         return original_multiply_add(kind, std::bit_cast<std::uint64_t>(a), std::bit_cast<std::uint64_t>(c0),
                                      std::bit_cast<std::uint64_t>(b));
     }
-    // fctiwz: the integer toward zero, as the 64 bits tendency_detail::Arithmetic returns. NaN, infinities and values
-    // out of the int32 range take the generator's conversion (which also writes FPR `n` and the status; rare).
+    // fctiwz: sign-extend the truncated integer. Use the reference conversion
+    // for invalid inputs and when XE is set. An enabled inexact exception
+    // writes the destination before raising, even for an in-range result.
     std::uint64_t fctiwz(unsigned n, double value) {
+        constexpr unsigned inexact_enable = 1280 + 28;
         const double rounded = std::trunc(value);
-        if (rounded >= -2147483648.0 && rounded < 2147483648.0) [[likely]]
+        if (rounded >= -2147483648.0 && rounded < 2147483648.0 && !c.s.r<1>(inexact_enable)) [[likely]]
             return std::uint64_t(std::int64_t(std::int32_t(rounded)));
         c.s.wr<8>(guest::reg::fpr(n), std::bit_cast<std::uint64_t>(value));
         original_fctiwz(c.s, guest::reg::fpr(n), guest::reg::fpr(n));

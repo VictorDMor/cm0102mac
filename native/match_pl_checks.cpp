@@ -37,6 +37,7 @@
 #include <map>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 #if defined(CM_MATCH_PL_COVERAGE)
 extern "C" int __llvm_profile_write_file(void);
@@ -299,17 +300,60 @@ struct Case {
     GoalLineInputs goal_line{};
     ObstructionInputs obstruction{};
     PressureInputs pressure{};
+    std::optional<float> changed_condition{};
 };
 Case active;
+// Exercise the memory dependencies of both condition formulas. An action
+// reads the floor before the first store, work without an action after it.
+struct ConditionReads {
+    std::uint32_t singles, doubles;
+    unsigned reads = 0, at_divisor = 0, floor_reads = 0;
+    bool coefficient = false, resistance = false, divisor = false;
+    explicit ConditionReads(State& s) : singles(Cpu(s).toc(-0x51e0)), doubles(Cpu(s).toc(-0x51e8)) {}
+
+    void read(State& state, std::uint32_t at, unsigned size) {
+        const bool work = active.argument == UINT32_MAX;
+        if (work && at == player + 0x50 && size == 4 && reads == 1)
+            state.memory.write<4>(at, std::bit_cast<std::uint32_t>(*active.changed_condition));
+        if (at == player + 0x50 && size == 4) ++reads;
+        if (!work && at == doubles + 0x2e8 && size == 8) {
+            coefficient = true;
+            state.memory.write<4>(player + 0xd8, std::bit_cast<std::uint32_t>(37.5f));
+        }
+        if (!work && at == player + 0xd8 && size == 4) resistance = coefficient;
+        if ((work && at == singles + 0xbc && size == 4) || (!work && at == doubles + 0x2f0 && size == 8)) {
+            divisor = true;
+            at_divisor = reads;
+            const auto value = work ? 6000.25f : *active.changed_condition;
+            state.memory.write<4>(player + 0x50, std::bit_cast<std::uint32_t>(value));
+        }
+        if (at == singles && size == 4 && ++floor_reads == 1) {
+            cm::semantic_io_checks::require(divisor && reads == at_divisor + (work ? 2 : 1),
+                                           "Condition floor read out of order");
+        }
+    }
+    void verify() const {
+        const bool work = active.argument == UINT32_MAX;
+        cm::semantic_io_checks::require(work ? at_divisor != 0 : resistance && !at_divisor,
+                                       "Condition inputs read out of order");
+        cm::semantic_io_checks::require(divisor && reads == at_divisor + 2 && floor_reads,
+                                       "Condition must be read before and after the store following the divisor");
+    }
+};
 // Exercise the original's separate reads without introducing an import or
 // replacing either computation. Forward all writes to the comparison observer.
 struct ActionReads final : MemoryObserver {
     State& s; MemoryObserver* previous; unsigned count = 0, wait_count = 0;
+    std::optional<ConditionReads> condition;
     bool receiver_changed = false, publication_pending = false, published = false, ball_changed = false;
     bool enabled = (action_entry(active.entry) || core_entry(active.entry) || rating_entry(active.entry) || shot_entry(active.entry)) &&
         (active.action.split_attribute || active.action.receiver_busy_on_seed_read || active.action.core_wait_split || active.action.core_ball_column != INT32_MIN || active.action.receiver_busy_after_core_seed);
     bool construction_enabled = active.entry == 0x10223ac0 && active.construction.split_side_after_power;
     explicit ActionReads(State& state) : s(state), previous(s.memory.date_observer) {
+        if (active.changed_condition) {
+            condition.emplace(s);
+            enabled = true;
+        }
         if (enabled || construction_enabled) s.memory.date_observer = this;
     }
     ~ActionReads() { if (enabled || construction_enabled) s.memory.date_observer = previous; }
@@ -326,6 +370,7 @@ struct ActionReads final : MemoryObserver {
             s.memory.write<1>(at, 1);
         if (active.action.split_attribute && at == player + 0x50 && size == 4 && ++count == 2)
             s.memory.write<4>(at, std::bit_cast<std::uint32_t>(active.action.second_attribute));
+        if (condition) condition->read(s, at, size);
         if (active.action.receiver_busy_on_seed_read && at == data + 0x100 && size == 4) {
             s.memory.write<1>(data + 0x902c, 1); receiver_changed = true;
         }
@@ -346,6 +391,7 @@ struct ActionReads final : MemoryObserver {
     void require_reads() const {
         cm::semantic_io_checks::require(!construction_enabled || count == 2, "Constructor must branch on the retained side comparison before its home-only reread");
         cm::semantic_io_checks::require(!active.action.split_attribute || count >= 2, "Both direct-action attribute reads must execute");
+        if (condition) condition->verify();
         cm::semantic_io_checks::require(!active.action.receiver_busy_on_seed_read || receiver_changed, "Receiver seed-read mutation must execute");
         cm::semantic_io_checks::require(!active.action.receiver_busy_after_core_seed || receiver_changed, "Post-core receiver seed-read mutation must execute");
         cm::semantic_io_checks::require(!active.action.core_wait_split || wait_count >= 2, "Both core timing wait reads must execute");
@@ -2427,6 +2473,11 @@ void corrupt(State& s, std::uint32_t entry) {
 void corrupt_memory(State& s, std::uint32_t entry) {
     rewrite(s, entry); Cpu c(s); c.put8(player + 0x19, c.u8(player + 0x19) ^ 1);
 }
+void corrupt_condition(State& s, std::uint32_t entry) {
+    rewrite(s, entry);
+    Cpu c(s);
+    c.put32(player + 0x50, c.u32(player + 0x50) ^ 1);
+}
 void corrupt_core_rng(State& s, std::uint32_t entry) {
     rewrite(s, entry); Cpu c(s); const auto seed_cell = c.toc(-0x7b90); c.put32(seed_cell, c.u32(seed_cell) ^ 1);
 }
@@ -3374,6 +3425,25 @@ std::vector<Case> cases() {
     for (auto entry : {0x10235ea0u, 0x102393c0u}) for (auto intensity : {0.0f, 10000.0f, -10000.0f,
                     std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
         Case test{entry, 1, 0, 25, 255, 0, 0}; test.intensity = intensity; result.push_back(test);
+    }
+    for (const float threshold : {7750.f, 8750.f, 9500.f}) {
+        for (const float value : {std::nextafter(threshold, 0.f), threshold, std::nextafter(threshold, 10000.f)})
+            for (const double work : {-10.5, 32.25, 16000.}) {
+                Case test{0x10239590, 0, 4, 100, UINT32_MAX};
+                test.intensity = value; test.factor = work;
+                result.push_back(test);
+            }
+    }
+    for (const float second : {10000.f, 9000.f, 8000.f, 7000.f}) {
+        Case test{0x10239590, 0, 4, 100, UINT32_MAX};
+        test.intensity = second == 10000.f ? 9700.f : 9500.f;
+        test.changed_condition = second;
+        result.push_back(test);
+    }
+    for (unsigned action = 19; action <= 47; ++action) for (const float second : {-40.f, 6000.25f}) {
+        Case test{0x10239590, 0, 4, 100, action};
+        test.changed_condition = second;
+        result.push_back(test);
     }
     for (int action = -1; action <= 47; ++action)
         for (int resistance : {0, 50, 100}) for (float intensity : {-1.0f, 0.0f, 1.0f, 5000.0f, 8000.0f, 9000.0f, 10000.0f}) {
@@ -6049,6 +6119,17 @@ int main(int argc, char** argv) {
                 if (active.entry == 0x10278220 || action_entry(active.entry) || core_entry(active.entry) || keeper_entry(active.entry) || rating_entry(active.entry) || shot_entry(active.entry) || active.entry == 0x10237b50) explain_primary_trace(*state);
                 if (++failures == 5) break;
             }
+        }
+        if (take_unit() && !failures && has_entry([](auto entry) { return entry == 0x10239590; })) {
+            active = {0x10239590, 0, 4, 100, UINT32_MAX};
+            active.intensity = 9500.f;
+            auto state = cm::semantic_io_checks::clone(*base); Cpu c(*state); initialize_case(c);
+            const auto changed = compare_checked(*state, active.entry, original, corrupt_condition,
+                RoutineChecker::result_r3 | RoutineChecker::result_f1);
+            const auto byte = "byte " + hex_address(player + 0x53).substr(2) + " ";
+            cm::semantic_io_checks::require(changed.size() == 1 && changed.front().starts_with(byte),
+                                           "Expected a one-bit difference in the stored condition");
+            std::cout << "ok condition store corruption detected\n";
         }
         if (take_unit() && !failures && has_fatal) {
             unsigned prefixes = 0;

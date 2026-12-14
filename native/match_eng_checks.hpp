@@ -14,6 +14,7 @@
 
 namespace cm::aot::match_eng_checks {
 struct Write { unsigned size; std::uint32_t address, value; };
+struct ChangeOnRead { Write write; unsigned occurrence; };
 struct Case {
     std::uint32_t entry = 0;
     std::vector<std::pair<unsigned, std::uint32_t>> registers;  // r3...
@@ -23,6 +24,11 @@ struct Case {
     // Another module's routines answered on both sides (entry, r3) when dispatched, with no
     // body run: for paths that depend on what a match snapshot can't produce.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {};
+    // A directed guest fault compares the writes and imports up to the access.
+    // It never contributes a return or satisfies an entry's coverage requirement.
+    std::optional<std::uint32_t> unmapped = {};
+    std::optional<ChangeOnRead> on_read = {};
+    bool check_accesses = false;
 };
 // A real match state: the object, its 40 players and one scratch stack area the
 // routine's frame can grow into.

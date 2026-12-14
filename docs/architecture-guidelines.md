@@ -111,6 +111,30 @@ sample the record at history insertion and at release, before clearing
 can hide a wrong value. The news fixtures check the two date arguments
 even when the screen is absent.
 
+### Worked example — match tendencies and random draws
+
+The [side calculation](../native/match_eng_shots_tendencies.cpp) calls the
+[tendency rules](../native/engine/match/tendencies.hpp) for the rating bands,
+role priorities and team adjustments. The [binding](../native/compat/match/tendencies.hpp)
+translates nominal percentages into table slots. It reads the live coefficients
+at their original precision. A borrowed range of player attributes ends before
+the next draw. A read observer or a partial record requires individual loads.
+
+The match draw and the side calculation use the same [pool](../native/compat/match/draw.hpp)
+and [signed arithmetic](../native/engine/match/draw.hpp). A zero bound leaves
+the cursor alone. A bound of minus one consumes a sample and returns zero.
+Large bounds can consume a second sample after the tenfold product wraps.
+The [work cost](../native/engine/match/condition.hpp) also has two callers,
+the full player entry and the native side calculation.
+
+Build `native/engine/match` on its own to run `match_space_rules` and
+`match_tendency_rules`. With the saved play state, run
+`match_eng_tendencies_world_equivalence` and `match_eng_draw_world_equivalence`.
+The [access checks](../Tests/support/match_accesses.hpp) compare ordered reads
+and then repeat selected cases with production callees and only a write observer.
+This second comparison exercises the optimized path that read tracing disables.
+Neither extraction changes the saved record layout.
+
 ### Data ownership and persistence
 
 - Give each record layout one owner. Reuse a checked view for repeated fields
