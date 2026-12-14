@@ -375,8 +375,8 @@ failure, the lookup's rows found first or later or none, the constructor's CD re
 index, allocation, open and write failures and the stack's leftover lengthening the name's walk, every short transfer of the load and the save with
 the serialized bytes compared with a model; mutated runs, the call trace with argument masks, the production proof and the negative controls.
 Coverage build: 100% of lines, regions and branches of `match_stats_index.cpp` and `match_stats_persist.cpp`. ref-week: the pair MATCH. Real
-calls: multi-week (3 slot queries) and derby-from-table (1 record read) reach the lifecycle before they stop at an unmapped access that the original
-makes alike; the checker found 0 differences in them. Not verified: the file layer's and the zip layer's real behaviour (answered), FIX_MAN's real
+calls: multi-week (3 slot queries) and derby-from-table (1 record read) reach the lifecycle before both routes stop. The checker found 0
+differences in those calls. Both captures remain incomplete. Not verified: the file layer's and the zip layer's real behaviour (answered), FIX_MAN's real
 lookup (the harness answers it), the callers' own typed calls (the C++ callers still reach these through the dispatcher).
 
 ## MAIN.CPP: start-up, the event loop and paths no capture reaches
@@ -418,6 +418,11 @@ Three things it needed:
   with `CM_X_ORIGINAL=1` must share. Both `replay_sweep.py pair --relaxed`
   and `whole_game_equivalence.py` require matching write digests and lengths
   on transcripts. Even a screen control must complete and match the writes.
+  For `PBReadForkSync`, each recorded data block must fit the live buffer at
+  the next offset. A matching parameter-block pointer can hide a different
+  destination. The old derby-from-table session included sidebar and squad
+  layout changes on a 1800 × 1035 canvas. Its relaxed replay stops at the
+  second file read before copying the image to a stale guest address.
   The mixed `--relax --check-routines` run now reaches the end of save-load.
   Relaxed replay hashes the live inputs of FSMakeFSSpec and preserves the
   caller's nonvolatile registers across this callback-free import. Restoring

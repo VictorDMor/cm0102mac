@@ -1,4 +1,5 @@
 #include "season_reference.hpp"
+#include "compat/replay/fork_read.hpp"
 #include "compat/replay/import_registers.hpp"
 #include "compat/replay/transcript_stream.hpp"
 #include "match_replay.hpp"
@@ -857,14 +858,19 @@ bool season_replay_import(State& s, const char* name) {
     constexpr auto first_gpr = 13 * 4;
     std::array<std::uint8_t, (32 - 13) * 4> caller_gprs;
     if (keep_gprs) std::memcpy(caller_gprs.data(), s.registers.data() + first_gpr, caller_gprs.size());
-    if (const std::string_view import(name); import.starts_with("CarbonLib::PBWrite")) digest_write(s, import.starts_with("CarbonLib::PBWriteFork"));
+    const std::string_view import(name);
+    if (import.starts_with("CarbonLib::PBWrite")) digest_write(s, import.starts_with("CarbonLib::PBWriteFork"));
     // A synthetic call (relaxed inputs) allocates where the recording did
     // not; both of its runs get the same recorded outputs regardless.
     if (live_pure_imports && rng_checks && recorded_allocator && !relaxed_import_inputs && !recorded_allocator->matches(s))
         throw std::runtime_error(std::string("First divergence: heap state calling ") + name + ": " +
                                  heap_difference(*recorded_allocator, Allocator(s)));
+    std::optional<transcript::ForkRead> fork_read;
+    if (import == "CarbonLib::PBReadForkSync") fork_read.emplace(s);
     for (;;) {
         const auto event = replay->take<Event>();
+        if (fork_read && event != Event::write && event != Event::chunk && event != Event::import_end)
+            throw std::runtime_error("Unexpected PBReadForkSync transcript event");
         if (event == Event::chunk) {
             if (transcript_version == 2) {
                 const auto chunk = take_chunk_v2(*replay);
@@ -887,6 +893,7 @@ bool season_replay_import(State& s, const char* name) {
             else {
                 if (size > 0x10000000) throw std::runtime_error("Private season write exceeds allocation limit");
                 std::vector<std::uint8_t> bytes(size); replay->bytes(bytes.data(), bytes.size());
+                if (fork_read) fork_read->write(address, bytes);
                 s.memory.copy_in(address, bytes);
             }
         } else if (event == Event::callback) {
@@ -906,6 +913,7 @@ bool season_replay_import(State& s, const char* name) {
             if (event != Event::callback_end || replay->take<std::uint32_t>() != result)
                 throw std::runtime_error("First divergence: original native callback result");
         } else if (event == Event::import_end) {
+            if (fork_read) fork_read->finish();
             if (keep_gprs) std::memcpy(s.registers.data() + first_gpr, caller_gprs.data(), caller_gprs.size());
             s.memory.observer = replay_observer.get();
             return true;
