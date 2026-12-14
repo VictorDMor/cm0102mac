@@ -1842,7 +1842,16 @@ the busy check and release. `match_commentary_equivalence` isolates each
 original body, including calls into other commentary routines.
 `match_commentary_routes` covers the original call sites with controlled
 services and `match_commentary_world` runs the normal callees on a saved
-match with a fixed clock.
+match with a fixed clock and missing sound resources.
+
+The last two commentary owners share the part and token rules in
+`engine/match/expansion.hpp`. Reports clamp a high variant in the packet
+and write to the shared text buffer. Live captions reread the selected
+line after the colour call, fit it to the available width and timestamp the
+sound channel. A positive part skips the sample. Both consumers honor the
+writable branch tables. A wrapping signed cursor on malformed text polls
+the execution budget in the native scan. Ordinary text can be copied in
+bounded runs only when the mapped spans are disjoint and unobserved.
 
 Catalog rows borrow the shared default table. Only private tables own the
 live and history strings. Cleanup reloads the slot between frees and the

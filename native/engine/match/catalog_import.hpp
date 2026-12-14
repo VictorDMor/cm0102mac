@@ -1,5 +1,5 @@
 #pragma once
-#include "catalog.hpp"
+#include "expansion.hpp"
 #include <algorithm>
 #include <cstdint>
 #include <optional>
@@ -25,15 +25,6 @@ template<class Input> constexpr void read_field(Input& input, Field field) {
         value = input.more();
     }
     input.finish(value);
-}
-
-constexpr bool known_token(std::int32_t ch) {
-    switch (ch) {
-    case 'C': case 'c': case 'D': case 'd': case 'F': case 'f':
-    case 'N': case 'n': case 'O': case 'o': case 'P': case 'p':
-    case 'R': case 'r': case 'T': case 't': case 'Y': case 'y': return true;
-    default: return false;
-    }
 }
 
 // Starting a header validates the previous event, including all its live

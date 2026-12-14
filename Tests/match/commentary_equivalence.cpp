@@ -4,6 +4,9 @@
 #include "support/commentary_names.hpp"
 #include "support/commentary_cleanup.hpp"
 #include "support/commentary_archive.hpp"
+#include "support/commentary_presentation.hpp"
+#include "support/commentary_redirects.hpp"
+#include "support/commentary_text_edges.hpp"
 #include "compat/match/commentary_wait.hpp"
 #include "compat/match/commentary_playback.hpp"
 
@@ -19,6 +22,31 @@ using namespace cm::checks::event_fixture;
 namespace owner = cm::aot::match_event::native;
 
 void type_lookup(State& s, SemanticDependencyDispatch*) { owner::event_type(s); }
+
+void expansion_cases() {
+    namespace text = cm::checks::commentary::expansion;
+    text::checkpoints();
+    text::presentation();
+    text::sound();
+    text::rotating_channels();
+    for (auto live : {false, true}) {
+        text::substitutions(live);
+        text::parts(live);
+        text::changing_inputs(live);
+        text::redirects(live);
+        text::wrapping_indices(live);
+        text::literal_runs(live);
+        text::text_faults(live);
+        text::interruptions(live);
+    }
+    std::set<Word> services{0x10206210, 0x102064e0, 0x104769d0, 0x10476ec0, 0x10727890, 0x10728ac0,
+                            0x10739890, 0x10746760, 0x107467a0, 0x10768810, 0x10769b60, 0x1077b720, 0x1077dbd0};
+    report(text::report_entry, 950, services);
+    services.insert({0x100c7a50, 0x10206470, 0x10740620, 0x10740e10, 0x10741130, 0x10741770, 0x10741a80,
+                     0x10741da0, 0x10742740, 0x10742b00, 0x10742b80, 0x10746280, 0x10746a30, 0x10746e80,
+                     0x1076d1e0, 0x10770d20, 0x1077dc60});
+    report(text::live_entry, 1339, services);
+}
 
 void lookup_cases() {
     auto s = input(0x101ff180);
@@ -185,6 +213,7 @@ int main() try {
     wording_cases();
     player_cases();
     construction::speeds();
+    expansion_cases();
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

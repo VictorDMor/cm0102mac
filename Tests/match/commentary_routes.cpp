@@ -4,6 +4,7 @@
 #include "support/commentary_files.hpp"
 #include "support/commentary_queue.hpp"
 #include "support/commentary_source.hpp"
+#include "support/commentary_expansion.hpp"
 #include "match_event_adapter.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
@@ -22,11 +23,20 @@ const loading::Source source_file{.data = "=1,1,0,0,0,3,0,0,0\n>10,700,\nG <P>\n
                                   .first_language = 6, .language = 6, .previous = 6};
 Word subject = 0;
 Services* active = nullptr;
-unsigned paths = 0, callers = 0, interruptions = 0, controls = 0;
+unsigned paths = 0, callers = 0, interruptions = 0, controls = 0, redirects = 0, bounds = 0;
 std::set<Word> roots;
+
+bool expanding() { return subject == expansion::live_entry || subject == expansion::report_entry; }
 
 bool service(State& s) {
     switch (s.pc) {
+    case 0x10206210: case 0x10206470: case 0x102064e0:
+    case 0x100c7a50: case 0x104769d0: case 0x10476ec0: case 0x10728ac0:
+    case 0x10740620: case 0x10740e10: case 0x10741130: case 0x10741770: case 0x10741a80:
+    case 0x10741da0: case 0x10746760: case 0x107467a0: case 0x10746e80: case 0x10770d20: case 0x1077dc60:
+        if (!expanding()) return false;
+        active->call(s, s.pc, s.r<4>(4128));
+        return true;
     case loading::entry:
         if (subject != construction::entry) return false;
         [[fallthrough]];
@@ -45,6 +55,7 @@ bool service(State& s) {
 }
 
 Word answer(State& s, Word target, unsigned number) {
+    if (expanding()) return expansion::ReplyText{}(s, target, number);
     if (subject == construction::entry) return construction::reply(s, target, number);
     if (subject == loading::entry) return source_file(s, target, number);
     switch (target) {
@@ -65,6 +76,11 @@ Word answer(State& s, Word target, unsigned number) {
 std::unique_ptr<State> prepare(Word entry) {
     auto s = input(entry);
     switch (entry) {
+    case expansion::live_entry: case expansion::report_entry: {
+        auto text = expansion::prepare(entry == expansion::live_entry, "<P1> <P2c> <T> <D> <N> <Rf>");
+        text->memory.write<1>(weights + 4, 's');
+        return text;
+    }
     case construction::entry: return construction::initial(1, 3);
     case loading::entry:
         // The generated page inlines the language getter. Let both routes
@@ -114,6 +130,7 @@ struct Session {
         // The generated archive reader calls fread in place. Ask that
         // owner to decline so the service probe sees the dependency.
         s.stream_io_original = true;
+        if (expanding()) s.string_original = s.formatted_output_original = true;
         if (subject == loading::entry) {
             s.allocator_original = s.stream_buffer_original = s.string_original = true;
             s.formatted_output_original = s.integer_parsing_original = true;
@@ -143,12 +160,13 @@ void execute(State& s, Word back, Services& services, Effects& effects, const st
     require(!services.plan.stop_at && s.pc == back && s.r<4>(4) == stack, "Bad commentary return");
 }
 
-void check(Word entry, Word from, bool interrupt = false) {
+void check(Word entry, Word from, bool interrupt = false, Word redirect = 0) {
     subject = entry;
     const auto index = std::find(event::routes.begin(), event::routes.end(), entry) - event::routes.begin();
     const auto label = hex_address(entry) + " from " + hex_address(from);
     const auto back = from && from != vector_call ? from + 4 : return_sentinel;
     auto source = prepare(entry);
+    if (redirect) source->memory.write<4>(expansion::table + ('D' - 'C') * 4, redirect);
     source->pc = from ? from : entry;
     if (from == vector_call) {
         source->memory.write<4>(fixture + 0x400, entry);
@@ -188,6 +206,7 @@ void check(Word entry, Word from, bool interrupt = false) {
         require(rewritten ? state->executed < original->executed : state->executed == original->executed,
                 label + " original accounting");
     }
+    if (redirect) { ++redirects; return; }
     if (interrupt) { ++interruptions; return; }
     ++paths;
     if (from == vector_call) return;
@@ -216,6 +235,37 @@ void exercise(Word entry, std::initializer_list<Word> sites) {
     check(entry, vector_call);
     if (entry != 0x101ff180) check(entry, 0, true);
     for (auto pc : sites) check(entry, pc);
+}
+
+void unterminated_qualifier(bool live) {
+    subject = live ? expansion::live_entry : expansion::report_entry;
+    const auto index = std::ranges::find(event::routes, subject) - event::routes.begin();
+    for (bool original : {true, false}) {
+        auto s = prepare(subject);
+        // All 65,536 possible offsets map to the same non-terminating byte.
+        constexpr Word source = fixture + 0x70000;
+        s->memory.copy_in(source - 0x8000, std::vector<std::uint8_t>(0x10000, '{'));
+        s->memory.write<4>(weights + (live ? 0x104 : 0x108), source);
+        s->budget = 70000;
+        auto& d = match_event_diagnostics(*s);
+        d.original = original;
+        const Plan plan{.reply = answer};
+        Services services(plan);
+        Effects effects;
+        Session observe(*s, services, effects);
+        try { run_until(*s, return_sentinel); }
+        catch (const std::runtime_error& error) {
+            const auto loop = live ? 0x10203344u : 0x10204688u;
+            const auto native = !original && !match_pc_profile_enabled();
+            require(std::string_view(error.what()) == "Native instruction budget exhausted" &&
+                    s->pc >= loop && s->pc < loop + 0x2c && d.calls.at(index) == native &&
+                    d.budget_stops[index] == native && !d.faults[index] && !d.returns[index] &&
+                    !d.original_body && !d.dispatch_escapes, "Unexpected qualifier stop");
+            ++bounds;
+            continue;
+        }
+        throw std::runtime_error("Unterminated qualifier returned");
+    }
 }
 
 struct TextChange final : StringBoundaryObserver {
@@ -276,6 +326,12 @@ int main(int argc, char** argv) try {
     exercise(0x101ff140, {0x101d3e94, 0x10294d24, 0x10295338});
     exercise(0x101ff180, {0x101cce9c, 0x101ccf6c});
     exercise(0x10201ef0, {0x101cce88, 0x101ccf58});
+    exercise(expansion::live_entry, {0x1028dbe4, 0x1028e02c, 0x1028e068, 0x102902b8});
+    exercise(expansion::report_entry, {0x1029507c});
+    check(expansion::live_entry, 0, false, 0x10203678);
+    check(expansion::report_entry, 0, false, 0x10203fa0);
+    unterminated_qualifier(true);
+    unterminated_qualifier(false);
     exercise(0x102036f0, {0x101cce38});
     exercise(history::writer, {0x1029f06c});
     exercise(history::reader, {0x10294cac});
@@ -288,7 +344,7 @@ int main(int argc, char** argv) try {
             "Missing commentary entry");
     std::cout << "Commentary routes profile=" << profile << " entries=" << roots.size()
               << " callers=" << callers << " returned=" << paths << " interrupted=" << interruptions
-              << " controls=" << controls << '\n';
+              << " controls=" << controls << " redirected=" << redirects << " bounded=" << bounds << '\n';
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

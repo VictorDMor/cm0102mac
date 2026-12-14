@@ -1,11 +1,13 @@
 #pragma once
 
 #include "commentary_archive.hpp"
+#include "commentary_live.hpp"
 #include "commentary_loader.hpp"
 #include "commentary_mentions.hpp"
 #include "commentary_playback.hpp"
 #include "commentary_player.hpp"
 #include "commentary_queue.hpp"
+#include "commentary_report.hpp"
 #include "commentary_wait.hpp"
 #include "event_emission.hpp"
 #include "event_jitter.hpp"
@@ -29,7 +31,9 @@ inline void run(State& state, std::uint32_t entry, SemanticDependencyDispatch* d
     case 0x10201180: return emit_event(state, dependencies);
     case 0x10201e30: return classify_event(state);
     case 0x10201ef0: return next_commentary(state, dependencies);
+    case 0x102021e0: return expand_live(state, dependencies);
     case 0x102036f0: return commentary_ready(state, dependencies);
+    case 0x10203800: return expand_report(state, dependencies);
     case 0x10204710: return write_history(state, dependencies);
     case 0x10204b20: return read_history(state, dependencies);
     case 0x10204d70: return load_catalog(state, dependencies);

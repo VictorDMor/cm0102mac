@@ -67,6 +67,13 @@ public:
         cpu.s.pc = target;
         dependencies->call(cpu.s, target, back);
     }
+    // A writable jump table can send control to a generated continuation.
+    // Preserve the existing LR and frame, even with a dependency port.
+    void resume(std::uint32_t target, std::uint32_t stop) {
+        cpu.s.pc = target;
+        if (dependencies) return dependencies->resume(cpu.s, target, stop);
+        run_until(cpu.s, stop);
+    }
 
     // A normal call to another C++ owner skips page dispatch. Probes and
     // original selectors retain the guest call boundary, including nested

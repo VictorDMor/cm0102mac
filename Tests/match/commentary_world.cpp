@@ -1,5 +1,5 @@
 // Real catalog, roster, name, font and allocation services on copies of
-// a saved match. The only synthetic import is a repeatable clock tick.
+// a saved match. Use a repeatable tick and absent sound resources.
 #include "allocator_adapter.hpp"
 #include "match_eng_adapter.hpp"
 #include "code_fragment_adapter.hpp"
@@ -32,6 +32,20 @@ struct Imports final : CodeFragmentBoundaryObserver {
         const std::string_view service(name);
         if (service == "CarbonLib::BlockMoveData" || service == "CarbonLib::sin" || service == "CarbonLib::cos")
             return false;
+        // Exercise both sound lookups without consulting the installed
+        // resource files. A missing resource has an empty Pascal string.
+        guest::Cpu c(state);
+        if (service == "CarbonLib::FSMakeFSSpec" && (c.lr() == 0x10739260 || c.lr() == 0x107392a4)) {
+            c.set(3, Word(-43));
+            c.finish();
+            return true;
+        }
+        if (service == "CarbonLib::GetIndString" && c.lr() == 0x10739374) {
+            require(c.r(4) == 1000 && c.r(5) == 3, "Unexpected sound fallback");
+            c.put8(c.r(3), 0);
+            c.finish();
+            return true;
+        }
         require(std::string_view(name) == "CarbonLib::Microseconds", std::string("Unexpected import ") + name);
         ++clocks;
         state.memory.write<8>(state.r<4>(12), 500000);
@@ -73,6 +87,23 @@ struct Play {
         case 0x101fef60: case 0x10204d70: break;
         case 0x101ff140: break;
         case 0x101ff180: break;
+        case 0x102021e0: case 0x10203800: {
+            // Pass the first variant of a real line to both consumers.
+            // The two player slots are the two real name records above.
+            const bool live = entry == 0x102021e0;
+            c.put16(scratch, 8000 + variant);
+            c.put16(scratch + 2, 0);
+            c.put8(scratch + 5, 0);
+            c.put8(scratch + 6, 1);
+            c.put8(scratch + 7, 0);
+            c.put8(scratch + 8, 0);
+            c.put32(scratch + 12, 23);
+            c.put8(scratch + 16, 0);
+            c.put8(queue + 0x4070, 125);
+            c.put8(c.sp() + 0x3b, 0);
+            c.set({{4, scratch}, {5, result}, {6, 1}, {7, 0}, {8, live ? 690u : 0u}, {9, 0}, {10, 3}});
+            break;
+        }
         case 0x10204710: case 0x10204b20: break;
         case 0x10201ef0:
             c.set(4, scratch);
@@ -207,6 +238,77 @@ void populated_catalog(const State& input) {
 std::set<Word> completed;
 unsigned returns = 0, negatives = 0, imports = 0;
 
+// Exercise the hand-off between owners. Neither consumer gets a
+// hand-built packet, and the report must keep the emitted variant even
+// after playback has advanced the ring and changed the live marker.
+void play_and_report(const State& input, const Play& play) {
+    auto a = clone(input), b = clone(input);
+    auto& original = match_event_diagnostics(*a);
+    auto& modern = match_event_diagnostics(*b);
+    original.original = true;
+    Imports expected, observed;
+    a->code_fragment_observer = &expected;
+    b->code_fragment_observer = &observed;
+    const auto queue = play.queue;
+    const auto history = queue + 0x978;
+    for (auto* s : {a.get(), b.get()}) {
+        guest::Cpu c(*s);
+        s->budget = s->executed + 50000000;
+        s->memory.clear(queue, 16);
+        c.put32(queue + 0x4028, UINT32_MAX);
+        c.put8(queue + 0x4070, 125);
+        c.put8(c.sp() + 0x3b, 0);
+    }
+    const auto invoke = [&](Word site, Word entry, auto args) {
+        const auto label = "Event sequence " + hex_address(site);
+        const auto index = std::ranges::find(match_event::routes, entry) - match_event::routes.begin();
+        const auto count = modern.calls.at(index);
+        for (auto* s : {a.get(), b.get()}) {
+            guest::Cpu c(*s);
+            args(c);
+            s->pc = site;
+            run_until(*s, site + 4);
+            require(c.sp() == input.r<4>(4), label + " frame");
+        }
+        require(modern.calls[index] == count + 1 && modern.returns[index] == count + 1 &&
+                original.original_calls[index] == count + 1 && !original.calls[index] &&
+                !modern.original_calls[index] && !original.dispatch_escapes && !modern.dispatch_escapes,
+                label + " route");
+        require(expected.calls == observed.calls, label + " imports");
+        Image(*a).compare(*b, label);
+    };
+    invoke(0x101d5850, 0x10201180, [&](guest::Cpu& c) {
+        c.set({{3, queue}, {4, 8183}, {5, play.match}, {6, 0}, {7, 1}, {8, 0}, {9, 0}, {10, 23}});
+    });
+    guest::Cpu c(*b);
+    require(c.i16(queue + 6) == 1 && c.i16(history) == 8183 && c.i16(queue + 0x30) == 8183,
+            "Missing emitted event");
+    unsigned parts = 0;
+    while (c.u8(queue + 5)) {
+        require(parts < 8, "Commentary did not advance");
+        invoke(0x101cce88, 0x10201ef0, [&](guest::Cpu& cpu) { cpu.set({{3, queue}, {4, scratch}}); });
+        require(c.r(3) == queue + 0x30 && c.u8(c.r(3) + 16) == parts, "Wrong playback part");
+        invoke(0x1028dbe4, 0x102021e0, [&](guest::Cpu& cpu) {
+            cpu.set({{4, cpu.r(3)}, {3, queue}, {5, result}, {6, 1}, {7, 0}, {8, 690}, {9, 0}, {10, 3}});
+        });
+        ++parts;
+    }
+    require(parts > 1 && expected.clocks == parts && c.u8(history + 16) == 255, "Incomplete multi-part event");
+    invoke(0x1029507c, 0x10203800, [&](guest::Cpu& cpu) {
+        cpu.set({{3, queue}, {4, history}, {5, result}, {6, 1}, {7, 0}});
+    });
+    const auto address = c.r(3);
+    require(address == c.toc(-0x52ac) && c.u8(address), "Missing event report");
+    c.put8(address, c.u8(address) ^ 1);
+    try { Image(*a).compare(*b, "Report control"); }
+    catch (const std::runtime_error& error) {
+        require(error.what() == "Report control memory mismatch at " + hex_address(address), "Wrong report control");
+        std::cout << "Emitted event parts=" << parts << " report=1 text controls=1\n";
+        return;
+    }
+    throw std::runtime_error("Accepted corrupt report");
+}
+
 void compare(const State& input, const Play& play, Word entry, Word caller, Word variant) {
     const auto index = std::find(match_event::routes.begin(), match_event::routes.end(), entry) - match_event::routes.begin();
     const auto label = hex_address(entry) + " via " + hex_address(caller) + " variant " + std::to_string(variant);
@@ -231,7 +333,7 @@ void compare(const State& input, const Play& play, Word entry, Word caller, Word
             modern.calls[index] == 1 && modern.returns[index] == 1 && !modern.original_calls[index] &&
             !modern.profile_original_calls[index] && !modern.dispatch_escapes, label + " missing route");
     require(expected.calls == observed.calls && expected.clocks == observed.clocks &&
-            expected.clocks == unsigned(entry == 0x102036f0), label + " import mismatch");
+            expected.clocks == unsigned(entry == 0x102036f0 || entry == 0x102021e0), label + " import mismatch");
     imports += unsigned(expected.calls.size() / 2);
     const Image before(*a);
     before.compare(*b, label);
@@ -266,6 +368,7 @@ int main(int argc, char** argv) try {
     }
     const Play play(*state);
     populated_catalog(*state);
+    play_and_report(*state, play);
     const auto exercise = [&](Word entry, Word site, std::initializer_list<Word> variants) {
         for (auto variant : variants) compare(*state, play, entry, site, variant);
     };
@@ -274,6 +377,8 @@ int main(int argc, char** argv) try {
     exercise(0x101ff140, 0x101d3e94, {0});
     exercise(0x101ff180, 0x101cce9c, {0x9f40, 0x21e4});
     exercise(0x10201ef0, 0x101cce88, {0xff, 0});
+    exercise(0x10203800, 0x1029507c, {0, 1, 9, 25, 42, 183, 202, 408, 560, 561});
+    exercise(0x102021e0, 0x1028dbe4, {0, 1, 9, 25, 42, 183, 202, 408, 560, 561});
     exercise(0x102036f0, 0x101cce38, {99, 100, 101});
     exercise(0x10204710, 0x1029f06c, {0});
     exercise(0x10204b20, 0x10294cac, {0});

@@ -1641,6 +1641,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     target_compile_options(cm-commentary-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_test(NAME match_commentary_routes COMMAND cm-commentary-route-checks)
     add_test(NAME match_commentary_profile COMMAND cm-commentary-route-checks --profile)
+    set_tests_properties(match_commentary_routes match_commentary_profile PROPERTIES TIMEOUT 60)
     set_tests_properties(match_commentary_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
 
     set(CM_MATCH_EVENT_REFERENCE "${CMAKE_BINARY_DIR}/match_event_reference.cpp")
@@ -3562,7 +3563,7 @@ if(TARGET cm-commentary-checks)
         cm-world-replay cm-production-route-checks cm-match-event-production-checks
         cm-match-event-checks cm-match-event-world-checks cm-match-events-rule-checks
         cm-commentary-checks cm-commentary-route-checks cm-commentary-world-checks
-        cm-match-commentary-rule-checks cm-match-catalog-rule-checks)
+        cm-match-commentary-rule-checks cm-match-catalog-rule-checks cm-match-expansion-rule-checks)
 endif()
 file(GLOB CM_MATCH_ENG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_eng_*.cpp")
 list(FILTER CM_MATCH_ENG_SOURCES EXCLUDE REGEX "_checks\\.cpp$")

@@ -9,11 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Check stream orientation in place for all eight callers and preserve single-use original selections at library calls.
-- [x] Implement the event constructor and catalog loader with allocation, short-file and error checks.
-- [x] Verify setup's pool cursor, lineup arguments and first-player calls on both sides of queue construction.
-- [ ] Share the text expansion rules between the live commentary and archived matches.
-- [ ] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
+- [x] Share the text expansion rules between the live commentary and archived matches.
+- [x] Verify names, qualifiers, clipping, sound timing and each mutable jump table against the original.
+- [x] Check that unterminated qualifiers still reach the execution budget after a signed index wraps.
+- [x] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
 
 ## Equivalence reliability (2026-12-11)
 

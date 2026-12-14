@@ -22,13 +22,18 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
-        self.assertEqual(len(manifest["entries"]), 24)
+        self.assertEqual(len(manifest["entries"]), 26)
         self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
         self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
                           for row in manifest["vtable"]], list(SLOTS))
 
     def test_conflicting_or_missing_owners(self):
         owners = compiler.OWNER_REPLACEMENTS
+        with self.assertRaisesRegex(ValueError, "Unknown or missing"):
+            routes.resolve(routes.declarations(), [(entry, owner) for entry, owner in owners if entry != 0x101fee90])
+        with patch.object(routes, "COMMENTARY_ENTRIES", routes.COMMENTARY_ENTRIES[:-1]):
+            with self.assertRaisesRegex(ValueError, "Unknown commentary"):
+                routes.resolve(routes.declarations(), owners)
         for extra in (owners[0], (CROATIAN_CUP_ENTRIES[0], "other"), (0x20000000, "match_event_adapter")):
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "Duplicate|Unknown"):
                 routes.resolve(routes.declarations(), (*owners, extra))

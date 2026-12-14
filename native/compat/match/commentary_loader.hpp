@@ -407,8 +407,7 @@ inline void load_catalog(State& state, SemanticDependencyDispatch* dependencies)
             loader.close();
         }
     } catch (const detail::CatalogBranch& branch) {
-        state.pc = branch.target;
-        return run_until(state, back);
+        return call.resume(branch.target, back);
     }
     call.finish<18>(0x340, c.r(3));
 }

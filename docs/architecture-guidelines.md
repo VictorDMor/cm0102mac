@@ -207,22 +207,23 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 
 | Family | C++ implementation | Default production route |
 | --- | --- | --- |
-| `MATCH_EVENTS.CPP` | Independent references cover emission, commentary, history and the catalog lifecycle. Two emission helpers and cleanup have existing `MATCH_ENG` owners. | Seven emission, seven commentary, two history and two initialization routines dispatch to `match_event`. The component builders are test-only. |
+| `MATCH_EVENTS.CPP` | Independent references cover all 21 source entries. Two additional emission helpers belong to `MATCH_ENG`. | Seven emission, nine commentary, two history and two initialization routines dispatch to `match_event`. Catalog cleanup keeps its `MATCH_ENG` hook. The component builders are test-only. |
 | `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
 
 Before activation the registry corrected the snapshot above to 3,836 C++
-owners. With the eighteen event routes active the same export has 3,854 owners
-and 3,888 generated starts, including 2,148 at layer zero. Of 96 fully
-owned modules, 72 still reach generated starts. The original call graph shows
-8 below `MATCH_ENG` and 18 below `MATCH_PL`. For other families `production`
-remains `unknown`.
+owners. With the twenty event routes active the same export has 3,856 owners
+and 3,886 generated starts, including 2,148 at layer zero. Of 97 fully
+owned modules, 73 still reach generated starts. The original call graph shows
+7 below `MATCH_EVENTS`, 8 below `MATCH_ENG` and 18 below `MATCH_PL`. For
+families outside the registry `production` remains `unknown`.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker
 that reads them must be rebuilt together with the shared runtime.
 Run `production_route_registry`, `production_route_dispatch`,
 `production_route_profile`, the `match_commentary_*` checks and both family checkers. Use
-`CM_AOT_MATCH_EVENT_ORIGINAL=1` to replay the generated event bodies.
+`CM_AOT_MATCH_EVENT_ORIGINAL=1` to replay the twenty generated event bodies.
+The cleanup at `0x101fee90` follows the `MATCH_ENG` selector.
 The PC profiler also selects the original. Reverting the registry and its
 consumers requires regeneration. No career migration is involved.
 

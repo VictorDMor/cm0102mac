@@ -25,6 +25,9 @@ struct Plan {
     bool mutation = false;
     Word stop_on = 0;
     bool zero_divisor = false;
+    Change on_write;
+    std::function<void(State&, SemanticDependencyDispatch&, Word, Word)> on_resume;
+    bool repeat_unobserved = false;
 };
 
 struct Call {
@@ -36,6 +39,11 @@ struct Services final : SemanticDependencyDispatch {
     const Plan& plan;
     std::vector<Call> calls;
     explicit Services(const Plan& plan) : plan(plan) {}
+    void resume(State& s, Word target, Word stop) override {
+        require(s.pc == target && stop == return_sentinel, "Incorrect commentary continuation");
+        if (plan.on_resume) return plan.on_resume(s, *this, target, stop);
+        run_until(s, stop);
+    }
     void call(State& s, Word target, Word back) override {
         require(s.pc == target && s.r<4>(4128) == back, "Incorrect guest call boundary");
         calls.push_back({target, back, s.registers});
@@ -99,11 +107,23 @@ inline void trace_controls(const std::vector<Call>& expected, std::vector<Call> 
     require(compare_trace(expected, actual) == "call count", "Missed omitted dependency");
 }
 
-inline std::string run(State& state, Services& services, Effects& accesses, Rewrite rewrite) {
+inline std::string run(State& state, Services& services, Effects& accesses, Rewrite rewrite, bool observe = true) {
+    struct WriteProbe : MemoryObserver {
+        Effects& effects;
+        Change change;
+        WriteProbe(Effects& effects, Change change) : effects(effects), change(std::move(change)) {}
+        void mapped(Word, std::uint64_t) override {}
+        void written(Word at, const std::uint8_t*, std::size_t size) override {
+            change(*effects.state, effects, at, unsigned(size));
+        }
+        void cleared(Word, std::uint64_t) override {}
+    } probe(accesses, services.plan.on_write);
     const auto root = state.pc;
     accesses.state = &state;
     accesses.on_read = services.plan.change;
-    state.memory.date_observer = &accesses;
+    require(!state.memory.observer, "Unexpected commentary memory observer");
+    if (probe.change) state.memory.observer = &probe;
+    if (observe) state.memory.date_observer = &accesses;
     std::string error;
     try {
         if (rewrite) rewrite(state, &services);
@@ -112,6 +132,7 @@ inline std::string run(State& state, Services& services, Effects& accesses, Rewr
         }
     } catch (const std::runtime_error& e) { error = e.what(); }
     state.memory.date_observer = nullptr;
+    state.memory.observer = nullptr;
     return error;
 }
 
@@ -133,12 +154,23 @@ inline std::unique_ptr<State> compare(const State& initial, Rewrite rewrite, con
             plan.zero_divisor ? expected == "Signed division by zero in translated code" :
             interrupted ? expected == "Interrupted commentary service" : expected.empty(),
             label + " unexpected boundary " + expected);
-    require(!plan.change || (before.mutated && after.mutated), label + " missed live change");
+    require(!(plan.change || plan.on_write) || (before.mutated && after.mutated), label + " missed live change");
     const auto trace = compare_trace(old.calls, modern.calls);
     require(trace.empty(), label + " " + trace);
     require(before.bytes == after.bytes, label + " memory access order or value");
     const Image image(*original);
     image.compare(*actual, label, plan.fault);
+    if (plan.repeat_unobserved) {
+        require(!plan.change && !plan.on_write, "Cannot remove an active mutation");
+        auto normal = clone(initial);
+        Services calls(plan);
+        Effects none;
+        const auto result = run(*normal, calls, none, rewrite, false);
+        require(result == expected, label + " unobserved boundary " + result);
+        const auto difference = compare_trace(old.calls, calls.calls);
+        require(difference.empty(), label + " unobserved " + difference);
+        image.compare(*normal, label + " unobserved", plan.fault);
+    }
     stats.reached.insert(sites.begin(), sites.end());
     for (const auto& call : old.calls) stats.called.insert(call.target);
     if (plan.fault || plan.zero_divisor) ++stats.faults;
@@ -147,7 +179,7 @@ inline std::unique_ptr<State> compare(const State& initial, Rewrite rewrite, con
         require(original->pc == return_sentinel && original->r<4>(4) == initial.r<4>(4), label + " bad return");
         ++stats.returned;
         stats.variants += plan.mutation;
-        stats.changed += bool(plan.change);
+        stats.changed += bool(plan.change) || bool(plan.on_write);
         stats.sites.insert(sites.begin(), sites.end());
         for (const auto& call : old.calls) stats.dependencies.insert(call.target);
         stats.accesses += before.log.size();
