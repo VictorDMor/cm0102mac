@@ -1,4 +1,6 @@
 #include "support/commentary_oracle.hpp"
+#include "support/commentary_queue.hpp"
+#include "support/commentary_loader.hpp"
 #include "support/commentary_names.hpp"
 #include "support/commentary_cleanup.hpp"
 #include "support/commentary_archive.hpp"
@@ -171,6 +173,8 @@ void playback_cases() {
 } // namespace
 
 int main() try {
+    construction::cases();
+    loading::cases();
     history::archive_cases();
     cleanup_cases();
     lookup_cases();
@@ -180,6 +184,7 @@ int main() try {
     width_cases();
     wording_cases();
     player_cases();
+    construction::speeds();
     return 0;
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';

@@ -165,6 +165,98 @@ void sequence(State& s, Run mode, Word initial, std::vector<Checkpoint>& expecte
     for (auto i : {2u, 0u, 1u}) invoke(true, i);
     require(c.u32(c.u32(c.toc(-0x7b4c)) + 0x18) == initial + 2, "Unexpected archive generation");
 }
+
+void record(State& state, const fs::path& transcript, auto execute) {
+    season_session_request(transcript);
+    season_record_import_end(state, "CarbonLib::WaitNextEvent");
+    require(state.memory.date_observer, "Missing file test recorder");
+    execute();
+    season_session_request(std::nullopt);
+    // A synthetic OS boundary ends the test transcript before the call.
+    const Word end = state.pc;
+    state.pc = 0x10bf7d20;
+    season_record_import_begin(state);
+    state.pc = end;
+    require(!state.memory.date_observer, "File test transcript unfinished");
+}
+
+void reproduce(State& state, const fs::path& transcript, auto execute) {
+    open_session_replay(transcript, false);
+    seed_season_replay(state);
+    begin_session_replay(state);
+    execute();
+    require_season_replay_eof();
+    state.memory.observer = nullptr;
+    close_season_replay();
+}
+
+// The classic Mac text stream swaps CR and LF. A raw LF-only file would
+// turn the entire catalog into the first record. Leave the last line
+// unterminated and give the first event a second variant without a report.
+Bytes catalog_bytes() {
+    std::string bytes;
+    for (unsigned i = 0; i < 677; ++i) {
+        const auto id = std::to_string(i);
+        bytes += "=" + id + ",1,0,0,0,1,0,0,0\r>7,700,\rG Message " + id + " <P>\rR Report " + id + " <D>";
+        if (!i) bytes += "\r>2,70,\rG Alt";
+        if (i != 676) bytes += '\r';
+    }
+    return Bytes(bytes.begin(), bytes.end());
+}
+
+void inspect_catalog(State& state) {
+    guest::Cpu c(state);
+    const auto catalog = c.toc(-0x5298);
+    const auto text = [&](Word address, std::string expected) {
+        expected += '\0';
+        const auto actual = state.memory.copy_out(c.u32(address), expected.size());
+        require(actual == Bytes(expected.begin(), expected.end()), "Catalog message content");
+    };
+    for (unsigned i = 0; i < 677; ++i) {
+        const auto row = catalog + i * 20, table = c.u32(row + 8);
+        require(c.u8(row) == 1 && c.u8(row + 4) == 1 && c.u16(row + 12) == (i ? 1 : 2) &&
+                c.u32(row + 16) == (i ? 10 : 45) && c.u16(table) == 10 && c.u16(table + 2) == 700,
+                "Catalog count, duration or frequency");
+        text(table + 0x104, "Message " + std::to_string(i) + " <P>");
+        text(table + 0x108, "Report " + std::to_string(i) + " <D>");
+        if (!i) {
+            const auto second = table + 0x10c;
+            require(c.u16(second) == 35 && c.u16(second + 2) == 70 && !c.u32(second + 0x108),
+                    "Second event variant");
+            text(second + 0x104, "Alt");
+        }
+    }
+}
+
+void load_sequence(State& state, bool original) {
+    guest::Cpu c(state);
+    auto& diag = match_event_diagnostics(state);
+    diag.original = original;
+    // Switch away from the populated language and force a cleanup. Use
+    // the constructor's match setup call, then the already-loaded path.
+    c.put8(c.r(2) - 0x390c, 0xff);
+    constexpr Word caller = 0x101d2c8c;
+    const auto before = c.sp();
+    for (unsigned count = 1; count <= 2; ++count) {
+        c.set({{3, queue}, {4, 0}});
+        c.set_lr(return_sentinel);
+        state.budget = state.executed + 100000000;
+        state.pc = caller;
+        run_until(state, caller + 4);
+        require(state.pc == caller + 4 && c.sp() == before && c.r(3) == queue &&
+                c.u8(c.r(2) - 0x3903) && c.u8(c.r(2) - 0x390c) == c.u8(c.r(2) - 0x35ac),
+                "Catalog return or loaded language");
+        for (Word entry : {0x101fef60, 0x10204d70}) {
+            const auto found = std::ranges::find(match_event::routes, entry);
+            require(found != match_event::routes.end(), "Missing catalog route");
+            const auto slot = found - match_event::routes.begin();
+            require(!diag.dispatch_escapes && !diag.profile_original_calls[slot] &&
+                    diag.calls[slot] == (original ? 0u : count) && diag.returns[slot] == diag.calls[slot] &&
+                    diag.original_calls[slot] == (original ? count : 0u), "Wrong catalog owner");
+        }
+        inspect_catalog(state);
+    }
+}
 } // namespace
 
 void history_storage(const State& source) {
@@ -181,31 +273,56 @@ void history_storage(const State& source) {
     std::vector<Checkpoint> checkpoints;
     original->code_fragment_observer = &expected;
     direct->code_fragment_observer = &actual;
-    season_session_request(transcript);
-    season_record_import_end(*original, "CarbonLib::WaitNextEvent");
-    require(original->memory.date_observer, "Missing history test recorder");
-    sequence(*original, Run::original, initial, checkpoints);
-    season_session_request(std::nullopt);
-    // A synthetic OS boundary ends the test transcript before the call.
-    const Word end = original->pc;
-    original->pc = 0x10bf7d20;
-    season_record_import_begin(*original);
-    original->pc = end;
-    require(!original->memory.date_observer, "History test transcript unfinished");
+    record(*original, transcript, [&] { sequence(*original, Run::original, initial, checkpoints); });
     files.verify(temp.path / "reference", initial);
     sequence(*direct, Run::native, initial, checkpoints);
     files.verify(temp.path / "native", initial);
     require(expected.names == actual.names && std::ranges::count(expected.names, "CarbonLib::PBWriteForkSync") &&
             std::ranges::count(expected.names, "CarbonLib::PBReadForkSync"), "Different history OS calls");
-    open_session_replay(transcript, false);
-    seed_season_replay(*replay);
-    begin_session_replay(*replay);
-    sequence(*replay, Run::replay, initial, checkpoints);
-    require_season_replay_eof();
-    replay->memory.observer = nullptr;
-    close_season_replay();
+    reproduce(*replay, transcript, [&] { sequence(*replay, Run::replay, initial, checkpoints); });
     Image(*original).compare(*replay, "History with identical OS responses");
     std::cout << "Archive saves=3 reads=3 disk_bytes=144 imports=" << expected.names.size()
               << " strict checkpoints=" << checkpoints.size() << '\n';
+}
+
+void catalog_storage(const State& source) {
+    Temporary temp;
+    const auto transcript = temp.path / "imports";
+    auto original = clone(source), direct = clone(source), replay = clone(source);
+    for (auto* s : {original.get(), direct.get(), replay.get()}) s->memory.map(queue, 0x9000);
+    const auto bytes = catalog_bytes();
+    const auto attach = [&](State& s, const fs::path& root) {
+        const auto game = root / "Game", user = root / "User";
+        fs::create_directories(game / "Data");
+        fs::create_directories(user);
+        const auto input = game / "Data" / "events_eng.cfg";
+        seed_file(input, bytes);
+        s.platform = std::make_shared<NativePlatform>(game, user, AudioMode::offline, EventMode::isolated);
+        return input;
+    };
+    const auto baseline = attach(*original, temp.path / "original");
+    const auto candidate = attach(*direct, temp.path / "native");
+    Imports expected, actual;
+    original->code_fragment_observer = &expected;
+    direct->code_fragment_observer = &actual;
+    record(*original, transcript, [&] { load_sequence(*original, true); });
+    load_sequence(*direct, false);
+    const auto reads = std::ranges::count(actual.names, "CarbonLib::PBReadForkSync");
+    require(expected.names == actual.names && reads && !std::ranges::count(actual.names, "CarbonLib::PBWriteForkSync") &&
+            read_file(baseline) == bytes && read_file(candidate) == bytes, "Catalog read-only OS trace");
+    reproduce(*replay, transcript, [&] { load_sequence(*replay, false); });
+    const Image image(*original);
+    image.compare(*replay, "Catalog with identical OS responses");
+    guest::Cpu c(*replay);
+    const auto bound = c.toc(-0x5298) + 16;
+    c.put32(bound, c.u32(bound) ^ 1);
+    bool rejected = false;
+    try { image.compare(*replay, "Catalog weight"); }
+    catch (const std::runtime_error& e) {
+        rejected = std::string_view(e.what()) == "Catalog weight memory mismatch at " + hex_address(bound + 3);
+    }
+    require(rejected, "Accepted corrupt catalog probability");
+    std::cout << "Catalog events=677 variants=678 texts=1355 loads=1 cached=1 bytes=" << bytes.size()
+              << " imports=" << actual.names.size() << " reads=" << reads << " negative=1\n";
 }
 } // namespace cm::checks::commentary

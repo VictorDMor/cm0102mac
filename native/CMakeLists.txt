@@ -1676,6 +1676,8 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         add_test(NAME match_commentary_world COMMAND cm-commentary-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
         add_test(NAME match_commentary_storage COMMAND cm-commentary-world-checks
             "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot" --storage)
+        add_test(NAME match_commentary_catalog COMMAND cm-commentary-world-checks
+            "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot" --catalog)
         add_test(NAME match_event_world COMMAND cm-match-event-world-checks "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
     endif()
 
@@ -3560,7 +3562,7 @@ if(TARGET cm-commentary-checks)
         cm-world-replay cm-production-route-checks cm-match-event-production-checks
         cm-match-event-checks cm-match-event-world-checks cm-match-events-rule-checks
         cm-commentary-checks cm-commentary-route-checks cm-commentary-world-checks
-        cm-match-commentary-rule-checks)
+        cm-match-commentary-rule-checks cm-match-catalog-rule-checks)
 endif()
 file(GLOB CM_MATCH_ENG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/match_eng_*.cpp")
 list(FILTER CM_MATCH_ENG_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
@@ -3592,6 +3594,12 @@ if(EXISTS "${CM_BENCHMARK_DIR}/world/match-states/play.snapshot")
         --block setup --only 0x101d3c90 --call-trace --mutate 8 --mutated-calls 4)
     add_test(NAME match_eng_draw_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
         --block setup --only 0x101d3c90 --corrupt)
+    add_test(NAME match_eng_setup_world_equivalence COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block setup --only 0x101d16a0,0x101d1760,0x101d3b60,0x101d3e50 --call-trace --mutate 4 --mutated-calls 3)
+    add_test(NAME match_eng_setup_trace_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block setup --only 0x101d1760 --corrupt-trace)
+    add_test(NAME match_eng_setup_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
+        --block setup --only 0x101d1760 --corrupt)
     add_test(NAME match_eng_tendencies_result_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}
         --block shots --only 0x101df110 --corrupt)
     add_test(NAME match_eng_tendencies_trace_control COMMAND cm-match-eng-checks ${CM_MATCH_PLAY_WORLD}

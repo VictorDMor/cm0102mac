@@ -1,24 +1,18 @@
 #pragma once
-#include "event_call.hpp"
-#include "event_layout.hpp"
+#include "commentary_file.hpp"
 #include "engine/match/archive.hpp"
 #include "file_controller_adapter.hpp"
-#include "formatted_output_adapter.hpp"
-#include "stream_buffer_adapter.hpp"
 #include "stream_io_adapter.hpp"
 
 namespace cm::aot::match_event::native {
 namespace detail {
 namespace archive = engine::match::archive;
 
-class ArchiveIO : protected EventLayout {
+class ArchiveIO : protected CommentaryFile {
 protected:
-    using Word = std::uint32_t;
     using File = archive::File;
     using Mode = archive::Mode;
-    EventCall& call;
-    guest::Cpu& c;
-    explicit ArchiveIO(EventCall& call) : call(call), c(call.cpu) {}
+    using CommentaryFile::CommentaryFile;
 
     Word open_file(Word pool, Word name, Word mode, Word back) {
         c.set(4, name);
@@ -43,42 +37,6 @@ protected:
     void read_word(Word handle, Word field, Word back) {
         c.set({{6, handle}, {3, c.sp() + field}, {4, 4}, {5, 1}});
         read(back);
-    }
-    void close_file(Word back) {
-        auto& s = c.s;
-        call.service<0x107766f0, try_modern_stream_buffer, stream_buffer_entries>(
-            back, s.stream_buffer_original, s.stream_buffer_entry_original, s.stream_buffer_original_resume,
-            s.stream_buffer_observer);
-    }
-
-    struct ErrorSite {
-        Word first_buffer, second_buffer, line, back;
-    };
-    void error(ErrorSite site, Word pool, Word message, Word flag, Word handle) {
-        const auto buffers = [&] {
-            c.set(6, c.sp() + site.first_buffer);
-            c.set(7, c.sp() + site.second_buffer);
-        };
-        c.set(3, pool + 0x18);
-        buffers();
-        c.set(4, 0);
-        c.set(5, 0);
-        call.external(0x10739890, site.back);
-        call.external(0x10768810, site.back + 4);
-        c.set(5, c.r(3));
-        c.set(3, message);
-        c.set(4, pool + 0x29);
-        buffers();
-        c.set(8, site.line);
-        auto& s = c.s;
-        call.service<0x1077b720, try_modern_formatted_output, formatted_output_entries>(
-            site.back + 0x20, s.formatted_output_original, s.formatted_output_entry_original,
-            s.formatted_output_original_resume, s.formatted_output_observer);
-        c.set({{4, message}, {3, pool + 0x36}, {5, 0}});
-        call.external(0x10769b60, site.back + 0x30);
-        c.set(0, 0);
-        c.set(3, handle);
-        c.put8(flag, 0);
     }
 };
 

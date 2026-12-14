@@ -1,9 +1,11 @@
 #pragma once
 
 #include "commentary_archive.hpp"
+#include "commentary_loader.hpp"
 #include "commentary_mentions.hpp"
 #include "commentary_playback.hpp"
 #include "commentary_player.hpp"
+#include "commentary_queue.hpp"
 #include "commentary_wait.hpp"
 #include "event_emission.hpp"
 #include "event_jitter.hpp"
@@ -16,6 +18,7 @@ namespace cm::aot::match_event::native {
 // The other two component roots are already owned by MATCH_ENG.
 inline void run(State& state, std::uint32_t entry, SemanticDependencyDispatch* dependencies = nullptr) {
     switch (entry) {
+    case 0x101fef60: return construct_queue(state, dependencies);
     case 0x101ff140: return destroy_queue(state, dependencies);
     case 0x101ff180: return event_type(state);
     case 0x101ff1d0: return qualify_event(state, dependencies);
@@ -29,6 +32,7 @@ inline void run(State& state, std::uint32_t entry, SemanticDependencyDispatch* d
     case 0x102036f0: return commentary_ready(state, dependencies);
     case 0x10204710: return write_history(state, dependencies);
     case 0x10204b20: return read_history(state, dependencies);
+    case 0x10204d70: return load_catalog(state, dependencies);
     case 0x10206210: return describe_player(state, dependencies);
     case 0x10206470: return first_part_width(state, dependencies);
     case 0x102064e0: return named_reference(state, dependencies);

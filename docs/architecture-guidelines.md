@@ -207,14 +207,14 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 
 | Family | C++ implementation | Default production route |
 | --- | --- | --- |
-| `MATCH_EVENTS.CPP` | Independent references cover emission, commentary, history and catalog cleanup. Two emission helpers and cleanup have existing `MATCH_ENG` owners. | Seven emission, seven commentary and two history routines dispatch to `match_event`. The component builders are test-only. |
+| `MATCH_EVENTS.CPP` | Independent references cover emission, commentary, history and the catalog lifecycle. Two emission helpers and cleanup have existing `MATCH_ENG` owners. | Seven emission, seven commentary, two history and two initialization routines dispatch to `match_event`. The component builders are test-only. |
 | `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
 
 Before activation the registry corrected the snapshot above to 3,836 C++
-owners. With the sixteen event routes active the same export has 3,852 owners
-and 3,890 generated starts, including 2,148 at layer zero. Of 96 fully
+owners. With the eighteen event routes active the same export has 3,854 owners
+and 3,888 generated starts, including 2,148 at layer zero. Of 96 fully
 owned modules, 72 still reach generated starts. The original call graph shows
-13 below `MATCH_ENG` and 18 below `MATCH_PL`. For other families `production`
+8 below `MATCH_ENG` and 18 below `MATCH_PL`. For other families `production`
 remains `unknown`.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event

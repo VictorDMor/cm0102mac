@@ -1,6 +1,7 @@
 #pragma once
 
 #include "event_call.hpp"
+#include "event_layout.hpp"
 #include "engine/match/commentary.hpp"
 #include "engine/match/emission.hpp"
 #include "match_presentation.hpp"
@@ -24,7 +25,7 @@ public:
         c.set(28, index);
         c.set(29, 4 * index);
         c.set(0, index);
-        c.compare(0, index, 16);
+        c.compare(0, index, commentary::sound_channels);
         c.set(5, index);
         c.set(0, std::uint32_t(c.i8(mask + index)));
         call.record(c.r(0));
@@ -32,9 +33,9 @@ public:
     }
 
     bool elapsed(unsigned index) {
-        const auto at = 0x402c + index * 4;
+        const auto at = EventLayout::started(index);
         c.set(3, at);
-        const auto stored = c.u32(queue + 0x406c);
+        const auto stored = c.u32(queue + EventLayout::duration);
         c.set(0, stored);
         const auto duration = commentary_presentation_duration(c.s, queue, stored);
         c.set(0, duration);
@@ -47,7 +48,7 @@ public:
 
     std::int8_t handle(unsigned index, bool elapsed) {
         c.set(3, elapsed);
-        c.set(25, 0x10 + index);
+        c.set(25, EventLayout::handle(index));
         c.set(0, 0u - std::uint32_t(elapsed));
         c.set(4, c.u8(queue + c.r(25)));
         const auto handle = std::int8_t(c.r(4));
@@ -86,7 +87,7 @@ inline void commentary_ready(State& state, SemanticDependencyDispatch* dependenc
     call.external(0x10746a30, 0x10203710);
     detail::SoundChannels sound(call);
     const bool ready = detail::commentary::ready(sound);
-    if (ready) c.compare(0, 16, 16);
+    if (ready) c.compare(0, detail::commentary::sound_channels, detail::commentary::sound_channels);
     else call.record(0);
     call.finish<24>(0x60, ready);
 }

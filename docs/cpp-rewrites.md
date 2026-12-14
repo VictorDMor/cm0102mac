@@ -1859,6 +1859,17 @@ version leaves the reader's handle open. The writer closes it.
 `match_commentary_storage` compares actual private files and then checks
 the full image with identical OS replies because FSRefs vary across files.
 
+The queue constructor borrows the shared empty string and resets 16 sound
+channels after loading the catalog. A language change frees the old tables.
+The parser checks the previous event when the next header arrives. The
+last event has no such check. A missing report is valid. The 677 rows use
+inverse frequencies with a wrapping 32-bit scale and signed 16-bit stores.
+The original divide-by-zero stop survives. The three switch tables are
+pinned in the audit. If a write redirects a branch outside its known arms,
+execution continues from that address with the existing frame.
+`match_commentary_catalog` loads a private CR-delimited file and repeats
+the call from the match setup site with the catalog already loaded.
+
 ## MATCH_ENG.CPP: the match object and its tick
 
 `CM3_MATCH_ENGINE`, 235 hooks at `0x101d16a0..0x101fef60` (`tools/match_eng_audit.py`),

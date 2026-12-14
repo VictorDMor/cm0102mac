@@ -23,6 +23,8 @@ struct Plan {
     unsigned stop_at = 0;
     bool fault = false;
     bool mutation = false;
+    Word stop_on = 0;
+    bool zero_divisor = false;
 };
 
 struct Call {
@@ -37,7 +39,8 @@ struct Services final : SemanticDependencyDispatch {
     void call(State& s, Word target, Word back) override {
         require(s.pc == target && s.r<4>(4128) == back, "Incorrect guest call boundary");
         calls.push_back({target, back, s.registers});
-        if (calls.size() == plan.stop_at) throw std::runtime_error("Interrupted commentary service");
+        if (calls.size() == plan.stop_at || target == plan.stop_on)
+            throw std::runtime_error("Interrupted commentary service");
         require(bool(plan.reply), "Unexpected dependency " + hex_address(target));
         const auto value = plan.reply(s, target, unsigned(calls.size()));
         // Each service spoils volatile arguments, even when it returns zero.
@@ -53,7 +56,7 @@ struct Stats {
     unsigned returned = 0, variants = 0, interrupted = 0, faults = 0, changed = 0;
     bool result_control = false, call_control = false;
     std::uint64_t accesses = 0, calls = 0;
-    std::set<Word> sites, dependencies;
+    std::set<Word> sites, dependencies, reached, called;
 };
 inline std::map<Word, Stats> totals;
 inline std::set<Word>* active_sites;
@@ -125,8 +128,10 @@ inline std::unique_ptr<State> compare(const State& initial, Rewrite rewrite, con
     active_sites = nullptr;
     const auto observed = run(*actual, modern, after, rewrite);
     require(expected == observed, label + " original=" + expected + " actual=" + observed);
+    const bool interrupted = plan.stop_at || plan.stop_on;
     require(plan.fault ? expected.starts_with("Unmapped data access at ") :
-            plan.stop_at ? expected == "Interrupted commentary service" : expected.empty(),
+            plan.zero_divisor ? expected == "Signed division by zero in translated code" :
+            interrupted ? expected == "Interrupted commentary service" : expected.empty(),
             label + " unexpected boundary " + expected);
     require(!plan.change || (before.mutated && after.mutated), label + " missed live change");
     const auto trace = compare_trace(old.calls, modern.calls);
@@ -134,8 +139,10 @@ inline std::unique_ptr<State> compare(const State& initial, Rewrite rewrite, con
     require(before.bytes == after.bytes, label + " memory access order or value");
     const Image image(*original);
     image.compare(*actual, label, plan.fault);
-    if (plan.fault) ++stats.faults;
-    else if (plan.stop_at) ++stats.interrupted;
+    stats.reached.insert(sites.begin(), sites.end());
+    for (const auto& call : old.calls) stats.called.insert(call.target);
+    if (plan.fault || plan.zero_divisor) ++stats.faults;
+    else if (interrupted) ++stats.interrupted;
     else {
         require(original->pc == return_sentinel && original->r<4>(4) == initial.r<4>(4), label + " bad return");
         ++stats.returned;

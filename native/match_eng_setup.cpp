@@ -28,10 +28,11 @@ std::uint32_t side_player(Cpu& c, std::uint32_t match, std::uint32_t side) {
     Frame frame(c, 0x101d3b60, 0x50, {.first_gpr = 29});
     keep(c, {{30, match}, {31, side}});
     c.set({{3, match}, {4, side}});
-    fixture_flag_40(c, match, side);
+    match_eng::call(c, 0x101d3bf0, 0x101d3b8c);
     keep(c, {{29, c.r(3)}});
     c.set({{3, match}, {4, side}});
-    const auto team = fixture_team(c, match, side);
+    match_eng::call(c, 0x101d3c50, 0x101d3b9c);
+    const auto team = c.r(3);
     c.set({{3, c.u32(c.toc(-0x7a6c))}, {4, team}, {5, c.r(29)}, {6, 0}});
     c.call(0x103b0a00, 0x101d3bb4);
     // The slot the roster lookup found, in the side's block of players.
@@ -43,8 +44,9 @@ std::uint32_t side_player(Cpu& c, std::uint32_t match, std::uint32_t side) {
 namespace {
 namespace draws = engine::match::draw;
 
+template<bool setup = false>
 std::uint32_t sample(Cpu& c, const MatchDrawPool& pool, std::int32_t limit) {
-    return pool.take(c, limit, [&] { c.call(0x1077b770, 0x101d3ce4); });
+    return pool.take<setup>(c, limit, [&] { c.call(0x1077b770, 0x101d3ce4); });
 }
 
 std::int32_t random_below_scaled(Cpu& c, std::int32_t limit) {
@@ -78,16 +80,28 @@ std::int32_t random_below_scaled(Cpu& c, std::int32_t limit) {
     const auto value = draws::corrected(limit, c.r(31), inner);
     return std::int32_t(result(c, u(value)));
 }
-}  // namespace
 
 // 0x101d3c90. Even a zero bound creates the linkage and back chain and
 // reads both pool addresses. It consumes no sample.
+template<bool setup>
+std::int32_t bounded_draw(Cpu& c, std::int32_t limit) {
+    Frame frame(c, 0x101d3c90, 0x70, {.first_gpr = setup ? 27u : 32u});
+    const MatchDrawPool pool(c);
+    if constexpr (setup) c.compare(0, limit, 0);
+    if (!limit) return std::int32_t(result(c, 0));
+    const auto sum = sample<setup>(c, pool, limit);
+    if constexpr (setup) c.compare(0, limit, 0);
+    return std::int32_t(result(c, u(draws::bounded(sum, limit))));
+}
+}  // namespace
+
+std::int32_t setup_draw(Cpu& c, std::int16_t limit) {
+    return bounded_draw<true>(c, limit);
+}
+
 std::int32_t random_below(Cpu& c, std::int32_t limit) {
     if (draws::scaled(limit)) [[unlikely]] return random_below_scaled(c, limit);
-    Frame frame(c, 0x101d3c90, 0x70, {});
-    const MatchDrawPool pool(c);
-    if (!limit) return std::int32_t(result(c, 0));
-    return std::int32_t(result(c, u(draws::bounded(sample(c, pool, limit), limit))));
+    return bounded_draw<false>(c, limit);
 }
 
 std::uint32_t destroy_match(Cpu& c, std::uint32_t match, std::uint32_t free_memory) {
@@ -97,7 +111,7 @@ std::uint32_t destroy_match(Cpu& c, std::uint32_t match, std::uint32_t free_memo
     if (compare_logical(c, match) == 0) return result(c, match);
     if (compare(c, s8(c.u8(match + 0x7913))) != 0 && compare_logical(c, c.u32(match + message_target)) != 0) {
         c.set({{3, c.u32(match + message_target)}, {4, 1}});
-        c.call(0x101ff140, 0x101d3e98);
+        c.call_in_place(0x101ff140, 0x101d3e98);
         c.put32(match + message_target, 0);
         c.put8(match + 0x7913, 0);
     }

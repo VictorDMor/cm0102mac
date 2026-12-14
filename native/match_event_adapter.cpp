@@ -43,8 +43,9 @@ bool try_modern_match_event(State& s, std::uint32_t entry) {
     const auto index = unsigned(found - match_event::routes.begin());
     if (index < match_event::first_owner) return false;
     s.pc = entry;
+    if (routine_checker && !routine_checker->wants(entry)) return false;
     auto& d = match_event_diagnostics(s);
-    if (d.original_body == entry || (routine_checker && !routine_checker->wants(entry))) return false;
+    if (d.original_body == entry) return false;
     bool original = d.original || d.entry_original[index];
     if (original) ++d.original_calls[index];
     else if (match_pc_profile_enabled()) { original = true; ++d.profile_original_calls[index]; }

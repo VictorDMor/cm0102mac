@@ -17,6 +17,9 @@ std::uint32_t side_player(Cpu&, std::uint32_t match, std::uint32_t side);
 // 0x101d3c90: a draw below `limit` from the match's table of 16-bit random numbers
 // (refilled from the C library's rand when its cursor runs past the end).
 std::int32_t random_below(Cpu&, std::int32_t limit);
+// Setup's bounds fit a signed halfword. Its last draw exposes both the
+// register save area and the pool cursor to the enclosing match call.
+std::int32_t setup_draw(Cpu&, std::int16_t limit);
 // 0x101d3e50: destroys the arrays and message objects; frees `match` when `free_memory` > 0.
 std::uint32_t destroy_match(Cpu&, std::uint32_t match, std::uint32_t free_memory);
 }

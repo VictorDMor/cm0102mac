@@ -3,6 +3,8 @@
 
 namespace cm::engine::match::commentary {
 
+constexpr unsigned sound_channels = 16;
+
 // The original compares the unsigned endpoints separately. A wrapped
 // interval is already over, even if the clock is at its starting tick.
 constexpr bool outside_wait(std::uint32_t now, std::uint32_t start, std::uint32_t duration) {
@@ -12,7 +14,7 @@ constexpr bool outside_wait(std::uint32_t now, std::uint32_t start, std::uint32_
 // A pending sound keeps the channel open past its time limit. A completed
 // sound is released immediately, even when the text is still on screen.
 template<class Channels> constexpr bool ready(Channels& sound) {
-    for (unsigned index = 0; index < 16; ++index) {
+    for (unsigned index = 0; index < sound_channels; ++index) {
         if (!sound.enabled(index)) continue;
         const bool elapsed = sound.elapsed(index);
         const auto handle = sound.handle(index, elapsed);

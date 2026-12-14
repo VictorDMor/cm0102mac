@@ -44,7 +44,7 @@ def resolve(config, replacements):
         "match_event": [entry for entry in MATCH_EVENT_ROUTES if entry not in taken],
         "croatian_cup": cup.CROATIAN_CUP_ENTRIES,
     }
-    if (len(entries["match_event"]) != 16 or len(entries["croatian_cup"]) != 6 or
+    if (len(entries["match_event"]) != 18 or len(entries["croatian_cup"]) != 6 or
             {e for e, owner in legacy.items() if owner == "match_event"} != set(entries["match_event"])):
         raise ValueError("Unknown or missing audited production entry")
     # A different policy needs a new emitter check and independent dispatch evidence.

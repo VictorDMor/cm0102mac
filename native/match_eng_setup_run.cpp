@@ -50,9 +50,21 @@ private:
         c.set(to, u(s8(value)));
         return s8(value);
     }
-    std::uint32_t ubyte(unsigned to, std::uint32_t at) { return c.set(to, c.u8(at)), c.u8(at); }
-    std::int32_t shalf(unsigned to, std::uint32_t at) { return c.set(to, u(std::int32_t(c.i16(at)))), c.i16(at); }
-    std::uint32_t word(unsigned to, std::uint32_t at) { return c.set(to, c.u32(at)), c.u32(at); }
+    std::uint32_t ubyte(unsigned to, std::uint32_t at) {
+        const auto value = c.u8(at);
+        c.set(to, value);
+        return value;
+    }
+    std::int32_t shalf(unsigned to, std::uint32_t at) {
+        const auto value = c.i16(at);
+        c.set(to, u(value));
+        return value;
+    }
+    std::uint32_t word(unsigned to, std::uint32_t at) {
+        const auto value = c.u32(at);
+        c.set(to, value);
+        return value;
+    }
     std::int32_t half(std::int32_t at) const { return c.i16(frame.at(at)); }
     void memory_set(std::uint32_t at, std::uint32_t count, std::uint32_t back) {
         c.set({{3, at}, {4, 0}, {5, count}});
@@ -61,6 +73,11 @@ private:
     std::uint32_t team_of(std::uint32_t side) {
         c.set({{3, match}, {4, side}});
         return fixture_team(c, match, side);
+    }
+    std::uint32_t first_player(std::uint32_t side, std::uint32_t back) {
+        c.set({{3, match}, {4, side}});
+        match_eng::call(c, 0x101d3b60, back);
+        return c.r(3);
     }
 
     void begin();
@@ -155,17 +172,17 @@ void SetUp::fixture_options() {
     } else {
         // Mode 2 or 3: the byte at +0xe0b8 is drawn, 15..39 or 50..79.
         enter(c, 0x101d1938, {2});
-        const auto coin = random_below(c, 2);
+        const auto coin = setup_draw(c, 2);
         c.set(8, u(coin));
         if (cmp(coin) != 0) {
             enter(c, 0x101d194c, {0x19});
-            const auto draw = u(random_below(c, 0x19));
+            const auto draw = u(setup_draw(c, 0x19));
             c.set(7, draw);
             c.set(3, draw + 0xf);
             c.put8(hi - 0x1f48, u(s8(draw + 0xf)));
         } else {
             enter(c, 0x101d196c, {0x1e});
-            const auto draw = u(random_below(c, 0x1e));
+            const auto draw = u(setup_draw(c, 0x1e));
             c.set(7, draw + 0x32);
             c.put8(hi - 0x1f48, u(s8(draw + 0x32)));
         }
@@ -577,7 +594,7 @@ bool SetUp::message_object() {
         c.put32(frame.at(0x68), c.r(3));
         if (cmpu(c.r(3)) != 0) {
             c.set({{3, c.u32(frame.at(0x68))}, {4, c.u8(match + 0x7931)}});
-            c.call(0x101fef60, 0x101d2c90);
+            c.call_in_place(0x101fef60, 0x101d2c90);
         }
         c.set(3, c.u32(frame.at(0x68)));
         c.put32(match + message_target, c.r(3));
@@ -599,10 +616,8 @@ bool SetUp::message_object() {
 // The first player of each side leaves its position code at +0xe04d / +0xe083.
 bool SetUp::prepare_players() {
     const auto first_position = [&](std::uint32_t side, std::uint32_t back_test, std::uint32_t back_get, std::uint32_t at) {
-        enter(c, back_test, {match, side});
-        if (cmpu(side_player(c, match, side)) != 0) {
-            enter(c, back_get, {match, side});
-            const auto player = side_player(c, match, side);
+        if (cmpu(first_player(side, back_test)) != 0) {
+            const auto player = first_player(side, back_get);
             c.set(3, u(sb(player)));
             c.put8(at, c.r(3));
         } else {
@@ -749,7 +764,7 @@ bool SetUp::assess_player() {
     // A strong player of a weak club: a chance event.
     if (cmpu(team) != 0) {
         enter(c, 0x101d342c, {7});
-        const auto roll = random_below(c, 7);
+        const auto roll = setup_draw(c, 7);
         const auto club = word(3, me + 0x70);
         bool hit = cmp(sbyte(3, club + 0x2f, 3), roll + 6) > 0;
         if (hit) {
@@ -759,17 +774,19 @@ bool SetUp::assess_player() {
         if (hit) hit = cmp(sbyte(3, record + 0x67, 3), 7) < 0;
         if (hit) {
             enter(c, 0x101d346c, {0xf});
-            const auto roll2 = random_below(c, 0xf);
+            const auto roll2 = setup_draw(c, 0xf);
             c.set(4, u(roll2));
             hit = cmp(sbyte(3, record + 0x67, 0), roll2) < 0;
         }
         if (hit) {
-            enter(c, 0x101d3488, {u(shalf(3, team + 0x1ec))});
-            const auto own = random_below(c, c.i16(team + 0x1ec));
+            const auto own_limit = shalf(3, team + 0x1ec);
+            enter(c, 0x101d3488, {u(own_limit)});
+            const auto own = setup_draw(c, own_limit);
             c.set(15, u(own));
             const auto club5 = word(5, me + 0x70);
-            enter(c, 0x101d3498, {u(shalf(3, club5 + 0xa))});
-            const auto other = random_below(c, c.i16(club5 + 0xa));
+            const auto other_limit = shalf(3, club5 + 0xa);
+            enter(c, 0x101d3498, {u(other_limit)});
+            const auto other = setup_draw(c, other_limit);
             hit = cmp(other, own) > 0;
         }
         if (hit) {
@@ -784,8 +801,7 @@ bool SetUp::assess_player() {
             const auto argument = word_50(c, c.r(3));
             c.set(4, argument);
             const auto side_now = ubyte(4, frame.at(0x41));
-            enter(c, 0x101d3508, {match, side_now});
-            const auto first = side_player(c, match, side_now);
+            const auto first = first_player(side_now, 0x101d3508);
             post_event(c.u32(record), c.u32(team), argument, compare_logical(c, me, first) == 0, side_now, 0x1e,
                        0x101d3538);
         }
@@ -951,7 +967,7 @@ void SetUp::assess_transfer(std::uint32_t record, std::uint32_t team, std::uint3
     c.set(6, u(std::int32_t(std::int16_t(c.r(23)))));
     if (cmp(std::int16_t(c.r(23)), 5) <= 0) return;
     enter(c, 0x101d33b4, {0x1e});
-    const auto roll = random_below(c, 0x1e);
+    const auto roll = setup_draw(c, 0x1e);
     c.set(6, u(roll));
     c.set(8, u(std::int32_t(std::int16_t(c.r(23)))));
     if (cmp(std::int16_t(c.r(23)), roll) <= 0) return;
@@ -971,8 +987,7 @@ void SetUp::assess_form(std::uint32_t record, std::uint32_t team, std::uint32_t 
     // Whether this player is the side's first.
     const auto first_flag = [&](std::uint32_t back) {
         const auto side_now = ubyte(4, frame.at(0x41));
-        enter(c, back, {match, side_now});
-        const auto first = side_player(c, match, side_now);
+        const auto first = first_player(side_now, back);
         return std::uint32_t(compare_logical(c, me, first) == 0);
     };
     // The lookup (0x10303560) of one of the attribute's grades, in the pool's single.
@@ -1049,7 +1064,7 @@ void SetUp::assess_form(std::uint32_t record, std::uint32_t team, std::uint32_t 
         if (chance) {
             const auto limit = sbyte(3, frame.at(0x40), 3);
             enter(c, 0x101d377c, {u(limit)});
-            chance = cmp(random_below(c, limit)) == 0;
+            chance = cmp(setup_draw(c, limit)) == 0;
         }
         if (chance) {
             c.set({{3, c.u32(c.r(29))}, {4, 0}});
@@ -1098,11 +1113,11 @@ void SetUp::assess_career(std::uint32_t record, std::uint32_t team, std::uint32_
     (void)object;
     const auto weight = sbyte(3, record + 0x69, 3);
     enter(c, 0x101d392c, {u(weight)});
-    if (cmp(random_below(c, weight)) != 0) return;
+    if (cmp(setup_draw(c, weight)) != 0) return;
     const auto attributes = word(3, record + 0x14);
     if (cmp(sbyte(3, attributes + 0x25, 3), 0xf) <= 0) return;
     enter(c, 0x101d3950, {0xc8});
-    const auto roll = u(random_below(c, 0xc8)) + 0x32;
+    const auto roll = u(setup_draw(c, 0xc8)) + 0x32;
     c.set(15, roll);
     c.set({{3, c.r(24)}, {4, word(4, record + 0x4c)}, {5, word(5, record + 0x50)}});
     c.call(0x10718130, 0x101d3964);
@@ -1110,7 +1125,7 @@ void SetUp::assess_career(std::uint32_t record, std::uint32_t team, std::uint32_
     c.set(3, u(s8(c.r(17))));
     if (cmp(s8(c.r(17)), 0x17) <= 0) return;
     enter(c, 0x101d3980, {4});
-    const auto need = u(random_below(c, 4)) + 2;
+    const auto need = u(setup_draw(c, 4)) + 2;
     c.set(15, need);
     c.set(3, word(3, frame.at(0x5c)));
     const auto level = signed_byte_46(c, c.r(3));
@@ -1122,8 +1137,7 @@ void SetUp::assess_career(std::uint32_t record, std::uint32_t team, std::uint32_
     c.set(4, 0);
     c.set(3, u(-1));
     c.set(4, 6);
-    enter(c, 0x101d39e0, {match, side});
-    const auto first = side_player(c, match, side);
+    const auto first = first_player(side, 0x101d39e0);
     const bool same = compare_logical(c, c.r(18), first) == 0;
     if (same) c.set(4, 1);
     else c.set(5, 0);
@@ -1135,7 +1149,7 @@ void SetUp::kickoff() {
     const auto inactive = sbyte(4, match, 3);
     if (cmp(inactive) != 0) return;
     enter(c, 0x101d3a64, {2});
-    if (cmp(random_below(c, 2)) != 0) {
+    if (cmp(setup_draw(c, 2)) != 0) {
         c.set(5, 1);
         c.put8(match + 0x792c, 1);
         c.set(5, 0);

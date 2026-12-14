@@ -2,6 +2,8 @@
 // Script only services outside the routine being compared.
 #include "support/commentary_input.hpp"
 #include "support/commentary_files.hpp"
+#include "support/commentary_queue.hpp"
+#include "support/commentary_source.hpp"
 #include "match_event_adapter.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
@@ -16,12 +18,21 @@ namespace event = cm::aot::match_event;
 
 constexpr Word vector_call = 0x10781320;
 constexpr Names names{199, 3};
+const loading::Source source_file{.data = "=1,1,0,0,0,3,0,0,0\n>10,700,\nG <P>\nR <D>\n",
+                                  .first_language = 6, .language = 6, .previous = 6};
+Word subject = 0;
 Services* active = nullptr;
 unsigned paths = 0, callers = 0, interruptions = 0, controls = 0;
 std::set<Word> roots;
 
 bool service(State& s) {
     switch (s.pc) {
+    case loading::entry:
+        if (subject != construction::entry) return false;
+        [[fallthrough]];
+    case 0x10742740: case 0x1077f6a0: case 0x1077f670: case 0x10775c10:
+    case 0x107751b0: case 0x10775130: case 0x1077dda0: case 0x1077dbf0: case 0x10739890:
+    case 0x10768810: case 0x10769b60: case 0x1077b720:
     case 0x10746280: case 0x10739de0: case 0x10777f10: case 0x10775fe0: case 0x10776360:
     case 0x107766f0: case 0x10777cc0:
     case 0x107735a0: case 0x1077dbd0: case 0x10746a30: case 0x10742b00: case 0x10742b80:
@@ -34,6 +45,8 @@ bool service(State& s) {
 }
 
 Word answer(State& s, Word target, unsigned number) {
+    if (subject == construction::entry) return construction::reply(s, target, number);
+    if (subject == loading::entry) return source_file(s, target, number);
     switch (target) {
     case 0x10746280: case 0x10739de0: case 0x10777f10: case 0x10775fe0: case 0x10776360:
     case 0x107766f0: case 0x10777cc0:
@@ -52,6 +65,13 @@ Word answer(State& s, Word target, unsigned number) {
 std::unique_ptr<State> prepare(Word entry) {
     auto s = input(entry);
     switch (entry) {
+    case construction::entry: return construction::initial(1, 3);
+    case loading::entry:
+        // The generated page inlines the language getter. Let both routes
+        // read its actual byte and compare those reads in the effects log.
+        s = source_file.prepare();
+        s->memory.write<1>(toc - 0x35ac, source_file.language);
+        return s;
     case history::writer: case history::reader: return history::Files{}.prepare(entry);
     case 0x101ff140: s->wr<4>(16, 1); break;
     case 0x101ff180:
@@ -87,15 +107,17 @@ struct Session {
     // Direct calls from generated pages can reach an owner before the
     // dispatcher. Select only these roots, leaving the other modules at
     // their call boundaries for the deterministic service probe.
-    RoutineChecker select{[](Word entry) {
-        return std::ranges::find(event::commentary_entries, entry) != event::commentary_entries.end();
-    }, 0, 0};
+    RoutineChecker select{[](Word entry) { return entry == subject; }, 0, 0};
     Session(State& s, Services& services, Effects& effects) : state(s) {
         require(!dispatch_probe && !active && !routine_checker, "Unexpected nested commentary probe");
         active = &services;
         // The generated archive reader calls fread in place. Ask that
         // owner to decline so the service probe sees the dependency.
         s.stream_io_original = true;
+        if (subject == loading::entry) {
+            s.allocator_original = s.stream_buffer_original = s.string_original = true;
+            s.formatted_output_original = s.integer_parsing_original = true;
+        }
         routine_checker = &select;
         dispatch_probe = service;
         effects.state = &s;
@@ -122,6 +144,7 @@ void execute(State& s, Word back, Services& services, Effects& effects, const st
 }
 
 void check(Word entry, Word from, bool interrupt = false) {
+    subject = entry;
     const auto index = std::find(event::routes.begin(), event::routes.end(), entry) - event::routes.begin();
     const auto label = hex_address(entry) + " from " + hex_address(from);
     const auto back = from && from != vector_call ? from + 4 : return_sentinel;
@@ -248,6 +271,8 @@ int main(int argc, char** argv) try {
     const bool profile = argc == 2 && std::string_view(argv[1]) == "--profile";
     require(argc == (profile ? 2 : 1) && profile == match_pc_profile_enabled(), "Unexpected profile mode");
     measure_lines();
+    exercise(construction::entry, {0x101d2c8c, 0x10294be4});
+    exercise(loading::entry, {0x101feff0});
     exercise(0x101ff140, {0x101d3e94, 0x10294d24, 0x10295338});
     exercise(0x101ff180, {0x101cce9c, 0x101ccf6c});
     exercise(0x10201ef0, {0x101cce88, 0x101ccf58});

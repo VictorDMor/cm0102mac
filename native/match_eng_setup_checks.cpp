@@ -48,10 +48,16 @@ MATCH_ENG_CASES("setup") {
     };
     const auto setup = [&](std::uint32_t inactive, std::uint32_t message, std::uint32_t silent, std::vector<Write> memory,
                            std::string label) { run(inactive, message, silent, std::move(memory), std::move(label), world); };
+    const auto with_lineup = [&](std::uint32_t inactive, std::uint32_t message, std::uint32_t silent,
+                                 const std::vector<Write>& memory, const std::string& label) {
+        setup(inactive, message, silent, memory, label);
+        setup(inactive, message, silent, memory, label + " with lineup choice");
+        cases.back().run_lineup = true;
+    };
 
     for (const std::uint32_t inactive : {0u, 1u}) for (const std::uint32_t silent : {0u, 1u}) {
-        setup(inactive, 0, silent, {}, "new message object");
-        if (target) setup(inactive, target, silent, {}, "given message object");
+        with_lineup(inactive, 0, silent, {}, "new message object");
+        if (target) with_lineup(inactive, target, silent, {}, "given message object");
     }
     // The world's own answers left to the game's code: the manager bans the club's players, or the
     // player has no world object, so the loop skips the player.
@@ -92,7 +98,20 @@ MATCH_ENG_CASES("setup") {
         for (const std::uint32_t weight : {0u, 100u, 500u}) {
             std::vector<Write> memory = {{4, linked, 1}, {4, table, scratch}, {4, fixture, id}, {2, fixture + 0x2e, index}};
             for (std::uint32_t entry = 0; entry < 2; ++entry) memory.push_back({2, scratch + entry * 0x2c + 0x16, weight});
-            setup(0, 0, 0, memory, "linked competition " + std::to_string(id) + " index " + std::to_string(index));
+            const auto label = "linked competition " + std::to_string(id) + " index " + std::to_string(index);
+            setup(0, 0, 0, memory, label);
+            if (id == 7 && index == 0x7fff) {
+                // The maximum signed index goes beyond this two-row fixture.
+                // Pin its first weight read when the snapshot ends earlier.
+                const auto weight_at = scratch + index * 0x2c + 0x16;
+                const bool present = std::ranges::any_of(scenario.s.memory.mapped_ranges(), [&](const auto& range) {
+                    return weight_at >= range.first && weight_at - range.first + 2 <= range.second;
+                });
+                if (!present) cases.back().unmapped = weight_at;
+                // Exercise the same index on a returning path as well.
+                memory.push_back({4, table, scratch - index * 0x2c});
+                setup(0, 0, 0, memory, label + " relocated");
+            }
         }
     }
     setup(0, 0, 0, {{4, linked, 0}}, "competition not linked");
@@ -128,13 +147,13 @@ MATCH_ENG_CASES("setup") {
     }
     setup(0, 0, 0, {{4, away + 0x2c, 0}}, "away without +0x2c");
     setup(0, 0, 0, {{4, home + 0x2c, 0}}, "home without +0x2c");
-    // Clubs that cannot field eleven eligible players (every squad entry cleared).
+    // 0x102065f0 receives the manager from club+0x90 in r5 and the
+    // inline squad (50 person pointers at club+0x98) in r6.
     for (const auto club : {home, away}) {
-        std::vector<Write> memory;
-        for (std::uint32_t at = 0; at < 0x40; at += 4) memory.push_back({4, scenario.r32(club + 0x90) + at, 0});
-        memory.push_back({4, club + 0x90, 0});
-        setup(0, 0, 0, memory, "club without players");
-        setup(0, 0, 1, memory, "club without players, silent");
+        std::vector<Write> memory = {{4, club + 0x90, 0}};
+        for (const auto silent : {0u, 1u}) with_lineup(0, 0, silent, memory, "club without manager");
+        for (std::uint32_t slot = 0; slot < 50; ++slot) memory.push_back({4, club + 0x98 + 4 * slot, 0});
+        for (const auto silent : {0u, 1u}) with_lineup(0, 0, silent, memory, "club without players");
     }
     // The computer picks too few: the shortage is reported through the assertion for each fixture id (the
     // competition's name comes from the statistics kinds -1 and -2 or the competition record). Fewer than
@@ -152,7 +171,7 @@ MATCH_ENG_CASES("setup") {
     // thresholds the code tests. The game's data is a mix of values; each case draws its own.
     std::mt19937 random(0x5e7a);
     const auto pick = [&](std::initializer_list<std::uint32_t> values) { return values.begin()[random() % values.size()]; };
-    const auto profile = [&](std::vector<Write>& memory, bool eventful) {
+    const auto profile = [&](std::vector<Write>& memory, std::vector<Write>& reserves, bool eventful) {
         for (unsigned side = 0; side < 2; ++side) for (unsigned index = 0; index < 20; ++index) {
             const auto me = scenario.player(side, index);
             const auto record = scenario.r32(me + 0x6c);
@@ -182,24 +201,26 @@ MATCH_ENG_CASES("setup") {
                 memory.push_back({1, record + 0x67, pick({0xe, 0xc, 4})});
                 if (attributes) memory.push_back({2, attributes + 0xa, 0x100});
             }
-            if (side == 1 && index >= 17 && random() % 6 == 0) memory.push_back({4, record + 0x14, 0});
+            if (side == 1 && index >= 17 && random() % 6 == 0) reserves.push_back({4, record + 0x14, 0});
             if (club) {
                 memory.push_back({1, club + 0x2f, pick({0, 1, 2, 5, 6, 8, 0xc, 0x14})});
                 memory.push_back({2, club + 0xa, pick({0, 0x100, 0xe00, 0xea6, 0xea7, 0x1388, 0x2710, 0x7fff})});
             }
         }
         memory.push_back({4, object + 0x48, pick({0, 1, 0x40, 0x41, 0x1000, 0x8040})});
-        memory.push_back({4, object + 0x50, pick({0, 1, 0x02000000, 0x2f7a0b, 0x100, 0x02000001})});
+        const auto status = pick({0, 1, 0x02000000, 0x2f7a0b, 0x100, 0x02000001});
+        memory.push_back({4, object + 0x50, status});
         for (const auto club : {home, away}) {
             if (eventful) { memory.push_back({2, club + 0x1ec, pick({0xcb3, 0x2710, 0x7fff})}); continue; }
             memory.push_back({2, club + 0x1ec, pick({0, 0x100, 0x7d0, 0xcb2, 0xcb3, 0x1388, 0x2710, 0x7fff})});
             if (random() % 4 == 0) memory.push_back({4, club + 0x90, 0});
         }
+        return status;
     };
     for (unsigned n = 0; n < 400; ++n) {
-        std::vector<Write> memory;
+        std::vector<Write> memory, reserves;
         const bool eventful = n % 3 == 0;
-        profile(memory, eventful);
+        const auto status = profile(memory, reserves, eventful);
         // The draws of this case: the seed and the cursor's table entry move every roll.
         memory.push_back({4, seed, random()});
         Answers answers = world;
@@ -217,6 +238,16 @@ MATCH_ENG_CASES("setup") {
         if (n % 2 == 0) answers.push_back({0x10718130, pick({0, 100, 251, 1000, 0xffffffff})});
         cases.push_back({.entry = 0x101d1760, .registers = {{3, match}, {4, fixture}, {5, 0}, {6, 0}, {7, 0}},
                          .memory = flagged(std::move(memory)), .f1 = {}, .label = "players " + std::to_string(n), .answers = answers});
+        if (!reserves.empty()) {
+            // Preserve all 400 valid profiles. In the companion case a
+            // selected reserve can reach the contract check at 0x1022ae54
+            // with no attributes. Its halfword load is then at 0xa.
+            auto missing = cases.back();
+            missing.label += " missing reserve attributes";
+            missing.memory.insert(missing.memory.end(), reserves.begin(), reserves.end());
+            if (status & 0x2088) missing.unmapped_if_selected = 0xa;
+            cases.push_back(std::move(missing));
+        }
     }
 
     // The computer can't pick eleven.

@@ -208,7 +208,7 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
 }
 
 std::string_view current_label;
-const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
+const Case* active_case = nullptr;
 struct Comparison {
     bool returned = false, timed_out = false;
     std::string fault;
@@ -277,15 +277,21 @@ struct TracedCall {
     std::array<std::uint32_t, 19> gprs;
     std::array<std::uint64_t, 18> fprs;
     std::array<std::uint32_t, 8> arguments;
-    std::uint32_t ninth = 0;
+    std::uint32_t ninth = 0, tenth = 0;
     std::uint64_t f1 = 0;
 };
 // Bits 0-7 are r3-r10 in register_contract.py. The penalty takes a
-// stack argument. The work call reads r3, r5 and f1, with a hole at r4.
-constexpr unsigned ninth_argument = 1u << 8, work_argument = 1u << 9;
+// stack argument and lineup choice takes two. The work call reads r3, r5 and f1.
+constexpr unsigned ninth_argument = 1u << 8, work_argument = 1u << 9, tenth_argument = 1u << 10;
 constexpr std::uint32_t refill_return = 0x101d3ce4, rand_entry = 0x1077b770;
 unsigned argument_mask(std::uint32_t back, std::uint32_t target) {
     switch (target) {
+        case 0x101d3b60: return back >= 0x101d1764 && back <= 0x101d3ac0 ? 0x03 : 0;
+        case 0x101d3bf0: return back == 0x101d3b8c ? 0x03 : 0;
+        case 0x101d3c50: return back == 0x101d3b9c ? 0x03 : 0;
+        case 0x101fef60: return back == 0x101d2c90 ? 0x03 : 0;
+        case 0x101ff140: return back == 0x101d3e98 ? 0x03 : 0;
+        case 0x102065f0: return back == 0x101d28ac || back == 0x101d2a60 ? 0xff | ninth_argument | tenth_argument : 0;
         case 0x10289560: return 0x01;
         case 0x1022e760: return 0x07;
         case 0x10239590: return back == 0x101df294 ? 0x05 | work_argument : 0;
@@ -321,6 +327,7 @@ bool trace_probe(State& s) {
         if (mask & ninth_argument) {
             guest::Cpu c(s);
             call.ninth = c.u32(c.sp() + 0x38);
+            if (mask & tenth_argument) call.tenth = c.u32(c.sp() + 0x3c);
         }
         traced_calls->push_back(call);
     }
@@ -351,9 +358,9 @@ std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner r
 }
 
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
-constexpr unsigned wrong_return = 200, wrong_count = 201, wrong_order = 202, wrong_ninth = 203;
+constexpr unsigned wrong_return = 200, wrong_count = 201, wrong_order = 202, wrong_ninth = 203, wrong_tenth = 204;
 bool trace_corrupted = false, spatial_corrupted = false, penalty_corrupted = false, work_corrupted = false;
-bool refill_corrupted = false;
+bool refill_corrupted = false, lineup_corrupted = false, queue_corrupted = false;
 std::map<std::tuple<std::uint32_t, std::uint32_t, unsigned>, TraceFinding> trace_findings;
 std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> traced_sites;
 std::uint64_t traced_pairs = 0;
@@ -469,7 +476,19 @@ void compare_traces(State& s, std::uint32_t entry) {
             other.f1 ^= 1;
             work_corrupted = true;
         }
-        if (options.corrupt_trace && !penalty_corrupted && (mask & ninth_argument)) {
+        if (options.corrupt_trace && !lineup_corrupted && (mask & tenth_argument)) {
+            other.arguments[2] ^= 1;
+            other.arguments[3] ^= 1;
+            other.ninth ^= 1;
+            other.tenth ^= 1;
+            lineup_corrupted = true;
+        }
+        if (options.corrupt_trace && !queue_corrupted && key == Site{0x101d2c90, 0x101fef60}) {
+            other.arguments[0] ^= 1;
+            other.arguments[1] ^= 1;
+            queue_corrupted = true;
+        }
+        if (options.corrupt_trace && !penalty_corrupted && call.target == 0x10221e00 && (mask & ninth_argument)) {
             other.arguments.back() ^= 1;
             other.ninth ^= 1;
             penalty_corrupted = true;
@@ -481,6 +500,7 @@ void compare_traces(State& s, std::uint32_t entry) {
         }
         if ((mask & work_argument) && call.f1 != other.f1) record(key, 101, call.f1, other.f1);
         if ((mask & ninth_argument) && call.ninth != other.ninth) record(key, wrong_ninth, call.ninth, other.ninth);
+        if ((mask & tenth_argument) && call.tenth != other.tenth) record(key, wrong_tenth, call.tenth, other.tenth);
         for (unsigned n = 0; n < 19; ++n) if (call.gprs[n] != other.gprs[n]) {
             if (spatial_local(call, 13 + n) || tendency_local(entry, call, 13 + n)) { ++local_differences; continue; }
             auto& finding = trace_findings[{call.back, call.target, 13 + n}];
@@ -501,7 +521,7 @@ void print_trace_findings() {
         if (reg >= wrong_return) {
             std::cout << "call " << hex_address(back - 4) << " -> " << hex_address(target)
                       << (reg == wrong_return ? " returns where no bl of the original does" : reg == wrong_count ? " count" :
-                          reg == wrong_ninth ? " ninth argument" : " out of order")
+                          reg == wrong_ninth ? " ninth argument" : reg == wrong_tenth ? " tenth argument" : " out of order")
                       << " x" << finding.count << " original " << std::hex << finding.original << " rewrite " << finding.rewrite << std::dec << '\n';
             continue;
         }
@@ -617,6 +637,7 @@ void run_cases(State& s, std::mt19937& random) {
     const auto saved_observer = s.memory.observer;
     for (const auto& item : cases) {
         if (!options.only.empty() && !options.only.count(item.entry)) continue;
+        if (item.run_lineup && !options.world) continue;
         s.registers = saved;
         for (const auto& [n, value] : item.registers) c.set(n, value);
         if (item.f1) c.set_f(1, *item.f1);
@@ -633,16 +654,17 @@ void run_cases(State& s, std::mt19937& random) {
         }
         s.memory.observer = saved_observer;
         current_label = item.label;
-        case_answers = &item.answers;
+        active_case = &item;
         case_change = item.on_read ? &*item.on_read : nullptr;
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         case_change = nullptr;
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += !outcome.fault.empty(); tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
-        if (item.unmapped) {
-            if (outcome.fault != "Unmapped data access at " + hex_address(*item.unmapped))
-                throw std::runtime_error("Expected unmapped access at " + hex_address(*item.unmapped) + " (" + item.label + ")");
+        const auto expected = item.unmapped ? item.unmapped : outcome.returned ? std::nullopt : item.unmapped_if_selected;
+        if (expected) {
+            if (outcome.fault != "Unmapped data access at " + hex_address(*expected))
+                throw std::runtime_error("Expected unmapped access at " + hex_address(*expected) + " (" + item.label + ")");
             if (options.corrupt) {
                 const auto changed = compare_call(s, item.entry, results_of(item.entry), options.strict, true);
                 const auto& lines = changed.differences;
@@ -670,7 +692,7 @@ void run_cases(State& s, std::mt19937& random) {
             else s.memory.write<4>(w->first.address, w->second);
         }
         s.memory.observer = saved_observer;
-        case_answers = nullptr;
+        active_case = nullptr;
     }
     s.registers = saved;
 }
@@ -787,15 +809,15 @@ int main(int argc, char** argv) {
                 target.pc = target.r<4>(4128);
                 return true;
             }
-            // The computer's lineup choice for a setup: it needs the whole world (transfers,
-            // loans, finances) a match snapshot lacks. The squad stays as it is on both sides.
+            // A standalone match lacks transfers, loans and finances. Only
+            // the selected world cases run the actual lineup on both sides.
             constexpr std::uint32_t choose_lineup_entry = 0x102065f0;
-            if (case_answers) for (const auto& [entry, answer] : *case_answers) if (target.pc == entry) {
+            if (active_case) for (const auto& [entry, answer] : active_case->answers) if (target.pc == entry) {
                 guest::Cpu(target).set(3, answer);
                 target.pc = target.r<4>(4128);
                 return true;
             }
-            if (target.pc == choose_lineup_entry) guest::Cpu(target).set(3, 11);
+            if (target.pc == choose_lineup_entry && !(active_case && active_case->run_lineup)) guest::Cpu(target).set(3, 11);
             else if (target.pc != dialog_entry) return false;
             target.pc = target.r<4>(4128);
             return true;
@@ -835,6 +857,9 @@ int main(int argc, char** argv) {
             std::set<unsigned> kinds;
             for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key));
             const bool spatial = spatial_corrupted && kinds.contains(3) && kinds.contains(30) && kinds.contains(31);
+            const bool setup = lineup_corrupted && queue_corrupted &&
+                trace_findings.contains({0x101d2c90, 0x101fef60, 3}) && trace_findings.contains({0x101d2c90, 0x101fef60, 4}) &&
+                kinds.contains(5) && kinds.contains(6) && kinds.contains(wrong_ninth) && kinds.contains(wrong_tenth);
             const bool penalty = penalty_corrupted && kinds.contains(10) && kinds.contains(wrong_ninth);
             const bool refill = refill_corrupted && trace_findings.contains({refill_return, rand_entry, 28}) &&
                                 trace_findings.contains({refill_return, rand_entry, 29}) &&
@@ -843,7 +868,7 @@ int main(int argc, char** argv) {
                               accesses.reordered && accesses.changed;
             return complete && !checker.differences() && trace_corrupted && kinds.contains(wrong_return) &&
                    kinds.contains(wrong_count) && kinds.contains(wrong_order) && kinds.contains(13) &&
-                   (!options.world || spatial) && (!options.only.contains(0x101f5110) || penalty) &&
+                   (!options.world || (options.block == "setup" ? setup : spatial)) && (!options.only.contains(0x101f5110) || penalty) &&
                    (!options.only.contains(0x101df110) || work) ? 0 : 1;
         }
         if (options.corrupt && !result_control_checked) { std::cerr << "The negative control found no difference\n"; return 1; }

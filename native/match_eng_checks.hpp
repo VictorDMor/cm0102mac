@@ -27,8 +27,12 @@ struct Case {
     // A directed guest fault compares the writes and imports up to the access.
     // It never contributes a return or satisfies an entry's coverage requirement.
     std::optional<std::uint32_t> unmapped = {};
+    // Lineup selection can leave a malformed reserve on the bench. A
+    // returning path still has to match the complete comparison above.
+    std::optional<std::uint32_t> unmapped_if_selected = {};
     std::optional<ChangeOnRead> on_read = {};
     bool check_accesses = false;
+    bool run_lineup = false;
 };
 // A real match state: the object, its 40 players and one scratch stack area the
 // routine's frame can grow into.

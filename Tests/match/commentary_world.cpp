@@ -11,7 +11,10 @@
 #include <set>
 #include <string_view>
 
-namespace cm::checks::commentary { void history_storage(const cm::aot::State&); }
+namespace cm::checks::commentary {
+void history_storage(const cm::aot::State&);
+void catalog_storage(const cm::aot::State&);
+}
 
 namespace {
 using namespace cm::semantic_io_checks;
@@ -67,6 +70,7 @@ struct Play {
         c.set(4, variant);
         c.set(5, 0);
         switch (entry) {
+        case 0x101fef60: case 0x10204d70: break;
         case 0x101ff140: break;
         case 0x101ff180: break;
         case 0x10204710: case 0x10204b20: break;
@@ -247,10 +251,15 @@ void compare(const State& input, const Play& play, Word entry, Word caller, Word
 
 int main(int argc, char** argv) try {
     const bool storage = argc == 3 && std::string_view(argv[2]) == "--storage";
-    require(argc == (storage ? 3 : 2), "Expected a match snapshot and optional --storage");
+    const bool catalog = argc == 3 && std::string_view(argv[2]) == "--catalog";
+    require(argc == (storage || catalog ? 3 : 2), "Expected a match snapshot and optional --storage or --catalog");
     auto state = std::make_unique<State>();
     load_match_snapshot(*state, argv[1]);
     set_match_turbo_enabled(false);
+    if (catalog) {
+        cm::checks::commentary::catalog_storage(*state);
+        return 0;
+    }
     if (storage) {
         cm::checks::commentary::history_storage(*state);
         return 0;
@@ -260,6 +269,8 @@ int main(int argc, char** argv) try {
     const auto exercise = [&](Word entry, Word site, std::initializer_list<Word> variants) {
         for (auto variant : variants) compare(*state, play, entry, site, variant);
     };
+    exercise(0x101fef60, 0x101d2c8c, {0});
+    exercise(0x10204d70, 0x101feff0, {0});
     exercise(0x101ff140, 0x101d3e94, {0});
     exercise(0x101ff180, 0x101cce9c, {0x9f40, 0x21e4});
     exercise(0x10201ef0, 0x101cce88, {0xff, 0});
