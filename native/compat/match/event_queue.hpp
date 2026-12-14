@@ -90,8 +90,14 @@ public:
         for (unsigned n = 25; n <= 28; ++n) c.put8(next_address() + n - 20, c.r(n));
         c.put32(next_address() + 12, c.r(29));
         const auto position = next_address();
+        c.set(0, position - queue - 0x30);
         c.set(3, position - 0x30);
+        // MatchEventsCapture recognizes this one-byte store as the
+        // commit of the complete packet. Later flag writes must not
+        // produce duplicate events, even without an intervening call.
+        c.s.pc = 0x10201704;
         c.put8(position + 16, 0xff);
+        c.s.pc = 0x10201708;
     }
 
     // False means a nonzero invalid packet ends the entire emission. A

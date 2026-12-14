@@ -1,4 +1,5 @@
 #include "match_event_adapter.hpp"
+#include "match_debugger_event_capture.hpp"
 #include "guest_abi.hpp"
 #include "match_replay.hpp"
 #include "semantic_io_checks.hpp"
@@ -47,7 +48,14 @@ struct Play {
     }
 };
 
-unsigned returns = 0, controls = 0;
+unsigned returns = 0, controls = 0, committed = 0;
+std::vector<match_debugger::MatchEvent> observe(State& state, const Play& play, bool injected) {
+    std::vector<match_debugger::MatchEvent> events;
+    match_debugger::MatchEventsCapture capture(state, play.match, injected,
+        [&](const auto& value) { events.push_back(value); });
+    run_until(state, return_sentinel);
+    return events;
+}
 void compare(const State& input, const Play& play, unsigned index, std::uint32_t argument, bool wrap, bool spoil) {
     auto a = clone(input), b = clone(input);
     const auto entry = match_event::entries.at(index);
@@ -62,8 +70,18 @@ void compare(const State& input, const Play& play, unsigned index, std::uint32_t
     auto& native=match_event_diagnostics(*b);
     original.original = true;
     const auto top = guest::Cpu(*a).sp();
-    run_until(*a, return_sentinel);
-    run_until(*b, return_sentinel);
+    if (index == 7) {
+        const auto expected = observe(*a, play, wrap);
+        const auto actual = observe(*b, play, wrap);
+        if (argument == 0x1f3f) require(expected.empty(), "Rejected event was committed");
+        else require(!expected.empty(), "Missing reference commit");
+        require(actual == expected, label + " debugger events expected=" + std::to_string(expected.size()) +
+                " actual=" + std::to_string(actual.size()));
+        committed += unsigned(actual.size());
+    } else {
+        run_until(*a, return_sentinel);
+        run_until(*b, return_sentinel);
+    }
     require(a->pc == return_sentinel && b->pc == a->pc && guest::Cpu(*b).sp() == top, label + " did not return");
     require(original.original_calls[index] && !original.calls[index], label + " missed original route");
     require(native.calls[index] && native.returns[index] == native.calls[index] &&
@@ -94,9 +112,9 @@ int main(int argc,char** argv) try {
     for (auto limit : {0u,1u,65535u,65536u,100000u,0x7fffffffu,0x80000000u,0xffff0000u,0xffffffffu})
         compare(*input, play, 3, limit, true, false);
     compare(*input, play, 2, 0, true, false);
-    for (auto code : {0x1f40u,0x1f46u,0x213eu,0x2153u,0x21e4u}) compare(*input, play, 7, code, true, false);
-    require(returns == 22 && controls == 7, "Incomplete production matrix");
-    std::cout << "MATCH_EVENTS play: " << returns << " full images, " << controls << " corruptions, all 7 owners\n";
+    for (auto code : {0x1f3fu,0x1f40u,0x1f46u,0x213eu,0x2153u,0x21e4u}) compare(*input, play, 7, code, true, false);
+    require(returns == 23 && controls == 7 && committed >= 6, "Incomplete production matrix");
+    std::cout << "MATCH_EVENTS play: " << returns << " full images, " << controls << " corruptions, " << committed << " debugger events, all 7 owners\n";
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

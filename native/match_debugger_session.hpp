@@ -73,6 +73,7 @@ struct MatchEvent {
     int code = -1, team = -1, actor = -1, other_team = -1, other_actor = -1;
     std::uint32_t staff_id = 0, other_staff_id = 0;
     bool injected = false;
+    bool operator==(const MatchEvent&) const = default;
 };
 
 enum class CardKind { yellow, red };
