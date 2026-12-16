@@ -7,13 +7,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## TRAINING_MANAGER.CPP (2026-12-16)
+## TRAINING_SCHEDULE.CPP (2026-12-16)
 
-- [x] Integrate schedule selection, assignments, daily effects and position changes after isolated comparisons.
-- [x] Integrate coach evaluation, club updates and daily training with exact draw order and caller frames.
-- [x] Compare initialization, teardown and the six archive blocks, including short reads and writes.
-- [x] Verify all production routes, original controls, combined module checks and existing week and save-load captures.
-- [x] Check the normal build, workbook totals and installation.
+- [x] Audit schedule ownership, callbacks, switches, direct calls and shared record boundaries.
+- [ ] Compare typed schedule rules and guest effects, including intensity, load and availability.
+- [ ] Verify names, file operations, errors, callbacks and every reachable continuation.
+- [ ] Route the complete module and its training manager callers. Check the existing week and save-load captures.
+- [ ] Review the Release build, timing, workbook and installation.
 
 ## Equivalence reliability (2026-12-11)
 

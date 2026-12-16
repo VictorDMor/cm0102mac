@@ -1,0 +1,112 @@
+"""Independent export-side checks for contiguous, ABI-aligned routine families."""
+from contextlib import closing
+import hashlib
+from pathlib import Path
+import sqlite3
+import struct
+from unittest.mock import patch
+
+import adapter_contract
+import game_inventory as gi
+
+EXPORT = Path(__file__).resolve().parents[1] / ".local/current/export"
+
+
+def edges_digest(edges):
+    return hashlib.sha256(b"".join(struct.pack(">II", *edge) for edge in sorted(edges))).hexdigest()
+
+
+class InventoryChecks:
+    """A module supplies its own bounds, caller digests and exceptional root types."""
+    root_types = {}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if not (EXPORT / "instructions.sqlite").is_file():
+            raise RuntimeError("Adapter inventory requires the private export")
+        cls.export = gi.Export(EXPORT)
+        cls.vectors = gi.transition_vectors(cls.export)
+        cls.starts = gi.entries(cls.export, cls.vectors, gi.discovery_roots())
+        lo, hi = cls.audit.MODULE
+        cls.tables = {}
+        for pc, flow in cls.export.flow.items():
+            if flow == "COMPUTED_JUMP":
+                cases = gi.table_cases(cls.export.assembly, cls.export.word, pc)
+                if cases and (lo <= pc < hi or any(c is not None and lo <= c < hi for c in cases)):
+                    cls.tables[pc] = cases
+        cls.bodies = {entry: gi.body(cls.export, entry, cls.starts, cls.tables)
+                      for entry in sorted(cls.starts) if lo <= entry < hi}
+        cls.owners = {pc: entry for entry, (body, *_) in cls.bodies.items() for pc in body}
+
+    def test_inventory_and_gaps(self):
+        lo, hi = self.audit.MODULE
+        self.assertEqual(tuple(self.bodies), self.audit.ENTRIES)
+        self.assertEqual(len(self.owners), self.instruction_count)
+        self.assertEqual(set(self.owners), {pc for pc in self.export.flow if lo <= pc < hi})
+        self.assertEqual(tuple((entry, max(body) + 4, len(body)) for entry, (body, *_) in self.bodies.items()),
+                         tuple(row[:3] for row in self.audit.ROUTINES))
+        free = set(range(lo, hi, 4))
+        holes = set()
+        for entry, end, *_ in self.audit.ROUTINES:
+            self.assertEqual(self.starts[entry], self.root_types.get(entry, {"call"}))
+            body, _, tails, unresolved, missing = self.bodies[entry]
+            self.assertEqual((tails, unresolved, missing), ([], [], []))
+            span = set(range(entry, end, 4))
+            self.assertLessEqual(body, span)
+            self.assertLessEqual(span, free)
+            free -= span
+            holes.update(span - body)
+        self.assertEqual((len(free), len(holes)), self.gaps)
+        self.assertTrue(all(self.export.word(pc) == 0 for pc in free))
+        for pc in holes:
+            self.assertEqual(self.export.flow[pc - 4], "UNCONDITIONAL_JUMP")
+            self.assertEqual(self.export.word(pc), 0x60000000)
+
+    def test_digests_and_duplicate_entry(self):
+        audit = self.audit
+        with closing(sqlite3.connect((EXPORT / "instructions.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
+            self.verify(db)
+            with patch.object(adapter_contract, "digest", return_value="changed"):
+                with self.assertRaisesRegex(ValueError, hex(audit.ENTRIES[0])):
+                    self.verify(db)
+            with patch.object(audit, "ROUTINES", (audit.ROUTINES[0],) + audit.ROUTINES):
+                with self.assertRaisesRegex(ValueError, "interval"):
+                    self.verify(db)
+            with patch.object(audit, "ENTRIES", audit.ENTRIES[:-1]):
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    self.verify(db)
+            with patch.object(audit, "FRAGMENTS", {(0, 0): (0, "changed")}):
+                with self.assertRaisesRegex(ValueError, "page contracts"):
+                    self.verify(db)
+
+    def test_direct_calls_and_no_crossing_branches(self):
+        lo, hi = self.audit.MODULE
+        incoming, outgoing = [], []
+        for pc, target in self.export.target.items():
+            if lo <= target < hi and self.export.flow[pc] == "UNCONDITIONAL_CALL":
+                self.assertIn(target, self.bodies)
+                incoming.append((pc, target))
+            elif lo <= pc < hi and not lo <= target < hi:
+                self.assertEqual(self.export.flow[pc], "UNCONDITIONAL_CALL")
+                outgoing.append((pc, target))
+            elif lo <= target < hi:
+                self.assertEqual(self.owners.get(pc), self.owners[target])
+        for pc, target in self.export.next.items():
+            if lo <= target < hi or lo <= pc < hi:
+                self.assertEqual(self.owners[pc], self.owners[target])
+        for pc, cases in self.tables.items():
+            for target in cases:
+                self.assertEqual(self.owners[pc], self.owners[target])
+        self.assertEqual((len(incoming), sum(lo <= a < hi for a, _ in incoming), len(outgoing)), self.call_counts)
+        self.assertEqual(edges_digest(incoming), self.incoming_digest)
+        self.assertEqual(edges_digest(outgoing), self.outgoing_digest)
+
+    def data_references(self):
+        lo, hi = self.audit.MODULE
+        return {start + i * 4: word for start, data in self.export.segments
+                for i, (word,) in enumerate(struct.iter_unpack(">I", memoryview(data)[:len(data) // 4 * 4]))
+                if lo <= word < hi}
+
+    def loads(self, slot):
+        return {pc for pc, op in self.export.assembly.items() if op.endswith(f",{slot:#x}(r2)")}
