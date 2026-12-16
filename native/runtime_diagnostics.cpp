@@ -65,6 +65,7 @@
 #include "match_selection_support_adapter.hpp"
 #include "actor_encounter_adapter.hpp"
 #include "match_event_adapter.hpp"
+#include "training_manager_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -150,6 +151,7 @@ struct RuntimeDiagnostics {
     MatchSelectionSupportDiagnostics match_selection_support;
     ActorEncounterDiagnostics actor_encounter;
     MatchEventDiagnostics match_event;
+    TrainingManagerDiagnostics training_manager;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -870,6 +872,14 @@ MatchEventDiagnostics& match_event_diagnostics(State& state) {
 const MatchEventDiagnostics& match_event_diagnostics(const State& state) {
     static const MatchEventDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->match_event : empty;
+}
+TrainingManagerDiagnostics& training_manager_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->training_manager;
+}
+const TrainingManagerDiagnostics& training_manager_diagnostics(const State& state) {
+    static const TrainingManagerDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->training_manager : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

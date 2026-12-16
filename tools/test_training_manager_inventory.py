@@ -1,13 +1,16 @@
 """Independent source, entry and call checks for TRAINING_MANAGER.CPP."""
 from contextlib import closing
 import hashlib
+import json
 from pathlib import Path
 import sqlite3
 import struct
 import unittest
 from unittest.mock import patch
 
+import compile_recomp as compiler
 import game_inventory as gi
+import production_routes as routes
 import training_manager_audit as audit
 
 EXPORT = Path(__file__).resolve().parents[1] / ".local/current/export"
@@ -62,6 +65,49 @@ class TrainingManagerInventory(unittest.TestCase):
             with patch.object(audit, "ROUTINES", (audit.ROUTINES[0],) + audit.ROUTINES):
                 with self.assertRaisesRegex(ValueError, "interval"):
                     audit.require_training_manager_index(db)
+
+    def test_native_binding_slots(self):
+        family = routes.declarations()["family"]["training_manager"]
+        bindings = family["bindings"]
+        body = (routes.NATIVE / bindings).read_text()
+        routes.verify_bindings("training_manager", bindings, audit.ENTRIES)
+        for entry in audit.ENTRIES:
+            wrong = body.replace(hex(entry), hex(entry + 16))
+            with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", return_value=wrong):
+                with self.assertRaisesRegex(ValueError, "native bindings"):
+                    routes.verify_bindings("training_manager", bindings, audit.ENTRIES)
+
+    def test_partial_and_changed_pages(self):
+        manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
+        enabled = compiler.production_hook_options(manifest)
+        bounded = compiler.production_hook_options(manifest, complete=False)
+        self.assertFalse(bounded["training_manager_hooks"])
+        userops = json.loads((EXPORT / "program.json").read_text())["userops"]
+        with closing(sqlite3.connect((EXPORT / "instructions.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
+            records = audit.routine_records(db, LO, HI)
+            with patch.object(audit, "FRAGMENTS", {}), self.assertRaisesRegex(ValueError, "page contracts"):
+                audit.require_training_manager_index(db)
+        for page in range(LO >> 12, ((HI - 1) >> 12) + 1):
+            part = [r for r in records if r["address"] >> 12 == page]
+            selected = {r["address"] for r in part}
+            hooks = routes.adapter_hooks(page, part, selected, enabled)
+            self.assertEqual(set(hooks), set(audit.ENTRIES) & selected)
+            # A bounded experiment may hold just one instruction, including
+            # a middle page without an entry, or a call into another page.
+            sample = next((r for r in part if self.export.target.get(r["address"]) in audit.ENTRIES), part[0])
+            code = compiler.generate_page(page, [sample], {sample["address"]}, userops=userops,
+                                          direct_owner_calls=compiler.DirectOwnerCalls(), **bounded)
+            self.assertNotIn("try_modern_training_manager", code)
+            for entry, end, *_ in audit.ROUTINES:
+                if not entry >> 12 <= page <= (end - 1) >> 12:
+                    continue
+                first = next(i for i, ins in enumerate(part) if entry <= ins["address"] < end)
+                corrupt = part.copy()
+                corrupt[first] = {**part[first], "assembly": "changed"}
+                with self.subTest(entry=hex(entry), page=hex(page)), self.assertRaisesRegex(ValueError, "contract"):
+                    routes.adapter_hooks(page, corrupt, selected, enabled)
+                with self.subTest(missing=hex(entry), page=hex(page)), self.assertRaisesRegex(ValueError, "contract"):
+                    routes.adapter_hooks(page, [], {part[first]["address"]}, enabled)
 
     def test_direct_calls_and_no_crossing_branches(self):
         incoming, outgoing = [], []

@@ -297,6 +297,7 @@ from match_selection_support_audit import (require_match_selection_support_contr
     require_match_selection_support_hooks, match_selection_support_hook, MATCH_SELECTION_SUPPORT_ENTRIES)
 from actor_encounter_audit import (require_actor_encounter_contract, require_actor_encounter_index,
     require_actor_encounter_hooks, actor_encounter_hook, ACTOR_ENCOUNTER_ENTRIES)
+from training_manager_audit import require_training_manager_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -508,7 +509,8 @@ OWNER_REPLACEMENTS = (tuple((entry, module) for entry, module in SEMANTIC_REPLAC
                       tuple((entry, "news_screens_adapter") for entry in NEWS_SCREENS_ENTRIES) +
                       tuple((entry, "contract_screens_adapter") for entry in CONTRACT_SCREENS_ENTRIES) +
                       tuple((entry, "screen_manager_adapter") for entry in SCREEN_MANAGER_ENTRIES) +
-                      tuple((entry, "contract_manager_adapter") for entry in CONTRACT_MANAGER_ENTRIES))
+                      tuple((entry, "contract_manager_adapter") for entry in CONTRACT_MANAGER_ENTRIES) +
+                      production_routes.adapter_owners())
 require_unique_semantic_replacements(OWNER_REPLACEMENTS)
 SEMANTIC_OWNERS = dict(OWNER_REPLACEMENTS)
 # Entries whose older owner's hook the tactics hook replaces.
@@ -1056,10 +1058,14 @@ GENERATED_FASTER_FAMILIES = (
     "match_target", "movement_choice", "pitch_distance", "target_acceptance", "team_line", "team_spatial")
 
 
-def production_hook_options(routes):
+def production_hook_options(routes, *, complete=True):
     production_hooks = {f"{family}_hooks": False for family in GENERATED_FASTER_FAMILIES + SHORTLIST_MANAGER_FAMILIES}
     production_hooks.update({f"{name}_hooks": spec["production"] == "cpp"
                              for name, spec in routes["family"].items()})
+    # A bounded experiment can stop at any instruction. A complete
+    # adapter must never claim such a partial body or a call into it.
+    if not complete:
+        production_hooks.update({f"{name}_hooks": False for name in production_routes.ADAPTERS})
     return production_hooks
 
 
@@ -1546,7 +1552,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   direct_owner_calls=None, register_frame_lowering=False, transfer_manager_hooks=True, bra_nat_second_hooks=True, rb_greece_hooks=True, hall_of_fame_hooks=True, national_teams_hooks=True, ruling_bodies_hooks=True, croatian_cup_hooks=True,
                   string_core_hooks=True, formatted_output_hooks=True,
                   stream_buffer_hooks=True, stream_io_hooks=True, file_controller_hooks=True,
-                  integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True):
+                  integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
+                  training_manager_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -1930,6 +1937,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "match_selection_support_adapter.hpp"')
     if actor_encounter_hooks and page_addresses & set(ACTOR_ENCOUNTER_ENTRIES):
         code.insert(1, '#include "actor_encounter_adapter.hpp"')
+    adapter_hooks = production_routes.adapter_hooks(page, instructions, selected, enabled_hooks)
     if match_event_hooks and page_addresses & set(MATCH_EVENT_ROUTES):
         code.insert(1, '#include "match_event_adapter.hpp"')
     if actor_flags_hooks and page_addresses & set(ACTOR_FLAGS_ENTRIES):
@@ -2675,6 +2683,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(match_selection_support_hook(a))
         if actor_encounter_hooks and a in ACTOR_ENCOUNTER_ENTRIES:
             code.append(actor_encounter_hook(a))
+        if a in adapter_hooks:
+            code.append(standard_owner_hook(a, adapter_hooks[a]))
         if match_event_hooks and a in MATCH_EVENT_ROUTES:
             code.append(match_event_hook(a))
         if actor_flags_hooks and a in ACTOR_FLAGS_ENTRIES:
@@ -3248,7 +3258,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                      "}",
                      f"return page_{page:x}_impl<false, false>(s);", "}"])
     code.append("}")
-    for family in sorted(called_families):
+    for family in sorted(called_families | set(adapter_hooks.values())):
         code.insert(1, f'#include "{family}_adapter.hpp"')
     for family in sorted(cpp_leaves):
         code.insert(1, f'#include "{family}_leaves.hpp"')
@@ -3476,6 +3486,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         require_actor_encounter_hooks(page, instructions, result, taken_over)
     if match_event_hooks:
         require_match_event_hooks(page, instructions, result, taken_over)
+    production_routes.verify_adapter_hooks(result, adapter_hooks)
     if actor_flags_hooks:
         require_actor_flags_hooks(page, instructions, result, taken_over)
     if actor_effects_hooks:
@@ -3577,6 +3588,7 @@ INDEX_AUDITS = (
     require_weather_index,
     require_comp_stats_index,
     require_fix_man_index,
+    require_training_manager_index,
 )
 
 
@@ -3742,7 +3754,7 @@ def main(argv=None, initial_inputs=None):
     outputs = {}
     rendered = {}
     direct_calls = DirectOwnerCalls()
-    production_hooks = production_hook_options(routes)
+    production_hooks = production_hook_options(routes, complete=args.all_analyzed)
     call_targets = {item["flows"][0] for item in selected.values()
                     if item.get("flow") == "UNCONDITIONAL_CALL" and item.get("flows")}
     generated_count = len(selected)
@@ -3858,7 +3870,8 @@ def main(argv=None, initial_inputs=None):
                 "instructionLocalTemporaries": not args.legacy_unique_storage,
                 "semanticReplacements": [{"entry": f"0x{entry:x}", "module": module}
                                          for entry, module in OWNER_REPLACEMENTS
-                                         if (args.all_analyzed and entry >> 12 in pages) or entry in selected],
+                                         if (args.all_analyzed and entry >> 12 in pages) or
+                                         (entry in selected and module.removesuffix("_adapter") not in production_routes.ADAPTERS)],
                 "sourceFixups": [
                     {"address": f"0x{address:x}", "purpose": purpose}
                     for address, purpose in (

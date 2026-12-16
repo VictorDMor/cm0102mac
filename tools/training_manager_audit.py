@@ -51,7 +51,23 @@ ROUTINES = (
 ENTRIES = tuple(row[0] for row in ROUTINES)
 
 
+# Independent page generation must detect a changed fragment even on a
+# middle page that contains no entry. The full-body pins remain authoritative.
+FRAGMENTS = {
+    (0x103d0990, 0x103d0): (412, "5c8c164c0ca6b1eb"),
+    (0x103d0990, 0x103d1): (1024, "52d3485e9dc3fca3"),
+    (0x103d0990, 0x103d2): (66, "b9e7d33e7e611275"),
+    (0x103d2b30, 0x103d2): (304, "01a3400bc8fdad45"),
+    (0x103d2b30, 0x103d3): (49, "070d1fcf897ad262"),
+    (0x103d3f70, 0x103d3): (36, "2b8b105af169738c"),
+    (0x103d3f70, 0x103d4): (66, "a1d6142c9845a080"),
+    (0x103d4ff0, 0x103d4): (4, "88f2580d7aa513ed"),
+    (0x103d4ff0, 0x103d5): (114, "98e7cc46922bff65"),
+}
+
+
 def require_training_manager_index(db):
+    fragments = {}
     previous = MODULE[0]
     for entry, end, count, pinned in ROUTINES:
         if not previous <= entry < end <= MODULE[1] or (entry | end) & 3:
@@ -59,7 +75,13 @@ def require_training_manager_index(db):
         records = routine_records(db, entry, end)
         if len(records) != count or digest(records) != pinned:
             raise ValueError(f"TRAINING_MANAGER.CPP original changed at {entry:#x}")
+        if entry >> 12 != (end - 1) >> 12:
+            for page in range(entry >> 12, ((end - 1) >> 12) + 1):
+                part = [r for r in records if r["address"] >> 12 == page]
+                fragments[entry, page] = (len(part), digest(part))
         previous = end
+    if fragments != FRAGMENTS:
+        raise ValueError("Inconsistent training manager page contracts")
     if ENTRIES != tuple(row[0] for row in ROUTINES) or ENTRIES[0] != MODULE[0] or previous != MODULE[1]:
         raise ValueError("Incomplete training manager inventory")
 

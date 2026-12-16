@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.28)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(TrainingRules LANGUAGES CXX)
+    enable_testing()
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
+add_library(cm_training_rules INTERFACE adjustments.hpp aptitude.hpp archive.hpp coaching.hpp daily.hpp
+    effects.hpp positions.hpp position_update.hpp progression.hpp retraining.hpp schedules.hpp)
+target_compile_features(cm_training_rules INTERFACE cxx_std_23)
+add_executable(cm-training-rule-checks "../../../Tests/training/rules.cpp")
+set_target_properties(cm-training-rule-checks PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_libraries(cm-training-rule-checks PRIVATE cm_training_rules)
+target_include_directories(cm-training-rule-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME training_rules COMMAND cm-training-rule-checks)

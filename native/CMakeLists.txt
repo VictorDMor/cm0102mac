@@ -1630,6 +1630,47 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/actor_flags_coverage.txt")
     set_tests_properties(actor_flags_component_equivalence PROPERTIES TIMEOUT 180)
 
+    set(CM_TRAINING_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/training_manager_reference.cpp")
+    add_custom_command(OUTPUT "${CM_TRAINING_MANAGER_REFERENCE}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_training_manager_reference.py"
+            "${CM_ORACLE_DIR}" "${CM_TRAINING_MANAGER_REFERENCE}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_training_manager_reference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/isolated_reference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/training_manager_audit.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/turbo_pages.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/tactics_audit.py"
+            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
+        VERBATIM)
+    add_executable(cm-training-manager-checks ../Tests/training/component.cpp
+        ../Tests/training/selection.cpp ../Tests/training/positions.cpp ../Tests/training/editor.cpp
+        ../Tests/training/attributes.cpp ../Tests/training/aptitude.cpp ../Tests/training/coaches.cpp
+        ../Tests/training/storage.cpp ../Tests/training/daily.cpp "${CM_TRAINING_MANAGER_REFERENCE}")
+    target_include_directories(cm-training-manager-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+    target_link_libraries(cm-training-manager-checks PRIVATE cm_aot)
+    target_compile_options(cm-training-manager-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    add_test(NAME training_manager_equivalence COMMAND cm-training-manager-checks)
+    set_tests_properties(training_manager_equivalence PROPERTIES TIMEOUT 180)
+    add_executable(cm-training-route-checks ../Tests/training/routes.cpp ../Tests/training/boundaries.cpp)
+    target_include_directories(cm-training-route-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+    target_link_libraries(cm-training-route-checks PRIVATE cm_aot)
+    target_compile_options(cm-training-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    set(CM_TRAINING_CALLS "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_adapter_calls.py"
+        "${CM_ORACLE_DIR}" training_manager "$<TARGET_FILE:cm-training-route-checks>")
+    add_test(NAME training_manager_routes COMMAND ${CM_TRAINING_CALLS})
+    add_test(NAME training_manager_profile COMMAND ${CM_TRAINING_CALLS} --profile)
+    set_tests_properties(training_manager_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+
+    add_executable(cm-training-world-checks ../Tests/training/world.cpp ../Tests/training/world_storage.cpp)
+    target_include_directories(cm-training-world-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+    target_link_libraries(cm-training-world-checks PRIVATE cm_aot)
+    target_compile_options(cm-training-world-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        add_test(NAME training_manager_world COMMAND cm-training-world-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        add_test(NAME training_manager_world_profile COMMAND cm-training-world-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        set_tests_properties(training_manager_world_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+    endif()
+    add_custom_target(cm-training-manager-verification DEPENDS cm-training-manager-checks cm-training-route-checks
+        cm-training-world-checks cm-training-rule-checks cm-original-route-checks cm-pooled-draw-checks cm-world-replay)
+
     set(CM_COMMENTARY_REFERENCE "${CMAKE_BINARY_DIR}/commentary_reference.cpp")
     add_custom_command(OUTPUT "${CM_COMMENTARY_REFERENCE}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_commentary_reference.py"
@@ -3566,6 +3607,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/training)
+target_link_libraries(cm_aot PRIVATE cm_training_rules)
 add_subdirectory(engine/match)
 target_link_libraries(cm_aot PRIVATE cm_match_rules)
 if(TARGET cm-commentary-checks)

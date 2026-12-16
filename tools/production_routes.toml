@@ -28,3 +28,14 @@ sources = [
     "croatia_cup.cpp", "croatia_cup_rounds.cpp", "croatia_cup_entrants.cpp",
     "croatia_cup_profile.cpp", "croatia_cup_lifecycle.cpp",
 ]
+
+[family.training_manager]
+audit = "training_manager_audit.ENTRIES"
+bindings = "compat/training/entries.inc"
+production = "cpp"
+implementation = "training_manager"
+symbol = "try_modern_training_manager"
+fallback = "none"
+reference = "make_training_manager_reference.py"
+checker = "cm-training-manager-checks"
+sources = ["training_manager_adapter.cpp"]

@@ -3,6 +3,7 @@
 #include "guest_abi.hpp"
 #include "match_event_adapter.hpp"
 #include "rng_core_adapter.hpp"
+#include "training_manager_adapter.hpp"
 #include "routine_check.hpp"
 #include "semantic_io_checks.hpp"
 
@@ -10,6 +11,8 @@ namespace {
 using namespace cm::aot;
 using namespace cm::semantic_io_checks;
 using Word = std::uint32_t;
+constexpr Word event = match_event::entries[3];
+constexpr Word training = training_manager::entries[6];
 constexpr Word refill = 0x1077b770;
 constexpr Word salt = fixture, cursor = salt + 4, end = salt + 8, table = salt + 12, factors = salt + 32;
 constexpr Word conversion_slot = stack - 0x80 + 0x4c;
@@ -57,12 +60,13 @@ struct Result {
         if (bad == conversion_slot) {
             s.memory.map(stack - 0x80, 0x4c);
             s.memory.map(stack - 0x30, 0x50);
-        } else s.memory.map(stack - 0x100, 0x120);
+        } else
+            s.memory.map(stack - 0x100, 0x120);
         s.memory.map(toc - 0x8000, 0x8000);
         guest::Cpu c(s);
         c.set({{1, stack}, {2, toc}, {3, limit}});
         c.set_lr(return_sentinel);
-        c.put32(toc - 0x52a4, factors);
+        c.put32(toc - (entry == event ? 0x52a4 : 0x4c7c), factors);
         c.put32(toc - 0x7b90, salt);
         c.put32(toc - 0x7b8c, table);
         c.put32(toc - 0x7b88, end);
@@ -75,8 +79,10 @@ struct Result {
         c.put_f64(factors, 65535.0);
         c.put_f64(factors + 8, 4503601774854144.0);
         if (bad && bad != conversion_slot) c.put32(toc - bad, 0x26660000);
-        auto& owner = match_event_diagnostics(s);
-        owner.original = original;
+        if (entry == event)
+            match_event_diagnostics(s).original = original;
+        else
+            training_manager_diagnostics(s).original = original;
         s.rng_original = selection == Selection::family || selection == Selection::family_resume;
         s.rng_entry_original[0] = selection == Selection::entry;
         const bool resume = selection == Selection::resume || selection == Selection::family_resume;
@@ -96,7 +102,11 @@ struct Result {
             error = e.what();
         }
         s.rng_observer = nullptr;
-        require(owner.calls[3] == !original && owner.original_calls[3] == original, "missed draw route");
+        const auto routed = [original](const auto& owner, unsigned index) {
+            return owner.calls[index] == !original && owner.original_calls[index] == original;
+        };
+        require(entry == event ? routed(match_event_diagnostics(s), 3) : routed(training_manager_diagnostics(s), 6),
+                "missed draw route");
         if (bad) {
             require(error.starts_with("Unmapped data access at "), "unexpected draw fault " + error);
             return;
@@ -126,21 +136,23 @@ void check(Word entry, Word limit, Selection selection, Watch watch, Word bad = 
                       " fault=" + hex_address(bad);
     require(reference.error == actual.error, name + " different fault");
     require(reference.trace.events == actual.trace.events &&
-                reference.state->rng_ordered_digest == actual.state->rng_ordered_digest, name + " refill trace");
+                reference.state->rng_ordered_digest == actual.state->rng_ordered_digest,
+            name + " refill trace");
     Image(*reference.state).compare(*actual.state, name, bad != 0);
 }
 } // namespace
 
 int main() try {
-    const auto entry = match_event::entries[3];
-    for (auto path : {Selection::normal, Selection::family, Selection::entry, Selection::resume, Selection::family_resume})
-        for (auto watch : {Watch::none, Watch::observer, Watch::probe})
-            for (Word limit : {0u, 65535u, 65536u, 0xffff0000u, 0x80000000u})
-                check(entry, limit, path, watch);
-    for (Word limit : {65536u, 0xffff0000u})
-        for (Word bad : {0x52a4u, 0x7b90u, 0x7b8cu, 0x7b88u, 0x7b84u, conversion_slot})
-            check(entry, limit, Selection::normal, Watch::none, bad);
-    std::cout << "Draw pool: 75 returns and 12 faults with routing and refill controls\n";
+    for (const auto entry : {event, training}) {
+        for (auto path :
+             {Selection::normal, Selection::family, Selection::entry, Selection::resume, Selection::family_resume})
+            for (auto watch : {Watch::none, Watch::observer, Watch::probe})
+                for (Word limit : {0u, 65535u, 65536u, 0xffff0000u, 0x80000000u}) check(entry, limit, path, watch);
+        for (Word limit : {65536u, 0xffff0000u})
+            for (Word bad : {entry == event ? 0x52a4u : 0x4c7cu, 0x7b90u, 0x7b8cu, 0x7b88u, 0x7b84u, conversion_slot})
+                check(entry, limit, Selection::normal, Watch::none, bad);
+    }
+    std::cout << "Draw pool: 150 returns and 24 faults with routing and refill controls\n";
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;

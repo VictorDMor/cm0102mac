@@ -9,11 +9,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## TRAINING_MANAGER.CPP (2026-12-16)
 
-- [ ] Integrate schedule selection, assignments, daily effects and position changes after isolated comparisons.
-- [ ] Integrate coach evaluation, club updates and daily training with exact draw order and caller frames.
-- [ ] Compare initialization, teardown, legacy and current reads and writes, including partial failures.
-- [ ] Verify all production routes, original controls, combined module checks and existing week and save-load captures.
-- [ ] Check the normal build, workbook totals and installation.
+- [x] Integrate schedule selection, assignments, daily effects and position changes after isolated comparisons.
+- [x] Integrate coach evaluation, club updates and daily training with exact draw order and caller frames.
+- [x] Compare initialization, teardown and the six archive blocks, including short reads and writes.
+- [x] Verify all production routes, original controls, combined module checks and existing week and save-load captures.
+- [x] Check the normal build, workbook totals and installation.
 
 ## Equivalence reliability (2026-12-11)
 

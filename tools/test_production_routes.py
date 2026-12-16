@@ -1,4 +1,4 @@
-"""Independent controls for the production route pilot."""
+"""Independent controls for the production route registry."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -11,6 +11,7 @@ from croatian_cup_audit import CROATIAN_CUP_ENTRIES, DIRECT_CALLS, SLOTS
 import game_inventory
 from match_event_audit import MATCH_EVENT_ROUTES, match_event_hook
 import production_routes as routes
+import training_manager_audit as manager
 
 GENERATED = Path(__file__).resolve().parents[1] / ".local/current/generated"
 
@@ -22,7 +23,10 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
-        self.assertEqual(len(manifest["entries"]), 26)
+        self.assertEqual(len(manifest["entries"]), 58)
+        self.assertTrue(flags["training_manager_hooks"])
+        self.assertEqual({int(e, 16) for e, owner in manifest["entries"].items() if owner == "training_manager"},
+                         set(manager.ENTRIES))
         self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
         self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
                           for row in manifest["vtable"]], list(SLOTS))
@@ -40,6 +44,19 @@ class RegistryTests(unittest.TestCase):
         for entry in MATCH_EVENT_ROUTES:
             with self.subTest(entry=entry), self.assertRaisesRegex(ValueError, "takeover|missing audited"):
                 routes.resolve(routes.declarations(), [(e, m) for e, m in owners if e != entry])
+
+    def test_standard_adapter_contracts(self):
+        owners = compiler.OWNER_REPLACEMENTS
+        for entry in manager.ENTRIES:
+            with self.subTest(entry=hex(entry)), self.assertRaisesRegex(ValueError, "missing audited adapter"):
+                routes.resolve(routes.declarations(), [(e, m) for e, m in owners if e != entry])
+        for field in ("audit", "reference", "checker", "sources", "symbol", "implementation", "production", "takeover"):
+            config = routes.declarations()
+            config["family"]["training_manager"][field] = config["family"]["match_event"].get(field, "wrong")
+            if field == "production":
+                config["family"]["training_manager"][field] = "unknown"
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                routes.resolve(config, owners)
 
     def test_bad_commentary_contracts(self):
         for field in ("audit", "reference", "checker"):
@@ -73,6 +90,9 @@ class EmittedTests(unittest.TestCase):
         for entry in MATCH_EVENT_ROUTES[2:]:
             self.assertEqual(owners[entry], "match_event")
             self.assertEqual(manifest["entries"][hex(entry)], "match_event")
+        for entry in manager.ENTRIES:
+            self.assertEqual(owners[entry], "training_manager")
+            self.assertEqual(manifest["entries"][hex(entry)], "training_manager")
         for entry in CROATIAN_CUP_ENTRIES:
             self.assertEqual(owners[entry], "croatia_cup")
 
@@ -89,8 +109,9 @@ class EmittedTests(unittest.TestCase):
         direct = GENERATED / "direct_owners.cpp"
         read = Path.read_text
         table = read(direct)
-        for entry in MATCH_EVENT_ROUTES[2:]:
-            route = f"case {entry:#x}: return try_modern_match_event(s, {entry:#x});"
+        for entry in (*MATCH_EVENT_ROUTES[2:], *manager.ENTRIES):
+            name = "training_manager" if entry in manager.ENTRIES else "match_event"
+            route = f"case {entry:#x}: return try_modern_{name}(s, {entry:#x});"
             if entry == 0x10201180:
                 self.assertNotIn(route, table)
                 changed = table + route
@@ -98,7 +119,7 @@ class EmittedTests(unittest.TestCase):
                 self.assertEqual(table.count(route), 1)
                 changed = table.replace(route, "")
             with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", lambda p: changed if p == direct else read(p)):
-                with self.assertRaisesRegex(ValueError, "match event"):
+                with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
                     routes.verify_emission(self.manifest, GENERATED)
 
     def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
@@ -108,6 +129,7 @@ class EmittedTests(unittest.TestCase):
         for entry, wrong, reason in (
             (event, match_event_hook(event), r"Expected C\+\+ match event"),
             (cup, "return false;", "Expected Croatian Cup dispatch"),
+            (manager.ENTRIES[0], "return false;", r"Expected C\+\+ training manager"),
         ):
             page = GENERATED / f"page_{entry >> 12:x}.cpp"
             code = read(page)

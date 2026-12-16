@@ -10,9 +10,9 @@ changed. Existing code can migrate one tested caller at a time. The fidelity
 and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 [cpp-rewrites.md](cpp-rewrites.md) still govern acceptance.
 
-**First engineering change** — The [route registry](../tools/production_routes.toml)
-now verifies fourteen native match-event starts and six native Croatian Cup
-starts. The other families still rely on registration as an estimate. Use
+**Production routes** — The [route registry](../tools/production_routes.toml)
+verifies 20 match-event starts, six Croatian Cup starts and 32 training
+manager starts. The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
 ## 1. Measure what actually runs
@@ -198,7 +198,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for two
+The version 1 registry selects hooks and supplies the CMake sources for three
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -209,13 +209,21 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | --- | --- | --- |
 | `MATCH_EVENTS.CPP` | Independent references cover all 21 source entries. Two additional emission helpers belong to `MATCH_ENG`. | Seven emission, nine commentary, two history and two initialization routines dispatch to `match_event`. Catalog cleanup keeps its `MATCH_ENG` hook. The component builders are test-only. |
 | `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
+| `TRAINING_MANAGER.CPP` | 32 entries, 97 direct call sites and a comparison callback. Portable weekly and assignment rules live in `engine/training`. | All 32 dispatch to `training_manager`. Select the original for the entire nested manager call tree with `CM_AOT_TRAINING_MANAGER_ORIGINAL=1`. |
 
-Before activation the registry corrected the snapshot above to 3,836 C++
-owners. With the twenty event routes active the same export has 3,856 owners
-and 3,886 generated starts, including 2,148 at layer zero. Of 97 fully
-owned modules, 73 still reach generated starts. The original call graph shows
-7 below `MATCH_EVENTS`, 8 below `MATCH_ENG` and 18 below `MATCH_PL`. For
-families outside the registry `production` remains `unknown`.
+With these routes active the same export has 3,888 C++ owners and 3,854
+generated starts, including 2,134 at layer zero. The graph reports 13
+generated starts below `TRAINING_MANAGER`. Three are schedule operations
+outside the manager's audited interval that the graph provisionally assigns
+to their caller. Keep inferred module membership separate from audited
+totals. For families outside the registry `production` remains `unknown`.
+
+Use `tools/dev.sh build cm-training-manager-verification` for the manager
+checkers and run `training_rules` and `training_manager_.*`. Its adapter
+table binds audited addresses to typed routines. Full generation verifies
+each page fragment, including pages with no entry. A bounded translation
+leaves the adapter disabled. The route checker exercises page entry, direct
+dispatch and every known direct call site with and without PC profiling.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker

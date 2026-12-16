@@ -1,4 +1,4 @@
-"""Resolve the two audited production families without conflating registration with dispatch."""
+"""Resolve audited production families without conflating registration with dispatch."""
 import json
 from pathlib import Path
 import re
@@ -6,11 +6,68 @@ import sys
 import tomllib
 
 import croatian_cup_audit as cup
+import training_manager_audit
+from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
 
 REGISTRY = Path(__file__).with_suffix(".toml")
 NATIVE = REGISTRY.parent.parent / "native"
+
+
+# Complete adapters have no takeovers, profile markers or watched entries.
+# The same audit drives owner registration, hooks and emission checks.
+ADAPTERS = {"training_manager": training_manager_audit}
+
+
+def adapter_owners():
+    return tuple((entry, f"{name}_adapter") for name, audit in ADAPTERS.items() for entry in audit.ENTRIES)
+
+
+def adapter_hooks(page, instructions, selected, enabled):
+    """Validate every selected fragment, then hook only genuine routine starts."""
+    hooks = {}
+    for name, audit in ADAPTERS.items():
+        lo, hi = audit.MODULE
+        if not lo >> 12 <= page <= (hi - 1) >> 12 or not enabled[f"{name}_hooks"]:
+            continue
+        for entry, end, count, pinned in audit.ROUTINES:
+            if not entry >> 12 <= page <= (end - 1) >> 12:
+                continue
+            part = [r for r in instructions if entry <= r["address"] < end]
+            if not part and not any(entry <= pc < end and pc >> 12 == page for pc in selected):
+                continue
+            expected = audit.FRAGMENTS.get((entry, page), (count, pinned))
+            if (len(part), digest(part)) != expected:
+                raise ValueError(f"Changed {name} contract at {entry:#x} page {page:#x}")
+            if entry >> 12 == page:
+                hooks[entry] = name
+    return hooks
+
+
+def adapter_hook(name, entry):
+    return f"if (try_modern_{name}(s, {entry:#x})) return true;"
+
+
+def verify_adapter_hooks(code, hooks):
+    for entry, name in hooks.items():
+        label = f"i_{entry:x}:"
+        hook = adapter_hook(name, entry)
+        lines = code.partition(label)[2].split("\ni_", 1)[0].splitlines()
+        if (code.count(hook) != 1 or len(lines) < 3 or lines[1] != hook or
+                not lines[2].startswith((f"s.step({entry:#x});", f"counter.step({entry:#x});"))):
+            raise ValueError(f"Missing or misplaced {name} hook at {entry:#x}")
+
+
+def verify_bindings(name, relative, entries):
+    """A missing or shifted native slot would silently decline on a real call."""
+    if not re.fullmatch(r"compat/\w+/\w+\.inc", relative):
+        raise ValueError(f"Invalid adapter bindings for {name}")
+    path = NATIVE / relative
+    pattern = rf"^CM_{name.upper()}_ENTRY\((0x[0-9a-f]+),"
+    if (not path.is_file() or
+            tuple(int(pc, 16) for pc in re.findall(pattern, path.read_text(), re.M)) != tuple(entries)):
+        raise ValueError(f"Missing or stale native bindings for {name}")
 
 
 def declarations():
@@ -20,7 +77,7 @@ def declarations():
 def resolve(config, replacements):
     """Cross-check the legacy owner table before any pages are emitted."""
     families = config["family"]
-    if config["version"] != 1 or set(families) != {"match_event", "croatian_cup"}:
+    if config["version"] != 1 or set(families) != {"match_event", "croatian_cup", *ADAPTERS}:
         raise ValueError("Unsupported production route registry")
     legacy = {}
     for entry, module in replacements:
@@ -44,6 +101,17 @@ def resolve(config, replacements):
         "match_event": [entry for entry in MATCH_EVENT_ROUTES if entry not in taken],
         "croatian_cup": cup.CROATIAN_CUP_ENTRIES,
     }
+    for name, audit in ADAPTERS.items():
+        family = families[name]
+        if (family.get("audit") != f"{name}_audit.ENTRIES" or "takeover" in family or
+                family.get("implementation") != name or family.get("symbol") != f"try_modern_{name}" or
+                family.get("sources") != [f"{name}_adapter.cpp"] or
+                family.get("reference") != f"make_{name}_reference.py" or
+                family.get("checker") != "cm-" + name.replace("_", "-") + "-checks" or
+                {e for e, owner in legacy.items() if owner == name} != set(audit.ENTRIES)):
+            raise ValueError(f"Unknown or missing audited adapter for {name}")
+        verify_bindings(name, family.get("bindings", ""), audit.ENTRIES)
+        entries[name] = audit.ENTRIES
     # The catalog cleanup is part of the source module, but keeps its
     # historical MATCH_ENG owner. Every other source entry is routed here.
     if (len(entries["match_event"]) != 20 or len(entries["croatian_cup"]) != 6 or
@@ -52,8 +120,8 @@ def resolve(config, replacements):
             {e for e, owner in legacy.items() if owner == "match_event"} != set(entries["match_event"])):
         raise ValueError("Unknown or missing audited production entry")
     # A different policy needs a new emitter check and independent dispatch evidence.
-    if events["production"] != "cpp" or croatian["production"] != "cpp":
-        raise ValueError("Unsupported production selection for the route pilot")
+    if any(spec["production"] != "cpp" for spec in families.values()):
+        raise ValueError("Unsupported production selection")
     cmake = (NATIVE / "CMakeLists.txt").read_text()
     sources = set()
     routes = {}
@@ -103,21 +171,22 @@ def verify_emission(manifest, generated):
         if code.count(label) != 1:
             raise ValueError(f"Missing or duplicate label at {address}")
         body = code.split(label)[1].split("\ni_", 1)[0].splitlines()[1:]
-        if name == "match_event":
-            hook = match_event_hook(entry)
+        if name == "match_event" or name in ADAPTERS:
+            hook = match_event_hook(entry) if name == "match_event" else adapter_hook(name, entry)
+            label = name.replace("_", " ")
             # The emitter is a stop point for ball action and player
             # checkers. Generated callers must still dispatch it by PC.
-            in_place = f"case {address}: return try_modern_match_event(s, {address});"
+            in_place = f"case {address}: return try_modern_{name}(s, {address});"
             if entry == 0x10201180:
                 if address in direct:
                     raise ValueError(f"Watched match event bypasses dispatch at {address}")
             elif direct.count(in_place) != 1 or direct.count(address) != 2:
-                raise ValueError(f"Expected in-place match event at {address}")
-            if (family["production"] != "cpp" or family["implementation"] != "match_event" or
-                    family["symbol"] != "try_modern_match_event" or len(body) < 4 or
+                raise ValueError(f"Expected in-place {label} at {address}")
+            if (family["production"] != "cpp" or family["implementation"] != name or
+                    family["symbol"] != f"try_modern_{name}" or len(body) < 4 or
                     body[0] != hook or code.count(hook) != 1 or
                     not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[1]) or body[2] != "{"):
-                raise ValueError(f"Expected C++ match event at {address}")
+                raise ValueError(f"Expected C++ {label} at {address}")
         elif (address in direct or family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
               body != [f"s.step({address});", f'return {family["symbol"]}(s, {address});']):
             raise ValueError(f"Expected Croatian Cup dispatch at {address}")
