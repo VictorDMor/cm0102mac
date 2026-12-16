@@ -92,6 +92,7 @@ constexpr std::uint32_t quote_pool = fixture + 0x2300, quote_lookup_result = fix
 
 constexpr std::uint32_t squad_entry = 0x10380c10, summary_entry = 0x10380d50;
 constexpr std::uint32_t diagnostic_parameters = 0x10739890, diagnostic_alert = 0x10769b60;
+constexpr std::uint32_t diagnostic_version = 0x10768810, version_slot = toc - 0x5b20;
 constexpr std::uint32_t external_continuation = 0x18000e00;
 constexpr std::uint32_t squad_table = label_pool + 0x700, diagnostic_text = label_pool + 0x760;
 constexpr std::uint32_t diagnostic_flag = label_pool + 0x790;
@@ -224,7 +225,13 @@ struct DependencyTrace {
 DependencyTrace* dependency_trace = nullptr;
 
 bool is_fixture_service(std::uint32_t entry) {
-    return entry == primary_adjustment || entry == alternate_adjustment || entry == money_value
+    return entry == default_date || entry == difference || entry == construct_fixed_date
+        || entry == draft_end_date || entry == interval_entry || entry == age_entry
+        || entry == date_format || entry == month_of_date
+        || entry == clear_staff_condition || entry == clear_staff_conditions
+        || entry == team_review_gate || entry == consequence_notice || entry == context_notice
+        || entry == valuation_role
+        || entry == primary_adjustment || entry == alternate_adjustment || entry == money_value
         || entry == money_text || entry == review_reputation || entry == find_primary_contract
         || entry == clearance_veto || entry == clearance_notice || entry == followup_veto
         || entry == followup_active || entry == followup_notice || entry == preferred_role;
@@ -251,7 +258,8 @@ bool trace_dependency(State& s) {
     const bool label = trace.text_fixture && (s.pc == formatter || s.pc == string_copy
                                                || s.pc == money_value || s.pc == money_text
                                                || s.pc == plain_format || s.pc == date_format
-                                               || s.pc == diagnostic_parameters || s.pc == diagnostic_alert
+                                               || s.pc == diagnostic_parameters || s.pc == diagnostic_version
+                                               || s.pc == diagnostic_alert
                                                || s.pc == external_continuation || s.pc == month_of_date);
     const bool window = trace.window && (s.pc == interval_entry || s.pc == age_entry);
     const bool sample = trace.sample_fixture && s.pc == reseed_entry;
@@ -288,6 +296,7 @@ bool trace_dependency(State& s) {
         call.floating_arguments = std::array{s.r<8>(guest::reg::fpr(1)), s.r<8>(guest::reg::fpr(2))};
     }
     trace.calls.push_back(call);
+    if (s.pc == diagnostic_version) return false;  // Observe the real getter, including faults.
     if (consequences) {
         if (s.pc == team_review_gate) c.set(3, c.r(4) ? trace.consequences->secondary_gate : trace.consequences->primary_gate);
         else if (s.pc == reseed_entry) c.set(3, trace.consequences->reseed);
@@ -405,8 +414,10 @@ bool trace_dependency(State& s) {
             write_text(c, c.r(3), read_text(c, c.r(4)));
             break;
         case plain_format:
-            if (c.r(4) == label_pool + 0x14) write_text(c, c.r(3), "diagnostic");
-            else if (c.r(4) == label_pool + 0x5c3) write_text(c, c.r(3), "");
+            if (c.r(4) == label_pool + 0x14) {
+                require(c.r(5) == label_pool + 0x21, "Unexpected diagnostic version pointer");
+                write_text(c, c.r(3), "diagnostic");
+            } else if (c.r(4) == label_pool + 0x5c3) write_text(c, c.r(3), "");
             else write_text(c, c.r(3), read_text(c, c.r(5)));
             break;
         case diagnostic_parameters:
@@ -485,7 +496,7 @@ std::unique_ptr<State> expiry_fixture() {
     s->memory.map(toc - 0x4da8, 4);
     s->memory.map(quote_pool, 0x200);
     s->memory.map(toc - 0x4dc0, 4);
-    s->memory.map(toc - 0x5b20, 4);
+    s->memory.map(version_slot, 4);
     s->memory.map(toc - 0x628c, 4);
     s->memory.map(sampling_constants, 0x260);
     s->memory.map(toc - 0x8000, 0x1000);
@@ -499,7 +510,7 @@ std::unique_ptr<State> expiry_fixture() {
     c.put32(0x108b7ad0, fixture + 0x300);
     c.put32(toc - 0x4da4, label_pool);
     c.put32(toc - 0x4dc0, squad_table);
-    c.put32(toc - 0x5b20, label_pool + 0x21);
+    c.put32(version_slot, label_pool + 0x21);
     c.put32(toc - 0x628c, fixed_date);
     c.put32(toc - 0x7ba8, diagnostic_text);
     c.put32(toc - 0x7bac, diagnostic_flag);
@@ -647,9 +658,10 @@ Result compare_entry(const State& input, Counts& counts, std::uint32_t hole = no
     const bool quote_fixture = input.pc == apply_quote_entry;
     const bool policy_fixture = review_policy_entry(input.pc);
     const bool review_fixture = review_state_entry(input.pc) || draft_fixture || policy_fixture || consequence_fixture;
-    const bool traced = input.pc == draft_entry || input.pc == delta_entry || adjustment.has_value()
-        || text_fixture || window_fixture || sample_fixture || clause_fixture || review_fixture
-        || quote_fixture || fixed_date_fixture || renewal_fixture || valuation_fixture;
+    const bool trace_dates = input.pc == draft_entry || input.pc == delta_entry || window_fixture
+        || renewal_fixture || valuation_fixture;
+    const bool traced = trace_dates || adjustment.has_value() || text_fixture || sample_fixture
+        || clause_fixture || review_fixture || quote_fixture || fixed_date_fixture;
     if (text_fixture) {
         // Decline the in-place formatting owner at the external boundary.
         // The dispatcher probe then supplies the same fixture on both sides.
@@ -686,23 +698,20 @@ Result compare_entry(const State& input, Counts& counts, std::uint32_t hole = no
                               .fixed_date_fixture = fixed_date_fixture, .renewal = renewal, .valuation = valuation,
                               .consequences = consequences};
     ScopedDependencyProbe probe(traced ? &old_calls : nullptr);
-    // Decline the in-place owners for the modeled external dependencies.
+    // The generated body can call a service without passing through dispatch.
+    // Decline those calls so the probe sees the arguments on both routes.
     RoutineChecker fixture_filter([model_review_trigger, renewal_fixture](std::uint32_t entry) {
         return !is_fixture_service(entry) && !(model_review_trigger && entry == review_trigger)
             && !(renewal_fixture && entry == renewal_comparison);
     }, 0, 0);
     const bool amount_description = input.pc == bonus_description && std::int8_t(input.r<4>(28)) != 1;
     const bool reputation_call = input.pc == reset_review_entry && input.r<4>(20) != 0;
-    const bool needs_policy_filter = policy_fixture || consequence_fixture
-        || input.pc == clear_review_entry || input.pc == clear_all_review_entry;
-    ScopedRoutineChecker checker(adjustment || amount_description || input.pc == wage_entry || reputation_call
-                                    || input.pc == prepare_primary_entry || quote_fixture || needs_policy_filter || renewal_fixture || valuation_fixture
-                                    ? &fixture_filter : nullptr);
+    ScopedRoutineChecker checker(traced ? &fixture_filter : nullptr);
     ScopedOriginalTactics tactics(valuation_fixture);
     const auto old_stop = call(*original, true);
-    // The rewritten review graph can call its typed children directly. Its
-    // remaining external calls reach the fixture through the dispatcher.
-    if (needs_policy_filter && !model_review_trigger) routine_checker = checker.saved;
+    // Keep the same real date bodies on both sides. A modeled review trigger
+    // also needs the filter. Otherwise let C++ call its typed children directly.
+    if (!trace_dates && !model_review_trigger) routine_checker = checker.saved;
     if (traced) dependency_trace = &new_calls;
     const auto new_stop = call(*modern, false);
     original->memory.date_observer = modern->memory.date_observer = nullptr;
@@ -1302,11 +1311,13 @@ void release_presentation_cases(Counts& counts) {
     }
     for (auto entry : {squad_entry, summary_entry}) {
         input->pc = entry;
+        c.set(5, 19);
+        compare_entry(*input, counts, version_slot + 2);
         for (auto capacity : {0u, 1u, 19u, 20u, 21u, 0x7fffffffu, 0x80000000u, 0xffffffffu}) {
             c.set(5, capacity);
             const auto result = compare_entry(*input, counts);
             const auto fits = std::int32_t(capacity) >= 20;
-            require(result.dependency_calls == (fits ? 1 : 3), "Short-buffer diagnostic order");
+            require(result.dependency_calls == (fits ? 1 : 4), "Short-buffer diagnostic order");
             if (!fits) require(result.value == 0 && result.text.empty(), "Short-buffer result");
             for (unsigned budget = 1; budget < result.steps; ++budget) {
                 input->budget = budget;
@@ -1452,8 +1463,9 @@ void draft_preparation_cases(Counts& counts) {
     compare_entry(*input, counts, stack - 0x18);
     ExternalInputs missing;
     missing.primary_contract = 0;
+    compare_entry(*input, counts, version_slot, false, false, std::nullopt, missing);
     const auto diagnostic = compare_entry(*input, counts, no_hole, false, false, std::nullopt, missing);
-    require(diagnostic.value == diagnostic_flag && diagnostic.dependency_calls == 4,
+    require(diagnostic.value == diagnostic_flag && diagnostic.dependency_calls == 5,
             "A missing primary contract reports the error and returns the diagnostic flag pointer");
     for (unsigned budget = 1; budget < diagnostic.steps; ++budget) {
         input->budget = budget;
@@ -1604,7 +1616,7 @@ void review_policy_cases(Counts& counts) {
         inputs.policy.trigger = 1;
         const auto result = compare_entry(*input, counts, no_hole, false, false, std::nullopt, inputs);
         require(result.contract_value == (0x4c03 | mask)
-                    && result.dependency_calls == (std::int32_t(mask) > 0x1000 ? 7 : 4),
+                    && result.dependency_calls == (std::int32_t(mask) > 0x1000 ? 8 : 4),
                 "Status writes the raw mask and conditionally reports a signed out-of-range argument");
     }
     c.set(4, 1);
@@ -1639,6 +1651,7 @@ void review_policy_cases(Counts& counts) {
     require(compare_entry(*input, counts).dependency_calls == 0, "Terms flag suppresses follow-up");
     c.put8(record + 0x54, 0);
     c.set(4, 0x1001);
+    compare_entry(*input, counts, version_slot + 3);
     compare_entry(*input, counts, diagnostic_flag);
     c.set(4, 1);
     compare_entry(*input, counts, no_hole, true);
@@ -1736,6 +1749,8 @@ void fixed_date_cases(Counts& counts) {
     compare_entry(*input, counts, toc - 0x628c);
     compare_entry(*input, counts, fixed_date + 2);
 
+    RoutineChecker external([](std::uint32_t entry) { return entry != construct_fixed_date; }, 0, 0);
+    ScopedRoutineChecker checker(&external);
     const auto index = engine_initialization::entry_index(fixed_date_entry);
     for (bool original : {false, true}) {
         auto seed = clone(*input);

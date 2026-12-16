@@ -34,6 +34,7 @@ constexpr auto random_cursor = fixture + 0x1d00, random_last = random_cursor + 4
 constexpr auto random_salt = random_cursor + 8, random_draws = random_cursor + 0x10;
 constexpr auto duration_table = fixture + 0x2200, league_configuration = duration_table + 0x40;
 constexpr auto transfer_entry = fixture + 0x1d40;
+constexpr auto diagnostic_version = 0x10768810u;
 
 bool dependency(State& s) {
     Cpu c(s);
@@ -86,13 +87,16 @@ bool dependency(State& s) {
             c.put32(c.r(6), 0);
             c.put32(c.r(7), 0);
             break;
+        case diagnostic_version:
+            if (calls) calls->push_back({target, link, arguments});
+            return false;
         case 0x10769b60:
             require(c.r(3) == singles + 0x21 && c.r(4) == fixture + 0xf50 && c.r(5) == 0,
                     "Proposal transfer alert arguments");
             break;
         case 0x1077b720:
             require(c.r(3) == fixture + 0xf50 && (c.r(4) == singles + 0x1ea
-                || (c.r(4) == singles + 0x14 && c.r(8) == 0xc31)), "Proposal diagnostic arguments");
+                || (c.r(4) == singles + 0x14 && c.r(5) == 0x1234 && c.r(8) == 0xc31)), "Proposal diagnostic arguments");
             c.put32(c.r(3), c.r(5));
             break;
         case 0x1014c2e0:
@@ -209,8 +213,9 @@ Comparison compare_proposal(const State& seed, bool reject_changed_wage = false)
     const auto execute = [](State& s, bool reference, std::vector<Call>& trace) {
         // The original must reach the fixture's external services through
         // dispatch, even when a generated direct edge exists for that site.
-        RoutineChecker no_hooks([](std::uint32_t) { return false; }, 0, 0);
-        ScopedServices services(&trace, reference ? &no_hooks : nullptr);
+        // Both sides use the real version getter for the transfer diagnostic.
+        RoutineChecker filter([](std::uint32_t entry) { return entry == diagnostic_version; }, 0, 0);
+        ScopedServices services(&trace, reference ? &filter : nullptr);
         try {
             if (reference) staff_contracts_run_original(s, proposal_entry);
             else staff_contracts_run_rewrite(s, proposal_entry);

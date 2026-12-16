@@ -2964,11 +2964,7 @@ void log_missing_proposal_transfer(ContractProposal& p) {
     c.set({{6, frame + 0x64}, {7, frame + 0x54}, {4, 0}, {5, 0}});
     c.call(0x10739890, 0x10377fa4);
     block(c, 0x10377fa4, 1);
-    // The generated call inlines this diagnostic getter and charges its
-    // leaf body only after the live TOC read succeeds.
-    c.link(0x10377fa8);
-    c.set(3, c.toc(-0x5b20));
-    c.s.charge(2);
+    c.call_in_place(0x10768810, 0x10377fa8);
     block(c, 0x10377fa8, 8);
     c.set(4, c.toc(-0x4da4));
     c.set(5, c.r(3));

@@ -50,9 +50,7 @@ void report_missing_contract(Cpu& c, const guest::Kept<24>& source, const guest:
     c.set({{3, source}, {6, frame + 0x40}, {7, frame + 0x38}, {4, 0}, {5, 0}});
     c.call(0x10739890, 0x10372414);
     block(c, 0x10372414, 1);
-    c.link(0x10372418);
-    c.set(3, c.toc(-0x5b20));
-    c.s.charge(2);
+    c.call_in_place(0x10768810, 0x10372418);
     block(c, 0x10372418, 7);
     c.set({{5, c.r(3)}, {3, diagnostic}, {4, source + 0x14}, {6, frame + 0x40}, {7, frame + 0x38}, {8, 0xf5}});
     c.call(0x1077b720, 0x10372434);

@@ -26,11 +26,8 @@ void report_short_buffer(Cpu& c, std::uint32_t frame, const guest::Kept<31>& sou
     c.set({{3, source}, {6, frame + 0x40}, {7, frame + 0x38}, {4, 0}, {5, 0}});
     c.call(0x10739890, site + 24);
 
-    // The original caller inlines the diagnostic context getter.
     block(c, site + 24, 1);
-    c.link(site + 28);
-    c.set(3, c.toc(-0x5b20));
-    c.s.charge(2);
+    c.call_in_place(0x10768810, site + 28);
 
     block(c, site + 28, 7);
     c.set({{5, c.r(3)}, {3, diagnostic}, {4, source + 0x14}, {6, frame + 0x40},
