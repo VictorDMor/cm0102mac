@@ -13,6 +13,16 @@ CONTRACTS = (
 MEMORY_PRIMITIVES_ENTRIES = tuple(start for start, _, _ in CONTRACTS)
 INSTRUCTION_COUNTS = (15, 12, 12, 12, 20, 48)
 
+# Faults and observers in memory_primitives_adapter.cpp see each scalar access,
+# including every individual store of an unrolled fill.
+MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS = frozenset({
+    0x10739ef4, 0x10739f00, 0x10739f08, 0x10739f10, 0x10739f18, 0x10739f24,
+    0x10778300, 0x1077830c, 0x10778310, 0x1077831c, 0x10778328,
+    0x10778340, 0x10778370, 0x107783a0, 0x107783a4, 0x107783b0, 0x107783b8,
+    0x1077840c, 0x10778440, 0x10778448, 0x1077844c, 0x10778450, 0x10778454,
+    0x10778458, 0x1077845c, 0x10778460, 0x10778474, 0x10778494,
+})
+
 
 def require_memory_primitives_contract(page, instructions):
     """Reject changed, partial or duplicated included original bodies."""

@@ -35,7 +35,8 @@ from background_selection_audit import (require_background_selection_contract, B
                                         BACKGROUND_SELECTION_ACCESS_INSTRUCTIONS)
 from collection_lookup_audit import require_collection_lookup_contract, COLLECTION_LOOKUP_ENTRIES
 from string_core_audit import require_string_core_contract, STRING_CORE_ENTRIES
-from memory_primitives_audit import require_memory_primitives_contract, MEMORY_PRIMITIVES_ENTRIES
+from memory_primitives_audit import (require_memory_primitives_contract, MEMORY_PRIMITIVES_ENTRIES,
+                                     MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS)
 from integer_parsing_audit import (require_integer_parsing_contract, require_integer_parsing_index,
                                    require_integer_parsing_hooks,
                                    INTEGER_PARSING_ENTRIES)
@@ -1170,7 +1171,7 @@ OBSERVED_INSTRUCTION_TABLES = {0x101355d4, 0x10135614, 0x1024773c, 0x10247768, 0
     0x101e3dc4, 0x101e3e54, 0x101e3ee4, 0x101e3f00, 0x101f189c, 0x101f1930, 0x101f1940,
     0x101f196c, 0x101f1dcc, 0x101f1df4, 0x101f1e2c, 0x101f21c0, 0x10289550, 0x10289570, 0x102895b0, 0x102895f0,
     # Table-driven background getter faults and adapter memory accesses.
-    0x100d4ea0, 0x100d53d8, 0x100d5084} | BACKGROUND_SELECTION_ACCESS_INSTRUCTIONS
+    0x100d4ea0, 0x100d53d8, 0x100d5084} | BACKGROUND_SELECTION_ACCESS_INSTRUCTIONS | MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS
 
 
 def observed_instructions(native=Path(__file__).resolve().parent.parent / "native", checks=True):

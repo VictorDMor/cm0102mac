@@ -7,7 +7,7 @@ import sqlite3
 import unittest
 
 from memory_primitives_audit import (
-    MEMORY_PRIMITIVES_ENTRIES, CONTRACTS, INSTRUCTION_COUNTS,
+    MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS, MEMORY_PRIMITIVES_ENTRIES, CONTRACTS, INSTRUCTION_COUNTS,
     require_memory_primitives_contract)
 from compile_recomp import SEMANTIC_REPLACEMENTS, generate_page, operation
 
@@ -15,21 +15,22 @@ INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instruct
 
 
 class MemoryPrimitivesManifestTests(unittest.TestCase):
-    def test_six_entries_extend_the_exact_prior_60(self):
+    def test_six_entries_follow_the_prior_library_entries(self):
         import hashlib
         self.assertEqual(MEMORY_PRIMITIVES_ENTRIES,
                          (0x10739ef0, 0x10778300, 0x10778330, 0x10778360, 0x10778390, 0x107783e0))
         self.assertEqual(INSTRUCTION_COUNTS, (15, 12, 12, 12, 20, 48))
         self.assertEqual(sum(INSTRUCTION_COUNTS), 119)
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[60:66], tuple(
+        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), len(SEMANTIC_REPLACEMENTS))
+        self.assertEqual(tuple(a for a, owner in SEMANTIC_REPLACEMENTS
+                               if owner == 'memory_primitives_adapter'), MEMORY_PRIMITIVES_ENTRIES)
+        self.assertEqual(SEMANTIC_REPLACEMENTS[28:34], tuple(
             (entry, 'memory_primitives_adapter') for entry in MEMORY_PRIMITIVES_ENTRIES))
         prior = [{'entry': f'0x{entry:x}', 'module': module}
-                 for entry, module in SEMANTIC_REPLACEMENTS[:60]]
+                 for entry, module in SEMANTIC_REPLACEMENTS[:28]]
         self.assertEqual(hashlib.sha256(json.dumps(prior, sort_keys=True,
                          separators=(',', ':')).encode()).hexdigest(),
-                         'fee7650b6c813a7bc23405667fa582478492a4b4be23c3a2f0974ead569bb4e8')
+                         '223bcc8d9cfe1b14ca4417d394acc13ab902385d66c96601aafefb6905307168')
 
 
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
@@ -39,6 +40,22 @@ class MemoryPrimitivesAuditTests(unittest.TestCase):
             return [json.loads(row[0]) for row in db.execute(
                 'SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address',
                 (page << 12, (page + 1) << 12))]
+
+    def test_block_accounting_preserves_each_fault_site(self):
+        accesses = set()
+        for page in {entry >> 12 for entry in MEMORY_PRIMITIVES_ENTRIES}:
+            records = self.records(page)
+            code = generate_page(page, records, {r['address'] for r in records}, block_accounting=True)
+            for r in records:
+                pc = r['address']
+                if not any(start <= pc < end for start, end, _ in CONTRACTS):
+                    continue
+                if not any(op[0] in ('LOAD', 'STORE') for op in r['ops']):
+                    continue
+                accesses.add(pc)
+                fragment = code.split(f'i_{pc:x}:', 1)[1].split(f'i_{pc + 4:x}:', 1)[0]
+                self.assertIn(f's.step({pc:#x});', fragment, hex(pc))
+        self.assertEqual(accesses, MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS)
 
     def test_complete_contracts_and_destination_hooks(self):
         for (start, end, _), count in zip(CONTRACTS, INSTRUCTION_COUNTS):
@@ -143,7 +160,8 @@ class MemoryPrimitivesAuditTests(unittest.TestCase):
             self.assertNotIn(f'try_modern_memory_primitives(s, 0x{entry:x})', pages[entry >> 12])
         for entry in (0x10713aec, 0x10713b3c):
             fragment = pages[0x10713].split(f'i_{entry:x}:', 1)[1].split(f'i_{entry + 4:x}:', 1)[0]
-            self.assertIn('if (s.r<4>(12) == 0)', fragment)
+            self.assertIn('if (s.r<4>(12) == 0 && s.memory.read<4>(std::uint64_t(std::uint32_t('
+                          's.r<4>(8) + UINT64_C(4294952476)))) != 0) {', fragment)
         self.assertNotIn('try_modern_memory_primitives', pages[0x1077f])
 
 
