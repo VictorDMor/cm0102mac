@@ -78,7 +78,8 @@ void check_nested_call() {
         bool stopped = false;
         try { run_until(*state, return_sentinel); }
         catch (const std::logic_error& error) {
-            if (mode != damage || !std::string_view(error.what()).starts_with("Event call returned on a different stack:")) throw;
+            if (mode != damage ||
+                std::string_view(error.what()) != "Native call returned on a different stack: 0x10201080") throw;
             stopped = true;
         }
         d.observer = nullptr;

@@ -1,5 +1,5 @@
 #include "condition.hpp"
-#include "draw.hpp"
+#include "random/draw.hpp"
 #include "tendencies.hpp"
 #include <array>
 #include <iostream>
@@ -15,6 +15,7 @@ void require(bool ok, const char* what) {
 }
 
 void draws() {
+    namespace draw = cm::engine::random;
     constexpr std::array sums{0u, 1u, 65534u, 65535u, 65536u, 131070u, 0x7fffffffu, 0x80000000u, 0xffffffffu};
     for (int limit = -65535; limit <= 65535; ++limit) {
         require(!draw::scaled(limit), "small draw bound");

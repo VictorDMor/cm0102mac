@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace cm::engine::match::draw {
+namespace cm::engine::random {
 
 constexpr bool scaled(std::int32_t limit) { return limit > 65535 || limit < -65535; }
 
@@ -33,4 +33,4 @@ constexpr bool scaled(std::int32_t limit) { return limit > 65535 || limit < -655
     return std::min(result, std::int32_t(std::uint32_t(limit) - 1));
 }
 
-}  // namespace cm::engine::match::draw
+}  // namespace cm::engine::random

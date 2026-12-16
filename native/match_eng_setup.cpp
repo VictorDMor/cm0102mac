@@ -42,7 +42,7 @@ std::uint32_t side_player(Cpu& c, std::uint32_t match, std::uint32_t side) {
 }
 
 namespace {
-namespace draws = engine::match::draw;
+namespace draws = engine::random;
 
 template<bool setup = false>
 std::uint32_t sample(Cpu& c, const MatchDrawPool& pool, std::int32_t limit) {

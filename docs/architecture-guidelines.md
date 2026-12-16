@@ -121,7 +121,7 @@ at their original precision. A borrowed range of player attributes ends before
 the next draw. A read observer or a partial record requires individual loads.
 
 The match draw and the side calculation use the same [pool](../native/compat/match/draw.hpp)
-and [signed arithmetic](../native/engine/match/draw.hpp). A zero bound leaves
+and [signed arithmetic](../native/engine/random/draw.hpp). A zero bound leaves
 the cursor alone. A bound of minus one consumes a sample and returns zero.
 Large bounds can consume a second sample after the tenfold product wraps.
 The [work cost](../native/engine/match/condition.hpp) also has two callers,

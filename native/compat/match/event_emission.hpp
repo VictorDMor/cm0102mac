@@ -1,7 +1,7 @@
 #pragma once
 #include "event_call.hpp"
 #include "event_queue.hpp"
-#include "engine/match/draw.hpp"
+#include "engine/random/draw.hpp"
 #include "guest_fpu.hpp"
 
 namespace cm::aot::match_event::native::detail {
@@ -154,7 +154,7 @@ class Emitter {
     // A description's first sample stages the signed conversions in this
     // caller's frame. Only the correction belongs to the jitter routine.
     std::int32_t scaled(std::int32_t limit) {
-        namespace draw = engine::match::draw;
+        namespace draw = engine::random;
         guest::Fpu fp(c);
         c.compare(0, limit, limit > 65535 ? 65535 : -65535);
         c.set(4, 0x43300000);
@@ -200,11 +200,11 @@ class Emitter {
         c.set(18, std::uint32_t(limit));
         if (limit) {
             advance_pool();
-            if (engine::match::draw::scaled(limit)) c.set(17, std::uint32_t(scaled(limit)));
+            if (engine::random::scaled(limit)) c.set(17, std::uint32_t(scaled(limit)));
             else {
                 const auto cursor = c.u32(c.r(22));
                 const auto salt = c.u32(c.r(21));
-                c.set(17, std::uint32_t(engine::match::draw::bounded(c.u16(cursor) + salt, limit)));
+                c.set(17, std::uint32_t(engine::random::bounded(c.u16(cursor) + salt, limit)));
             }
         }
         c.set(7, 0);

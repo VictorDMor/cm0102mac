@@ -65,7 +65,7 @@ struct Tendencies {
             }
             fp.reload();
         });
-        return engine::match::draw::bounded(sum, limit);
+        return engine::random::bounded(sum, limit);
     }
     // 0x10239590: the work of the turn wears the player's condition (+0x50), not below the pool's floor.
     void consume_work(double work) {

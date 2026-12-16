@@ -1,6 +1,6 @@
 #pragma once
 #include "event_call.hpp"
-#include "engine/match/draw.hpp"
+#include "engine/random/draw.hpp"
 #include "engine/match/transitions.hpp"
 #include <optional>
 
@@ -169,7 +169,7 @@ public:
         c.set(0, c.u32(c.r(28)));
         const auto sum = c.u16(c.r(3)) + c.r(0);
         c.set(3, sum);
-        const auto value = engine::match::draw::bounded(sum, limit);
+        const auto value = engine::random::bounded(sum, limit);
         c.set(0, std::uint32_t(value));
         c.set(26, c.r(0));
         c.compare(0, value, 0);

@@ -359,7 +359,8 @@ add_executable(cm-aot-probe probe_main.cpp)
 target_link_libraries(cm-aot-probe PRIVATE cm_probe_host)
 add_executable(cm-season-reference-checks season_reference_checks.cpp)
 add_executable(cm-rng-core-checks rng_core_checks.cpp)
-target_link_libraries(cm-rng-core-checks PRIVATE cm_aot)
+# The controlled clock fixture writes its own compressed import transcript.
+target_link_libraries(cm-rng-core-checks PRIVATE cm_aot z)
 target_compile_options(cm-rng-core-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 target_link_libraries(cm-season-reference-checks PRIVATE cm_aot)
 target_compile_options(cm-season-reference-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -837,6 +838,10 @@ target_compile_options(cm-library-route-checks PRIVATE -Wall -Wextra -Werror -Wp
 add_test(NAME generated_library_routes
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/check_library_routes.py"
                  "${CM_GENERATED_DIR}" $<TARGET_FILE:cm-library-route-checks>)
+add_executable(cm-pooled-draw-checks "../Tests/compat/pooled_draw.cpp")
+target_link_libraries(cm-pooled-draw-checks PRIVATE cm_aot)
+target_compile_options(cm-pooled-draw-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+add_test(NAME pooled_draw_equivalence COMMAND cm-pooled-draw-checks)
 # The zero-divisor proof accepts only quotients that cannot reach the game.
 add_test(NAME generated_quotient_proof
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_quotient_audit.py")
