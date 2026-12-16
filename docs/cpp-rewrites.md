@@ -3837,11 +3837,21 @@ Block files: `native/font_engine_*.cpp` (`util`: the fixed-point helpers; `strea
 - **Fixed-point helpers are exact transcriptions**: 16.16 multiply/divide from 16-bit halves of the magnitudes (INT_MIN keeps its sign
   through `neg`; `srawi` then mask is a logical shift; a divisor shifted in the divide loop shifts as signed). They are in
   `font_engine_util.cpp` with the registers they leave (callers' indirect calls can read r4-r8): `Leftovers`.
-- **The checker's UI state needs r2**: a UI snapshot (`.local/benchmarks/ui/save-info`) is taken at an import boundary and has r2 = 0
-  in its register file; the cases set the game's TOC (0x108bba90) as any call has it.
+- The four text checkers use the save-info UI state or, if absent, the start-screen state. The cases set the game's TOC
+  (r2 = 0x108bba90) at the import boundary. Read the style as a halfword at record +0x18 and the size as a byte at +0x1a.
+  A word read here takes padding or the start of the next field into account.
+- `--production` prepares one input per selected entry before setting the instruction budget to zero. An owner must return
+  or save the return address before a generated dependency stops. The original control must stop before the first store.
+  With `--only`, the stack log includes generated callees of the selected C++ routine, including same-page calls.
+- Only a pair of normal returns with identical observable results can witness `--corrupt`. The checker then repeats the
+  comparison with one bit of r31 changed and requires that exact diagnostic. Exits, transfers, ends of recordings and
+  equal faults have separate counts. Read sampling and call tracing must reach that same stop and deliver complete
+  records. A timeout, truncated trace or exhausted instruction budget fails the run. The contour tests vary
+  counts, endpoints and links together. The analysis test restores a missing glyph after two empty sampling windows
+  and checks the order of all 170 attempts, including the zero-step retries.
 - **End to end** (`cm-font-engine-checks --world .../ui/save-info/initial.snapshot --end-to-end`, about a minute; `CM_FONT_ENGINE_EXHAUSTIVE=1`
   every style 0..0x1f and every size 6..72, minutes a file, `CM_FONT_ENGINE_E2E_FONT=n` one file): the game's own font code (FONT.CPP,
-  generated in both runs) drives the engine over each font file of the snapshot with a fresh font record, renders every character
+  using the same driver in both runs) drives the engine over each font file of the snapshot with a fresh font record, renders every character
   0x20..0xff at each style and size through its glyph cache and every cmap code through the engine's character entry, logs each
   glyph's metrics and bitmap hash into guest memory, and the dirty pages (the engine's heap, the caches, the log) and the allocator
   tables are compared between a run with every hook declining and the production routing. Three font files ship (small.t2k and
@@ -3852,7 +3862,10 @@ Block files: `native/font_engine_*.cpp` (`util`: the fixed-point helpers; `strea
   of the generated longjmp at the routine's sp); the generated longjmp owner throws `GuestContextTransfer` to the dispatch scope of the generated API entry's setjmp, and
   `guest::Frame` runs no epilogue on the way. The checks answer the longjmp (stamp, arguments, following code compared) and an end-to-end **error sweep**
   (`CM_FONT_ENGINE_E2E_FAULTS=oom:1-185,header:1-185,...`) injects allocator failures and corrupted blocks at every allocation of a short run so the
-  real transfers through the generated entries run on both sides. `font_engine_stack_exact.inc` lists the entries whose dead stack is compared byte for byte
+  real transfers through the generated entries run on both sides. Each requested fault kind needs a paired edit and matching
+  transfer codes. The stream API also has to recover and return the intended error for that kind. A driver exit or a fault
+  alone cannot establish recovery. Each returning hinted run needs a successful glyph call, even when a command omits the bitmap.
+  `font_engine_stack_exact.inc` lists the entries whose dead stack is compared byte for byte
   (`routine_check_dead_stack_exact`, off elsewhere). The stack contract itself is the checker's **leaver check**: at every entry
   into one of the five leavers (original run and C++ run, through the dispatcher or by a direct call) it records the stack pointer relative to the checked
   entry's, the link register and the registers the leaver's prologue saves, and compares the two sequences in order. `font_engine_stack_exact.inc` is only an extra,
@@ -3935,6 +3948,10 @@ private copy of the shared library found 102 changes (the 16 not found are equiv
 - Four routines are stack leavers (0x1074f800 the text drawer, 0x107500f0 the string width, 0x10750320 the style selector, 0x10750580
   the glyph cache): they build the original's frames, and `font_cpp_stack_exact.inc` lists the entries whose dead stack is compared.
   The drawer holds r14-r20 as the original does at its calls: the engine's setjmp saves them into game memory.
+- `compat/fonts/glyph_list.hpp` keeps the guest array authoritative. It skips only a mapped prefix of definite misses,
+  keeping the last record for eviction. Promotion can move a single span of up to 255 pointers. Observed accesses,
+  partial mappings and overlap with the pointer cell keep the original loads and backwards stores. The glyph-list
+  test compares all hit positions and a full miss with and without access probes, including the drawing boundary.
 - The drawer's ninth argument (caller sp + 0x38) is a callback descriptor: 0 or 0x108bdaac (code 0x1076ca20, which reads r3 only).
 - The module calls the engine with `c.call`, not through `font_engine.hpp`: the checker's original side runs the engine generated,
   and the typed engine leaves r4-r8 differently (dead by the engine's contract), which a comparison of r3-r10 in full sees.

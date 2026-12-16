@@ -110,10 +110,12 @@ bool font_cpp_dispatch_probe(State& s) {
 // entry, through the dispatcher or from the same page, and for a call from another page twice: the checker de-duplicates).
 void (*font_cpp_leaver_probe)(State&, std::uint32_t) = nullptr;
 bool try_modern_font_cpp(State& s, std::uint32_t entry) {
-    if (font_cpp_leaver_probe && font_cpp_declining) [[unlikely]] font_cpp_leaver_probe(s, entry);
-    // A check run with --only runs the other routines' originals, so each
-    // routine is checked at every call from the original's own callers.
-    if (font_cpp_declining || !selected(entry) || (routine_checker && !routine_checker->wants(entry))) return false;
+    // A filtered rewrite can dispatch unselected callees to generated
+    // code. Observe the actual path, including calls made on the same page.
+    if (font_cpp_declining || !selected(entry) || (routine_checker && !routine_checker->wants(entry))) {
+        if (font_cpp_leaver_probe) font_cpp_leaver_probe(s, entry);
+        return false;
+    }
     const auto* routine = listed(entry);
     // A draft outside a checker, or an entry not written yet: the generated body runs.
     if (!routine || (!routine_checker && !routine->production)) return false;

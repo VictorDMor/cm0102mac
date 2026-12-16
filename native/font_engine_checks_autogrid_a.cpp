@@ -402,6 +402,9 @@ FONT_ENGINE_CASES("autogrid_a") {
         registers.push_back(r9);
         registers.push_back(r10);
         cases.push_back({.entry = entry, .registers = std::move(registers), .memory = std::move(memory), .label = "autogrid_a: " + label, .answers = {{reporter, 0}}});
+        if (entry == extrema_entry || entry == inflections || entry == classify || entry == link_entry)
+            cases.back().fixed_ranges = {{obj_at + f_contours, obj_at + f_contours + 2},
+                                         {at_region(starts_r), at_region(on_r)}, {at_region(next_r), at_region(extrema_r)}};
         return cases.back();
     };
     const auto join = [](std::vector<Write> a, const std::vector<Write>& b) { a.insert(a.end(), b.begin(), b.end()); return a; };
@@ -650,8 +653,7 @@ FONT_ENGINE_CASES("autogrid_a") {
     }
     std::printf("autogrid_a: %zu real and synthetic fixtures, %zu cases\n", fixtures.size(), cases.size() - first_case);
     // The cases that reach the rare sites go first (the call trace pairs the first 32 of an entry, and the first 32 seed its mutated runs): the poked cases
-    // of the routines whose mutated runs cannot loop; the walkers (the extrema, the inflections, the classification, the links: a mutated next table keeps them
-    // going until the alarm) start with the glyphs' own states.
+    // first, except that the contour walkers start with the glyphs' own states.
     const auto priority = [](const Case& item) {
         const bool walker = item.entry == extrema_entry || item.entry == inflections || item.entry == classify || item.entry == link_entry;
         if (item.label.find("boundary") != std::string::npos || item.label.find("second height") != std::string::npos || item.label.find("sixteenth") != std::string::npos) return 0;

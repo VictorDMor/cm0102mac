@@ -100,7 +100,7 @@ struct DirtyPages final : MemoryObserver {
 
 // ended: the session capture ends inside the call (SeasonReplayComplete);
 // both runs then stop at the same import, and their states there compare.
-enum class Outcome : std::uint8_t { returned, transfer, exit, fault, ended };
+using Outcome = RoutinePair::End;
 struct Report {
     Outcome outcome = Outcome::fault;
     std::string message;
@@ -575,8 +575,8 @@ bool routine_check_record_ended = false;
 int routine_check_ended_sides = 0;
 int routine_check_ended_status[2] = {0, 0};
 std::string routine_check_stop_message[2];
-std::vector<std::string> compare_routine_call(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
-                                              unsigned results, bool corrupt, bool strict_volatile) {
+static RoutinePair run_pair(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
+                            unsigned results, bool corrupt, bool strict_volatile, bool probe_return) {
     const auto stack = std::uint32_t(s.r<4>(4));
     // Run the other side after an alarm. Only two alarms are a common timeout.
     // Four families with custom retry policies also handle a single alarm.
@@ -604,7 +604,27 @@ std::vector<std::string> compare_routine_call(State& s, std::uint32_t entry, Rou
         const auto who = routine_check_ended_sides == 1 ? "original" : "rewrite";
         throw std::runtime_error(std::string("Only the ") + who + " timed out at " + hex_address(entry));
     }
-    return compare_reports(s, expected, actual, results, stack, strict_volatile);
+    RoutinePair pair{expected.outcome, actual.outcome, compare_reports(s, expected, actual, results, stack, strict_volatile)};
+    if (probe_return && pair.returned() && pair.differences.empty()) {
+        // Use a preserved register even for void routines and for a run
+        // without writes. Keep the unmodified comparison as the baseline.
+        constexpr unsigned offset = 31 * 4;
+        const auto before = read_be<4>(actual.registers.data() + offset);
+        actual.registers[offset + 3] ^= 1;
+        const auto probe = compare_reports(s, expected, actual, results, stack, strict_volatile);
+        pair.corruption_detected = probe.size() == 1 && probe.front() == "r31 " + hex(before) + " vs " + hex(before ^ 1);
+    }
+    return pair;
+}
+
+std::vector<std::string> compare_routine_call(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
+                                              unsigned results, bool corrupt, bool strict_volatile) {
+    return run_pair(s, entry, original, rewrite, results, corrupt, strict_volatile, false).differences;
+}
+
+RoutinePair compare_routine_pair(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
+                                 unsigned results, bool probe_return, bool strict_volatile) {
+    return run_pair(s, entry, original, rewrite, results, false, strict_volatile, probe_return);
 }
 
 namespace {

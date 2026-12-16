@@ -179,6 +179,9 @@ FONT_ENGINE_CASES("fnt_a") {
         registers.insert(registers.begin(), {3, w.context});
         registers.insert(registers.begin(), {2, game_toc});  // a snapshot taken at an import boundary has r2 = 0
         cases.push_back({.entry = entry, .registers = std::move(registers), .memory = std::move(w.memory), .label = "fnt_a: " + label});
+        // IUP advances through zp2 from a contour start to its inclusive
+        // end, wrapping there. Vary the layouts together in iup_world.
+        if (entry == 0x10757790) cases.back().fixed_ranges = {{w.zone_at(1) + 0x1c, w.zone_at(1) + 0x1e}, {w.array(1, 7), w.array(1, 9)}};
         return cases.back();
     };
     const auto bare = [&](std::uint32_t entry, Registers registers, const std::string& label) -> Case& {
@@ -320,7 +323,8 @@ FONT_ENGINE_CASES("fnt_a") {
                 for (unsigned p2 = 0; p2 < 10; ++p2) {
                     if (p1 == p2 && p1 > 1) continue;
                     auto w = line_world(opcode, p1, p2, p1 % 2 == 0 && p2 % 3 == 0);
-                    add(entry, w, {}, "line vector " + hex(entry) + " opcode " + hex(opcode) + " points " + std::to_string(p1) + "," + std::to_string(p2));
+                    auto& item = add(entry, w, {}, "line vector " + hex(entry) + " opcode " + hex(opcode) + " points " + std::to_string(p1) + "," + std::to_string(p2));
+                    item.route_input = !odd && p1 == 0 && p2 == 1;
                 }
             for (unsigned n = 0; n < 6; ++n) {
                 auto w = line_world(opcode, 10 + n, 10 + (n * 3 + 1) % 6, n % 2);

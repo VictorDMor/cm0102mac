@@ -109,7 +109,8 @@ FONT_ENGINE_CASES("truetype_glyph") {
                 memory.push_back(w16(fake_head + 0x16, upem));
                 cases.push_back({.entry = units_per_em, .registers = {{3, sfnt_at}, toc}, .memory = memory, .label = "units " + hex(upem) + (has_head ? "" : " no head")});
             }
-        cases.push_back({.entry = units_per_em, .registers = {{3, 0}, toc}, .answers = {{reporter, 0}}, .label = "units null font (assertion answered)"});
+        cases.push_back({.entry = units_per_em, .registers = {{3, 0}, toc},
+                         .label = "units null font (assertion answered)", .answers = {{reporter, 0}}});
         for (const auto& [first, second] : {std::pair{1u, 2u}, {2u, 1u}, {5u, 5u}, {0xffffu, 0u}, {0x7fffu, 0x8000u}, {0x8000u, 0x7fffu}, {0u, 0u}, {0x100u, 0xffu}}) {
             std::vector<Write> memory;
             copy_sfnt(memory, scenario, font);
@@ -122,16 +123,17 @@ FONT_ENGINE_CASES("truetype_glyph") {
             std::vector<Write> memory;
             copy_sfnt(memory, scenario, font);
             memory.push_back(w32(sfnt_at + 0x10, 0));
-            cases.push_back({.entry = max_points, .registers = {{3, sfnt_at}, toc}, .memory = memory, .answers = {{reporter, 0}},
-                             .label = "max points no maxp (assertion answered)"});
-            cases.push_back({.entry = max_points, .registers = {{3, 0}, toc}, .answers = {{reporter, 0}}, .label = "max points null font (assertion answered)"});
+            cases.push_back({.entry = max_points, .registers = {{3, sfnt_at}, toc}, .memory = memory,
+                             .label = "max points no maxp (assertion answered)", .answers = {{reporter, 0}}});
+            cases.push_back({.entry = max_points, .registers = {{3, 0}, toc},
+                             .label = "max points null font (assertion answered)", .answers = {{reporter, 0}}});
         }
     }
     // ---- the allocator's error site ----------------------------------------------------------------------------------------------
     for (const auto& font : fonts)
         for (const std::uint32_t code : {0x2718u, 0x2719u, 0x271bu, 0u, 1u, 0xffffffffu})
-            cases.push_back({.entry = raise_error, .registers = {{3, font.mem}, {4, code}, toc}, .answers = {{longjmp_entry, 0}},
-                             .label = "raise " + hex(code) + " (longjmp answered)"});
+            cases.push_back({.entry = raise_error, .registers = {{3, font.mem}, {4, code}, toc},
+                             .label = "raise " + hex(code) + " (longjmp answered)", .answers = {{longjmp_entry, 0}}});
     // ---- the character's glyph and the digits -----------------------------------------------------------------------------------
     for (const auto& font : fonts) {
         std::vector<std::uint32_t> codes;
@@ -166,8 +168,8 @@ FONT_ENGINE_CASES("truetype_glyph") {
             copy_sfnt(memory, scenario, font);
             memory.push_back(w32(sfnt_at + 0x28, 0));
             for (const bool answered : {true, false}) {
-                Case item{.entry = is_digit, .registers = {{3, sfnt_at}, {4, 0x30}, toc}, .memory = memory, .answers = {{make_cmap, 0}},
-                          .label = std::string("digit no cmap (assertion) ") + (answered ? "answered" : "real reporter")};
+                Case item{.entry = is_digit, .registers = {{3, sfnt_at}, {4, 0x30}, toc}, .memory = memory,
+                          .label = std::string("digit no cmap (assertion) ") + (answered ? "answered" : "real reporter"), .answers = {{make_cmap, 0}}};
                 if (answered) item.answers.push_back({reporter, 0});
                 cases.push_back(item);
             }
@@ -482,8 +484,8 @@ FONT_ENGINE_CASES("truetype_glyph") {
         cases.push_back({.entry = delete_sfnt, .registers = {{3, font.sfnt}, {4, 0}, toc}, .label = "delete sfnt no error pointer font " + hex(font.sfnt)});
         cases.push_back({.entry = delete_sfnt, .registers = {{3, font.sfnt}, {4, error_at}, toc}, .memory = {w32(error_at, 0x55555555)},
                          .label = "delete sfnt with error pointer font " + hex(font.sfnt)});
-        cases.push_back({.entry = delete_sfnt, .registers = {{3, font.sfnt}, {4, error_at}, toc}, .answers = {{setjmp_entry, 0x271f}},
-                         .label = "delete sfnt setjmp answered with an error code font " + hex(font.sfnt)});
+        cases.push_back({.entry = delete_sfnt, .registers = {{3, font.sfnt}, {4, error_at}, toc},
+                         .label = "delete sfnt setjmp answered with an error code font " + hex(font.sfnt), .answers = {{setjmp_entry, 0x271f}}});
         // An sfnt that holds every optional table (a collection header, vhea, vmtx) over records of the case's own, its releases answered: the
         // arguments of each release are compared, nothing is freed.
         {
@@ -494,12 +496,12 @@ FONT_ENGINE_CASES("truetype_glyph") {
             full.push_back(w32(sfnt_at + 0x24, fake_loca));
             for (const auto record : {fake_record, fake_vhea, fake_loca})
                 for (std::uint32_t at = 0; at < 0x20; at += 4) full.push_back(w32(record + at, 0x60060000 + record % 0x1000 + at));
-            cases.push_back({.entry = delete_sfnt, .registers = {{3, sfnt_at}, {4, 0}, toc}, .memory = full, .answers = {{0x10767bb0, 0}},
-                             .label = "delete sfnt with ttc vhea vmtx font " + hex(font.sfnt)});
+            cases.push_back({.entry = delete_sfnt, .registers = {{3, sfnt_at}, {4, 0}, toc}, .memory = full,
+                             .label = "delete sfnt with ttc vhea vmtx font " + hex(font.sfnt), .answers = {{0x10767bb0, 0}}});
             auto again = full;
             rewind(again, font);
-            cases.push_back({.entry = read_sfnt, .registers = {{3, sfnt_at}, {4, font.stream}, {5, 0}, toc}, .memory = again, .answers = {{0x10767bb0, 0}},
-                             .label = "read sfnt again with ttc vhea vmtx (releases answered) font " + hex(font.sfnt)});
+            cases.push_back({.entry = read_sfnt, .registers = {{3, sfnt_at}, {4, font.stream}, {5, 0}, toc}, .memory = again,
+                             .label = "read sfnt again with ttc vhea vmtx (releases answered) font " + hex(font.sfnt), .answers = {{0x10767bb0, 0}}});
         }
         // The sfnt without its optional tables, and with kern, in a copy.
         std::vector<Write> bare;

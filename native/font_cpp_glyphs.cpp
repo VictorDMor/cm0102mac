@@ -23,6 +23,7 @@
 // the machine's registers before each call and read back after it (a callee leaves r4-r10 as it leaves them, and the original's later
 // reads of them, and the registers compared at return, are those).
 #include "font_cpp_detail.hpp"
+#include "compat/fonts/glyph_list.hpp"
 #include "native_drawing.hpp"
 #include <array>
 
@@ -73,6 +74,11 @@ void report(Cpu& c, Regs& g, std::uint32_t pool, std::uint32_t text, std::uint32
 // The loop that moves the cache's first `count` entries up by one place, from the back (0x1075061c / 0x107506f8): r3 the byte offset of the
 // last source, r4 of the destination, r6 the count (tested as a halfword).
 void shift_entries(Cpu& c, Regs& g) {
+    if (auto list = GlyphList(c.s.memory, g[30]).shift_right(g[6])) {
+        g[5] = *list;
+        g[3] = g[4] = g[6] = 0;
+        return;
+    }
     while (s32(half(g[6])) > 0) {
         g[5] = c.u32(g[30] + font_record::cache);
         const auto source = g[3] - 4;
@@ -98,8 +104,8 @@ std::uint32_t glyph_record(Cpu& c, std::uint32_t slot, std::uint32_t style, std:
     g[6] = g[28] & 0xff;
     g[5] = g[27] & 0xff;
     g[4] = g[26] & 0x1f;
-    g[9] = 0;
-    g[7] = 0;
+    g[9] = GlyphList(c.s.memory, g[30]).first_candidate(g[4], g[5], g[6]);
+    g[7] = g[9] * 4;
     const auto finish = [&](std::uint32_t record) {
         for (unsigned n = 3; n <= 10; ++n) c.set(n, g[n]);
         frame.leave();

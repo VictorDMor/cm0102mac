@@ -101,6 +101,19 @@ std::uint64_t synthetic_calls_made();
 // differ.
 std::vector<std::string> compare_routine_call(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
                                               unsigned results, bool corrupt = false, bool strict_volatile = false);
+// A clean comparison need not be a return. Fixture suites that require
+// return coverage also need to distinguish transfers, exits and end of tape.
+struct RoutinePair {
+    enum class End : std::uint8_t { returned, transfer, exit, fault, ended };
+    End original, rewrite;
+    std::vector<std::string> differences;
+    bool corruption_detected = false;
+    bool returned() const { return original == End::returned && rewrite == End::returned; }
+};
+// With probe_return, check a known change to the reported r31 after two
+// equal returns. A real difference or a stop can never satisfy the probe.
+RoutinePair compare_routine_pair(State& s, std::uint32_t entry, RoutineRunner original, RoutineRunner rewrite,
+                                 unsigned results, bool probe_return = false, bool strict_volatile = false);
 // Only SIGALRM sets a bit in routine_check_ended_sides (original 1, rewrite 2)
 // and records its raw wait status. By default only paired alarms use the
 // "Routine check child ended" prefix. Opt in to handle one-sided alarms too.

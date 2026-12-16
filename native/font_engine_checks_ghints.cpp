@@ -22,6 +22,39 @@ constexpr std::uint32_t area = scratch_base + 0x90000, glyph_at = area, starts_a
 constexpr std::pair<unsigned, std::uint32_t> toc{2, game_toc};
 
 struct Font { std::uint32_t t2k, mem, sfnt; };
+// Keep the directory count, glyph offsets and encoded contours together
+// in the analysis tests. A torn endpoint can leave the gridder following
+// a broken ring. The TrueType reader cases vary the encoding separately.
+struct OutlineTables {
+    std::uint32_t directory_count;
+    Case::Range entry, locations, glyphs;
+};
+std::optional<OutlineTables> outline_tables(const Scenario& sc, const Font& font) {
+    const auto dir = sc.r32(font.sfnt), loca = sc.r32(font.sfnt + 0x14), stream = sc.r32(font.sfnt + 0x54);
+    if (!dir || !loca || !stream) return {};
+    const auto offsets = sc.r32(loca + 4), count = sc.r32(loca + 8);
+    for (unsigned i = 0; i < sc.u16(dir + 8); ++i) {
+        const auto table = sc.r32(sc.r32(dir + 0x10) + 4 * i);
+        if (sc.r32(table + 4) != 0x676c7966) continue;  // glyf
+        const auto data = sc.r32(stream) + sc.r32(table + 0xc);
+        return OutlineTables{dir + 8, {table + 4, table + 0x14}, {offsets, offsets + 4 * count}, {data, data + sc.r32(table + 0x10)}};
+    }
+    return {};
+}
+// A small symbol font can have four empty glyphs followed by one real
+// outline. With a limit below 32, losing that single outline leaves
+// the caller retrying the same five indices (a zero block step).
+std::optional<std::uint32_t> fifth_outline(const Scenario& sc, const Font& font) {
+    const auto tables = outline_tables(sc, font);
+    if (!tables || tables->locations.past - tables->locations.first < 24) return {};
+    const auto offsets = tables->locations.first, start = sc.r32(offsets);
+    for (unsigned i = 1; i < 5; ++i) if (sc.r32(offsets + 4 * i) != start) return {};
+    const auto end = sc.r32(offsets + 20);
+    if (end <= start || end - start < 2 || end > tables->glyphs.past - tables->glyphs.first) return {};
+    const auto contours = tables->glyphs.first + start;
+    if (!sc.u16(contours) || sc.u16(contours) >= 256) return {};
+    return contours;
+}
 std::vector<Font> fonts_of(const Scenario& scenario) {
     std::vector<Font> found;
     for (const auto& [low, size] : scenario.s.memory.mapped_ranges()) {
@@ -173,6 +206,9 @@ FONT_ENGINE_CASES("ghints") {
         auto& item = add(analyse, {{3, font.sfnt}, {4, 0}, {5, buffer_at}, {6, mode}, r7, r8, r9, r10, {21, 0x21212121}, {25, 0x25252525}, {28, 0x28282828}, {29, 0x29292929}, {31, 0x31313131}},
                          std::move(memory), label);
         item.answers = std::move(answers);
+        if (const auto tables = outline_tables(scenario, font))
+            item.fixed_ranges = {{tables->directory_count, tables->directory_count + 2}, tables->entry,
+                                 tables->locations, tables->glyphs, {font.sfnt + 0x64, font.sfnt + 0x68}};
         item.prepare = [font, extra = std::move(extra)](State& s) {
             guest::Cpu c(s);
             const auto saved = s.registers;
@@ -295,6 +331,30 @@ FONT_ENGINE_CASES("ghints") {
                 answered(0, true, 1, true, 1, {a}, {b}, 0, 400, "medians " + std::to_string(a) + " and " + std::to_string(b));
         answered(0, true, 1, true, 1, {0x7fff}, {-0x8000}, 0, 400, "medians at the extremes");
         answered(0, true, 1, true, 1, {-0x8000}, {0x7fff}, 0, 400, "medians at the extremes, reversed");
+    }
+    // The caller at 0x1075b750 retries two empty windows. Restore the
+    // missing outline on the third pass, then check all 32 real samples.
+    for (const auto& font : fonts) if (const auto outline = fifth_outline(scenario, font)) {
+        constexpr auto visits = cell_at + 4;
+        const auto retry = [&](const std::string& label, auto change) {
+            auto memory = limit_of(font, 5);
+            memory.push_back(w32(visits, 0));
+            auto& item = prepared(font, 1, std::move(memory), "analysis repeated empty window " + label);
+            item.observe_entry = 0x107664a0;
+            item.on_entry = [change](State& s) {
+                guest::Cpu c(s);
+                if (c.lr() != 0x1075b750) return;
+                const auto n = c.u32(visits);
+                if (n >= 170 || c.r(4) != n % 5) throw std::runtime_error("Unexpected glyph sample order");
+                if (n == 0 || n == 10) change(c, n == 0);
+                c.put32(visits, n + 1);
+            };
+            item.verify = [](State& s) { return guest::Cpu(s).u32(visits) == 170; };
+        };
+        const auto count = scenario.r32(font.sfnt) + 8, limit = font.sfnt + 0x64;
+        retry("contours", [at = *outline](guest::Cpu& c, bool hide) { c.put8(at, hide ? 0xff : 0); });
+        retry("directory", [count, old = scenario.u16(count)](guest::Cpu& c, bool hide) { c.put16(count, hide ? 0x8000 : old); });
+        retry("glyph limit", [limit, old = scenario.r32(limit)](guest::Cpu& c, bool hide) { c.put32(limit, hide ? 0 : old); });
     }
     // The shapes of the stack the original leaves: registers the caller holds.
     if (!fonts.empty())

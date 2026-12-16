@@ -65,6 +65,19 @@ struct Case {
     std::function<void(State&)> prepare = nullptr;
     // Start with FPSCR cleared (the snapshot's has the sticky inexact bit set, which hides a missing inexact result).
     bool clear_fpscr = false;
+    // Ranges varied together in the directed cases (e.g. contour counts,
+    // endpoints and links). Do not mutate one field independently.
+    struct Range { std::uint32_t first, past; };
+    std::vector<Range> fixed_ranges;
+    // Signed lower bound for a terminating shift loop. Offset of the word
+    // in the object passed in r3, known only after the case's preparation.
+    std::optional<std::uint32_t> nonnegative_limit;
+    std::uint64_t instruction_budget = 4'000'000'000ULL;
+    bool route_input = false;  // prefer this input if the first case deliberately faults
+    // Observe a real entry, including a direct native call that bypasses
+    // the dispatch probe. Each child starts with a fresh callback.
+    std::uint32_t observe_entry = 0;
+    std::function<void(State&)> on_entry = nullptr;
 };
 struct Scenario {
     State& s;

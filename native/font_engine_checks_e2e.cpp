@@ -1,6 +1,6 @@
 // The font engine, end to end: the original engine against the build with the C++ entries, on what the game asks of it.
 //
-// The game's own font code (FONT.CPP, generated in both runs) drives the engine: for each font file a UI state holds (the
+// The game's own font code (FONT.CPP, the same driver in both runs) drives the engine: for each font file a UI state holds (the
 // snapshot's font records, found by the engine's stamps) a fresh record is built as FONT.CPP builds one (the memory object
 // 0x10767460, the stream over a copy of the file 0x107631c0), then for each (style flags, size) the font code's own selector
 // 0x10750320 creates the scaler, 0x10750580 renders and caches every character 0x20..0xff, and the engine's character
@@ -17,6 +17,8 @@
 // character entry 0x10760e30 with its command on each character code the font maps. The commands reach the hinter through prepare_hinting
 // 0x1075eb10: a grid bit (cmd & 0x281) makes the glyph go through the autogridder 0x107552b0; hint = 1 prepares it at the transformation.
 #include "font_engine_checks.hpp"
+#include "support/font_settings.hpp"
+#include "support/routine_outcomes.hpp"
 #include "allocator_adapter.hpp"
 #include "application_exit.hpp"
 #include "font_engine_adapter.hpp"
@@ -26,6 +28,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -46,7 +50,7 @@ constexpr std::uint32_t log_base = 0x62000000, log_size = 0x10000000, work = scr
 
 struct Font {
     std::uint32_t record = 0, data = 0, size = 0;
-    std::set<std::pair<unsigned, unsigned>> used;  // (flags, size) of the glyphs its cache holds, and its current setting
+    checks::fonts::Settings used;
 };
 
 std::uint32_t word(State& s, std::uint32_t at) { return std::uint32_t(s.memory.read<4>(at)); }
@@ -68,14 +72,8 @@ std::vector<Font> find_fonts(State& s) {
             if (!scalers.count(value) || at < low + 0x14) continue;
             const auto record = std::uint32_t(at) - 0x14;
             if (s.memory.read<1>(record) != 1 || word(s, record + 8) != word(s, value + 4) || word(s, record + 0x10) != word(s, value + 0x144)) continue;
-            Font font{record, word(s, record + 4), word(s, word(s, record + 0xc) + 8), {}};
-            font.used.insert({unsigned(word(s, record + 0x18)) & 0xffff, word(s, record + 0x1a) & 0xff});
-            const auto cache = word(s, record + 0x1c), count = word(s, record + 0x20);
-            for (std::uint32_t n = 0; n < count && n < 256; ++n) {
-                const auto glyph = word(s, cache + n * 4);
-                font.used.insert({unsigned(s.memory.read<2>(glyph + 0x1c)), unsigned(s.memory.read<1>(glyph + 0x1e))});
-            }
-            fonts.push_back(font);
+            fonts.push_back({record, word(s, record + 4), word(s, word(s, record + 0xc) + 8),
+                             checks::fonts::settings(s.memory, record)});
         }
     }
     return fonts;
@@ -120,11 +118,21 @@ struct Plan {
 // in a run (its return address 0x107678e4), so that the engine's error exits run for real, through the generated API entries'
 // setjmp: "oom" answers the malloc with null (error 0x2718); "header", "trailer" and "slot" spoil every block the table holds
 // (the next release raises 0x2719 or 0x271f); "count" and "full" make the table full by count and by slots (0x271c, 0x2721).
-struct Fault { std::string kind; unsigned nth = 0; };
+struct Fault { std::string kind; unsigned nth = 0, api_error = 0; };
 Fault g_fault;
-unsigned g_allocations = 0, g_fired = 0;
-// What the two forked children saw, counted in memory they share with the parent: injections that fired and longjmp transfers.
-struct Seen { unsigned fired, transfers, renders, errors, pinned; std::uint64_t dispatch[64], hooked[64]; };
+unsigned g_allocations = 0;
+bool g_original_child = false;
+// Each child owns one slot. Compare the actual edits and all longjmp
+// codes after injection, including any secondary error during cleanup.
+struct Injection {
+    unsigned reached, edits, transfers, returned_error;
+    std::array<std::uint32_t, 16> codes;
+    bool operator==(const Injection&) const = default;
+};
+struct Seen { Injection runs[2]; unsigned renders, errors, pinned; std::uint64_t dispatch[64], hooked[64]; };
+// A native loop cannot exhaust the generated instruction budget. Bound
+// each child separately, including the allocator fault and recovery runs.
+unsigned sweep_seconds = 150;
 Seen* seen = [] {
     void* shared = ::mmap(nullptr, sizeof(Seen), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
     if (shared == MAP_FAILED) throw std::runtime_error("mmap");
@@ -133,8 +141,10 @@ Seen* seen = [] {
 constexpr std::uint32_t alloc_malloc_return = 0x107678e4, game_malloc = 0x10775130, longjmp_entry = 0x10773f30;
 bool inject_fault(State& s) {
     guest::Cpu c(s);
-    if (s.pc == longjmp_entry) {
-        __atomic_fetch_add(&seen->transfers, 1, __ATOMIC_SEQ_CST);
+    auto& run = seen->runs[g_original_child ? 0 : 1];
+    if (s.pc == longjmp_entry && run.reached) {
+        if (run.transfers < run.codes.size()) run.codes[run.transfers] = c.r(4);
+        ++run.transfers;
         if (std::getenv("CM_FONT_ENGINE_E2E_TRACE"))
             std::cerr << "longjmp code " << std::hex << c.r(4) << std::dec << " (" << g_fault.kind << ' ' << g_fault.nth << ")\n";
     }
@@ -143,24 +153,45 @@ bool inject_fault(State& s) {
     // tsi_AllocMem's frame is the sp at its malloc call: the return address into its caller sits at sp + 0x58.
     if (std::getenv("CM_FONT_ENGINE_E2E_TRACE") && g_fault.kind == "census") std::cerr << "allocation from " << std::hex << c.u32(c.sp() + 0x58) << std::dec << '\n';
     if (g_fault.kind.empty() || g_allocations != g_fault.nth) return false;
-    ++g_fired;
-    __atomic_fetch_add(&seen->fired, 1, __ATOMIC_SEQ_CST);
+    ++run.reached;
     const auto mem = c.r(30);  // tsi_AllocMem holds its object in r30
     if (g_fault.kind == "oom") {
         c.set(3, 0);
         s.pc = c.lr();
+        ++run.edits;
         return true;
     }
     const auto table = c.u32(mem + 0xc), capacity = c.u32(mem + 8);
-    if (g_fault.kind == "count") { c.put32(mem + 4, capacity); return false; }
+    if (g_fault.kind == "count") {
+        if (c.u32(mem + 4) != capacity) { c.put32(mem + 4, capacity); ++run.edits; }
+        return false;
+    }
+    if (g_fault.api_error && g_fault.kind == "full") {
+        // One occupied slot from the first stream. Restrict the table
+        // to it, leaving the count low so the slot scan itself fails.
+        if (!c.u32(table) || c.u32(mem + 0x170) != 0) throw std::runtime_error("Missing first stream slot");
+        c.put32(mem + 4, 0);
+        c.put32(mem + 8, 1);
+        ++run.edits;
+        return false;
+    }
     for (std::uint32_t slot = 0; slot < capacity; ++slot) {
         const auto header = c.u32(table + 4 * slot);
-        if (g_fault.kind == "full") { if (!header) c.put32(table + 4 * slot, 0x20000000 + 4 * slot); continue; }
+        if (g_fault.kind == "full") {
+            if (!header) { c.put32(table + 4 * slot, 0x20000000 + 4 * slot); ++run.edits; }
+            continue;
+        }
         if (!header) continue;
         if (g_fault.kind == "header") c.put32(header, c.u32(header) ^ 1);
-        else if (g_fault.kind == "trailer") c.put8(header + 0x10 + c.u32(header + 4), 0);
-        else if (g_fault.kind == "trailer2") c.put8(header + 0x11 + c.u32(header + 4), 0);
-        else if (g_fault.kind == "slot") c.put32(header + 8, (slot + 1) % capacity);
+        else if (g_fault.kind == "trailer" || g_fault.kind == "trailer2") {
+            const auto at = header + (g_fault.kind == "trailer" ? 0x10 : 0x11) + c.u32(header + 4);
+            if (!c.u8(at)) continue;
+            c.put8(at, 0);
+        } else if (g_fault.kind == "slot") {
+            if (c.u32(header + 8) == (slot + 1) % capacity) continue;
+            c.put32(header + 8, (slot + 1) % capacity);
+        } else continue;
+        ++run.edits;
     }
     return false;
 }
@@ -179,7 +210,7 @@ int hinter_index(std::uint32_t entry) {
 }
 std::map<std::uint32_t, std::uint64_t> dispatched;  // the engine entries the dispatcher saw in this child (written out at the end)
 constexpr std::uint32_t hint_data_maker = 0x1075af60;
-bool g_pin_stack = false, g_original_child = false;
+bool g_pin_stack = false;
 bool probe(State& s) {
     if (inject_fault(s)) return true;
     if (s.pc >= module_start && s.pc < module_end) {
@@ -208,6 +239,7 @@ void (*previous_probe)(State&, std::uint32_t) = nullptr;
 std::vector<std::vector<std::uint32_t>> g_codes;
 // The sweep, in the current process (a forked child): `original` runs every hook declining.
 void sweep(State& s, bool original) {
+    alarm(sweep_seconds);
     const auto& fonts = g_fonts;
     const auto& plan = g_plan;
     const auto& codes = g_codes;
@@ -253,6 +285,19 @@ void sweep(State& s, bool original) {
         s.memory.write<4>(error, 0);
         const auto mem = call(0x10767460, {error});
         const auto stream = call(0x107631c0, {mem, data, font.size, error});
+        if (g_fault.api_error) {
+            // Observe the API return before FONT.CPP reports an error
+            // and requests application exit. Use real setjmp and cleanup.
+            if (!stream || word(s, error)) throw std::runtime_error("Cannot construct first stream");
+            const auto second = call(0x107631c0, {mem, data, font.size, error});
+            const bool release = g_fault.api_error == 0x2719 || g_fault.api_error == 0x271f;
+            if (release) {
+                if (!second || word(s, error)) throw std::runtime_error("Cannot construct second stream");
+                call(0x107632a0, {stream, error});
+            } else if (second) throw std::runtime_error("Unexpected stream after allocation failure");
+            seen->runs[original ? 0 : 1].returned_error = word(s, error);
+            return;
+        }
         if (std::getenv("CM_FONT_ENGINE_TRACE")) std::cerr << (original ? "original" : "rewrite") << ": font " << index << " data " << hex_address(data) << " mem " << hex_address(mem) << " stream " << hex_address(stream) << " error " << word(s, error) << '\n';
         s.memory.write<4>(record + 8, mem);
         s.memory.write<4>(record + 0xc, stream);
@@ -314,10 +359,12 @@ void sweep(State& s, bool original) {
                                 dump_data(variant.hint);
                                 throw;
                             }
-                            if (original) __atomic_fetch_add(&seen->renders, 1, __ATOMIC_SEQ_CST);
-                            if (word(s, error) != 0 && original) __atomic_fetch_add(&seen->errors, 1, __ATOMIC_SEQ_CST);
+                            // Some commands omit a bitmap. A successful engine
+                            // return is the witness, even for a blank character.
+                            const auto glyph_error = word(s, error);
+                            if (original) __atomic_fetch_add(glyph_error ? &seen->errors : &seen->renders, 1, __ATOMIC_SEQ_CST);
                             put(0xc0de0000u | code);
-                            put(word(s, error));
+                            put(glyph_error);
                             for (const auto field : {0xa8u, 0xa4u, 0xd0u, 0xd8u, 0xd4u, 0x94u, 0x98u, 0x9cu, 0xa0u, 0xb0u, 0xb4u, 0xb8u, 0xbcu}) put(word(s, scaler + field));
                             const auto hash = hash_of(word(s, scaler + 0xdc), word(s, scaler + 0xd8) * word(s, scaler + 0xd4));
                             put(std::uint32_t(hash >> 32)); put(std::uint32_t(hash));
@@ -372,61 +419,102 @@ void sweep(State& s, bool original) {
         std::ofstream out(std::string(file) + (original ? ".original" : ".rewrite"));
         for (const auto& [entry, count] : dispatched) out << hex_address(entry) << ' ' << count << '\n';
     }
-    if (std::getenv("CM_FONT_ENGINE_E2E_TRACE")) std::cerr << (original ? "original" : "rewrite") << ": allocations " << g_allocations << " fired " << g_fired << '\n';
+    if (std::getenv("CM_FONT_ENGINE_E2E_TRACE"))
+        std::cerr << (original ? "original" : "rewrite") << ": allocations " << g_allocations << " edits " << seen->runs[original ? 0 : 1].edits << '\n';
     c.set(3, 0);
 }
 void sweep_original(State& s, std::uint32_t) { sweep(s, true); }
 void sweep_rewrite(State& s, std::uint32_t) { sweep(s, false); }
 
-// The error sweep: "kind:n" or "kind:from-to", comma separated. Each injection runs the sweep twice from the same state (the original, the
-// routed build) and compares what they leave. The allocator's malloc is made to dispatch on both sides (State::allocator_entry_original)
-// so the injection reaches both. A run that faults ends in the same fault on both sides or counts as a difference: a fault with the same
-// message in both is counted apart ("faulted alike"), its memory compared like any other.
+unsigned number(std::string_view text, int base = 10) {
+    unsigned value = 0;
+    const auto end = text.data() + text.size();
+    const auto [pos, error] = std::from_chars(text.data(), end, value, base);
+    if (error != std::errc{} || pos != end) throw std::runtime_error("Invalid sweep number: " + std::string(text));
+    return value;
+}
+
+// The driver can exit or fault after an engine error. Keep these outcomes
+// separate. Also require a returned error from the engine for each kind.
 int run_fault_sweep(State& s, const std::string& spec) {
     const auto malloc_switch = std::ranges::find(allocator_entries, game_malloc) - allocator_entries.begin();
     s.allocator_entry_original[std::size_t(malloc_switch)] = true;
-    unsigned runs = 0, identical = 0, alike = 0, different = 0, not_reached = 0, no_transfer = 0;
+    if (spec.starts_with("census:")) {
+        g_fault = {"census", number(spec.substr(7))};
+        const auto pair = compare_routine_pair(s, 0x10750580, sweep_original, sweep_rewrite, 0);
+        for (const auto& line : pair.differences) std::cerr << line << '\n';
+        return pair.returned() && pair.differences.empty() ? 0 : 1;
+    }
+    const std::map<std::string, unsigned> codes{{"oom", 0x2718}, {"header", 0x2719}, {"trailer", 0x2719},
+        {"trailer2", 0x2719}, {"slot", 0x271f}, {"count", 0x271c}, {"full", 0x2721}};
+    unsigned runs = 0, returned = 0, exits = 0, alike = 0, different = 0, unused = 0, no_transfer = 0;
     std::map<std::string, unsigned> by_kind;
+    if (spec.empty() || spec.back() == ',') throw std::runtime_error("Missing injection");
     std::size_t from = 0;
     while (from < spec.size()) {
-        auto to = spec.find(',', from);
-        if (to == std::string::npos) to = spec.size();
+        const auto to = spec.find(',', from);
         const auto item = spec.substr(from, to - from);
-        from = to + 1;
+        from = to == std::string::npos ? spec.size() : to + 1;
         const auto colon = item.find(':'), dash = item.find('-');
         const auto kind = item.substr(0, colon);
-        const unsigned first = unsigned(std::stoul(item.substr(colon + 1))), last = dash == std::string::npos ? first : unsigned(std::stoul(item.substr(dash + 1)));
-        for (unsigned nth = first; nth <= last; ++nth) {
-            g_fault = {kind, nth};
+        if (colon == std::string::npos || !codes.contains(kind)) throw std::runtime_error("Invalid injection: " + item);
+        const auto first = number(item.substr(colon + 1, dash - colon - 1));
+        const auto last = dash == std::string::npos ? first : number(item.substr(dash + 1));
+        if (!first || first > last) throw std::runtime_error("Invalid allocation range: " + item);
+        auto& count = by_kind[kind];
+        for (std::uint64_t nth = first; nth <= last; ++nth) {
+            g_fault = {kind, unsigned(nth)};
             *seen = {};
-            auto lines = compare_routine_call(s, 0x10750580, sweep_original, sweep_rewrite, 0, false);
+            const auto pair = compare_routine_pair(s, 0x10750580, sweep_original, sweep_rewrite, 0);
             ++runs;
-            if (!seen->fired) { ++not_reached; continue; }
-            if (!seen->transfers && kind != "count" && kind != "full") ++no_transfer;
-            // Both sides stopped at the same fault: drop the pair of lines, keep the comparison of everything else.
-            std::string original_stop, rewrite_stop;
-            for (const auto& line : lines) {
-                if (line.starts_with("the original stopped: ")) original_stop = line.substr(22);
-                if (line.starts_with("the rewrite stopped: ")) rewrite_stop = line.substr(21);
+            const auto& hit = seen->runs[0];
+            const bool matched = hit == seen->runs[1] && hit.transfers <= hit.codes.size();
+            const bool fault = !checks::matching_fault(pair.differences).empty();
+            const bool exited = pair.original == RoutinePair::End::exit && pair.rewrite == RoutinePair::End::exit;
+            if (matched && (((pair.returned() || exited) && pair.differences.empty()) || fault)) {
+                if (!hit.edits) { ++unused; continue; }
+                if (!hit.transfers) { ++no_transfer; continue; }
+                // A file may already provoke another setjmp before a
+                // damaged block is freed. The entire sequence must match.
+                if (hit.reached == 1 && std::ranges::find(hit.codes, codes.at(kind)) != hit.codes.end()) {
+                    ++count;
+                    if (fault) ++alike;
+                    else if (exited) ++exits;
+                    else ++returned;
+                    continue;
+                }
             }
-            const bool faulted_alike = !original_stop.empty() && original_stop == rewrite_stop;
-            if (faulted_alike) std::erase_if(lines, [](const std::string& line) { return line.starts_with("the original stopped: ") || line.starts_with("the rewrite stopped: "); });
-            if (lines.empty()) { ++identical; alike += faulted_alike; ++by_kind[kind]; continue; }
             ++different;
-            std::cout << "difference at " << kind << ' ' << nth << ':';
-            for (const auto& line : lines) std::cout << " | " << line;
+            std::cout << "difference at " << kind << ' ' << nth;
+            for (const auto& child : seen->runs)
+                std::cout << " | edits " << child.edits << " transfers " << child.transfers << " first " << hex_address(child.codes[0]);
+            for (const auto& line : pair.differences) std::cout << " | " << line;
             std::cout << '\n';
         }
     }
-    std::cout << "error sweep: " << runs << " injections, " << identical << " identical (" << alike << " ended in the same fault), " << different
-              << " different, " << not_reached << " past the run's last allocation, " << no_transfer << " without a longjmp\n";
-    for (const auto& [kind, count] : by_kind) std::cout << "  " << kind << ": " << count << " identical\n";
-    std::cout << "error sweep: " << (different ? "DIFFERENT" : "identical") << '\n';
+    std::cout << "error sweep: " << runs << " attempts, " << returned << " driver returns, " << exits << " matching exits, " << alike << " matching faults, " << different
+              << " different, " << unused << " without a target, " << no_transfer << " without a longjmp\n";
+    for (const auto& [kind, count] : by_kind) {
+        if (!count) { std::cerr << "No paired injection for " << kind << '\n'; ++different; continue; }
+        g_fault = {kind, 2, codes.at(kind)};
+        *seen = {};
+        const auto pair = compare_routine_pair(s, 0x107631c0, sweep_original, sweep_rewrite, 0);
+        const auto& hit = seen->runs[0];
+        if (!pair.returned() || !pair.differences.empty() || hit != seen->runs[1] || hit.reached != 1 || !hit.edits ||
+            hit.transfers != 1 || hit.codes.front() != g_fault.api_error || hit.returned_error != g_fault.api_error) {
+            ++different;
+            std::cerr << "Missing API recovery for " << kind << '\n';
+            for (const auto& line : pair.differences) std::cerr << "  " << line << '\n';
+        } else std::cout << "  " << kind << ": " << count << " paired injections, API returned " << hex_address(hit.returned_error) << '\n';
+    }
     return different ? 1 : 0;
 }
 }
 
 int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, const std::vector<std::filesystem::path>& files, bool hinted) {
+    const char* faults = std::getenv("CM_FONT_ENGINE_E2E_FAULTS");
+    if ((list_only && corrupt) || (faults && (list_only || hinted || corrupt)))
+        throw std::runtime_error("Choose one of list, injection sweep or render comparison");
     auto fonts = find_fonts(s);
     // Font files given on the command line (the game's other shipped files): copied into a mapped area beside the snapshot's.
     constexpr std::uint32_t file_area = 0x64000000;
@@ -440,7 +528,6 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
         fonts.push_back(Font{0, next_file, std::uint32_t(bytes.size()), {}});
         next_file += std::uint32_t((bytes.size() + 15) & ~15u);
     }
-    std::set<std::uint32_t> kept_data;
     std::vector<Font> distinct;
     std::set<std::pair<unsigned, unsigned>> used;
     for (const auto& font : fonts) {
@@ -467,6 +554,15 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
     if (list_only || distinct.empty()) return distinct.empty() ? 1 : 0;
     Plan plan;
     std::set<unsigned> flag_set, size_set;
+    unsigned slice = 0, slices = 1;
+    if (exhaustive) if (const char* text = std::getenv("CM_FONT_ENGINE_E2E_SLICE")) {
+        const std::string_view value(text);
+        const auto slash = value.find('/');
+        if (slash == value.npos) throw std::runtime_error("Expected k/n slice");
+        slice = number(value.substr(0, slash));
+        slices = number(value.substr(slash + 1));
+        if (slice >= slices) throw std::runtime_error("Invalid style slice");
+    }
     if (!exhaustive) {
         flag_set = {0, 1, 2, 3, 0x10, 0x11};
         for (const auto& [flags, size] : used) { flag_set.insert(flags & 0x1f); if (size) size_set.insert(size); }
@@ -474,8 +570,6 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
     }
     if (exhaustive) {
         // CM_FONT_ENGINE_E2E_SLICE=k/n keeps the style sets whose number is k modulo n (a large font's exhaustive run takes longer than ten minutes whole).
-        unsigned slice = 0, slices = 1;
-        if (const char* text = std::getenv("CM_FONT_ENGINE_E2E_SLICE")) std::sscanf(text, "%u/%u", &slice, &slices);
         for (unsigned f = 0; f < 0x20; ++f) if (f % slices == slice) flag_set.insert(f);
         for (unsigned size = 6; size <= 72; ++size) size_set.insert(size);
         plan.codes_at_every_size = true;
@@ -488,8 +582,6 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
         plan.hinted = true;
         plan.variants = {{0, 0x03, 5}, {1, 0x03, 5}, {1, 0x02, 5}, {0, 0x203, 5}, {1, 0x83, 5}, {0, 0x01, 5}, {0, 0x03, 0}, {0, 0x82, 5}, {0, 0x83, 5}};
         if (exhaustive) {
-            unsigned slice = 0, slices = 1;
-            if (const char* text = std::getenv("CM_FONT_ENGINE_E2E_SLICE")) std::sscanf(text, "%u/%u", &slice, &slices);
             for (unsigned f = 0; f < 0x10; ++f) if (f % slices == slice) flag_set.insert(f);
             for (unsigned size = 6; size <= 72; ++size) size_set.insert(size);
             plan.variants = {};
@@ -507,18 +599,32 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
         // CM_FONT_ENGINE_E2E_STRIDE=n (every n-th mapped code) CM_FONT_ENGINE_E2E_FIRST=n (start at the n-th mapped code) CM_FONT_ENGINE_E2E_LIMIT=n (at most n codes after the start).
         const auto list = [](const char* name) {
             std::vector<unsigned> values;
-            if (const char* text = std::getenv(name)) for (const char* at = text; *at;) { char* end; values.push_back(unsigned(std::strtoul(at, &end, 10))); at = *end ? end + 1 : end; }
+            if (const char* text = std::getenv(name)) {
+                std::string_view rest(text);
+                for (;;) {
+                    const auto end = rest.find(',');
+                    values.push_back(number(rest.substr(0, end)));
+                    if (end == rest.npos) break;
+                    rest.remove_prefix(end + 1);
+                }
+            }
             return values;
         };
         if (const auto values = list("CM_FONT_ENGINE_E2E_FLAGS"); !values.empty()) flag_set = std::set<unsigned>(values.begin(), values.end());
         if (const auto values = list("CM_FONT_ENGINE_E2E_SIZES"); !values.empty()) size_set = std::set<unsigned>(values.begin(), values.end());
         if (const char* text = std::getenv("CM_FONT_ENGINE_E2E_VARIANTS")) {
             plan.variants.clear();
-            unsigned hint, cmd, quality; int used = 0;
-            for (const char* at = text; std::sscanf(at, "%u:%x:%u%n", &hint, &cmd, &quality, &used) == 3;) {
-                plan.variants.push_back({hint, cmd, quality});
-                at += used;
-                if (*at == ',') ++at;
+            std::string_view rest(text);
+            for (;;) {
+                const auto end = rest.find(',');
+                const auto item = rest.substr(0, end);
+                const auto first = item.find(':'), last = item.rfind(':');
+                if (first == last) throw std::runtime_error("Expected hint:cmd:quality");
+                auto cmd = item.substr(first + 1, last - first - 1);
+                if (cmd.starts_with("0x") || cmd.starts_with("0X")) cmd.remove_prefix(2);
+                plan.variants.push_back({number(item.substr(0, first)), number(cmd, 16), number(item.substr(last + 1))});
+                if (end == rest.npos) break;
+                rest.remove_prefix(end + 1);
             }
         }
         if (const auto values = list("CM_FONT_ENGINE_E2E_STRIDE"); !values.empty()) plan.code_stride = values[0];
@@ -527,7 +633,8 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
     }
     plan.flags.assign(flag_set.begin(), flag_set.end());
     plan.sizes.assign(size_set.begin(), size_set.end());
-    const char* faults = std::getenv("CM_FONT_ENGINE_E2E_FAULTS");
+    if (!plan.code_stride || !plan.code_limit || plan.flags.empty() || plan.sizes.empty())
+        throw std::runtime_error("Empty glyph plan or zero stride");
     if (faults) {  // the error sweep: a short plan (the first allocations are where each error lands)
         plan = Plan{.flags = {0, 1, 2}, .sizes = {14}, .first_char = 0x41, .last_char = 0x43, .code_limit = 3};
     }
@@ -541,10 +648,20 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
                   << " (hint, command, quality) variants, every " << plan.code_stride << (plan.code_stride == 1 ? "st" : "nd") << " of " << mapped << " mapped codes\n";
     else
         std::cout << "plan: " << plan.flags.size() << " style sets, " << plan.sizes.size() << " sizes, " << distinct.size() << " fonts, "
-                  << 224 * plan.flags.size() * plan.sizes.size() * distinct.size() << " cached glyph requests, " << mapped << " mapped codes\n";
+                  << (plan.last_char - plan.first_char + 1) * plan.flags.size() * plan.sizes.size() * distinct.size() << " cached glyph requests, " << mapped << " mapped codes\n";
     s.memory.map(log_base, log_size);
+    // Exhaustive mode can spend over ten minutes per file. The fault
+    // driver always uses the short plan, even in an exhaustive shell.
+    sweep_seconds = exhaustive && !faults ? 3600 : 150;
     routine_check_native_contract = true;  // the entries are compared one by one in the cases; here what the runs leave in memory
     if (faults) return run_fault_sweep(s, faults);
+    const auto other = std::getenv("CM_FONT_ENGINE_E2E_SELF") ? sweep_original : sweep_rewrite;
+    checks::RoutineComparisons comparisons;
+    const auto compare = [&](std::string_view label) {
+        return comparisons.compare([&] {
+            return compare_routine_pair(s, 0x10750580, sweep_original, other, 0, corrupt && !comparisons.corruption_detected);
+        }, sweep_seconds, label, false);
+    };
     if (hinted) {
         // One comparison per (font, variant): the hinter faults on a font that has nothing to measure (symbol.ttf has no letter glyphs: its analysis stores zero
         // heights and the first size setup divides by them, in the original and in the production run alike), and a fault ends a run, so a variant that faults
@@ -552,7 +669,7 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
         const auto variants = plan.variants;
         const auto fonts_now = distinct;
         const auto codes_now = g_codes;
-        unsigned runs = 0, identical = 0, alike = 0, different = 0;
+        unsigned runs = 0, returned = 0, alike = 0, different = 0;
         std::uint64_t renders = 0, errors = 0, pinned = 0;
         std::map<std::string, std::string> by_font;  // "font n": a summary of the variants that faulted
         for (std::size_t index = 0; index < fonts_now.size(); ++index)
@@ -564,25 +681,24 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
                 *seen = {};
                 std::copy(reach_dispatch.begin(), reach_dispatch.end(), seen->dispatch);
                 std::copy(reach_hooked.begin(), reach_hooked.end(), seen->hooked);
-                auto lines = compare_routine_call(s, 0x10750580, sweep_original, std::getenv("CM_FONT_ENGINE_E2E_SELF") ? sweep_original : sweep_rewrite, 0, corrupt);
-                ++runs;
-                renders += seen->renders; errors += seen->errors; pinned += seen->pinned;
-                std::string original_stop, rewrite_stop;
-                for (const auto& line : lines) {
-                    if (line.starts_with("the original stopped: ")) original_stop = line.substr(22);
-                    if (line.starts_with("the rewrite stopped: ")) rewrite_stop = line.substr(21);
-                }
-                const bool faulted_alike = !original_stop.empty() && original_stop == rewrite_stop;
-                if (faulted_alike) std::erase_if(lines, [](const std::string& line) { return line.starts_with("the original stopped: ") || line.starts_with("the rewrite stopped: "); });
                 char label[64];
                 std::snprintf(label, sizeof label, "font %zu hint %u cmd %x quality %u", index, variant.hint, variant.cmd, variant.quality);
-                if (lines.empty()) { ++identical; alike += faulted_alike; if (faulted_alike) by_font[std::to_string(index)] += std::string(" [") + label + ": " + original_stop + "]"; continue; }
+                const auto outcome = compare(label);
+                ++runs;
+                renders += seen->renders; errors += seen->errors; pinned += seen->pinned;
+                if (outcome.returned && seen->renders) { ++returned; continue; }
+                if (outcome.faulted) {
+                    ++alike;
+                    by_font[std::to_string(index)] += std::string(" [") + label + ": " + routine_check_stop_message[0] + "]";
+                    continue;
+                }
                 ++different;
-                std::cout << "difference at " << label << ':';
-                for (const auto& line : lines) std::cout << " | " << line;
+                std::cout << "incomplete or different at " << label << ':';
+                if (outcome.returned) std::cout << " no successful glyph return";
+                for (const auto& line : outcome.differences) std::cout << " | " << line;
                 std::cout << '\n';
             }
-        std::cout << "hinted runs: " << runs << " (font x variant), " << identical << " identical (" << alike << " ended in the same fault), " << different << " different; "
+        std::cout << "hinted runs: " << runs << " (font x variant), " << returned << " identical returns, " << alike << " matching faults, " << different << " different, "
                   << renders << " glyph renders, " << errors << " non-zero error codes, " << pinned << " hint-data analyses with the stack buffer pinned\n";
         for (const auto& [font, list] : by_font) std::cout << "  ended in the same fault, font " << font << ":" << list << '\n';
         std::string reached, missed;
@@ -592,15 +708,17 @@ int run_end_to_end(State& s, bool list_only, bool exhaustive, bool corrupt, cons
             else missed += " " + hex_address(hinter_entries[n]);
         }
         std::cout << "hinter entries reached by the original (dispatches or hook entries, all runs):" << reached << "\nhinter entries not seen:" << missed << '\n';
-        std::cout << "end-to-end hinted: " << (different ? "DIFFERENT" : "identical") << '\n';
-        return different ? 1 : 0;
+        if (!returned) { std::cerr << "No hinted comparison returned\n"; return 1; }
+        if (different) return 1;
+        return corrupt ? comparisons.control_status() : 0;
     }
     // The two runs from the same state, compared: dirty pages (the engine's heap, the glyph caches, the log), the allocator
     // tables and the registers the runs leave.
     // CM_FONT_ENGINE_E2E_SELF=1: the original against the original (does a run repeat itself?).
-    const auto differences = compare_routine_call(s, 0x10750580, sweep_original, std::getenv("CM_FONT_ENGINE_E2E_SELF") ? sweep_original : sweep_rewrite, 0, corrupt);
-    for (const auto& line : differences) std::cout << "difference: " << line << '\n';
-    std::cout << "end-to-end: " << (differences.empty() ? "identical" : "DIFFERENT") << '\n';
-    return differences.empty() ? 0 : 1;
+    const auto outcome = compare("font render");
+    for (const auto& line : outcome.differences) std::cout << "difference: " << line << '\n';
+    std::cout << "end-to-end: " << (outcome.returned ? "identical returns" : "incomplete or different") << '\n';
+    if (!outcome.returned) return 1;
+    return corrupt ? comparisons.control_status() : 0;
 }
 }

@@ -6,8 +6,8 @@
 //
 // States. The converter object is a block the original's constructor builds: a case that needs one has a `prepare` that runs the ORIGINAL
 // constructor (0x107620d0, from the outline the case wrote into the scratch area) inside each compared run, on both sides, and then pokes the
-// fields it wants changed; the routine under check runs from that state. A prepared case is compared and traced, not mutated; the constructor's own
-// cases (no prepare) are mutated. Labels start with "t2ksc:" (CM_FONT_ENGINE_BLOCK=t2ksc).
+// fields it wants changed. Mutations of prepared cases are applied after construction at the addresses the call read.
+// Labels start with "t2ksc:" (CM_FONT_ENGINE_BLOCK=t2ksc).
 #include "font_engine_adapter.hpp"
 #include "font_engine_checks.hpp"
 #include <algorithm>
@@ -203,6 +203,9 @@ FONT_ENGINE_CASES("t2ksc") {
         };
         item.answers = {{reporter, 0}};
         item.original_owners = owners;
+        // The constructor clamps this field to 4..16. Even zero terminates,
+        // but the curve's nonnegative deviation can never shift below zero.
+        if (entry == curve_entry || entry == contours_entry) item.nonnegative_limit = f_depth;
         cases.push_back(std::move(item));
         return cases.back();
     };
@@ -344,6 +347,23 @@ FONT_ENGINE_CASES("t2ksc") {
                      "curve special " + std::to_string(n) + " depth " + std::to_string(depth));
     }
 
+    // At limit zero the arch rises five pixel rows and comes back down.
+    // At INT_MAX the chord is horizontal. Both cross ten column centres.
+    for (const auto limit : {0u, 1u, 0x7fffffffu}) {
+        auto& item = prepared(curve_entry, {rectangle(0, 0, 640, 640)}, {true, true, true, 3, 4},
+                              [limit](guest::Cpu& c, std::uint32_t sc) {
+                                  c.put32(sc + f_depth, limit);
+                                  c.put32(words_at, sc);
+                                  c.set({{3, sc}, {4, 0}, {5, 0}, {6, 320}, {7, 640}, {8, 640}, {9, 0}});
+                              }, "curve shift limit " + std::to_string(limit));
+        item.verify = [limit](State& s) {
+            guest::Cpu c(s);
+            const auto sc = c.u32(words_at);
+            const auto edges = limit == 0x7fffffffu ? 10u : 20u;
+            return c.u32(sc + f_depth) == limit && c.u32(sc + f_cursor) == sc + 0x170 + 8 * edges;
+        };
+    }
+
     // 0x107617b0: a line into the lists: every direction, the parity of the end points (made odd), vertical and horizontal lines, large extents.
     for (const int box : {640, 6400, 0xc000, 0x16000}) for (const bool grey : {false, true}) {
         const Outline outline{rectangle(0, 0, box, box)};
@@ -363,7 +383,8 @@ FONT_ENGINE_CASES("t2ksc") {
                                                                   {0, 320, 640, 320}, {31, 31, 33, 33}, {32, 32, 32, 32}, {1, 1, 1, 1}, {0x1f, 0x20, 0x21, 0x20}, {0x20, 0x1f, 0x20, 0x21}, {639, 639, 640, 640}};
         for (const bool grey : {false, true}) for (std::size_t n = 0; n < special.size(); ++n)
             prepared(line_entry, {rectangle(0, 0, 640, 640)}, {grey, false, !grey, 3, 4},
-                     [v = special[n]](guest::Cpu& c, std::uint32_t sc) { c.set({{3, sc}, {4, v[0]}, {5, v[1]}, {6, v[2]}, {7, v[3]}}); }, std::string("line special ") + (grey ? "grey " : "mono ") + std::to_string(n));
+                     [v = special[n]](guest::Cpu& c, std::uint32_t sc) { c.set({{3, sc}, {4, v[0]}, {5, v[1]}, {6, v[2]}, {7, v[3]}}); },
+                     std::string("line special ") + (grey ? "grey " : "mono ") + std::to_string(n)).route_input = !grey && n == 0;
     }
     // A line near the top of the 32-bit range: its first centre wraps (the converter's lists are indexed far outside: both sides fault alike).
     for (const std::uint32_t x : {0x7fffffffu, 0x7ffffff0u, 0x7fffffe0u, 0x80000000u})

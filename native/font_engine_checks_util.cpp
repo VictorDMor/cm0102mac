@@ -23,6 +23,7 @@ FONT_ENGINE_CASES("util") {
     std::mt19937 random(0x7e47);
     const auto add = [&](std::uint32_t entry, std::uint32_t a, std::uint32_t b, const char* what) {
         cases.push_back({.entry = entry, .registers = {{3, a}, {4, b}}, .label = std::string("util: ") + what + " " + hex(a) + " " + hex(b)});
+        cases.back().route_input = entry == fix_divide && a == 0 && b == 2;
     };
     for (const auto entry : {fix_multiply, frac_multiply, fix_divide, distance, scale_multiply}) {
         // The edge set squared; the distance and the division run 3-4 divisions a case, so their lists are shorter.

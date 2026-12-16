@@ -21,11 +21,13 @@
 #include "native_drawing_log.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
+#include "../Tests/support/child_observations.hpp"
+#include "../Tests/support/routine_outcomes.hpp"
+#include "../Tests/support/text_routes.hpp"
 #include "allocator_adapter.hpp"
 #include "cpp_object_storage_adapter.hpp"
 #include "stream_io_adapter.hpp"
 #include <sys/mman.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #include <algorithm>
 #include <bit>
@@ -358,12 +360,6 @@ void bounded_rewrite(State& s, std::uint32_t entry) {
     graph_carbon_run_rewrite(s, entry);
     verify_run(s, "rewrite");
     save_volatile(s, entry);
-    if (options.corrupt) {
-        guest::Cpu c(s);
-        c.set(3, c.r(3) ^ 1);
-        // A native-first routine without a result is not compared on r3: spoil a byte of memory.
-        if (graph_carbon_native(entry)) s.memory.write<1>(scratch_base, std::uint8_t(s.memory.read<1>(scratch_base) ^ 1));
-    }
 }
 
 // `value`: what the call first read there (big-endian bytes as the guest holds them), taken in the run that prepared the state.
@@ -387,40 +383,27 @@ RoutineChecker routed_like_compared_runs() {
     return RoutineChecker([compared](std::uint32_t entry) { return compared && compared->wants(entry); }, 0, 0);
 }
 
+std::string_view current_label;
+
 // What the original reads on this call, from a child running it.
-std::vector<Read> reads_of(State& s, std::uint32_t entry) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+std::vector<Read> reads_of(State& s, std::uint32_t entry, const cm::checks::RoutineOutcome& expected) {
+    const auto label = "original reads " + hex_address(entry) + " [" + std::string(current_label) + "]";
+    return cm::checks::collect_observations<Read>(label, [&](auto send) {
         ReadTrace trace;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
-        prepare_case(s);
         const auto previous = s.memory.date_observer;
-        s.memory.date_observer = &trace;
-        alarm(30);
-        try { s.budget = s.executed + 4'000'000'000ULL; graph_carbon_run_original(s, entry); } catch (...) {}
+        cm::checks::verify_observation(&expected, [&] {
+            prepare_case(s);
+            s.memory.date_observer = &trace;
+            alarm(60);
+            s.budget = s.executed + 4'000'000'000ULL;
+            graph_carbon_run_original(s, entry);
+        });
         s.memory.date_observer = previous;
-        for (const auto& [key, value] : trace.seen) {
-            const Read read{key.first, key.second, value};
-            if (::write(fds[1], &read, sizeof read) != ssize_t(sizeof read)) _exit(2);
-        }
-        ::close(fds[1]);
+        for (const auto& [key, value] : trace.seen) send(Read{key.first, key.second, value});
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<Read> reads;
-    Read read{};
-    while (::read(fds[0], &read, sizeof read) == ssize_t(sizeof read)) reads.push_back(read);
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return reads;
+    });
 }
 
 bool mapped(const State& s, std::uint32_t address) {
@@ -471,7 +454,6 @@ std::uint64_t replacement(const Read& read, std::uint64_t before, std::mt19937& 
     }
 }
 
-std::string_view current_label;
 const std::vector<std::pair<std::uint32_t, std::uint32_t>>* case_answers = nullptr;
 const std::vector<Case::Poke>* case_pokes = nullptr;
 const std::vector<Case::Capture>* case_captures = nullptr;
@@ -500,73 +482,15 @@ void store(State& s, const Write& write, std::uint32_t value) {
     else if (write.size == 2) s.memory.write<2>(write.address, value & 0xffff);
     else s.memory.write<4>(write.address, value);
 }
-struct Comparison { bool returned = false, faulted = false, timed_out = false; std::vector<std::string> differences; };
-// Runs that ended without a report: on both sides, on one side only, and the original's alone by the alarm that compared after a longer one.
-unsigned ended_alike = 0, ended_alone = 0, slow_original = 0;
-Comparison compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
-    Comparison outcome;
-    const auto stop_rewrite = "the rewrite stopped: ", stop_original = "the original stopped: ";
-    std::vector<std::string> found;
-    routine_check_record_ended = true;
+cm::checks::RoutineComparisons comparisons;
+cm::checks::RoutineOutcome compare_call(State& s, std::uint32_t entry, unsigned results, bool strict = false) {
     routine_check_native_contract = graph_carbon_native(entry);
     routine_check_dead_stack_free = graph_carbon_dead_stack_free(entry);
     routine_check_dead_stack_exact = !routine_check_dead_stack_free;
-    try {
-        found = compare_routine_call(s, entry, bounded_original, bounded_rewrite, results, false, strict);
-    } catch (const std::runtime_error& error) {
-        if (!std::string_view(error.what()).starts_with("Routine check child ended")) throw;
-        // A run both sides could not finish (the alarm, a loop that a mutated input keeps going) is a timeout, alike. A child that ended on one side only is
-        // not: a crash or hang of the rewrite alone, or of the original alone other than by the alarm, is a difference. The original ending alone by the alarm
-        // is what a faster native rewrite does to a loop the original runs slowly: the call is repeated once with a longer alarm, and compared if both finish.
-        const auto sides = routine_check_ended_sides;
-        const auto alarmed = [](int status) { return (status & 0x7f) == SIGALRM; };
-        const char* const who = sides == 1 ? "the original" : sides == 2 ? "the rewrite" : "both";
-        if (sides == 3) {
-            ++ended_alike;
-            std::cerr << "timed out alike [" << current_label << "]\n";
-            outcome.timed_out = true;
-            return outcome;
-        }
-        // The instruction budget counts generated instructions only, so a loop a mutated input keeps going runs the original out of its budget at once while the
-        // native rewrite, which is not charged, goes on until the alarm: both loop, alike.
-        // Only in a mutated run (`mutating`): an unmutated case whose rewrite hangs while the original runs out of its budget is a finding (the rewrite hung alone).
-        if (mutating && sides == 2 && alarmed(routine_check_ended_status[1]) && std::string_view(routine_check_stop_message[0]).starts_with("Native instruction budget exhausted")) {
-            ++ended_alike;
-            std::cerr << "timed out alike (mutated run: the original out of its budget, the rewrite at the alarm) [" << current_label << "]\n";
-            outcome.timed_out = true;
-            return outcome;
-        }
-        if (sides == 1 && alarmed(routine_check_ended_status[0]) && run_alarm < 150) {
-            const auto before = run_alarm;
-            run_alarm = 150;
-            const auto again = compare_call(s, entry, results, strict);
-            run_alarm = before;
-            if (again.differences.empty()) { ++slow_original; std::cerr << "original slower than the rewrite [" << current_label << "]: repeated, compared\n"; }
-            return again;
-        }
-        ++ended_alone;
-        outcome.differences = {std::string("only ") + who + " ended without a report (status " + std::to_string(routine_check_ended_status[sides == 1 ? 0 : 1]) + ")"};
-        return outcome;
-    }
-    std::string rewrite_stop, original_stop;
-    for (const auto& line : found) {
-        if (line.starts_with(stop_rewrite)) rewrite_stop = line.substr(std::string_view(stop_rewrite).size());
-        if (line.starts_with(stop_original)) original_stop = line.substr(std::string_view(stop_original).size());
-    }
-    // The instruction budget counts generated instructions only: a native-first routine's own loops are not
-    // charged, so a mutated input that keeps the original looping until the budget runs out may let the native
-    // side finish. Neither side's result is known then: count it with the timeouts, not as a difference.
-    if (graph_carbon_native(entry) && original_stop.starts_with("Native instruction budget exhausted")) {
-        outcome.timed_out = true;
-        return outcome;
-    }
-    if (!rewrite_stop.empty() && rewrite_stop == original_stop) {
-        outcome.faulted = true;
-        if (options.show_faults) std::cerr << "both faulted at " << hex_address(entry) << " [" << current_label << "]: " << rewrite_stop << '\n';
-    }
-    else if (found.empty()) outcome.returned = true;
-    else outcome.differences = std::move(found);
-    return outcome;
+    return comparisons.compare([&] {
+        const bool probe = options.corrupt && !mutating && !comparisons.corruption_detected;
+        return compare_routine_pair(s, entry, bounded_original, bounded_rewrite, results, probe, strict);
+    }, run_alarm, current_label, options.show_faults);
 }
 
 // --call-trace: what the end state can't show. A callee saves r13-r31 and f14-f31 into the
@@ -612,52 +536,31 @@ bool trace_probe(State& s) {
     return scripted_services(s);
 }
 std::uint64_t truncated_traces = 0;
-std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner runner) {
-    int fds[2];
-    if (::pipe(fds) != 0) throw std::runtime_error("pipe");
-    std::cout.flush(); std::cerr.flush();
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        ::close(fds[0]);
+std::vector<TracedCall> trace_run(State& s, std::uint32_t entry, RoutineRunner runner, const cm::checks::RoutineOutcome* expected) {
+    const auto label = (runner == bounded_original ? "original trace " : "rewrite trace ") + hex_address(entry) +
+                       " [" + std::string(current_label) + "]";
+    return cm::checks::collect_observations<TracedCall>(label, [&](auto send) {
         static std::vector<TracedCall> calls;
         traced_calls = &calls;
         auto silent = routed_like_compared_runs();
         routine_checker = &silent;
         dispatch_probe = trace_probe;
         graph_carbon_direct_call_probe = record_call;
-        try { runner(s, entry); } catch (const std::exception& error) {
-            if (options.show_faults) {
-                std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
-                for (unsigned n = dispatches_seen > recent_dispatches.size() ? dispatches_seen - unsigned(recent_dispatches.size()) : 0; n < dispatches_seen; ++n) {
-                    const auto& [target, back] = recent_dispatches[n % recent_dispatches.size()];
-                    std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
+        cm::checks::verify_observation(expected, [&] {
+            try { runner(s, entry); } catch (const std::exception& error) {
+                if (options.show_faults) {
+                    std::cerr << "fault path of " << hex_address(entry) << " (pc " << hex_address(s.pc) << "): " << error.what() << '\n';
+                    for (unsigned n = dispatches_seen > recent_dispatches.size() ? dispatches_seen - unsigned(recent_dispatches.size()) : 0; n < dispatches_seen; ++n) {
+                        const auto& [target, back] = recent_dispatches[n % recent_dispatches.size()];
+                        std::cerr << "  " << hex_address(target) << " lr " << hex_address(back) << '\n';
+                    }
                 }
+                throw;
             }
-        } catch (...) {}
-        for (const auto& call : calls) if (::write(fds[1], &call, sizeof call) != ssize_t(sizeof call)) _exit(2);
-        ::close(fds[1]);
+        });
+        for (const auto& call : calls) send(call);
         flush_child();
-        _exit(0);
-    }
-    ::close(fds[1]);
-    std::vector<TracedCall> calls;
-    TracedCall call{};
-    for (;;) {
-        std::size_t done = 0;
-        auto* bytes = reinterpret_cast<char*>(&call);
-        while (done < sizeof call) {
-            const auto n = ::read(fds[0], bytes + done, sizeof call - done);
-            if (n <= 0) break;
-            done += std::size_t(n);
-        }
-        if (done < sizeof call) break;
-        calls.push_back(call);
-    }
-    ::close(fds[0]);
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    return calls;
+    });
 }
 struct TraceFinding { std::uint64_t count = 0; std::uint64_t original = 0, rewrite = 0; };
 // Argument findings accepted with evidence for native-first entries (graph_carbon_trace_accepted.inc).
@@ -680,15 +583,16 @@ std::map<std::tuple<std::uint32_t, std::uint32_t, unsigned>, TraceFinding> trace
 std::uint64_t pokes_fired = 0, pokes_unfired = 0;
 std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint64_t> traced_sites;
 std::uint64_t traced_pairs = 0;
-void compare_traces(State& s, std::uint32_t entry) {
-    const auto original = trace_run(s, entry, bounded_original);
-    auto rewrite = trace_run(s, entry, bounded_rewrite);
+void compare_traces(State& s, std::uint32_t entry, const cm::checks::RoutineOutcome* expected) {
+    const auto original = trace_run(s, entry, bounded_original, expected);
+    auto rewrite = trace_run(s, entry, bounded_rewrite, expected);
     if (std::getenv("CM_GRAPH_CARBON_TRACE_DUMP"))
         for (const std::vector<TracedCall>* side : {static_cast<const std::vector<TracedCall>*>(&original), static_cast<const std::vector<TracedCall>*>(&rewrite)}) {
             std::cerr << (side == static_cast<const std::vector<TracedCall>*>(&original) ? "TRACE original" : "TRACE rewrite") << " [" << current_label << "] " << side->size() << " calls:";
             for (const auto& call : *side) std::cerr << ' ' << hex_address(call.back) << (call.after_bl ? ">" : "!") << hex_address(call.target);
             std::cerr << '\n';
         }
+    if (!expected) return;  // A diagnostic preview never supplies equivalence evidence.
     using Site = std::pair<std::uint32_t, std::uint32_t>;
     std::map<Site, std::size_t> original_calls;
     for (const auto& call : original) ++original_calls[{call.back, call.target}];
@@ -828,11 +732,11 @@ void report_difference(std::uint32_t entry, std::string_view kind, const std::ve
 }
 
 // Repeats the call now due with changed inputs; undoes them afterwards.
-void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& random) {
+void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& random, const cm::checks::RoutineOutcome& expected) {
     if (!options.mutate) return;
     struct Guard { Guard() { mutating = true; run_alarm = 8; } ~Guard() { mutating = false; run_alarm = 60; } } guard;
     const bool prepared = case_prepare && *case_prepare;
-    auto reads = reads_of(s, entry);
+    auto reads = reads_of(s, entry, expected);
     std::vector<Read> candidates;
     for (const auto& read : reads) {
         if (read.address < 0x108b3a90 || !mapped(s, read.address)) continue;  // immutable code-segment constants
@@ -886,60 +790,13 @@ void mutate_call(State& s, std::uint32_t entry, unsigned results, std::mt19937& 
     s.memory.observer = saved_observer;
 }
 
-// Whether an entry reached through its generated page runs as C++ in the normal app: with no
-// instruction budget, the page's first instruction would stop. So the routine must return, or
-// have written its saved LR before a dependency's generated code stops (the prologue is the
-// first thing the C++ does). The control is the same call declining to the generated body,
-// which must stop before writing anything.
-enum class Route { returned, framed, stopped, faulted };
-Route route_of(State& s, std::uint32_t entry, bool original) {
-    const auto pid = ::fork();
-    if (pid < 0) throw std::runtime_error("fork");
-    if (pid == 0) {
-        guest::Cpu c(s);
-        routine_checker = nullptr;
-        dispatch_probe = nullptr;
-        graph_carbon_declining = original;
-        for (unsigned n = 3; n <= 10; ++n) c.set(n, 0);
-        // A UI snapshot has no r2 (it is taken at an import boundary): the game's TOC, as at any call, or every TOC read faults at once.
-        c.set(2, game_toc);
-        c.set_lr(return_sentinel);
-        const auto slot = c.sp() + 8;
-        s.memory.observer = nullptr;
-        s.memory.write<4>(slot, 0xdeadbeef);
-        s.pc = entry;
-        s.budget = s.executed;
-        alarm(20);
-        try {
-            run_until(s, return_sentinel);
-            _exit(int(Route::returned));
-        } catch (const std::runtime_error& error) {
-            // A guest fault on this artificial argument, not a stop at a generated instruction.
-            if (std::string_view(error.what()) != "Native instruction budget exhausted") _exit(int(Route::faulted));
-        } catch (...) {}
-        _exit(int(s.memory.read<4>(slot) == return_sentinel ? Route::framed : Route::stopped));
-    }
-    int status = 0;
-    ::waitpid(pid, &status, 0);
-    if (!WIFEXITED(status)) return Route::stopped;
-    return Route(WEXITSTATUS(status));
-}
 int production_proof(State& s) {
-    unsigned returned = 0, framed = 0, controls = 0, failures = 0;
     const auto entries = graph_carbon_production_entries();
-    for (const auto entry : entries) {
-        const auto route = route_of(s, entry, false);
-        if (route == Route::returned || route == Route::faulted) ++returned;
-        else if (route == Route::framed) ++framed;
-        else { std::cerr << "Generated code ran at " << hex_address(entry) << '\n'; ++failures; }
-        const auto control = route_of(s, entry, true);
-        if (control == Route::stopped) ++controls;
-        else { std::cerr << "The original control did not stop at " << hex_address(entry) << '\n'; ++failures; }
-    }
-    std::cout << "production entries=" << entries.size() << " returned_on_no_budget=" << returned << " framed_before_a_dependency=" << framed
-              << " original_controls_stopped=" << controls << " failures=" << failures << '\n';
-    // Until the module is complete, --require-all is left out (a block at a time).
-    return failures || (options.require_all && entries.size() != module_routines) ? 1 : 0;
+    if (entries.size() != module_routines) throw std::runtime_error("Missing GRAPH_CARBON entries");
+    if (options.require_all && !options.only.empty() && options.only.size() != entries.size())
+        throw std::runtime_error("Incomplete production route selection");
+    guest::Cpu(s).set(2, game_toc);
+    return cm::checks::check_text_routes<Case>(Scenario{s}, graph_carbon_declining, entries, options.only, blocks());
 }
 
 // A native-first routine leaves only the results its line declares; `tools/register_contract.py
@@ -1032,16 +889,16 @@ void run_cases(State& s, std::mt19937& random) {
         case_prepare = &item.prepare;
         // CM_GRAPH_CARBON_TRACE_FIRST: the call trace (with CM_GRAPH_CARBON_TRACE_DUMP the calls of each side) before the comparison, which stops the run at
         // the first difference: to see where two sides part.
-        if (options.call_trace && std::getenv("CM_GRAPH_CARBON_TRACE_FIRST")) compare_traces(s, item.entry);
+        if (options.call_trace && std::getenv("CM_GRAPH_CARBON_TRACE_FIRST")) compare_traces(s, item.entry, nullptr);
         const auto outcome = compare_call(s, item.entry, results_of(item.entry), options.strict);
         auto& tally = case_tally[item.entry];
         ++tally.calls; tally.returned += outcome.returned; tally.faulted += outcome.faulted; tally.timed_out += outcome.timed_out;
         if (!outcome.differences.empty()) report_difference(item.entry, "Case", outcome.differences, item.label);
         // Every case with a poke is traced: the trace is what shows that the poke fired.
         if (options.call_trace && (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0 || !item.pokes.empty()))
-            compare_traces(s, item.entry);
+            compare_traces(s, item.entry, &outcome);
         // One routine can have thousands of cases; a few of them seed its mutations.
-        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random);
+        if (tally.calls <= options.mutated_calls * 8 || tally.calls % 64 == 0) mutate_call(s, item.entry, results_of(item.entry), random, outcome);
         s.memory.observer = nullptr;
         for (auto w = undo.rbegin(); w != undo.rend(); ++w) {
             store(s, w->first, w->second);
@@ -1055,6 +912,7 @@ void run_cases(State& s, std::mt19937& random) {
         case_real_dialog = false;
         case_verify = nullptr;
         case_prepare = nullptr;
+        if (comparisons.corruption_detected && !options.require_all) break;
     }
     s.registers = saved;
 }
@@ -1071,7 +929,8 @@ bool summary(const RoutineChecker* checker) {
     listed = reached.size();
     std::cout << "live_comparisons=" << live << " case_returned=" << cases << " case_faults=" << case_faults
               << " mutated_returned=" << returned << " mutated_faults=" << faulted << " mutated_timeouts=" << timed
-              << " entries_compared=" << listed << " ended_alike=" << ended_alike << " ended_one_sided=" << ended_alone << " original_slower=" << slow_original << '\n';
+              << " entries_compared=" << listed << " ended_alike=" << comparisons.ended_alike << " ended_one_sided=" << comparisons.ended_alone << " original_slower=" << comparisons.slow_original
+              << " exits=" << comparisons.exits << " transfers=" << comparisons.transfers << " tape_ends=" << comparisons.tape_ends << '\n';
     if (const char* file = std::getenv("CM_GRAPH_CARBON_REPORT")) {
         std::ofstream out(file);
         if (checker) for (const auto& [entry, totals] : checker->totals()) if (graph_carbon_lists(entry))
@@ -1099,7 +958,7 @@ int main(int argc, char** argv) {
             else if (option == "--mutate") options.mutate = unsigned(std::stoul(value()));
             else if (option == "--mutated-calls") options.mutated_calls = unsigned(std::stoul(value()));
             else if (option == "--seed") options.seed = std::uint32_t(std::stoul(value()));
-            else if (option == "--only") { std::stringstream list(value()); for (std::string item; std::getline(list, item, ',');) options.only.insert(std::uint32_t(std::stoul(item, nullptr, 16))); }
+            else if (option == "--only") cm::checks::select_entries(options.only, value(), "GRAPH_CARBON", graph_carbon_lists);
             else if (option == "--corrupt") options.corrupt = true;
             else if (option == "--no-cases") options.cases = false;
             else if (option == "--strict") options.strict = true;
@@ -1186,7 +1045,8 @@ int main(int argc, char** argv) {
             return graph_carbon_lists(entry) && (options.only.empty() || options.only.count(entry) != 0);
         };
         RoutineChecker checker(wanted, options.all, options.every);
-        checker.corrupt_first = options.corrupt;
+        if (options.corrupt && (options.production || options.corrupt_trace))
+            throw std::runtime_error("--corrupt needs a return comparison");
         checker.compare_f1 = true;
         checker.strict_volatile = options.strict;
         int status = 0;
@@ -1205,14 +1065,15 @@ int main(int argc, char** argv) {
         }
         if (options.production) return status;
         const bool complete = summary(&checker);
+        if (comparisons.incomplete || truncated_traces) return 1;
         if (options.call_trace) print_trace_findings();
         if (options.corrupt_trace) {
             std::set<unsigned> kinds;
             for (const auto& [key, finding] : trace_findings) kinds.insert(std::get<2>(key) < 100 ? 0 : std::get<2>(key));
             return kinds.count(wrong_return) && kinds.count(wrong_count) && kinds.count(wrong_order) && kinds.count(0) ? 0 : 1;
         }
-        if (options.corrupt) { std::cerr << "The negative control found no difference\n"; return 1; }
         if (*expectation_failures) { std::cerr << *expectation_failures << " expectation(s) failed\n"; return 1; }
-        return checker.differences() || !complete || !trace_findings.empty() ? 1 : 0;
-    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return (options.corrupt) && std::string_view(error.what()).find("differs") != std::string_view::npos ? 0 : 2; }
+        if (checker.differences() || !complete || !trace_findings.empty()) return 1;
+        return options.corrupt ? comparisons.control_status() : 0;
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 2; }
 }

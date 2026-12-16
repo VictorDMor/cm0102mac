@@ -224,6 +224,10 @@ void strategy_cases(const Scenario& scenario, std::vector<Case>& cases) {
                 item.answers.push_back({callee, callee == 0x10751bd0 ? std::uint32_t(r.range(-3, 40)) : std::uint32_t(0)});
             }
             if (callees == Callees::bisection_real) item.answers.push_back({0x10753a80, 0});
+            // An answered bisection has finished. Leaving a mutated
+            // search_moved set would ask the caller to retry forever.
+            if (callees == Callees::answered)
+                item.pokes.push_back({0x10753ab0, {w32(handle_at + h_moved, 0)}});
         }
         if (callees == Callees::real)  // the two passes over the untouched points loop on junk data; the rest runs for real
             for (const auto callee : {0x10754190u, 0x10754370u}) item.answers.push_back({callee, 0});

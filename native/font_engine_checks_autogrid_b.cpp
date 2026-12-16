@@ -199,6 +199,12 @@ FONT_ENGINE_CASES("autogrid_b") {
     const auto add = [&](std::uint32_t entry, Registers registers, std::vector<Write> memory, const std::string& label) -> Case& {
         registers.push_back(toc);
         cases.push_back({.entry = entry, .registers = std::move(registers), .memory = std::move(memory), .label = "autogrid_b: " + label});
+        // Linking takes the contour count from the handle. Interpolation
+        // and the hinter's callers receive a count and point count together.
+        if (entry == 0x10753560)
+            cases.back().fixed_ranges = {{handle_at + H::count, handle_at + H::count + 2}, {starts_at, xs_at}, {next_at, extrema_at}};
+        if (entry == 0x10754190 || entry == 0x10754370 || entry == 0x10754f70 || entry == 0x10754ff0 || entry == 0x107552b0)
+            cases.back().fixed_ranges = {{input_at + I::count, input_at + I::count + 4}, {starts_at, xs_at}, {next_at, extrema_at}};
         cases.back().answers = {{reporter_entry, 0}};
         return cases.back();
     };
@@ -315,7 +321,9 @@ FONT_ENGINE_CASES("autogrid_b") {
             const auto a = std::uint32_t(r.range(0, 5)), b = std::uint32_t(r.range(0, 5)), c_index = std::uint32_t(r.range(0, 5));
             if (n % 10 == 0) memory.push_back(w16((x ? xs_at : ys_at) + 2 * c_index, r.edge()));
             if (n % 10 == 1) memory.push_back(w16((x ? xs_at : ys_at) + 2 * c_index, 0));  // a zero span faults
-            add(x ? 0x107540d0 : 0x10754130, {{4, input_at}, {5, a}, {6, b}, {7, c_index}}, memory, std::string("interpolate ") + (x ? "x " : "y ") + std::to_string(n));
+            auto& item = add(x ? 0x107540d0 : 0x10754130, {{4, input_at}, {5, a}, {6, b}, {7, c_index}}, memory,
+                             std::string("interpolate ") + (x ? "x " : "y ") + std::to_string(n));
+            item.route_input = !x && n == 1;
         }
     // place_edge_x / y: i and j are the caller's stack words.
     for (const bool x : {true, false})
@@ -477,10 +485,8 @@ FONT_ENGINE_CASES("autogrid_b") {
                 if (n % 4 == 0 && touched) memory.push_back(w32(words + 4 * p, std::uint32_t(r.range(-0x6000, 0x6000))));
                 if (n % 5 == 0) memory.push_back(w32(originals + 4 * p, std::uint32_t(r.range(0, 3) * 0x100)));
             }
-            auto& item = add(x ? 0x10754190 : 0x10754370, {{3, handle_at}, {4, input_at}, {9, 0x99999999}, {10, 0xaaaaaaaa}}, memory,
-                             std::string("interpolate untouched ") + (x ? "x " : "y ") + std::to_string(n));
-            // A mutated ring (next_point) loops for ever on both sides and each such run costs the alarm: most of these cases are not mutated (a prepare, even empty, says so).
-            if (n % 45 != 0) item.prepare = [](State&) {};  // (a prepare does not stop the mutation; the case count does)
+            add(x ? 0x10754190 : 0x10754370, {{3, handle_at}, {4, input_at}, {9, 0x99999999}, {10, 0xaaaaaaaa}}, memory,
+                std::string("interpolate untouched ") + (x ? "x " : "y ") + std::to_string(n));
         }
     // Fitted spans of the untouched points' neighbours at the limit of the 16.16 path (0x2000).
     for (const bool x : {true, false})
@@ -500,15 +506,13 @@ FONT_ENGINE_CASES("autogrid_b") {
                 memory.push_back(w32(originals + 4, 0x40));
                 memory.push_back(w32(originals + 12, 0x60));
                 add(x ? 0x10754190 : 0x10754370, {{3, handle_at}, {4, input_at}}, memory,
-                    std::string("interpolate untouched span ") + (x ? "x " : "y ") + std::to_string(span) + " " + std::to_string(variant))
-                    .prepare = [](State&) {};
+                    std::string("interpolate untouched span ") + (x ? "x " : "y ") + std::to_string(span) + " " + std::to_string(variant));
             }
     // ---- link_contours: the first half's analyses stand in (answered), the real acceptance results alternate ----
     for (unsigned n = 0; n < cases_of(120); ++n) {
         Rng r(seeds());
         const auto f = fixture(r, shapes[n % shapes.size()], Options{.rings = false});
-        auto& item = add(0x10753560, {{3, handle_at}, {9, 0x99999999}, {10, 0xaaaaaaaa}}, f.memory, "link contours " + std::to_string(n));
-        if (n % 20 != 0) item.prepare = [](State&) {};  // (see interpolate untouched)
+        add(0x10753560, {{3, handle_at}, {9, 0x99999999}, {10, 0xaaaaaaaa}}, f.memory, "link contours " + std::to_string(n));
     }
     // ---- the edge records ----
     for (unsigned n = 0; n < cases_of(400); ++n) {
@@ -638,7 +642,6 @@ FONT_ENGINE_CASES("autogrid_b") {
         }
         if (checked && n % 14 == 2) item.registers[0] = {3, 0};
         item.original_owners = {game_malloc, game_free};
-        if (n % 9 != 0) item.prepare = [](State&) {};  // the strategy's loops under a mutated ring cost the alarm (see interpolate untouched)
     }
     // set_hint_data (0x107551c0): the 0x6c bytes of hint data copied and each checked.
     for (unsigned n = 0; n < cases_of(80); ++n) {
@@ -747,6 +750,27 @@ FONT_ENGINE_CASES("autogrid_b") {
             prepared(0x10755930, [](std::uint32_t handle) { return Registers{{3, handle}, {4, 20}, {5, 22}, {6, out_at}, {7, 0x77}, {8, 0x88}, {9, 0x99}, {10, 0xaa}}; },
                                   "set hint size " + std::to_string(n), n);
         }
+    }
+    // Change the topology as a unit. A single ring interpolates between
+    // two anchors. In two rings each anchor translates only its own points.
+    for (const bool x : {true, false}) for (const bool split : {false, true}) {
+        Rng r(0x36ab);
+        auto f = fixture(r, split ? std::vector<unsigned>{3, 3} : std::vector<unsigned>{6});
+        const auto words = x ? x_words_at : y_words_at, originals = x ? original_x_at : original_y_at;
+        for (unsigned p = 0; p < 6; ++p) {
+            f.memory.push_back(w16(flags_at + 2 * p, p % 3 == 0 ? (x ? 0x10 : 0x20) : 0));
+            f.memory.push_back(w32(originals + 4 * p, p * 64));
+            f.memory.push_back(w32(words + 4 * p, p == 0 ? 64 : p == 3 ? 448 : p * 64));
+        }
+        auto& item = add(x ? 0x10754190 : 0x10754370, {{3, handle_at}, {4, input_at}}, std::move(f.memory),
+                         std::string("coordinated rings ") + (x ? "x" : "y") + (split ? " split" : " joined"));
+        item.verify = [words, split](State& s) {
+            for (unsigned p = 0; p < 6; ++p) {
+                const auto expected = split ? p * 64 + (p < 3 ? 64 : 256) : p * 128 + 64;
+                if (s.memory.read<4>(words + 4 * p) != expected) return false;
+            }
+            return true;
+        };
     }
 }
 }

@@ -36,13 +36,15 @@ inline void select_entries(std::set<std::uint32_t>& only, std::string_view text,
 enum class Route { returned, framed, stopped };
 
 template<class Case>
-Route probe_route(aot::State& state, bool& declining, bool original, const Case& item) {
+using RouteSetup = void (*)(aot::State&, const Case&);
+
+template<class Case>
+Route probe_route(aot::State& state, bool& declining, bool original, const Case& item, RouteSetup<Case> setup = nullptr) {
     using namespace aot;
     const auto context = (original ? "original route " : "production route ") + hex_address(item.entry);
     const auto routes = collect_observations<Route>(context, [&](auto send) {
         routine_checker = nullptr;
         dispatch_probe = nullptr;
-        if (original) declining = true;
         state.memory.observer = nullptr;
         state.code_fragment_observer = nullptr;
         alarm(20);
@@ -57,6 +59,10 @@ Route probe_route(aot::State& state, bool& declining, bool original, const Case&
                 else if (write.size == 4) c.put32(write.address, write.value);
                 else throw std::runtime_error("unsupported fixture write");
             }
+            // Some inputs require an original constructor. Finish it
+            // before selecting a side or measuring the entry's first store.
+            if (setup) setup(state, item);
+            if (original) declining = true;
             const auto sp = c.sp();
             const auto slot = sp + 8;
             c.set_lr(return_sentinel);
@@ -87,7 +93,7 @@ Route probe_route(aot::State& state, bool& declining, bool original, const Case&
 
 template<class Case>
 int check_routes(aot::State& state, bool& declining, std::span<const std::uint32_t> entries,
-                 const std::set<std::uint32_t>& only, const std::vector<Case>& cases) {
+                 const std::set<std::uint32_t>& only, const std::vector<Case>& cases, RouteSetup<Case> setup = nullptr) {
     std::map<std::uint32_t, const Case*> inputs;
     for (const auto& item : cases) inputs.try_emplace(item.entry, &item);
     unsigned returned = 0, framed = 0, controls = 0;
@@ -95,12 +101,12 @@ int check_routes(aot::State& state, bool& declining, std::span<const std::uint32
         if (!only.empty() && !only.contains(entry)) continue;
         if (!inputs.contains(entry)) throw std::runtime_error("Missing route fixture for " + aot::hex_address(entry));
         const auto& item = *inputs.at(entry);
-        switch (probe_route(state, declining, false, item)) {
+        switch (probe_route(state, declining, false, item, setup)) {
             case Route::returned: ++returned; break;
             case Route::framed: ++framed; break;
             case Route::stopped: throw std::runtime_error("Generated code ran at " + aot::hex_address(entry));
         }
-        if (probe_route(state, declining, true, item) != Route::stopped)
+        if (probe_route(state, declining, true, item, setup) != Route::stopped)
             throw std::runtime_error("Original control did not stop at " + aot::hex_address(entry));
         ++controls;
     }

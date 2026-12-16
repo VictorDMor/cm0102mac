@@ -88,9 +88,12 @@ FONT_ENGINE_CASES("t2kextra") {
                                      {4, 4, 40}, {40, 8, 40}, {17, 9, 19}, {1, 10, 1}};
     for (const auto& size : sizes)
         for (const auto kind : {Pixels::zero, Pixels::full, Pixels::ramp, Pixels::random, Pixels::sparse})
-            for (const bool slot_five : {false, true})
-                add({t2k}, dirty(build(size.width, size.height, size.stride, kind, slot_five)),
+            for (const bool slot_five : {false, true}) {
+                auto& item = add({t2k}, dirty(build(size.width, size.height, size.stride, kind, slot_five)),
                     "size " + std::to_string(size.width) + "x" + std::to_string(size.height) + " stride " + std::to_string(size.stride) + " kind " + std::to_string(int(kind)) + (slot_five ? " slot five" : " block"));
+                // A mutated height can leave INT_MAX empty rows to advance.
+                if (size.width == 0 && size.stride == 0) item.instruction_budget = 64'000'000'000ULL;
+            }
     // Every pixel value 0..255 (the taps' roundings), in rows of 32.
     for (unsigned base = 0; base < 256; base += 32) {
         auto writes = build(32, 1, 32, Pixels::zero, true);
@@ -108,13 +111,34 @@ FONT_ENGINE_CASES("t2kextra") {
     // A size of exactly one byte through the wrap: width -3 makes the stride 1 (the pixel loop does not run, the fill does).
     add({t2k}, dirty(build(0xfffffffd, 1, 1, Pixels::zero, true)), "size one byte (width -3, height 1)");
     // Sizes whose product overflows or goes negative: the allocation of a huge size fails on the real allocator (both sides alike), a zero or negative size is skipped by the fill.
-    for (const auto& size : std::vector<Size>{{0x7ffffffc, 1, 1}, {0xfffffffb, 1, 1}, {0x10000, 0x10000, 1}, {5, 0xffffffff, 5}, {5, 0x80000000, 5}})
-        add({t2k}, build(size.width, 0, size.stride, Pixels::zero, true), "width " + hex(size.width) + " height " + hex(size.height) + " (written only)").memory.push_back(w32(record_at + 0xd4, size.height));
+    for (const auto& size : std::vector<Size>{{0x7ffffffc, 1, 1}, {0xfffffffb, 1, 1}, {0x10000, 0x10000, 1}, {5, 0xffffffff, 5}, {5, 0x80000000, 5}}) {
+        auto& item = add({t2k}, build(size.width, 0, size.stride, Pixels::zero, true), "width 0x" + hex(size.width) + " height 0x" + hex(size.height));
+        item.memory.push_back(w32(record_at + 0xd4, size.height));
+        // The allocation wraps to 0x40000 but both loops are positive:
+        // all 2^32 zero pixels must still be read before the slot is freed.
+        if (size.width == 0x10000 && size.height == 0x10000) {
+            item.instruction_budget = 64'000'000'000ULL;
+            item.verify = [mem = memory.at](State& s) {
+                const auto bitmap = std::uint32_t(s.memory.read<4>(record_at + 0xdc));
+                return s.memory.read<4>(record_at + 0xd0) == 0x10004 && s.memory.read<4>(record_at + 0xd8) == 0x10004 &&
+                       s.memory.read<4>(bitmap - 12) == 0x40000 && s.memory.read<4>(mem + 0x16c) == 1;
+            };
+        }
+    }
     // Random shapes.
     for (unsigned n = 0; n < 60; ++n) {
         const Size size{random() % 20, random() % 7, random() % 24};
         add({t2k}, build(size.width, size.height, size.stride, Pixels::random, random() % 2 == 0, std::uint32_t(random()), std::uint32_t(random())),
             "random " + std::to_string(n) + " " + std::to_string(size.width) + "x" + std::to_string(size.height) + " stride " + std::to_string(size.stride));
     }
+    // The padded stride is four. Its product with INT_MAX wraps to -4,
+    // so the fill is skipped but the loop still visits every empty row.
+    auto& tall = add({t2k}, dirty(build(0, 0x7fffffff, 0, Pixels::ramp, true)), "INT_MAX empty rows");
+    tall.instruction_budget = 64'000'000'000ULL;
+    tall.verify = [mem = memory.at](State& s) {
+        const auto bitmap = std::uint32_t(s.memory.read<4>(record_at + 0xdc));
+        return s.memory.read<4>(record_at + 0xd0) == 4 && s.memory.read<4>(record_at + 0xd8) == 4 &&
+               s.memory.read<4>(bitmap - 12) == 0xfffffffcu && s.memory.read<4>(mem + 0x16c) == 1;
+    };
 }
 }

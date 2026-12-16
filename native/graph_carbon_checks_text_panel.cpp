@@ -25,9 +25,11 @@ GRAPH_CARBON_CASES("text") {
     for (unsigned n = 0; n < 12; ++n) memory.push_back(w8(text_at + n, 'A' + n));
     memory.push_back(w8(text_at + 12, 0));
     // Rare paths first: no text (the assertion), the graphics not initialised.
-    cases.push_back({.entry = panel_entry, .registers = registers({{3, 0}, {4, 1}, {5, 2}}), .answers = answered, .label = "panel: no text (assertion)"});
+    cases.push_back({.entry = panel_entry, .registers = registers({{3, 0}, {4, 1}, {5, 2}}),
+                     .label = "panel: no text (assertion)", .answers = answered});
     {
-        Case item{.entry = panel_entry, .registers = registers({{3, text_at}, {4, 1}, {5, 2}}), .memory = memory, .answers = answered, .label = "panel: not initialised"};
+        Case item{.entry = panel_entry, .registers = registers({{3, text_at}, {4, 1}, {5, 2}}), .memory = memory,
+                  .label = "panel: not initialised", .answers = answered};
         item.memory.push_back(w8(0x108bba90 - 0x3550, 1));
         cases.push_back(item);
     }
@@ -35,8 +37,9 @@ GRAPH_CARBON_CASES("text") {
         for (const std::uint32_t step : {0u, 1u, 2u, 5u, 100u, minus_one, 0x80000000u, 0x7fffffffu})
             for (const std::uint32_t total : {0u, minus_one, 1u, 2u, 3u, 100u, 0x7fffffffu, 0x80000000u}) {
                 if (text == 0 && (step > 1 || total > 1)) continue;
-                cases.push_back({.entry = panel_entry, .registers = registers({{3, text}, {4, step}, {5, total}}), .memory = memory, .answers = answered,
-                                 .label = "panel: text " + hex(text) + " step " + hex(step) + " total " + hex(total)});
+                cases.push_back({.entry = panel_entry, .registers = registers({{3, text}, {4, step}, {5, total}}), .memory = memory,
+                                 .label = "panel: text " + hex(text) + " step " + hex(step) + " total " + hex(total),
+                                 .answers = answered});
             }
 }
 }

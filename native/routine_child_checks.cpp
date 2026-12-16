@@ -1,6 +1,10 @@
 // Exercise real fork/pipe/wait outcomes without a game snapshot.
 #include "routine_check.hpp"
+#include "application_exit.hpp"
+#include "guest_context_transfer.hpp"
+#include "season_reference.hpp"
 #include "../Tests/support/production_routes.hpp"
+#include "../Tests/support/routine_outcomes.hpp"
 #include "match_eng_checks.hpp"
 #include <csignal>
 #include <iostream>
@@ -11,10 +15,17 @@
 namespace {
 using namespace cm::aot;
 void finish(State&, std::uint32_t) {}
+void leave(State&, std::uint32_t) { throw ApplicationExit{}; }
+void transfer(State& s, std::uint32_t) { throw GuestContextTransfer{&s, nullptr}; }
+void end_tape(State&, std::uint32_t) { throw SeasonReplayComplete{}; }
+void change_result(State& s, std::uint32_t) { s.wr<4>(31 * 4, s.r<4>(31 * 4) ^ 1); }
 void early_exit(State&, std::uint32_t) { _exit(0); }
 void writer_failure(State&, std::uint32_t) { _exit(4); }
 void terminate(State&, std::uint32_t) { std::raise(SIGKILL); }
 void timeout(State&, std::uint32_t) { std::raise(SIGALRM); }
+void fault(State&, std::uint32_t) { throw std::runtime_error("test guest fault"); }
+void write_then_fault(State& s, std::uint32_t entry) { s.memory.write<1>(0x30000000, 7); fault(s, entry); }
+void exhaust(State&, std::uint32_t) { throw std::runtime_error("Native instruction budget exhausted"); }
 void late_failure(State&, std::uint32_t) { routine_child_exit = [] { _exit(7); }; }
 
 void reject_stream(auto run, std::string_view expected) {
@@ -82,6 +93,53 @@ void route_faults() {
     reject_stream([&] { check_routes(state, declining, entries, {0x1234}, empty); }, "Incomplete production route selection");
 }
 
+void check_outcomes(State& state) {
+    using cm::checks::verify_observation;
+    cm::checks::RoutineComparisons comparisons;
+    unsigned seconds = 8;
+    state.memory.map(0x30000000, 4);
+    const auto compare = [&](RoutineRunner left, RoutineRunner right, bool probe = false) {
+        return comparisons.compare([&] { return compare_routine_pair(state, 0x1234, left, right, 0, probe); },
+                                   seconds, "child control", false);
+    };
+    const auto returned = compare(finish, finish);
+    const auto faulted = compare(fault, fault);
+    if (!returned.returned || !faulted.faulted || comparisons.incomplete)
+        throw std::runtime_error("Lost successful return or matching guest fault");
+    verify_observation(&returned, [] {});
+    verify_observation(&faulted, [&] { fault(state, 0); });
+    reject_stream([&] { verify_observation(&returned, [&] { fault(state, 0); }); }, "test guest fault");
+    reject_stream([&] { verify_observation(&faulted, [] {}); }, "ended differently");
+    reject_stream([&] { verify_observation(&faulted, [] { throw std::runtime_error("wrong stop"); }); }, "wrong stop");
+    reject_stream([&] { verify_observation(nullptr, [&] { exhaust(state, 0); }); }, "budget exhausted");
+    const auto changed = compare(fault, write_then_fault);
+    if (changed.faulted || changed.differences.size() < 3)
+        throw std::runtime_error("Matching fault hid a preceding store");
+    for (auto stop : {leave, transfer, end_tape}) {
+        const auto outcome = compare(stop, stop, true);
+        if (outcome.returned || !outcome.stopped || !outcome.differences.empty())
+            throw std::runtime_error("Non-return credited as a return");
+        verify_observation(&outcome, [&] { stop(state, 0); });
+        reject_stream([&] { verify_observation(&outcome, [] {}); }, "ended differently");
+        reject_stream([&] { verify_observation(&returned, [&] { stop(state, 0); }); }, "ended differently");
+    }
+    if (comparisons.exits != 1 || comparisons.transfers != 1 || comparisons.tape_ends != 1 ||
+        compare(leave, transfer, true).differences.empty() || compare(finish, change_result, true).differences.empty() ||
+        !compare(fault, fault, true).faulted || comparisons.corruption_detected)
+        throw std::runtime_error("Credited a control without two equal returns");
+    if (!compare(finish, finish, true).returned || !comparisons.corruption_detected)
+        throw std::runtime_error("Missed r31 control");
+    if (!compare(exhaust, exhaust).timed_out || !compare(finish, exhaust).timed_out ||
+        !compare(timeout, timeout).timed_out || !compare(finish, timeout).timed_out ||
+        comparisons.incomplete != 4 || comparisons.ended_alike != 1 || comparisons.ended_alone != 1)
+        throw std::runtime_error("Accepted unfinished children");
+    const auto retried = comparisons.compare([&] {
+        return compare_routine_pair(state, 0x1234, seconds == 8 ? timeout : finish, finish, 0);
+    }, seconds, "slow original", false);
+    if (!retried.returned || comparisons.slow_original != 1 || seconds != 8 || routine_check_record_ended)
+        throw std::runtime_error("Bad retry or leaked deadline");
+}
+
 void expect_failure(State& state, RoutineRunner original, RoutineRunner rewrite, std::string_view expected) {
     try {
         compare_routine_call(state, 0x1234, original, rewrite, 0);
@@ -98,6 +156,7 @@ int main() {
         observation_streams();
         route_faults();
         State state;
+        check_outcomes(state);
         for (bool custom : {false, true}) {
             routine_check_record_ended = custom;
             expect_failure(state, finish, early_exit, "rewrite: Routine check failed");

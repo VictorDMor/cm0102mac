@@ -9,10 +9,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## Native rules and measured replay costs (2026-12-13)
 
-- [x] Share the text expansion rules between the live commentary and archived matches.
-- [x] Verify names, qualifiers, clipping, sound timing and each mutable jump table against the original.
-- [x] Check that unterminated qualifiers still reach the execution budget after a signed index wraps.
-- [x] Verify all 21 source entries and production dispatch together, then refresh the workbook and deliver the module.
+- [x] Verify the font and text-width checks against available saved states without the old save-info snapshot.
+- [x] Move cached glyphs with bounded spans while retaining observed reads, aliased lists, partial faults and drawing calls.
+- [x] Compare full commentary output, memory and alternating timings before keeping the change.
+- [x] Separate matched exits, faults, transfers and timeouts from returns and require the exact negative control.
+- [x] Reject missing or incomplete read sets and call traces in all four checkers.
+- [x] Verify the seven allocator error paths through the engine API separately from the calling program's exits.
+- [x] Verify all 338 font, graphics and assertion routes with real inputs and the generated control.
 
 ## Equivalence reliability (2026-12-11)
 

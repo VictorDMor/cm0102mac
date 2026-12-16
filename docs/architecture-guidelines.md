@@ -349,6 +349,12 @@ iterations. The 22 absent names had the following unavailable inputs.
 | `ui/contract-offer/initial.snapshot` | 1 |
 | Unset `CM_MATCH_ENGINE_SNAPSHOT` cache entry for the initialized live engine | 1 |
 
+The font engine, FONT.CPP, Carbon graphics and assertion checks now use
+`ui/start-screen/initial.snapshot` when the save-info snapshot is absent.
+It has the three distinct font files, initialized scalers and empty slots.
+On 15 December this build registered and enabled 166 of 184 literal names.
+The headless preflight found 38 runnable. Recheck after rebuilding targets.
+
 A match capture requires both `initial.snapshot` and its own `match.txt`.
 If the original private inputs are restored, reconfigure with
 `cmake .local/current/build` and check availability again. Keep a substitute

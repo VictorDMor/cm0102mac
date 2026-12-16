@@ -5122,29 +5122,46 @@ if(CM_LEAGUE_ENGINE_COVERAGE)
     target_link_options(cm-league-engine-checks PRIVATE "-fprofile-instr-generate=${CM_LEAGUE_ENGINE_PROFILE}" -fsanitize=undefined)
 endif()
 
-# The font engine (tools/font_engine_audit.py): the T2K scaler under the game's text, rewritten block by block. The module is not
-# complete: the production test names no --require-all until every entry is routed (COMPLETE). The inputs are a UI state with
-# fonts loaded (the save-info capture); the end-to-end comparison renders every glyph of every shipped font.
+# Both captures supply loaded outline fonts, cached glyphs and a display.
+# Re-evaluate the preference on every configure and expose the actual path
+# to the equivalence inventory, including when neither capture exists.
+set(CM_TEXT_CHECK_SNAPSHOT "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot" CACHE INTERNAL "State for font and graphics checks")
+if(NOT EXISTS "${CM_TEXT_CHECK_SNAPSHOT}" AND EXISTS "${CM_BENCHMARK_DIR}/ui/start-screen/initial.snapshot")
+    set(CM_TEXT_CHECK_SNAPSHOT "${CM_BENCHMARK_DIR}/ui/start-screen/initial.snapshot" CACHE INTERNAL "State for font and graphics checks")
+endif()
+
+# The font engine (tools/font_engine_audit.py). Compare all 263 entries and
+# render the fonts held by the selected UI snapshot through the scaler.
 file(GLOB CM_FONT_ENGINE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/font_engine*.cpp")
 list(FILTER CM_FONT_ENGINE_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_FONT_ENGINE_SOURCES})
 file(GLOB CM_FONT_ENGINE_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/font_engine_checks*.cpp")
 add_executable(cm-font-engine-checks ${CM_FONT_ENGINE_CHECK_SOURCES})
+target_include_directories(cm-font-engine-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_link_libraries(cm-font-engine-checks PRIVATE cm_aot)
 target_compile_options(cm-font-engine-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME font_engine_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_font_engine_audit.py")
 endif()
-if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
-    set(CM_FONT_ENGINE_INPUTS --world "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_TEXT_CHECK_SNAPSHOT}")
+    set(CM_FONT_ENGINE_INPUTS --world "${CM_TEXT_CHECK_SNAPSHOT}")
     add_test(NAME font_engine_equivalence COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --mutate 4 --call-trace --require-all)
-    add_test(NAME font_engine_production COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --production)
+    add_test(NAME font_engine_production COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --production --require-all)
     # The equivalence gate of the module: the engine over every font file the snapshot holds, original against production routing (about a minute;
     # CM_FONT_ENGINE_EXHAUSTIVE=1 widens it to every style and size, minutes a file: .local/rewrites/font_engine/brief.md).
     add_test(NAME font_engine_end_to_end COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --end-to-end)
     # The same with the hinter on (the game never asks for it): renders every second mapped glyph through the grid-fitting commands, about a minute; exhaustive behind CM_FONT_ENGINE_EXHAUSTIVE=1.
     add_test(NAME font_engine_end_to_end_hinted COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --end-to-end-hinted)
     set_tests_properties(font_engine_equivalence font_engine_production font_engine_end_to_end font_engine_end_to_end_hinted PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
+    add_test(NAME font_engine_errors COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --end-to-end)
+    set_tests_properties(font_engine_errors PROPERTIES ENVIRONMENT
+        "CM_ENGLISH_RULES_ORIGINAL=1;CM_FONT_ENGINE_E2E_FAULTS=oom:1-2,header:2-3,trailer:2-3,trailer2:2-3,slot:2-3,count:2-3,full:1-2")
+    add_test(NAME font_engine_return_control COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --end-to-end-hinted --corrupt)
+    set_tests_properties(font_engine_return_control PROPERTIES ENVIRONMENT
+        "CM_ENGLISH_RULES_ORIGINAL=1;CM_FONT_ENGINE_E2E_FLAGS=0;CM_FONT_ENGINE_E2E_SIZES=9;CM_FONT_ENGINE_E2E_VARIANTS=0:02:5;CM_FONT_ENGINE_E2E_LIMIT=2")
+    add_test(NAME font_engine_filtered_analysis COMMAND cm-font-engine-checks ${CM_FONT_ENGINE_INPUTS} --only 0x1075af60 --corrupt)
+    set_tests_properties(font_engine_filtered_analysis PROPERTIES ENVIRONMENT
+        "CM_ENGLISH_RULES_ORIGINAL=1;CM_FONT_ENGINE_BLOCK=ghints")
 endif()
 option(CM_FONT_ENGINE_COVERAGE "Instrument the font engine checker only" OFF)
 if(CM_FONT_ENGINE_COVERAGE)
@@ -5160,9 +5177,7 @@ if(CM_FONT_ENGINE_COVERAGE)
     target_link_options(cm-font-engine-checks PRIVATE "-fprofile-instr-generate=${CM_FONT_ENGINE_PROFILE}" -fsanitize=undefined)
 endif()
 
-# FONT.CPP (tools/font_cpp_audit.py): the game's text drawing layer over the font engine, rewritten block by block (the font list
-# first). The module is not complete: the production test names no --require-all until every entry is routed (COMPLETE). The
-# inputs are the UI state with fonts loaded (the save-info capture).
+# FONT.CPP (tools/font_cpp_audit.py) draws text and manages glyph caches over the font engine.
 file(GLOB CM_FONT_CPP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/font_cpp*.cpp")
 list(FILTER CM_FONT_CPP_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_FONT_CPP_SOURCES})
@@ -5170,13 +5185,20 @@ file(GLOB CM_FONT_CPP_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
 add_executable(cm-font-cpp-checks ${CM_FONT_CPP_CHECK_SOURCES})
 target_link_libraries(cm-font-cpp-checks PRIVATE cm_aot)
 target_compile_options(cm-font-cpp-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+add_executable(cm-glyph-list-checks "../Tests/compat/glyph_list.cpp")
+target_include_directories(cm-glyph-list-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+target_link_libraries(cm-glyph-list-checks PRIVATE cm_aot)
+target_compile_options(cm-glyph-list-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+add_test(NAME font_cpp_glyph_list COMMAND cm-glyph-list-checks)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME font_cpp_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_font_cpp_audit.py")
 endif()
-if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
-    set(CM_FONT_CPP_INPUTS --world "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_TEXT_CHECK_SNAPSHOT}")
+    set(CM_FONT_CPP_INPUTS --world "${CM_TEXT_CHECK_SNAPSHOT}")
     add_test(NAME font_cpp_equivalence COMMAND cm-font-cpp-checks ${CM_FONT_CPP_INPUTS} --mutate 4 --call-trace --require-all)
-    add_test(NAME font_cpp_production COMMAND cm-font-cpp-checks ${CM_FONT_CPP_INPUTS} --production)
+    add_test(NAME font_cpp_production COMMAND cm-font-cpp-checks ${CM_FONT_CPP_INPUTS} --production --require-all)
+    add_test(NAME font_cpp_filtered_drawer COMMAND cm-font-cpp-checks ${CM_FONT_CPP_INPUTS} --only 0x1074f800 --corrupt)
+    set_tests_properties(font_cpp_filtered_drawer PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1;CM_FONT_CPP_LABEL=drawer: outline hello")
     set_tests_properties(font_cpp_equivalence font_cpp_production PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
 endif()
 option(CM_FONT_CPP_COVERAGE "Instrument the FONT.CPP checker only" OFF)
@@ -5196,7 +5218,7 @@ endif()
 # graph_carbon.cpp (tools/graph_carbon_audit.py): the game's drawing layer over the Mac (surfaces, rectangles, text entry points, the
 # assertion box), rewritten as handwritten C++ (all 54 owned entries routed). graph_carbon_argument_masks.txt lists, for each routine the module
 # calls, the argument registers it reads (tools/call_arguments.py 0x10768810 0x1076eaa0, merged with the blocks' own lists: 0xff for the module's
-# own routines), so the call trace compares those arguments at every call. The inputs are the UI state of a running game (the save-info capture).
+# own routines), so the call trace compares those arguments at every call.
 file(GLOB CM_GRAPH_CARBON_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph_carbon*.cpp")
 list(FILTER CM_GRAPH_CARBON_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_GRAPH_CARBON_SOURCES})
@@ -5207,11 +5229,13 @@ target_compile_options(cm-graph-carbon-checks PRIVATE -Wall -Wextra -Werror -Wpe
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME graph_carbon_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_graph_carbon_audit.py")
 endif()
-if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
-    set(CM_GRAPH_CARBON_INPUTS --world "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_TEXT_CHECK_SNAPSHOT}")
+    set(CM_GRAPH_CARBON_INPUTS --world "${CM_TEXT_CHECK_SNAPSHOT}")
     add_test(NAME graph_carbon_equivalence COMMAND cm-graph-carbon-checks ${CM_GRAPH_CARBON_INPUTS} --mutate 4 --call-trace
              --argument-masks "${CMAKE_CURRENT_SOURCE_DIR}/graph_carbon_argument_masks.txt" --require-all)
-    add_test(NAME graph_carbon_production COMMAND cm-graph-carbon-checks ${CM_GRAPH_CARBON_INPUTS} --production)
+    add_test(NAME graph_carbon_production COMMAND cm-graph-carbon-checks ${CM_GRAPH_CARBON_INPUTS} --production --require-all)
+    add_test(NAME graph_carbon_filtered_text COMMAND cm-graph-carbon-checks ${CM_GRAPH_CARBON_INPUTS} --only 0x1076ca50 --corrupt)
+    set_tests_properties(graph_carbon_filtered_text PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1;CM_GRAPH_CARBON_LABEL=text: draw outline outline arm 0")
     set_tests_properties(graph_carbon_equivalence graph_carbon_production PROPERTIES ENVIRONMENT "CM_ENGLISH_RULES_ORIGINAL=1")
     # The same comparison on a wider canvas: the host's adaptive layout hook (tools/adaptive_gui_audit.py) answers at the message panel, the ellipse and the
     # assertion box, and the checker's boundary log compares each question and answer (CM_GUI_CANVAS stands in for the platform's canvas).
@@ -5235,7 +5259,7 @@ endif()
 
 # The assertion helpers (tools/assertion_audit.py): the file-name splitter 0x10739890 and the C assertion reporter 0x107755c0, rewritten as
 # handwritten C++ (both routed). assertion_argument_masks.txt lists the argument registers each callee reads (tools/call_arguments.py), so the
-# call trace compares them at every call. The inputs are the UI state of a running game (the save-info capture).
+# call trace compares them at every call.
 file(GLOB CM_ASSERTION_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assertion*.cpp")
 list(FILTER CM_ASSERTION_SOURCES EXCLUDE REGEX "_checks(_[a-z0-9_]+)?\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_ASSERTION_SOURCES})
@@ -5246,8 +5270,8 @@ target_compile_options(cm-assertion-checks PRIVATE -Wall -Wextra -Werror -Wpedan
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME assertion_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_assertion_audit.py")
 endif()
-if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
-    set(CM_ASSERTION_INPUTS --world "${CM_BENCHMARK_DIR}/ui/save-info/initial.snapshot")
+if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_TEXT_CHECK_SNAPSHOT}")
+    set(CM_ASSERTION_INPUTS --world "${CM_TEXT_CHECK_SNAPSHOT}")
     add_test(NAME assertion_equivalence COMMAND cm-assertion-checks ${CM_ASSERTION_INPUTS} --mutate 4 --call-trace
              --argument-masks "${CMAKE_CURRENT_SOURCE_DIR}/assertion_argument_masks.txt" --require-all)
     add_test(NAME assertion_production COMMAND cm-assertion-checks ${CM_ASSERTION_INPUTS} --production --require-all)
