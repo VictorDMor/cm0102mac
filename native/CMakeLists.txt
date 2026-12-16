@@ -3131,6 +3131,9 @@ target_link_libraries(cm-memory-primitives-checks PRIVATE cm_aot)
 target_compile_options(cm-memory-primitives-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-string-core-checks string_core_checks.cpp)
 if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
+    add_test(NAME cpp_object_storage_audit COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/../tools/test_cpp_object_storage_audit.py")
+    set_tests_properties(cpp_object_storage_audit PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     # Rebuild every stepped reference in one pass after a generator change.
     add_custom_target(cm-library-verification DEPENDS cm-library-route-checks)
     foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller allocator integer_parsing floating_input)

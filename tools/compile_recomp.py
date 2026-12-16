@@ -1591,7 +1591,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
     require_file_path_contract(page, instructions)
     require_runtime_lifecycle_contract(page, instructions)
     require_code_fragment_contract(page, instructions)
-    require_cpp_object_storage_contract(page, instructions)
+    storage_accesses = require_cpp_object_storage_contract(page, instructions)
     require_exception_runtime_contract(page, instructions)
     if compiler_arithmetic_hooks:
         require_compiler_arithmetic_contract(page, instructions, selected)
@@ -3251,6 +3251,9 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
     if inlining is not None:
         inlining.special.update(special | (isolated - HOST_OBSERVED_INSTRUCTIONS) | (SPECIAL_LOWERINGS & page_addresses) | (nontrapping_divisions & page_addresses))
     if block_accounting:
+        # MacAbi publishes the address of each load/store, including computed
+        # prologue PCs. Preserve that address if a storage operation faults.
+        isolated.update(storage_accesses)
         code = account_blocks(code, instructions, match_hot_page, hooked, isolated)
     code.append("}")
     if match_hot_page:

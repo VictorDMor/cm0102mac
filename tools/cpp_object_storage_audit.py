@@ -31,6 +31,8 @@ def _require(records, expected, start):
 
 
 def require_cpp_object_storage_contract(page, instructions):
+    """Validate the bodies and identify accesses whose fault PC the ABI exposes."""
+    accesses = set()
     for start, end, expected in CONTRACTS:
         if not start >> 12 <= page <= (end - 1) >> 12:
             continue
@@ -44,6 +46,9 @@ def require_cpp_object_storage_contract(page, instructions):
                 _require(records, digest, start)
             else:
                 _require(records, expected, start)
+            accesses.update(r['address'] for r in records
+                            if any(op[0] in ('LOAD', 'STORE') for op in r['ops']))
+    return accesses
 
 
 def require_cpp_object_storage_bodies(instructions, complete=False):

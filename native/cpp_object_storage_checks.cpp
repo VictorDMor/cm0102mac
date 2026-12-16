@@ -302,7 +302,8 @@ int main(int argc,char**argv){if(argc!=2)return 2;try{
     for (auto [i, address] : {std::pair{0u, objects}, {0u, objects + 4}, {0u, stack - 112 + 72},
             {0u, vector}, {0u, vector + 4}, {1u, context}, {1u, context + 4}, {1u, context + 8},
             {1u, context + 12}, {1u, context + 16}, {2u, stack - 96 + 56}, {2u, stack - 96 + 72},
-            {3u, vector}, {3u, vector + 4}, {5u, toc - 0x5aac}, {9u, enabled},
+            {3u, vector}, {3u, vector + 4}, {5u, toc - 0x5aac},
+            {7u, stack - 64}, {8u, stack - 64}, {9u, enabled},
             {10u, toc - 0x5aa4}, {10u, objects}, {10u, toc - 0x5ab4}}) {
         auto s = setup(argv[1], i); check(sparse(*s, address), i, "Object-storage ordered fault prefix " + hex_address(address), {}, true);
     }

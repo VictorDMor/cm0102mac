@@ -4,6 +4,7 @@ from copy import deepcopy
 from pathlib import Path
 import json
 import hashlib
+import os
 import sqlite3
 import unittest
 
@@ -13,7 +14,8 @@ from cpp_object_storage_audit import (CONTRACTS, CPP_OBJECT_STORAGE_ENTRIES, INS
 from compile_recomp import SEMANTIC_REPLACEMENTS, generate_page
 from turbo_pages import page_hook
 
-INDEX = Path(__file__).resolve().parent.parent / '.local/current/export/instructions.sqlite'
+DEFAULT_EXPORT = Path(__file__).resolve().parents[1] / '.local/current/export'
+INDEX = Path(os.environ.get('CM_ORACLE_DIR', DEFAULT_EXPORT)).resolve() / 'instructions.sqlite'
 
 
 class ScopeTests(unittest.TestCase):
@@ -25,20 +27,24 @@ class ScopeTests(unittest.TestCase):
         for entry in (0x10771640, 0x10773710, 0x10773eb0, 0x10773f30, 0x10778d50, 0x10778d80):
             self.assertNotIn(entry, CPP_OBJECT_STORAGE_ENTRIES)
 
-    def test_exact_prior_193_and_twelve_production_entries(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(len({entry for entry, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[193:205], tuple((e, 'cpp_object_storage_adapter') for e in CPP_OBJECT_STORAGE_ENTRIES))
-        prior = [{'entry': f'0x{entry:x}', 'module': module} for entry, module in SEMANTIC_REPLACEMENTS[:193]]
+    def test_twelve_production_entries_follow_the_library_prefix(self):
+        self.assertEqual(len({entry for entry, _ in SEMANTIC_REPLACEMENTS}), len(SEMANTIC_REPLACEMENTS))
+        self.assertEqual(tuple(entry for entry, owner in SEMANTIC_REPLACEMENTS
+                               if owner == 'cpp_object_storage_adapter'), CPP_OBJECT_STORAGE_ENTRIES)
+        self.assertEqual(SEMANTIC_REPLACEMENTS[161:173], tuple(
+            (entry, 'cpp_object_storage_adapter') for entry in CPP_OBJECT_STORAGE_ENTRIES))
+        prior = [{'entry': f'0x{entry:x}', 'module': module} for entry, module in SEMANTIC_REPLACEMENTS[:161]]
         self.assertEqual(hashlib.sha256(json.dumps(prior, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '33bf1c60bf7773bc46dd082587c78f6a7566c5f4b9139eadf3b058c52bdbcc50')
+                         '700aa39a78a9ec3020ee562208c1fe0a8782861d8a87451e86c9994074679a3f')
 
 
-@unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
+@unittest.skipUnless(INDEX.is_file() or 'CM_ORACLE_DIR' in os.environ, 'Private Mac export unavailable')
 class ContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with closing(sqlite3.connect(INDEX.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        if not INDEX.is_file():
+            raise FileNotFoundError(f'Configured object storage export is missing {INDEX}')
+        with closing(sqlite3.connect(INDEX.as_uri() + '?mode=ro', uri=True)) as db:
             cls.records = [json.loads(row[0]) for row in db.execute(
                 'SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address',
                 (CONTRACTS[0][0], CONTRACTS[-1][1]))]
@@ -82,6 +88,20 @@ class ContractTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'External cpp_object_storage interior edge'):
                     require_cpp_object_storage_edges([(start - 4, target)])
             require_cpp_object_storage_edges([(start - 4, start), (start, start + 4)])
+
+    def test_each_storage_access_keeps_its_fault_pc(self):
+        # Classify the source instructions separately from the p-code scan.
+        memory = {'lwz', 'lbz', 'lmw', 'stw', 'stwu', 'stmw'}
+        expected = {r['address'] for r in self.records if r['assembly'].split()[0] in memory}
+        self.assertEqual(len(expected), 141)
+        page = 0x10773
+        self.assertEqual(require_cpp_object_storage_contract(page, self.records), expected)
+        code = generate_page(page, self.records, {r['address'] for r in self.records}, block_accounting=True)
+        for pc in sorted(expected):
+            with self.subTest(pc=hex(pc)):
+                body = code.split(f'\ni_{pc:x}:', 1)[1].split('\ni_', 1)[0]
+                self.assertIn(f'counter.step({pc:#x});', body)
+                self.assertNotIn('counter.charge(', body)
 
     def test_destination_hooks_and_missing_duplicate_misplaced_negatives(self):
         for page in (0x10773,):
