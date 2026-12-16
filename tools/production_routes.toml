@@ -61,3 +61,14 @@ fallback = "none"
 reference = "make_training_edit_session_reference.py"
 checker = "cm-training-edit-session-checks"
 sources = ["training_edit_session_adapter.cpp"]
+
+[family.forward_copy]
+audit = "forward_copy_audit.ENTRIES"
+bindings = "compat/runtime/forward_copy_entries.inc"
+production = "cpp"
+implementation = "forward_copy"
+symbol = "try_modern_forward_copy"
+fallback = "none"
+reference = "make_forward_copy_reference.py"
+checker = "cm-forward-copy-checks"
+sources = ["forward_copy_adapter.cpp"]

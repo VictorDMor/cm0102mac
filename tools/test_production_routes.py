@@ -22,7 +22,7 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
-        self.assertEqual(len(manifest["entries"]), 85)
+        self.assertEqual(len(manifest["entries"]), 86)
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
             self.assertEqual({int(e, 16) for e, owner in manifest["entries"].items() if owner == name},

@@ -1,5 +1,6 @@
 #pragma once
 #include "world_trace.hpp"
+#include "forward_copy_adapter.hpp"
 
 namespace cm::checks::training::world {
 
@@ -14,6 +15,7 @@ struct WorldRun {
         training_manager_diagnostics(*state).original = original;
         training_schedule_diagnostics(*state).original = original;
         training_edit_session_diagnostics(*state).original = original;
+        forward_copy_diagnostics(*state).original = original;
     }
     void run(Word entry, bool monitored = true) {
         auto& s = *state;
@@ -24,6 +26,7 @@ struct WorldRun {
         s.rng_trace = monitored;
         c.set_lr(return_sentinel);
         auto* log = monitored ? &trace : nullptr;
+        Scope<compat::RoutineObserver> copies(forward_copy_diagnostics(s).observer, log);
         Scope<compat::RoutineObserver> edits(training_edit_session_diagnostics(s).observer, log);
         Scope<compat::RoutineObserver> schedules(training_schedule_diagnostics(s).observer, log);
         Scope<compat::RoutineObserver> managers(training_manager_diagnostics(s).observer, log);
@@ -41,6 +44,7 @@ struct WorldRun {
                                                  : d.returns)
                 .at(index);
         };
+        if (entry == forward_copy::entries.front()) return calls(forward_copy_diagnostics(*state), 0);
         const auto edit = training_edit_session::Index::find(entry);
         if (edit != training_edit_session::Index::missing)
             return calls(training_edit_session_diagnostics(*state), edit);
@@ -52,6 +56,7 @@ struct WorldRun {
         compare_family(training_manager_diagnostics(*state), training_manager_diagnostics(*other.state),
                        label + " manager routes");
         compare_children(*state, *other.state, label);
+        compare_family(forward_copy_diagnostics(*state), forward_copy_diagnostics(*other.state), label + " copy routes");
         if (monitored) {
             require(trace.events == other.trace.events, label + " nested register trace");
             require(state->rng_ordered_digest == other.state->rng_ordered_digest, label + " RNG order");

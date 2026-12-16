@@ -12,6 +12,7 @@
 #include "training_manager_adapter.hpp"
 #include "training_schedule_adapter.hpp"
 #include "training_edit_session_adapter.hpp"
+#include "forward_copy_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
 
@@ -41,6 +42,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     training_manager_diagnostics(state).original = original_requested("CM_AOT_TRAINING_MANAGER_ORIGINAL");
     training_schedule_diagnostics(state).original = original_requested("CM_AOT_TRAINING_SCHEDULE_ORIGINAL");
     training_edit_session_diagnostics(state).original = original_requested("CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL");
+    forward_copy_diagnostics(state).original = original_requested("CM_AOT_FORWARD_COPY_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");
     record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");

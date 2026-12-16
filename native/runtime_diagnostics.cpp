@@ -68,6 +68,7 @@
 #include "training_manager_adapter.hpp"
 #include "training_schedule_adapter.hpp"
 #include "training_edit_session_adapter.hpp"
+#include "forward_copy_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -156,6 +157,7 @@ struct RuntimeDiagnostics {
     TrainingManagerDiagnostics training_manager;
     TrainingScheduleDiagnostics training_schedule;
     TrainingEditSessionDiagnostics training_edit_session;
+    ForwardCopyDiagnostics forward_copy;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -900,6 +902,14 @@ TrainingEditSessionDiagnostics& training_edit_session_diagnostics(State& state) 
 const TrainingEditSessionDiagnostics& training_edit_session_diagnostics(const State& state) {
     static const TrainingEditSessionDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->training_edit_session : empty;
+}
+ForwardCopyDiagnostics& forward_copy_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->forward_copy;
+}
+const ForwardCopyDiagnostics& forward_copy_diagnostics(const State& state) {
+    static const ForwardCopyDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->forward_copy : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

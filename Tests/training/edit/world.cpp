@@ -13,7 +13,7 @@ void exercise(WorldRun& run, const World& game, Action action, bool monitored) {
     const auto saved = s.memory.copy_out(first, 10 * 152);
     const auto original_grid = s.memory.copy_out(game.record, 72);
     require(call(create, game.employer) == session && run.count(constructor) == 11 && run.count(manager_plan) == 10 &&
-                run.count(0x103d3ce0) == 1 && run.count(0x103d3eb0) == 1 &&
+                run.count(0x103d3ce0) == 1 && run.count(0x103d3eb0) == 1 && run.count(0x10771110) == 30 &&
                 s.memory.copy_out(session + 0x818, 72) == original_grid && !c.u8(session + 0x86b),
             "opening the captured club");
     Word person = 0, assigned = 0, occupied = 0;
@@ -78,6 +78,8 @@ void exercise(WorldRun& run, const World& game, Action action, bool monitored) {
     require(c.u32(descriptor) == discard && c.r(2) == toc && call(c.u32(descriptor), 0) == session &&
                 run.count(element) == 11,
             "draft destruction");
+    const auto copies = action == Action::cancel ? 33u : action == Action::unchanged ? 60u : 63u;
+    require(run.count(0x10771110) == copies, "Expected three byte ranges per copied schedule");
     if (action == Action::cancel)
         require(!run.count(apply) && s.memory.copy_out(first, 10 * 152) == saved &&
                     s.memory.copy_out(game.record, 72) == original_grid && c.u8(assignment) == assigned,

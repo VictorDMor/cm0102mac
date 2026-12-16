@@ -1630,7 +1630,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/actor_flags_coverage.txt")
     set_tests_properties(actor_flags_component_equivalence PROPERTIES TIMEOUT 180)
 
-    function(cm_training_reference module output)
+    function(cm_adapter_reference module output)
         set(tools "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
         set(script "${tools}/make_${module}_reference.py")
         add_custom_command(OUTPUT "${output}"
@@ -1640,13 +1640,13 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
                 "${tools}/tactics_audit.py" "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
             VERBATIM)
     endfunction()
-    function(cm_training_checker target)
+    function(cm_adapter_checker target)
         target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
         target_link_libraries(${target} PRIVATE cm_aot)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     endfunction()
-    function(cm_training_routes module target)
-        cm_training_checker(${target})
+    function(cm_adapter_routes module target)
+        cm_adapter_checker(${target})
         set(calls "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_adapter_calls.py"
             "${CM_ORACLE_DIR}" "${module}" "$<TARGET_FILE:${target}>")
         add_test(NAME ${module}_routes COMMAND ${calls})
@@ -1654,7 +1654,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         set_tests_properties(${module}_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
     endfunction()
     function(cm_training_world module target)
-        cm_training_checker(${target})
+        cm_adapter_checker(${target})
         set(snapshot "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
         if(EXISTS "${snapshot}")
             add_test(NAME ${module}_world COMMAND ${target} "${snapshot}")
@@ -1663,33 +1663,41 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_FORWARD_COPY_REFERENCE "${CMAKE_BINARY_DIR}/forward_copy_reference.cpp")
+    cm_adapter_reference(forward_copy "${CM_FORWARD_COPY_REFERENCE}")
+    add_executable(cm-forward-copy-checks ../Tests/compat/forward_copy/component.cpp "${CM_FORWARD_COPY_REFERENCE}")
+    cm_adapter_checker(cm-forward-copy-checks)
+    add_test(NAME forward_copy_equivalence COMMAND cm-forward-copy-checks)
+    add_executable(cm-forward-copy-route-checks ../Tests/compat/forward_copy/routes.cpp)
+    cm_adapter_routes(forward_copy cm-forward-copy-route-checks)
+
     set(CM_TRAINING_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/training_manager_reference.cpp")
-    cm_training_reference(training_manager "${CM_TRAINING_MANAGER_REFERENCE}")
+    cm_adapter_reference(training_manager "${CM_TRAINING_MANAGER_REFERENCE}")
     add_executable(cm-training-manager-checks ../Tests/training/component.cpp
         ../Tests/training/selection.cpp ../Tests/training/positions.cpp ../Tests/training/editor.cpp
         ../Tests/training/attributes.cpp ../Tests/training/aptitude.cpp ../Tests/training/coaches.cpp
         ../Tests/training/storage.cpp ../Tests/training/daily.cpp "${CM_TRAINING_MANAGER_REFERENCE}")
-    cm_training_checker(cm-training-manager-checks)
+    cm_adapter_checker(cm-training-manager-checks)
     add_test(NAME training_manager_equivalence COMMAND cm-training-manager-checks)
     set_tests_properties(training_manager_equivalence PROPERTIES TIMEOUT 180)
     add_executable(cm-training-route-checks ../Tests/training/routes.cpp ../Tests/training/boundaries.cpp)
-    cm_training_routes(training_manager cm-training-route-checks)
+    cm_adapter_routes(training_manager cm-training-route-checks)
     add_executable(cm-training-world-checks ../Tests/training/world.cpp ../Tests/training/world_storage.cpp)
     cm_training_world(training_manager cm-training-world-checks)
     add_custom_target(cm-training-manager-verification DEPENDS cm-training-manager-checks cm-training-route-checks
         cm-training-world-checks cm-training-rule-checks cm-original-route-checks cm-pooled-draw-checks cm-world-replay)
 
     set(CM_TRAINING_SCHEDULE_REFERENCE "${CMAKE_BINARY_DIR}/training_schedule_reference.cpp")
-    cm_training_reference(training_schedule "${CM_TRAINING_SCHEDULE_REFERENCE}")
+    cm_adapter_reference(training_schedule "${CM_TRAINING_SCHEDULE_REFERENCE}")
     add_executable(cm-training-schedule-checks ../Tests/training/schedule/component.cpp
         ../Tests/training/schedule/presets.cpp ../Tests/training/schedule/workload.cpp
         ../Tests/training/schedule/roster.cpp ../Tests/training/schedule/text.cpp
         ../Tests/training/schedule/storage.cpp "${CM_TRAINING_SCHEDULE_REFERENCE}")
-    cm_training_checker(cm-training-schedule-checks)
+    cm_adapter_checker(cm-training-schedule-checks)
     add_test(NAME training_schedule_equivalence COMMAND cm-training-schedule-checks)
     set_tests_properties(training_schedule_equivalence PROPERTIES TIMEOUT 180)
     add_executable(cm-training-schedule-route-checks ../Tests/training/schedule/routes.cpp)
-    cm_training_routes(training_schedule cm-training-schedule-route-checks)
+    cm_adapter_routes(training_schedule cm-training-schedule-route-checks)
     add_executable(cm-training-schedule-world-checks ../Tests/training/schedule/world.cpp
         ../Tests/training/schedule/world_storage.cpp)
     cm_training_world(training_schedule cm-training-schedule-world-checks)
@@ -1698,21 +1706,24 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         cm-original-route-checks cm-world-replay)
 
     set(CM_TRAINING_EDIT_SESSION_REFERENCE "${CMAKE_BINARY_DIR}/training_edit_session_reference.cpp")
-    cm_training_reference(training_edit_session "${CM_TRAINING_EDIT_SESSION_REFERENCE}")
+    cm_adapter_reference(training_edit_session "${CM_TRAINING_EDIT_SESSION_REFERENCE}")
     add_executable(cm-training-edit-session-checks ../Tests/training/edit/component.cpp
         ../Tests/training/edit/session.cpp ../Tests/training/edit/roster.cpp
         ../Tests/training/edit/files.cpp ../Tests/training/edit/plans.cpp "${CM_TRAINING_EDIT_SESSION_REFERENCE}")
-    cm_training_checker(cm-training-edit-session-checks)
+    cm_adapter_checker(cm-training-edit-session-checks)
     add_test(NAME training_edit_session_equivalence COMMAND cm-training-edit-session-checks)
     set_tests_properties(training_edit_session_equivalence PROPERTIES TIMEOUT 180)
     add_executable(cm-training-edit-session-route-checks ../Tests/training/edit/routes.cpp)
-    cm_training_routes(training_edit_session cm-training-edit-session-route-checks)
+    cm_adapter_routes(training_edit_session cm-training-edit-session-route-checks)
     add_executable(cm-training-edit-session-world-checks ../Tests/training/edit/world.cpp
         ../Tests/training/edit/world_storage.cpp)
     cm_training_world(training_edit_session cm-training-edit-session-world-checks)
     add_custom_target(cm-training-edit-session-verification DEPENDS cm-training-edit-session-checks
         cm-training-edit-session-rule-checks cm-training-edit-session-route-checks cm-training-edit-session-world-checks
         cm-original-route-checks cm-world-replay)
+
+    add_custom_target(cm-forward-copy-verification DEPENDS cm-forward-copy-checks cm-forward-copy-route-checks
+        cm-training-edit-session-world-checks cm-original-route-checks cm-world-replay)
 
     set(CM_COMMENTARY_REFERENCE "${CMAKE_BINARY_DIR}/commentary_reference.cpp")
     add_custom_command(OUTPUT "${CM_COMMENTARY_REFERENCE}"
@@ -1760,6 +1771,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME match_event_component_equivalence COMMAND cm-match-event-checks
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
+    add_test(NAME forward_copy_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_forward_copy_inventory.py")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")

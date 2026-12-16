@@ -7,11 +7,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## TRAINING_EDIT_SESSION.CPP (2026-12-16)
+## Forward byte copy (2026-12-16)
 
-- [x] Compare schedule copying, assignment, roster, file and club operations against the original.
-- [x] Verify the original and C++ call trees, including construction, applying edits and discard.
-- [x] Integrate and measure the Release build, review, install and update the local workbook.
+- [x] Check the shared runtime leaf, its 63 callers, register effects and observable copy order.
+- [x] Compare boundary, overlap, interrupted, callback and captured cases with the original.
+- [x] Route the training copies directly, verify all callers and measure club operations and the week.
+- [x] Restore exact fault attribution for the existing memory primitive checks.
+- [x] Verify staff contract dependency traces after in-place calls.
 
 ## Equivalence reliability (2026-12-11)
 

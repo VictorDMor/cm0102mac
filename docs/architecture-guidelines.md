@@ -12,7 +12,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 
 **Production routes** — The [route registry](../tools/production_routes.toml)
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
-manager starts, 15 schedule starts and 12 edit session starts.
+manager starts, 15 schedule starts, 12 edit session starts and the shared
+forward byte copy.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
@@ -199,7 +200,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for four
+The version 1 registry selects hooks and supplies the CMake sources for six
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -213,12 +214,12 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `TRAINING_MANAGER.CPP` | 32 entries, 97 direct call sites and a comparison callback. Portable weekly and assignment rules live in `engine/training`. | All 32 dispatch to `training_manager`. Select the original for the entire nested manager call tree with `CM_AOT_TRAINING_MANAGER_ORIGINAL=1`. |
 | `TRAINING_SCHEDULE.CPP` | 15 entries, 44 direct call sites and two callback descriptors. The file filter has no direct caller. | All 15 dispatch to `training_schedule`. Use `CM_AOT_TRAINING_SCHEDULE_ORIGINAL=1` for this family, independently of the manager selector. |
 | `TRAINING_EDIT_SESSION.CPP` | 12 entries and 23 direct call sites. Both destructors are reached through descriptors. The manager also uses the element destructor. | All 12 dispatch to `training_edit_session`. Use `CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL=1` for the original routines. |
+| Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
-With these routes active the same export has 3,915 C++ owners and 3,827
-generated starts, including 2,122 at layer zero. The graph reports nine
+With these routes active the same export has 3,916 C++ owners and 3,826
+generated starts, including 2,124 at layer zero. The graph reports nine
 generated dependencies below `TRAINING_MANAGER`, four below
-`TRAINING_SCHEDULE` and one below `TRAINING_EDIT_SESSION`, all outside
-their audited intervals. Keep inferred
+`TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
 module membership separate from audited totals. For families outside
 the registry `production` remains `unknown`.
 
@@ -229,8 +230,10 @@ audited addresses to typed routines. Full generation verifies
 each page fragment, including pages with no entry. A bounded translation
 leaves the adapter disabled. The route checker exercises page entry, direct
 dispatch and every known direct call site with and without PC profiling.
-The three training selectors are independent. Select all three on the
-reference side when comparing a complete training operation. The portable
+For a full edit comparison, select all three training families and the
+forward copy on the reference side. Build `cm-forward-copy-verification`
+and run `forward_copy_.*` and `training_edit_session_world.*` to cover the
+copy, its callers and a complete edit. The portable
 [edit rules](../native/engine/training/edit_session.hpp) apply all ten
 personal schedules even on a clean draft. The spare eleventh slot only
 participates in array construction and destruction. The

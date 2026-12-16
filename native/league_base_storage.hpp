@@ -1,6 +1,6 @@
 #pragma once
 // LEAGUE.CPP, block `storage`: the league's per-club arrays, its copies and the save writer. Included at the end of
-// league_base.hpp. Dependencies still generated (called through the dispatcher): 0x10739ef0/0x10771110 (copies),
+// league_base.hpp. Dependencies called through the dispatcher: 0x10739ef0/0x10771110 (copies),
 // 0x101fe9f0 (date copy), 0x10775130/0x10775170 (new[]/delete[]), 0x10776360 (fwrite), 0x10746280, 0x10739de0,
 // 0x107766f0, 0x1077b720, 0x10460230, 0x104bd550, 0x1056f6f0 and the league's virtual +0x2c; the assertion's calls.
 #include "guest_abi.hpp"

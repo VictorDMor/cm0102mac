@@ -1,5 +1,6 @@
 #pragma once
 #include "record.hpp"
+#include "forward_copy_adapter.hpp"
 
 namespace cm::aot::training::edit {
 
@@ -26,7 +27,7 @@ struct PlanCopy {
     void arguments(Word base, Word field, Word length) const {
         call.cpu.set({{3, base + field}, {4, source.address + field}, {5, length}});
     }
-    void copy_bytes(Word back) const { call.external(0x10771110, back); }
+    void copy_bytes(Word back) const { call.owned<try_modern_forward_copy>(0x10771110, back); }
 
     // A schedule assignment has three byte ranges separated by scalar
     // fields. It skips the padding inside the detail record, the two
