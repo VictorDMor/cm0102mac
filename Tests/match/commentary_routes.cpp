@@ -152,7 +152,7 @@ void execute(State& s, Word back, Services& services, Effects& effects, const st
     Session observe(s, services, effects);
     try { run_until(s, back); }
     catch (const std::runtime_error& error) {
-        if (!services.plan.stop_at || std::string_view(error.what()) != "Interrupted commentary service")
+        if (!services.plan.stop_at || std::string_view(error.what()) != interrupted_service)
             throw std::runtime_error(label + " at " + hex_address(s.pc) + " " + error.what());
         require(services.calls.size() == services.plan.stop_at, "Unexpected interrupted dependency");
         return;

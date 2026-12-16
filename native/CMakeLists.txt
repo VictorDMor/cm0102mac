@@ -842,6 +842,11 @@ add_executable(cm-pooled-draw-checks "../Tests/compat/pooled_draw.cpp")
 target_link_libraries(cm-pooled-draw-checks PRIVATE cm_aot)
 target_compile_options(cm-pooled-draw-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 add_test(NAME pooled_draw_equivalence COMMAND cm-pooled-draw-checks)
+add_executable(cm-isolated-oracle-checks "../Tests/compat/isolated_oracle.cpp")
+target_include_directories(cm-isolated-oracle-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
+target_link_libraries(cm-isolated-oracle-checks PRIVATE cm_aot)
+target_compile_options(cm-isolated-oracle-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+add_test(NAME isolated_oracle_controls COMMAND cm-isolated-oracle-checks)
 # The zero-divisor proof accepts only quotients that cannot reach the game.
 add_test(NAME generated_quotient_proof
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_quotient_audit.py")
@@ -1630,6 +1635,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_commentary_reference.py"
             "${CM_ORACLE_DIR}" "${CM_COMMENTARY_REFERENCE}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_commentary_reference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/isolated_reference.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/match_event_audit.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/turbo_pages.py" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/tactics_audit.py"
             "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"

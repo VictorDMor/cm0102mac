@@ -12,7 +12,7 @@
 
 namespace cm::aot {
 void commentary_step(State&, std::uint32_t at) {
-    if (auto* sites = cm::checks::commentary::active_sites) sites->insert(at);
+    cm::checks::isolated::step(at);
 }
 }
 

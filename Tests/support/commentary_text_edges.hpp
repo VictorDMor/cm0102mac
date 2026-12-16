@@ -18,7 +18,7 @@ inline void literal_observers(bool live) {
             };
             Services services(plan);
             Effects log;
-            const auto failure = run(state, services, log, rewrite, false);
+            const auto failure = suite.run(state, services, log, rewrite, false);
             state.memory.read_trace = nullptr;
             require(failure.empty(), "Literal observer " + failure);
             if (read) std::erase_if(trace, [](auto access) {

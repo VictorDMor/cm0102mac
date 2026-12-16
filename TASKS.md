@@ -11,7 +11,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 - [ ] Integrate schedule selection, assignments, daily effects and position changes after isolated comparisons.
 - [ ] Integrate coach evaluation, club updates and daily training with exact draw order and caller frames.
-- [x] Share the draw rules and pool ABI with match events and recheck both callers.
 - [ ] Compare initialization, teardown, legacy and current reads and writes, including partial failures.
 - [ ] Verify all production routes, original controls, combined module checks and existing week and save-load captures.
 - [ ] Check the normal build, workbook totals and installation.
