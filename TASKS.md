@@ -7,14 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## TRAINING_SCHEDULE.CPP (2026-12-16)
+## TRAINING_EDIT_SESSION.CPP (2026-12-16)
 
-- [x] Compare typed schedule rules and guest effects, including intensity, load and availability.
-- [x] Verify names, file operations, errors, callbacks and every reachable continuation.
-- [x] Route the complete module and its training manager callers. Check the existing week and save-load captures.
-- [x] Recover the measured cost of daily training calls without bypassing original or observed routes.
-- [x] Compare nested manager and schedule entries together, including buffered transfers and original stream services.
-- [x] Review the Release build, timing, workbook and installation.
+- [x] Establish the source interval, edit-session record, shared destructors and callers.
+- [ ] Compare schedule copying, assignment, roster, file and club operations against the original.
+- [ ] Verify the original and C++ call trees, including construction, applying edits and discard.
+- [ ] Integrate and measure the Release build, review, install and update the local workbook.
 
 ## Equivalence reliability (2026-12-11)
 
