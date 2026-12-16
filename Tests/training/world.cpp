@@ -11,6 +11,9 @@ void check_nested(const World& world, const State& input, const State& s, const 
                              [=](const auto& e) { return e.enter && e.entry == target; });
     };
     switch (entry) {
+    case destroy_manager:
+        require(calls(0x103cf850) == 167, "Missing schedule element cleanup");
+        break;
     case assign:
         require(calls(daily) && calls(position_update) && calls(prune_entry), "Missing assignment effects");
         break;
@@ -72,11 +75,13 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
     auto& actual = training_manager_diagnostics(*b);
     original.original = true;
     training_schedule_diagnostics(*a).original = true;
+    training_edit_session_diagnostics(*a).original = true;
     a->rng_trace = b->rng_trace = true;
     for (auto s : {a.get(), b.get()}) {
         auto* trace = s == a.get() ? &reference : &rewrite;
         Scope<compat::RoutineObserver> guard(training_manager_diagnostics(*s).observer, trace);
         Scope<compat::RoutineObserver> schedules(training_schedule_diagnostics(*s).observer, trace);
+        Scope<compat::RoutineObserver> edits(training_edit_session_diagnostics(*s).observer, trace);
         const auto top = s->r<4>(4);
         try {
             run_until(*s, return_sentinel);
@@ -93,7 +98,7 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
                 actual.calls == actual.returns,
             label + " nested route counters");
     require(reference.events == rewrite.events, label + " nested boundary");
-    compare_schedules(*a, *b, label);
+    compare_children(*a, *b, label);
     const Image expected(*a);
     expected.compare(*b, label);
     if (!profile) {
@@ -105,7 +110,7 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
         const auto& normal = training_manager_diagnostics(*plain);
         require(normal.returns == original.original_calls && normal.returns == normal.calls,
                 label + " unobserved route counters");
-        compare_schedules(*a, *plain, label + " unobserved");
+        compare_children(*a, *plain, label + " unobserved");
         expected.compare(*plain, label + " unobserved");
     }
     std::cout << label << " returns=" << rewrite.events.size() / 2 << " nested=";

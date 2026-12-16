@@ -3,11 +3,12 @@ import unittest
 
 import game_inventory as gi
 import training_edit_session_audit as audit
-from adapter_inventory_checks import InventoryChecks
+from adapter_inventory_checks import ProductionChecks
 
 
-class TrainingEditSessionInventory(InventoryChecks, unittest.TestCase):
+class TrainingEditSessionInventory(ProductionChecks, unittest.TestCase):
     audit = audit
+    adapter = "training_edit_session"
     verify = staticmethod(audit.require_training_edit_session_index)
     root_types = {0x103cf7f0: {"pointer"}, 0x103cf850: {"pointer"}}
     instruction_count = 517

@@ -67,6 +67,7 @@
 #include "match_event_adapter.hpp"
 #include "training_manager_adapter.hpp"
 #include "training_schedule_adapter.hpp"
+#include "training_edit_session_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -154,6 +155,7 @@ struct RuntimeDiagnostics {
     MatchEventDiagnostics match_event;
     TrainingManagerDiagnostics training_manager;
     TrainingScheduleDiagnostics training_schedule;
+    TrainingEditSessionDiagnostics training_edit_session;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -890,6 +892,14 @@ TrainingScheduleDiagnostics& training_schedule_diagnostics(State& state) {
 const TrainingScheduleDiagnostics& training_schedule_diagnostics(const State& state) {
     static const TrainingScheduleDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->training_schedule : empty;
+}
+TrainingEditSessionDiagnostics& training_edit_session_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->training_edit_session;
+}
+const TrainingEditSessionDiagnostics& training_edit_session_diagnostics(const State& state) {
+    static const TrainingEditSessionDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->training_edit_session : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

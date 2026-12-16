@@ -1653,6 +1653,15 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         add_test(NAME ${module}_profile COMMAND ${calls} --profile)
         set_tests_properties(${module}_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
     endfunction()
+    function(cm_training_world module target)
+        cm_training_checker(${target})
+        set(snapshot "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        if(EXISTS "${snapshot}")
+            add_test(NAME ${module}_world COMMAND ${target} "${snapshot}")
+            add_test(NAME ${module}_world_profile COMMAND ${target} "${snapshot}")
+            set_tests_properties(${module}_world_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+        endif()
+    endfunction()
 
     set(CM_TRAINING_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/training_manager_reference.cpp")
     cm_training_reference(training_manager "${CM_TRAINING_MANAGER_REFERENCE}")
@@ -1666,12 +1675,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-training-route-checks ../Tests/training/routes.cpp ../Tests/training/boundaries.cpp)
     cm_training_routes(training_manager cm-training-route-checks)
     add_executable(cm-training-world-checks ../Tests/training/world.cpp ../Tests/training/world_storage.cpp)
-    cm_training_checker(cm-training-world-checks)
-    if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        add_test(NAME training_manager_world COMMAND cm-training-world-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        add_test(NAME training_manager_world_profile COMMAND cm-training-world-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        set_tests_properties(training_manager_world_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
-    endif()
+    cm_training_world(training_manager cm-training-world-checks)
     add_custom_target(cm-training-manager-verification DEPENDS cm-training-manager-checks cm-training-route-checks
         cm-training-world-checks cm-training-rule-checks cm-original-route-checks cm-pooled-draw-checks cm-world-replay)
 
@@ -1688,16 +1692,26 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     cm_training_routes(training_schedule cm-training-schedule-route-checks)
     add_executable(cm-training-schedule-world-checks ../Tests/training/schedule/world.cpp
         ../Tests/training/schedule/world_storage.cpp)
-    cm_training_checker(cm-training-schedule-world-checks)
-    if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        add_test(NAME training_schedule_world COMMAND cm-training-schedule-world-checks
-            "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        add_test(NAME training_schedule_world_profile COMMAND cm-training-schedule-world-checks
-            "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
-        set_tests_properties(training_schedule_world_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
-    endif()
+    cm_training_world(training_schedule cm-training-schedule-world-checks)
     add_custom_target(cm-training-schedule-verification DEPENDS cm-training-schedule-checks
         cm-training-schedule-rule-checks cm-training-schedule-route-checks cm-training-schedule-world-checks
+        cm-original-route-checks cm-world-replay)
+
+    set(CM_TRAINING_EDIT_SESSION_REFERENCE "${CMAKE_BINARY_DIR}/training_edit_session_reference.cpp")
+    cm_training_reference(training_edit_session "${CM_TRAINING_EDIT_SESSION_REFERENCE}")
+    add_executable(cm-training-edit-session-checks ../Tests/training/edit/component.cpp
+        ../Tests/training/edit/session.cpp ../Tests/training/edit/roster.cpp
+        ../Tests/training/edit/files.cpp ../Tests/training/edit/plans.cpp "${CM_TRAINING_EDIT_SESSION_REFERENCE}")
+    cm_training_checker(cm-training-edit-session-checks)
+    add_test(NAME training_edit_session_equivalence COMMAND cm-training-edit-session-checks)
+    set_tests_properties(training_edit_session_equivalence PROPERTIES TIMEOUT 180)
+    add_executable(cm-training-edit-session-route-checks ../Tests/training/edit/routes.cpp)
+    cm_training_routes(training_edit_session cm-training-edit-session-route-checks)
+    add_executable(cm-training-edit-session-world-checks ../Tests/training/edit/world.cpp
+        ../Tests/training/edit/world_storage.cpp)
+    cm_training_world(training_edit_session cm-training-edit-session-world-checks)
+    add_custom_target(cm-training-edit-session-verification DEPENDS cm-training-edit-session-checks
+        cm-training-edit-session-rule-checks cm-training-edit-session-route-checks cm-training-edit-session-world-checks
         cm-original-route-checks cm-world-replay)
 
     set(CM_COMMENTARY_REFERENCE "${CMAKE_BINARY_DIR}/commentary_reference.cpp")

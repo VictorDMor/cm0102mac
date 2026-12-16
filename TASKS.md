@@ -9,10 +9,9 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## TRAINING_EDIT_SESSION.CPP (2026-12-16)
 
-- [x] Establish the source interval, edit-session record, shared destructors and callers.
-- [ ] Compare schedule copying, assignment, roster, file and club operations against the original.
-- [ ] Verify the original and C++ call trees, including construction, applying edits and discard.
-- [ ] Integrate and measure the Release build, review, install and update the local workbook.
+- [x] Compare schedule copying, assignment, roster, file and club operations against the original.
+- [x] Verify the original and C++ call trees, including construction, applying edits and discard.
+- [x] Integrate and measure the Release build, review, install and update the local workbook.
 
 ## Equivalence reliability (2026-12-11)
 

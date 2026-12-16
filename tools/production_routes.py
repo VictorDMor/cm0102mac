@@ -8,6 +8,7 @@ import tomllib
 import croatian_cup_audit as cup
 import training_manager_audit
 import training_schedule_audit
+import training_edit_session_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -21,6 +22,7 @@ NATIVE = REGISTRY.parent.parent / "native"
 ADAPTERS = {
     "training_manager": training_manager_audit,
     "training_schedule": training_schedule_audit,
+    "training_edit_session": training_edit_session_audit,
 }
 
 

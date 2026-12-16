@@ -299,6 +299,7 @@ from actor_encounter_audit import (require_actor_encounter_contract, require_act
     require_actor_encounter_hooks, actor_encounter_hook, ACTOR_ENCOUNTER_ENTRIES)
 from training_manager_audit import require_training_manager_index
 from training_schedule_audit import require_training_schedule_index
+from training_edit_session_audit import require_training_edit_session_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -1554,7 +1555,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   string_core_hooks=True, formatted_output_hooks=True,
                   stream_buffer_hooks=True, stream_io_hooks=True, file_controller_hooks=True,
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
-                  training_manager_hooks=True, training_schedule_hooks=True):
+                  training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -3591,6 +3592,7 @@ INDEX_AUDITS = (
     require_fix_man_index,
     require_training_manager_index,
     require_training_schedule_index,
+    require_training_edit_session_index,
 )
 
 

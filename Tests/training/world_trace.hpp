@@ -2,6 +2,7 @@
 #include "world_input.hpp"
 #include "match_turbo.hpp"
 #include "training_schedule_adapter.hpp"
+#include "training_edit_session_adapter.hpp"
 
 namespace cm::checks::training::world {
 struct Trace final : compat::RoutineObserver {
@@ -25,15 +26,25 @@ struct Trace final : compat::RoutineObserver {
     }
 };
 
-inline void compare_schedules(const State& baseline, const State& active, const std::string& label) {
-    const auto& reference = training_schedule_diagnostics(baseline);
-    const auto& actual = training_schedule_diagnostics(active);
+template <std::size_t N>
+void compare_family(const compat::FamilyDiagnostics<N>& reference, const compat::FamilyDiagnostics<N>& actual,
+                    const std::string& label) {
+    constexpr std::array<std::uint64_t, N> zero{};
     require(reference.original && !actual.original &&
                 reference.original_calls ==
                     (match_pc_profile_enabled() ? actual.profile_original_calls : actual.returns) &&
-                actual.returns == actual.calls && !reference.resume && !actual.resume && !reference.original_body &&
-                !actual.original_body,
-            label + " manager-to-schedule routes");
+                actual.returns == actual.calls && reference.calls == zero && actual.original_calls == zero &&
+                reference.profile_original_calls == zero && actual.exits == zero &&
+                (match_pc_profile_enabled() ? actual.calls : actual.profile_original_calls) == zero &&
+                !reference.resume && !actual.resume && !reference.original_body && !actual.original_body,
+            label);
+}
+
+inline void compare_children(const State& baseline, const State& active, const std::string& label) {
+    compare_family(training_schedule_diagnostics(baseline), training_schedule_diagnostics(active),
+                   label + " schedule routes");
+    compare_family(training_edit_session_diagnostics(baseline), training_edit_session_diagnostics(active),
+                   label + " edit session routes");
 }
 
 void storage(const State&, const World&);

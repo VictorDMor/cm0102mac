@@ -50,3 +50,14 @@ fallback = "none"
 reference = "make_training_schedule_reference.py"
 checker = "cm-training-schedule-checks"
 sources = ["training_schedule_adapter.cpp"]
+
+[family.training_edit_session]
+audit = "training_edit_session_audit.ENTRIES"
+bindings = "compat/training/edit_entries.inc"
+production = "cpp"
+implementation = "training_edit_session"
+symbol = "try_modern_training_edit_session"
+fallback = "none"
+reference = "make_training_edit_session_reference.py"
+checker = "cm-training-edit-session-checks"
+sources = ["training_edit_session_adapter.cpp"]

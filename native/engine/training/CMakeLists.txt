@@ -6,7 +6,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_library(cm_training_rules INTERFACE adjustments.hpp aptitude.hpp archive.hpp coaching.hpp daily.hpp
-    effects.hpp positions.hpp position_update.hpp progression.hpp retraining.hpp schedule_file.hpp
+    edit_session.hpp effects.hpp positions.hpp position_update.hpp progression.hpp retraining.hpp schedule_file.hpp
     schedules.hpp workload.hpp)
 target_compile_features(cm_training_rules INTERFACE cxx_std_23)
 
@@ -19,3 +19,4 @@ function(training_rules_test name target source)
 endfunction()
 training_rules_test(training_rules cm-training-rule-checks rules.cpp)
 training_rules_test(training_schedule_rules cm-training-schedule-rule-checks schedule/rules.cpp)
+training_rules_test(training_edit_session_rules cm-training-edit-session-rule-checks edit/rules.cpp)

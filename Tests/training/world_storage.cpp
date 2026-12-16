@@ -114,6 +114,7 @@ void execute(State& s, Archive& archive, Trace& trace, Word entry, Word self, Wo
     Scope<CodeFragmentBoundaryObserver> imports(s.code_fragment_observer, &archive);
     Scope<compat::RoutineObserver> observe(training_manager_diagnostics(s).observer, &trace);
     Scope<compat::RoutineObserver> schedules(training_schedule_diagnostics(s).observer, &trace);
+    Scope<compat::RoutineObserver> edits(training_edit_session_diagnostics(s).observer, &trace);
     guest::Cpu c(s);
     s.pc = entry;
     s.budget = s.executed + 20'000'000;
@@ -132,6 +133,7 @@ struct Session {
         : state(clone(input)), trace(original || match_pc_profile_enabled()), d(training_manager_diagnostics(*state)) {
         d.original = original;
         training_schedule_diagnostics(*state).original = original;
+        training_edit_session_diagnostics(*state).original = original;
         state->memory.map(copy, 0x7000);
     }
     void save(const World& world) {
@@ -211,7 +213,7 @@ void cycle(const State& input, const World& world, Word fail_at, bool fresh = fa
         require(a.d.original_calls == (match_pc_profile_enabled() ? b.d.profile_original_calls : b.d.returns) &&
                     b.d.calls == b.d.returns,
                 label + " storage counters");
-        compare_schedules(*a.state, *b.state, label);
+        compare_children(*a.state, *b.state, label);
         Image(*a.state).compare(*b.state, label);
     };
     a.save(world);
@@ -226,6 +228,9 @@ void cycle(const State& input, const World& world, Word fail_at, bool fresh = fa
     a.destroy();
     b.destroy();
     compare("Release");
+    require(training_edit_session_diagnostics(*a.state).original_calls.at(
+                training_edit_session::Index::find(0x103cf850)) == 167,
+            "Missing schedule destructors");
     for (auto entry : {write_manager, create_manager, destroy_manager, fresh ? allocation : read_manager})
         require(a.d.original_calls.at(training_manager::Index::find(entry)) == 1, "Missing composed storage route");
     std::cout << "Storage fail-at=" << fail_at << " fresh=" << fresh << " boundaries=" << a.trace.events.size() / 2
