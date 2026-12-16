@@ -7,13 +7,15 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Forward byte copy (2026-12-16)
+## ZIPDIR.CPP (2026-12-16)
 
-- [x] Check the shared runtime leaf, its 63 callers, register effects and observable copy order.
-- [x] Compare boundary, overlap, interrupted, callback and captured cases with the original.
-- [x] Route the training copies directly, verify all callers and measure club operations and the week.
-- [x] Restore exact fault attribution for the existing memory primitive checks.
-- [x] Verify staff contract dependency traces after in-place calls.
+- [x] Bound the archive module, classify its entries, calls, padding and captured uses.
+- [x] Check the directory formats, including short reads and both legacy versions.
+- [x] Reconstruct member access, compression, seeking and cleanup with byte-level comparisons.
+- [x] Verify archive listing, filtering, extraction, packing and their failure paths.
+- [x] Check production routing, file outputs, stack readers, complete replays and paired timings.
+- [x] Restore precise allocation and release fault PCs in the existing object-storage comparison.
+- [x] Review, install, refresh the local workbook and publish the verified block.
 
 ## Equivalence reliability (2026-12-11)
 

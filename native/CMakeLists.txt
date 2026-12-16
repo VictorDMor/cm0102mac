@@ -1663,6 +1663,24 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_ZIPDIR_REFERENCE "${CMAKE_BINARY_DIR}/zipdir_reference.cpp")
+    cm_adapter_reference(zipdir "${CM_ZIPDIR_REFERENCE}")
+    add_executable(cm-zipdir-checks ../Tests/zipdir/component.cpp
+        ../Tests/zipdir/open.cpp ../Tests/zipdir/close.cpp ../Tests/zipdir/read.cpp ../Tests/zipdir/write.cpp
+        ../Tests/zipdir/position.cpp ../Tests/zipdir/catalog.cpp ../Tests/zipdir/names.cpp
+        ../Tests/zipdir/transfer.cpp ../Tests/zipdir/directory.cpp "${CM_ZIPDIR_REFERENCE}")
+    cm_adapter_checker(cm-zipdir-checks)
+    add_test(NAME zipdir_equivalence COMMAND cm-zipdir-checks)
+    set_tests_properties(zipdir_equivalence PROPERTIES TIMEOUT 180)
+    add_executable(cm-zipdir-route-checks ../Tests/zipdir/routes.cpp)
+    cm_adapter_routes(zipdir cm-zipdir-route-checks)
+    add_executable(cm-zipdir-flow-checks ../Tests/zipdir/archive_flow.cpp)
+    cm_adapter_checker(cm-zipdir-flow-checks)
+    add_test(NAME zipdir_archive_flow COMMAND cm-zipdir-flow-checks)
+    set_tests_properties(zipdir_archive_flow PROPERTIES TIMEOUT 90)
+    add_custom_target(cm-zipdir-verification DEPENDS cm-zipdir-checks cm-zipdir-route-checks
+        cm-zipdir-flow-checks cm-archive-rule-checks)
+
     set(CM_FORWARD_COPY_REFERENCE "${CMAKE_BINARY_DIR}/forward_copy_reference.cpp")
     cm_adapter_reference(forward_copy "${CM_FORWARD_COPY_REFERENCE}")
     add_executable(cm-forward-copy-checks ../Tests/compat/forward_copy/component.cpp "${CM_FORWARD_COPY_REFERENCE}")
@@ -1771,10 +1789,13 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME match_event_component_equivalence COMMAND cm-match-event-checks
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
+    add_test(NAME zipdir_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_zipdir_inventory.py")
     add_test(NAME forward_copy_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_forward_copy_inventory.py")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
+    set_tests_properties(zipdir_inventory forward_copy_inventory training_edit_session_inventory
+        training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
     add_executable(cm-commentary-world-checks ../Tests/match/commentary_world.cpp ../Tests/match/commentary_storage.cpp)
@@ -3667,6 +3688,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/archive)
+target_link_libraries(cm_aot PRIVATE cm_archive_rules)
 add_subdirectory(engine/training)
 target_link_libraries(cm_aot PRIVATE cm_training_rules)
 add_subdirectory(engine/match)

@@ -9,6 +9,7 @@
 #include "training_schedule_adapter.hpp"
 #include "training_edit_session_adapter.hpp"
 #include "forward_copy_adapter.hpp"
+#include "zipdir_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
@@ -58,6 +59,7 @@ constexpr Route routes[] = {
     {"CM_AOT_TRAINING_SCHEDULE_ORIGINAL", [](const State& s) { return training_schedule_diagnostics(s).original; }},
     {"CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL", [](const State& s) { return training_edit_session_diagnostics(s).original; }},
     {"CM_AOT_FORWARD_COPY_ORIGINAL", [](const State& s) { return forward_copy_diagnostics(s).original; }},
+    {"CM_AOT_ZIPDIR_ORIGINAL", [](const State& s) { return zipdir_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},
 };

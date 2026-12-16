@@ -72,3 +72,14 @@ fallback = "none"
 reference = "make_forward_copy_reference.py"
 checker = "cm-forward-copy-checks"
 sources = ["forward_copy_adapter.cpp"]
+
+[family.zipdir]
+audit = "zipdir_audit.ENTRIES"
+bindings = "compat/zipdir/entries.inc"
+production = "cpp"
+implementation = "zipdir"
+symbol = "try_modern_zipdir"
+fallback = "none"
+reference = "make_zipdir_reference.py"
+checker = "cm-zipdir-checks"
+sources = ["zipdir_adapter.cpp"]

@@ -10,6 +10,7 @@ import training_manager_audit
 import training_schedule_audit
 import training_edit_session_audit
 import forward_copy_audit
+import zipdir_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -18,13 +19,15 @@ REGISTRY = Path(__file__).with_suffix(".toml")
 NATIVE = REGISTRY.parent.parent / "native"
 
 
-# Complete adapters have no takeovers, profile markers or watched entries.
+# Complete adapters have no takeovers or profile markers. Check-only
+# observation points still keep their C++ dispatcher table entries.
 # The same audit drives owner registration, hooks and emission checks.
 ADAPTERS = {
     "training_manager": training_manager_audit,
     "training_schedule": training_schedule_audit,
     "training_edit_session": training_edit_session_audit,
     "forward_copy": forward_copy_audit,
+    "zipdir": zipdir_audit,
 }
 
 

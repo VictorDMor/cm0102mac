@@ -1,6 +1,7 @@
 #pragma once
 #include "call.hpp"
 #include "allocator_adapter.hpp"
+#include "zipdir_adapter.hpp"
 #include "engine/training/archive.hpp"
 
 namespace cm::aot::training::detail {
@@ -36,7 +37,7 @@ template <bool Loading> class TrainingFile {
         c.set(5, c.u32(count_cell));
         c.set(4, archive::rows(c.r(5)).stride);
         if (!first_write) c.set(6, c.u32(handle));
-        call.external(service, back);
+        call.owned<try_modern_zipdir>(service, back);
         c.set(0, c.u32(count_cell));
         c.compare(0, std::int32_t(c.r(0)), std::int32_t(c.r(3)));
         return c.r(0) == c.r(3);
@@ -59,7 +60,7 @@ public:
     bool present() const { return stream != 0; }
     bool open() {
         c.set({{3, stream}, {4, c.r(pool) + 0x5f}, {5, !Loading}, {6, 0x16}, {7, 4}});
-        call.external(0x107475b0, Loading ? 0x103d012c : 0x103d05fc);
+        call.owned<try_modern_zipdir>(0x107475b0, Loading ? 0x103d012c : 0x103d05fc);
         if constexpr (Loading)
             c.compare_logical(0, c.r(3), 0);
         else {
@@ -105,7 +106,7 @@ public:
         }
         c.set(6, c.u32(handle));
         c.set({{3, manager.address + offset}, {4, block.stride}, {5, block.count}});
-        call.external(service, back);
+        call.owned<try_modern_zipdir>(service, back);
         c.compare(0, std::int32_t(c.r(3)), block.count);
         return c.r(3) == block.count;
     }
@@ -127,7 +128,7 @@ public:
     bool positions() { return variable(manager.address + Manager::capacity, Loading ? 0x103d0468 : 0x103d084c); }
     void close() {
         c.set(3, handle);
-        call.external(0x10747900, Loading ? 0x103d0548 : 0x103d092c);
+        call.owned<try_modern_zipdir>(0x10747900, Loading ? 0x103d0548 : 0x103d092c);
     }
     bool fail(archive::Error error) {
         constexpr Word lines[]{0x7f, 0x87, 0x8f, 0x96, 0x9d, 0xa4, 0xab, 0xb9, 0xc0, 0xc8};

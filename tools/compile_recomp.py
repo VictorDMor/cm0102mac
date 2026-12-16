@@ -302,6 +302,7 @@ from training_manager_audit import require_training_manager_index
 from training_schedule_audit import require_training_schedule_index
 from training_edit_session_audit import require_training_edit_session_index
 from forward_copy_audit import require_forward_copy_index
+from zipdir_audit import require_zipdir_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -959,7 +960,10 @@ def owner_entries_in_place(watched=frozenset()):
 # nested dispatcher that stops only at its own return address, so a check
 # stopping at the PC never saw these calls. Production pages keep the
 # dispatcher for them. Host code must not watch them (generation fails).
-CPP_IN_PLACE_WATCHED = frozenset({0x10082f20, 0x10082f90})  # CONTRACT_MANAGER's primary and club contract queries
+CPP_IN_PLACE_WATCHED = frozenset({
+    0x10082f20, 0x10082f90,  # CONTRACT_MANAGER's primary and club contract queries
+    0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0,  # ZIPDIR file checks
+})
 
 
 def records_owner_hooks(address):
@@ -1558,7 +1562,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   stream_buffer_hooks=True, stream_io_hooks=True, file_controller_hooks=True,
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
-                  forward_copy_hooks=True):
+                  forward_copy_hooks=True, zipdir_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -3158,6 +3162,11 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             for op in item["ops"][:2]:
                 code.append(operation(op, a, 0, transfer_page, selected, 3, userops=userops))
             code.append(f"s.pc = 0x{callee:x};")
+            # File checks can also intercept by a symbolic target or a
+            # table, invisible to the literal PC scan. Let the dispatcher
+            # consult the probe once before entering the archive hook.
+            if family == "zipdir":
+                code.append("if (dispatch_probe) return true;")
             if returned >> 12 == page and returned in selected:
                 code.append(f"if ({in_place_call(callee, family)} && continues_after_owner(s, 0x{returned:x})) "
                              f"goto i_{returned:x};")
@@ -3272,6 +3281,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, f'#include "{family}_leaves.hpp"')
     if called_families:
         code.insert(1, '#include "direct_owner_call.hpp"')
+    if "zipdir" in called_families:
+        code.insert(1, '#include "routine_check.hpp"')
     if GUARDED_LIBRARIES.intersection(called_families):
         code.insert(1, '#include "compat/runtime/library_owner.hpp"')
     result = "\n".join(code) + "\n"
@@ -3600,6 +3611,7 @@ INDEX_AUDITS = (
     require_training_schedule_index,
     require_training_edit_session_index,
     require_forward_copy_index,
+    require_zipdir_index,
 )
 
 

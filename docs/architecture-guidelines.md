@@ -12,8 +12,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 
 **Production routes** — The [route registry](../tools/production_routes.toml)
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
-manager starts, 15 schedule starts, 12 edit session starts and the shared
-forward byte copy.
+manager starts, 15 schedule starts, 12 edit session starts, the shared
+forward byte copy and 14 archive starts.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
@@ -200,7 +200,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for six
+The version 1 registry selects hooks and supplies the CMake sources for seven
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -214,12 +214,13 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `TRAINING_MANAGER.CPP` | 32 entries, 97 direct call sites and a comparison callback. Portable weekly and assignment rules live in `engine/training`. | All 32 dispatch to `training_manager`. Select the original for the entire nested manager call tree with `CM_AOT_TRAINING_MANAGER_ORIGINAL=1`. |
 | `TRAINING_SCHEDULE.CPP` | 15 entries, 44 direct call sites and two callback descriptors. The file filter has no direct caller. | All 15 dispatch to `training_schedule`. Use `CM_AOT_TRAINING_SCHEDULE_ORIGINAL=1` for this family, independently of the manager selector. |
 | `TRAINING_EDIT_SESSION.CPP` | 12 entries and 23 direct call sites. Both destructors are reached through descriptors. The manager also uses the element destructor. | All 12 dispatch to `training_edit_session`. Use `CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL=1` for the original routines. |
+| `ZIPDIR.CPP` | 14 entries and 1,634 direct calls, including 18 within the family. Portable directory, name, transfer and run-length rules live in `engine/archive`. | All 14 dispatch to `zipdir`. Use `CM_AOT_ZIPDIR_ORIGINAL=1` to select the original family. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
-With these routes active the same export has 3,916 C++ owners and 3,826
-generated starts, including 2,124 at layer zero. The graph reports nine
-generated dependencies below `TRAINING_MANAGER`, four below
-`TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
+With these routes active the same export has 3,930 C++ owners and 3,812
+generated starts, including 2,139 at layer zero. The graph reports eleven
+generated dependencies below `ZIPDIR`, one below `TRAINING_MANAGER`, four
+below `TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
 module membership separate from audited totals. For families outside
 the registry `production` remains `unknown`.
 
@@ -240,6 +241,16 @@ participates in array construction and destruction. The
 [schedule format](../native/engine/training/schedule_file.hpp) stages the
 108-byte header until it passes validation. A short read after publication
 leaves the transferred prefix in place.
+
+Build `cm-zipdir-verification` and run `archive_rules|zipdir_.*`. The
+[member reader](../native/compat/zipdir/read.hpp) can borrow the second
+buffer of a member for extraction. The compressed input, output and cursor
+fields must stay disjoint. Observed, partially mapped or overlapping spans
+keep the ordered byte accesses. A refill can occur between a marker and
+its value, so no borrowed span survives a file call. The original consumes
+a partial compressed item and retains the last run on an exact boundary.
+The [archive checks](../Tests/zipdir/archive_flow.cpp) compare the serialized
+directory, padding, payload and file calls through close and reopen.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker

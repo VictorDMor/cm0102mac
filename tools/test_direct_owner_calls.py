@@ -44,6 +44,27 @@ class InPlaceOwnerCalls(unittest.TestCase):
         self.assertIn('#include "direct_owner_call.hpp"', code)
         self.assertEqual(calls.called, {self.callee: self.family})
 
+    def test_archive_owners_preserve_file_probes_before_entry(self):
+        from zipdir_audit import ENTRIES
+        watched = {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0}
+        self.assertEqual(CPP_IN_PLACE_WATCHED.intersection(ENTRIES), watched)
+        for target in ENTRIES:
+            for site in (0x10001000, 0x10001ffc):
+                with self.subTest(target=hex(target), site=hex(site)):
+                    calls = DirectOwnerCalls()
+                    body = [call(site, target)]
+                    if site == 0x10001000:
+                        body.append(ret(site + 4))
+                    code = self.generate(body, calls)
+                    owner = f'try_modern_zipdir(s, 0x{target:x})'
+                    if target in watched:
+                        self.assertNotIn(owner, code)
+                        self.assertEqual(calls.called, {})
+                    else:
+                        guard = f's.pc = 0x{target:x};\nif (dispatch_probe) return true;\n'
+                        self.assertIn(guard + ('if (' if len(body) == 2 else '') + owner, code)
+                        self.assertEqual(calls.called, {target: 'zipdir'})
+
     def test_a_return_address_off_the_page_goes_back_through_the_dispatcher(self):
         calls = DirectOwnerCalls()
         code = self.generate([call(0x10001ffc, self.callee)], calls)

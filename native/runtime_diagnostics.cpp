@@ -69,6 +69,7 @@
 #include "training_schedule_adapter.hpp"
 #include "training_edit_session_adapter.hpp"
 #include "forward_copy_adapter.hpp"
+#include "zipdir_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -158,6 +159,7 @@ struct RuntimeDiagnostics {
     TrainingScheduleDiagnostics training_schedule;
     TrainingEditSessionDiagnostics training_edit_session;
     ForwardCopyDiagnostics forward_copy;
+    ZipdirDiagnostics zipdir;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -910,6 +912,14 @@ ForwardCopyDiagnostics& forward_copy_diagnostics(State& state) {
 const ForwardCopyDiagnostics& forward_copy_diagnostics(const State& state) {
     static const ForwardCopyDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->forward_copy : empty;
+}
+ZipdirDiagnostics& zipdir_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->zipdir;
+}
+const ZipdirDiagnostics& zipdir_diagnostics(const State& state) {
+    static const ZipdirDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->zipdir : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

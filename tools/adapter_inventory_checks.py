@@ -2,6 +2,7 @@
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import struct
@@ -12,7 +13,8 @@ import compile_recomp as compiler
 import game_inventory as gi
 import production_routes as routes
 
-EXPORT = Path(__file__).resolve().parents[1] / ".local/current/export"
+DEFAULT_EXPORT = Path(__file__).resolve().parents[1] / ".local/current/export"
+EXPORT = Path(os.environ.get("CM_ORACLE_DIR", DEFAULT_EXPORT)).resolve()
 
 
 def edges_digest(edges):
@@ -22,6 +24,7 @@ def edges_digest(edges):
 class InventoryChecks:
     """A module supplies its own bounds, caller digests and exceptional root types."""
     root_types = {}
+    unreachable_branches = {}
 
     @classmethod
     def setUpClass(cls):
@@ -62,9 +65,17 @@ class InventoryChecks:
             holes.update(span - body)
         self.assertEqual((len(free), len(holes)), self.gaps)
         self.assertTrue(all(self.export.word(pc) == 0 for pc in free))
-        for pc in holes:
-            self.assertEqual(self.export.flow[pc - 4], "UNCONDITIONAL_JUMP")
-            self.assertEqual(self.export.word(pc), 0x60000000)
+        self.assertLessEqual(self.unreachable_branches.keys(), holes)
+        for pc in sorted(holes):
+            if pc - 4 not in self.unreachable_branches:
+                self.assertEqual(self.export.flow[pc - 4], "UNCONDITIONAL_JUMP")
+            if pc in self.unreachable_branches:
+                target = self.unreachable_branches[pc]
+                self.assertIn(target, self.owners)
+                self.assertEqual(self.owners[pc - 4], self.owners[target])
+                self.assertEqual(self.export.word(pc), 0x48000000 | ((target - pc) & 0x03fffffc))
+            else:
+                self.assertEqual(self.export.word(pc), 0x60000000)
 
     def test_digests_and_duplicate_entry(self):
         audit = self.audit
