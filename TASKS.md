@@ -7,15 +7,14 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Native rules and measured replay costs (2026-12-13)
+## TRAINING_MANAGER.CPP (2026-12-16)
 
-- [x] Verify the font and text-width checks against available saved states without the old save-info snapshot.
-- [x] Move cached glyphs with bounded spans while retaining observed reads, aliased lists, partial faults and drawing calls.
-- [x] Compare full commentary output, memory and alternating timings before keeping the change.
-- [x] Separate matched exits, faults, transfers and timeouts from returns and require the exact negative control.
-- [x] Reject missing or incomplete read sets and call traces in all four checkers.
-- [x] Verify the seven allocator error paths through the engine API separately from the calling program's exits.
-- [x] Verify all 338 font, graphics and assertion routes with real inputs and the generated control.
+- [x] Pin the 32 original entries, schedule boundary, comparison callback, callers and dependencies.
+- [ ] Verify schedule selection, assignments, daily effects and position changes against isolated originals.
+- [ ] Reconstruct coach evaluation, club updates and daily training with exact draw order and caller frames.
+- [ ] Compare initialization, teardown, legacy and current reads and writes, including partial failures.
+- [ ] Verify all production routes, original controls, combined module checks and existing week and save-load captures.
+- [ ] Check the normal build, workbook totals and installation.
 
 ## Equivalence reliability (2026-12-11)
 
