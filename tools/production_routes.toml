@@ -39,3 +39,14 @@ fallback = "none"
 reference = "make_training_manager_reference.py"
 checker = "cm-training-manager-checks"
 sources = ["training_manager_adapter.cpp"]
+
+[family.training_schedule]
+audit = "training_schedule_audit.ENTRIES"
+bindings = "compat/training/schedule_entries.inc"
+production = "cpp"
+implementation = "training_schedule"
+symbol = "try_modern_training_schedule"
+fallback = "none"
+reference = "make_training_schedule_reference.py"
+checker = "cm-training-schedule-checks"
+sources = ["training_schedule_adapter.cpp"]

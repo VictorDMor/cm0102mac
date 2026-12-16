@@ -56,7 +56,7 @@ public:
 inline int Day::load_for(unsigned area) {
     c.set(3, saved(schedule));
     c.set(4, area);
-    call.external(0x103d60d0, 0x103d0fcc);
+    call.schedule(0x103d60d0, 0x103d0fcc);
     const auto intensity = std::int8_t(c.r(3));
     c.set(4, Word(intensity));
     c.set(3, c.toc(slot::contracts));

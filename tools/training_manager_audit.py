@@ -4,14 +4,8 @@ The manager follows the editor's schedule writer. Its final comparison
 callback has both a direct call and a transition vector. The next vector
 constructs a single 0x98-byte schedule, the start of TRAINING_SCHEDULE.CPP.
 """
-import argparse
-from contextlib import closing
-from pathlib import Path
-import sqlite3
+from adapter_contract import inspect_index, require_index
 
-from tactics_audit import digest, routine_records
-
-ROOT = Path(__file__).resolve().parents[1]
 MODULE = (0x103cfe50, 0x103d5f10)
 # Entry, exclusive end, reachable instruction count and original digest.
 ROUTINES = (
@@ -67,36 +61,8 @@ FRAGMENTS = {
 
 
 def require_training_manager_index(db):
-    fragments = {}
-    previous = MODULE[0]
-    for entry, end, count, pinned in ROUTINES:
-        if not previous <= entry < end <= MODULE[1] or (entry | end) & 3:
-            raise ValueError(f"Invalid training manager interval at {entry:#x}")
-        records = routine_records(db, entry, end)
-        if len(records) != count or digest(records) != pinned:
-            raise ValueError(f"TRAINING_MANAGER.CPP original changed at {entry:#x}")
-        if entry >> 12 != (end - 1) >> 12:
-            for page in range(entry >> 12, ((end - 1) >> 12) + 1):
-                part = [r for r in records if r["address"] >> 12 == page]
-                fragments[entry, page] = (len(part), digest(part))
-        previous = end
-    if fragments != FRAGMENTS:
-        raise ValueError("Inconsistent training manager page contracts")
-    if ENTRIES != tuple(row[0] for row in ROUTINES) or ENTRIES[0] != MODULE[0] or previous != MODULE[1]:
-        raise ValueError("Incomplete training manager inventory")
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--entries", action="store_true", help="print entries for cm-world-replay --census")
-    parser.add_argument("--export", type=Path, default=ROOT / ".local/current/export")
-    args = parser.parse_args()
-    path = (args.export / "instructions.sqlite").resolve()
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        require_training_manager_index(db)
-    for entry, end, count, pinned in ROUTINES:
-        print(f"{entry:#x}" if args.entries else f"{entry:#x} {end:#x} {count:5} {pinned}")
+    require_index(db, "TRAINING_MANAGER.CPP", MODULE, ROUTINES, ENTRIES, FRAGMENTS)
 
 
 if __name__ == "__main__":
-    main()
+    inspect_index(__doc__, require_training_manager_index, ROUTINES)

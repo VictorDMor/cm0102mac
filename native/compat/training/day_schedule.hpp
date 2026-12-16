@@ -110,7 +110,7 @@ inline void Day::switch_to_personal() {
     c.set(5, c.u8(c.r(3)));
     c.set(3, training.address);
     call.manager(0x103d42b0, 0x103d0d50);
-    call.external(0x103d60e0, 0x103d0d54);
+    call.schedule(0x103d60e0, 0x103d0d54);
     c.set(5, c.r(3));
     c.set(3, c.toc(slot::injuries));
     c.set(4, person.address);

@@ -14,7 +14,7 @@ inline rules::PersonalGroups personal_groups(Call& call, Manager training, Perso
     const auto kind = [&](Word index, Word back) {
         c.set({{3, training.address}, {4, manager.address}, {5, index}});
         call.manager(0x103d42b0, back);
-        c.set(0, c.u8(c.r(3) + 0x15));
+        c.set(0, ScheduleRecord{c.r(3)}.preset(c));
         return c.r(0);
     };
     rules::PersonalGroups selected;
@@ -102,7 +102,7 @@ class ManagerMove {
         c.set(0, current.id(c) * Manager::assignment_size);
         c.set(5, c.u8(c.r(6) + c.r(0)));
         call.manager(0x103d42b0, 0x103d2ad8);
-        call.external(0x103d60e0, 0x103d2adc);
+        call.schedule(0x103d60e0, 0x103d2adc);
         c.set(5, c.r(3));
         c.set(3, c.u32(c.r(27)));
         c.set(4, member.address);

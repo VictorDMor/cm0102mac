@@ -113,6 +113,7 @@ void execute(State& s, Archive& archive, Trace& trace, Word entry, Word self, Wo
     Scope<AllocatorBoundaryObserver> heap(s.allocator_observer, &archive);
     Scope<CodeFragmentBoundaryObserver> imports(s.code_fragment_observer, &archive);
     Scope<compat::RoutineObserver> observe(training_manager_diagnostics(s).observer, &trace);
+    Scope<compat::RoutineObserver> schedules(training_schedule_diagnostics(s).observer, &trace);
     guest::Cpu c(s);
     s.pc = entry;
     s.budget = s.executed + 20'000'000;
@@ -130,6 +131,7 @@ struct Session {
     explicit Session(const State& input, bool original)
         : state(clone(input)), trace(original || match_pc_profile_enabled()), d(training_manager_diagnostics(*state)) {
         d.original = original;
+        training_schedule_diagnostics(*state).original = original;
         state->memory.map(copy, 0x7000);
     }
     void save(const World& world) {
@@ -209,6 +211,7 @@ void cycle(const State& input, const World& world, Word fail_at, bool fresh = fa
         require(a.d.original_calls == (match_pc_profile_enabled() ? b.d.profile_original_calls : b.d.returns) &&
                     b.d.calls == b.d.returns,
                 label + " storage counters");
+        compare_schedules(*a.state, *b.state, label);
         Image(*a.state).compare(*b.state, label);
     };
     a.save(world);
@@ -217,6 +220,9 @@ void cycle(const State& input, const World& world, Word fail_at, bool fresh = fa
     a.construct(fail_at, fresh);
     b.construct(fail_at, fresh);
     compare("Construct");
+    require(training_schedule_diagnostics(*a.state).original_calls.at(training_schedule::Index::find(0x103d5f10)) ==
+                167,
+            "Missing schedule constructors");
     a.destroy();
     b.destroy();
     compare("Release");

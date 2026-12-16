@@ -1,13 +1,16 @@
 """Independent export-side checks for contiguous, ABI-aligned routine families."""
 from contextlib import closing
 import hashlib
+import json
 from pathlib import Path
 import sqlite3
 import struct
 from unittest.mock import patch
 
 import adapter_contract
+import compile_recomp as compiler
 import game_inventory as gi
+import production_routes as routes
 
 EXPORT = Path(__file__).resolve().parents[1] / ".local/current/export"
 
@@ -110,3 +113,54 @@ class InventoryChecks:
 
     def loads(self, slot):
         return {pc for pc, op in self.export.assembly.items() if op.endswith(f",{slot:#x}(r2)")}
+
+
+class ProductionChecks(InventoryChecks):
+    """Verify native slots, sparse experimental pages and pinned production fragments."""
+
+    def test_native_binding_slots(self):
+        audit = self.audit
+        family = routes.declarations()["family"][self.adapter]
+        bindings = family["bindings"]
+        body = (routes.NATIVE / bindings).read_text()
+        routes.verify_bindings(self.adapter, bindings, audit.ENTRIES)
+        for entry in audit.ENTRIES:
+            wrong = body.replace(hex(entry), hex(entry + 16))
+            with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", return_value=wrong):
+                with self.assertRaisesRegex(ValueError, "native bindings"):
+                    routes.verify_bindings(self.adapter, bindings, audit.ENTRIES)
+
+    def test_partial_and_changed_pages(self):
+        audit = self.audit
+        lo, hi = audit.MODULE
+        manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
+        enabled = compiler.production_hook_options(manifest)
+        bounded = compiler.production_hook_options(manifest, complete=False)
+        self.assertFalse(bounded[f"{self.adapter}_hooks"])
+        userops = json.loads((EXPORT / "program.json").read_text())["userops"]
+        with closing(sqlite3.connect((EXPORT / "instructions.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
+            records = adapter_contract.routine_records(db, lo, hi)
+            if audit.FRAGMENTS:
+                with patch.object(audit, "FRAGMENTS", {}), self.assertRaisesRegex(ValueError, "page contracts"):
+                    self.verify(db)
+        for page in range(lo >> 12, ((hi - 1) >> 12) + 1):
+            part = [r for r in records if r["address"] >> 12 == page]
+            selected = {r["address"] for r in part}
+            hooks = routes.adapter_hooks(page, part, selected, enabled)
+            self.assertEqual(set(hooks), set(audit.ENTRIES) & selected)
+            # A bounded experiment may hold just one instruction, including
+            # a middle page without an entry, or a call into another page.
+            sample = next((r for r in part if self.export.target.get(r["address"]) in audit.ENTRIES), part[0])
+            code = compiler.generate_page(page, [sample], {sample["address"]}, userops=userops,
+                                          direct_owner_calls=compiler.DirectOwnerCalls(), **bounded)
+            self.assertNotIn(f"try_modern_{self.adapter}", code)
+            for entry, end, *_ in audit.ROUTINES:
+                if not entry >> 12 <= page <= (end - 1) >> 12:
+                    continue
+                first = next(i for i, ins in enumerate(part) if entry <= ins["address"] < end)
+                corrupt = part.copy()
+                corrupt[first] = {**part[first], "assembly": "changed"}
+                with self.subTest(entry=hex(entry), page=hex(page)), self.assertRaisesRegex(ValueError, "contract"):
+                    routes.adapter_hooks(page, corrupt, selected, enabled)
+                with self.subTest(missing=hex(entry), page=hex(page)), self.assertRaisesRegex(ValueError, "contract"):
+                    routes.adapter_hooks(page, [], {part[first]["address"]}, enabled)

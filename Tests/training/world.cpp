@@ -17,6 +17,10 @@ void check_nested(const World& world, const State& input, const State& s, const 
     case daily:
         require(calls(schedule_entry) && calls(coaching_entry) == 5 && calls(limit_entry) == 5 && calls(apply_entry),
                 "Missing daily coaching or adjustments");
+        require(calls(0x103d60d0) == 5, "Missing daily schedule intensities");
+        break;
+    case defaults_entry:
+        require(calls(configure_entry) == 167 && calls(finish_schedule) == 167, "Missing schedule defaults");
         break;
     case effect_entry:
         require(calls(apply_entry) == 2 && calls(find_entry) == 2, "Missing temporary change or restoration");
@@ -67,10 +71,12 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
     auto& original = training_manager_diagnostics(*a);
     auto& actual = training_manager_diagnostics(*b);
     original.original = true;
+    training_schedule_diagnostics(*a).original = true;
     a->rng_trace = b->rng_trace = true;
     for (auto s : {a.get(), b.get()}) {
-        Scope<compat::RoutineObserver> guard(training_manager_diagnostics(*s).observer,
-                                             s == a.get() ? &reference : &rewrite);
+        auto* trace = s == a.get() ? &reference : &rewrite;
+        Scope<compat::RoutineObserver> guard(training_manager_diagnostics(*s).observer, trace);
+        Scope<compat::RoutineObserver> schedules(training_schedule_diagnostics(*s).observer, trace);
         const auto top = s->r<4>(4);
         try {
             run_until(*s, return_sentinel);
@@ -87,6 +93,7 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
                 actual.calls == actual.returns,
             label + " nested route counters");
     require(reference.events == rewrite.events, label + " nested boundary");
+    compare_schedules(*a, *b, label);
     const Image expected(*a);
     expected.compare(*b, label);
     if (!profile) {
@@ -98,6 +105,7 @@ void check(const State& input, const World& world, Word entry, unsigned variant 
         const auto& normal = training_manager_diagnostics(*plain);
         require(normal.returns == original.original_calls && normal.returns == normal.calls,
                 label + " unobserved route counters");
+        compare_schedules(*a, *plain, label + " unobserved");
         expected.compare(*plain, label + " unobserved");
     }
     std::cout << label << " returns=" << rewrite.events.size() / 2 << " nested=";

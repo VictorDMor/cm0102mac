@@ -9,11 +9,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## TRAINING_SCHEDULE.CPP (2026-12-16)
 
-- [x] Audit schedule ownership, callbacks, switches, direct calls and shared record boundaries.
-- [ ] Compare typed schedule rules and guest effects, including intensity, load and availability.
-- [ ] Verify names, file operations, errors, callbacks and every reachable continuation.
-- [ ] Route the complete module and its training manager callers. Check the existing week and save-load captures.
-- [ ] Review the Release build, timing, workbook and installation.
+- [x] Compare typed schedule rules and guest effects, including intensity, load and availability.
+- [x] Verify names, file operations, errors, callbacks and every reachable continuation.
+- [x] Route the complete module and its training manager callers. Check the existing week and save-load captures.
+- [x] Recover the measured cost of daily training calls without bypassing original or observed routes.
+- [x] Compare nested manager and schedule entries together, including buffered transfers and original stream services.
+- [x] Review the Release build, timing, workbook and installation.
 
 ## Equivalence reliability (2026-12-11)
 

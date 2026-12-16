@@ -11,8 +11,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 [cpp-rewrites.md](cpp-rewrites.md) still govern acceptance.
 
 **Production routes** — The [route registry](../tools/production_routes.toml)
-verifies 20 match-event starts, six Croatian Cup starts and 32 training
-manager starts. The other families still rely on registration as an estimate. Use
+verifies 20 match-event starts, six Croatian Cup starts, 32 training
+manager starts and 15 schedule starts. The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
 ## 1. Measure what actually runs
@@ -198,7 +198,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for three
+The version 1 registry selects hooks and supplies the CMake sources for four
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -210,20 +210,26 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `MATCH_EVENTS.CPP` | Independent references cover all 21 source entries. Two additional emission helpers belong to `MATCH_ENG`. | Seven emission, nine commentary, two history and two initialization routines dispatch to `match_event`. Catalog cleanup keeps its `MATCH_ENG` hook. The component builders are test-only. |
 | `cro_cup.cpp` | Six audited entries with three original direct call sites and four vtable slots. | All six dispatch to `croatia_cup`. The generated reference is separate. |
 | `TRAINING_MANAGER.CPP` | 32 entries, 97 direct call sites and a comparison callback. Portable weekly and assignment rules live in `engine/training`. | All 32 dispatch to `training_manager`. Select the original for the entire nested manager call tree with `CM_AOT_TRAINING_MANAGER_ORIGINAL=1`. |
+| `TRAINING_SCHEDULE.CPP` | 15 entries, 44 direct call sites and two callback descriptors. The file filter has no direct caller. | All 15 dispatch to `training_schedule`. Use `CM_AOT_TRAINING_SCHEDULE_ORIGINAL=1` for this family, independently of the manager selector. |
 
-With these routes active the same export has 3,888 C++ owners and 3,854
-generated starts, including 2,134 at layer zero. The graph reports 13
-generated starts below `TRAINING_MANAGER`. Three are schedule operations
-outside the manager's audited interval that the graph provisionally assigns
-to their caller. Keep inferred module membership separate from audited
-totals. For families outside the registry `production` remains `unknown`.
+With these routes active the same export has 3,903 C++ owners and 3,839
+generated starts, including 2,129 at layer zero. The graph reports nine
+generated dependencies below `TRAINING_MANAGER` and four below
+`TRAINING_SCHEDULE`, all outside their audited intervals. Keep inferred
+module membership separate from audited totals. For families outside
+the registry `production` remains `unknown`.
 
-Use `tools/dev.sh build cm-training-manager-verification` for the manager
-checkers and run `training_rules` and `training_manager_.*`. Its adapter
-table binds audited addresses to typed routines. Full generation verifies
+Build `cm-training-manager-verification` and `cm-training-schedule-verification`
+with `tools/dev.sh build` and run `training_.*`. Each adapter table binds
+audited addresses to typed routines. Full generation verifies
 each page fragment, including pages with no entry. A bounded translation
 leaves the adapter disabled. The route checker exercises page entry, direct
 dispatch and every known direct call site with and without PC profiling.
+The manager and schedule selectors are independent. Select both on the
+reference side when comparing a complete training operation. The portable
+[schedule format](../native/engine/training/schedule_file.hpp) stages the
+108-byte header until it passes validation. A short read after publication
+leaves the transferred prefix in place.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker

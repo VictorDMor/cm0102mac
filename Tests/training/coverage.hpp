@@ -1,5 +1,6 @@
 #pragma once
 #include "oracle.hpp"
+#include "support/isolated_coverage.hpp"
 
 namespace cm::checks::isolated {
 Shape training_shape(Word root);
@@ -51,39 +52,9 @@ constexpr bool can_take(Word pc) {
 }
 } // namespace coverage
 
-// Count only completed original executions with identical C++ outcomes.
-// Every exclusion is checked in both directions, so a stale proof fails too.
 inline void check_coverage() {
-    std::size_t instructions = 0, reached = 0, conditions = 0, outcomes = 0, calls = 0;
-    for (const auto& [root, observed] : totals) {
-        const auto [sites, branches, boundaries] = training_shape(root);
-        for (Word pc : sites) {
-            ++instructions;
-            const bool expected = !coverage::unreachable(pc);
-            require(expected == observed.sites.contains(pc), "training instruction coverage at " + hex_address(pc));
-            reached += expected;
-        }
-        for (const auto& [site, taken, next] : branches) {
-            ++conditions;
-            for (Word destination : {taken, next}) {
-                const bool expected = !coverage::unreachable(site) && !coverage::unreachable(destination) &&
-                                      (destination != taken || coverage::can_take(site));
-                require(expected == observed.edges.contains({site, destination}),
-                        "training branch " + hex_address(site) + " to " + hex_address(destination));
-                outcomes += expected;
-            }
-        }
-        std::set<std::pair<Word, Word>> expected_calls;
-        for (const auto& [site, target, back] : boundaries)
-            if (!coverage::unreachable(site)) expected_calls.emplace(target, back);
-        require(expected_calls == observed.continuations, "training call sites at " + hex_address(root));
-        calls += observed.continuations.size();
-    }
-    std::cout << "Training manager: " << totals.size() << " entries, " << reached << "/" << instructions
-              << " instructions, " << outcomes << "/" << 2 * conditions << " branch outcomes, " << calls
-              << " call sites\n";
-    require(totals.size() == 32 && instructions == 6129 && reached == 5421 && conditions == 545 && outcomes == 1005 &&
-                calls == 389,
-            "incomplete training coverage");
+    const auto reached = [](Word pc) { return !coverage::unreachable(pc); };
+    const auto result = isolated::check_coverage("Training manager", totals, training_shape, reached, coverage::can_take);
+    require(result == CoverageTotals{32, 6129, 5421, 545, 1005, 389}, "incomplete training coverage");
 }
 } // namespace cm::checks::training

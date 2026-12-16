@@ -12,7 +12,7 @@ template <bool Side> void sync_group(Call& call, Manager training, Person person
     constexpr auto group = Side ? rules::sides : rules::positions;
     constexpr unsigned found = Side ? 26 : 27, cursor = Side ? 27 : 29;
     constexpr Word next = Side ? 0x103d513c : 0x103d5074;
-    const auto wanted = group.target(c.u16(schedule + 0x16));
+    const auto wanted = group.target(ScheduleRecord{schedule}.request(c));
     c.set({{cursor, 0}, {23, 0}, {0, wanted}, {28, wanted}});
     call.record(wanted);
     bool present = false;

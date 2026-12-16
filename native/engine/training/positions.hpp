@@ -27,6 +27,7 @@ inline constexpr std::uint32_t growth = 10;
 struct PositionGroup {
     std::uint16_t mask, none;
     [[nodiscard]] constexpr std::uint16_t target(std::uint16_t request) const { return request & mask; }
+    [[nodiscard]] constexpr std::uint16_t clear(std::uint16_t request) const { return request & ~mask; }
     [[nodiscard]] constexpr bool can_add(std::uint16_t requested) const { return requested != 0 && requested != none; }
 };
 inline constexpr PositionGroup positions{0x207f, 0x2000}, sides{0x4a80, 0x4000};

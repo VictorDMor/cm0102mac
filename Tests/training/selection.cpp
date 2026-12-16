@@ -154,7 +154,7 @@ void check_progression() {
     for (unsigned r : {4, 6, 7}) {
         const auto keep = c.r(r);
         c.set(r, 0);
-        compare(*s, owner::adjustment_limits, {.fault = true});
+        compare(*s, owner::adjustment_limits, {.fault = true, .repeat_unobserved = true});
         c.set(r, keep);
     }
     report(limit_entry, 16, {});

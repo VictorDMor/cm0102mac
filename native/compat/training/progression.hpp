@@ -1,5 +1,6 @@
 #pragma once
 #include "call.hpp"
+#include "compat/runtime/byte_leaf.hpp"
 #include "engine/training/progression.hpp"
 
 namespace cm::aot::training {
@@ -22,9 +23,9 @@ inline void advance_week(State& s, SemanticDependencyDispatch* services) {
     c.finish();
 }
 
-inline void adjustment_limits(State& s, SemanticDependencyDispatch* services) {
-    Call call(s, 0x103d5d10, services);
-    auto& c = call.cpu;
+inline void adjustment_limits(State& s, SemanticDependencyDispatch*) {
+    guest::Cpu c(s);
+    compat::ByteLeafScope scope(s, 0x103d5d10, {c.r(4) + Person::lower, c.r(4) + Person::upper}, {c.r(7), c.r(6)});
     const Person person{c.r(4)};
     const auto low = rules::lower_limit(person.lower_trait(c));
     c.set({{5, 0x55555556}, {3, Word(low + 6)}, {0, Word(low)}});

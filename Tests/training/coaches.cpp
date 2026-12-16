@@ -39,6 +39,30 @@ void check_coaching() {
         for (unsigned i = 0; i < 6; ++i) c.put8(coaches + 12 * i + 4 + area, 18);
         compare(*s, run, {.reply = grid, .mutation = true, .repeat_unobserved = true});
     }
+    // The complete source is live before any store, including unaligned
+    // overlaps in either direction. Exercise the unobserved copy too.
+    for (int offset = -24; offset <= 24; ++offset) {
+        auto s = coach_grid(1);
+        guest::Cpu c(*s);
+        const auto source = stack - 0x48 + offset;
+        c.put32(toc - 0x4c84, source);
+        for (unsigned i = 0; i < 6; ++i) {
+            c.put_f32(source + 4 * i, coaching_weights[i]);
+            c.put8(coaches + 12 * i + 5, 17);
+        }
+        compare(*s, run, {.reply = grid, .mutation = true, .repeat_unobserved = true});
+    }
+    for (unsigned words = 0; words < 6; ++words) {
+        auto source_fault = coach_grid(0);
+        guest::Cpu(*source_fault).put32(toc - 0x4c84, fixture + 0x20000 - words * 4);
+        compare(*source_fault, run, {.fault = true, .repeat_unobserved = true});
+        auto store_fault = coach_grid(0);
+        constexpr Word frame = fixture + 0x30000;
+        store_fault->memory.map(frame, 0x38 + words * 4);
+        store_fault->memory.map(frame + 0x70, 0x20);
+        guest::Cpu(*store_fault).set(1, frame + 0x80);
+        compare(*store_fault, run, {.fault = true, .repeat_unobserved = true});
+    }
     auto s = coach_grid(0);
     guest::Cpu c(*s);
     for (unsigned i = 0; i < 6; ++i) c.put8(coaches + 12 * i + 4, 20);

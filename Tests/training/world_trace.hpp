@@ -1,6 +1,7 @@
 #pragma once
 #include "world_input.hpp"
 #include "match_turbo.hpp"
+#include "training_schedule_adapter.hpp"
 
 namespace cm::checks::training::world {
 struct Trace final : compat::RoutineObserver {
@@ -23,6 +24,17 @@ struct Trace final : compat::RoutineObserver {
         events.push_back({s.pc, target, false, s.registers});
     }
 };
+
+inline void compare_schedules(const State& baseline, const State& active, const std::string& label) {
+    const auto& reference = training_schedule_diagnostics(baseline);
+    const auto& actual = training_schedule_diagnostics(active);
+    require(reference.original && !actual.original &&
+                reference.original_calls ==
+                    (match_pc_profile_enabled() ? actual.profile_original_calls : actual.returns) &&
+                actual.returns == actual.calls && !reference.resume && !actual.resume && !reference.original_body &&
+                !actual.original_body,
+            label + " manager-to-schedule routes");
+}
 
 void storage(const State&, const World&);
 } // namespace cm::checks::training::world

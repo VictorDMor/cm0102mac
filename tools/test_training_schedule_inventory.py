@@ -3,11 +3,12 @@ import unittest
 
 import game_inventory as gi
 import training_schedule_audit as audit
-from adapter_inventory_checks import InventoryChecks
+from adapter_inventory_checks import ProductionChecks
 
 
-class TrainingScheduleInventory(InventoryChecks, unittest.TestCase):
+class TrainingScheduleInventory(ProductionChecks, unittest.TestCase):
     audit = audit
+    adapter = "training_schedule"
     verify = staticmethod(audit.require_training_schedule_index)
     root_types = {0x103d5f10: {"call", "pointer"}, 0x103d6b40: {"pointer"}}
     instruction_count = 866

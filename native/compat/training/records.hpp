@@ -16,9 +16,22 @@ inline constexpr int people = -0x7be4, clubs = -0x7be8, contracts = -0x7b7c, las
                      injuries = -0x7ba0, messages = -0x7ba8, running = -0x7bac, literals = -0x4c78;
 } // namespace slot
 
+struct ScheduleRecord {
+    Word address;
+    static constexpr Word size = 0x98, levels = 4, name = 9, type = 0x15, positions = 0x16, detail = 0x18;
+    static constexpr Word header = 0x28, version = header + 4, filename = header + 5, saved = 0x94, named = 0x95;
+
+    [[nodiscard]] Word index(guest::Cpu& c) const { return c.u32(address); }
+    [[nodiscard]] std::uint8_t preset(guest::Cpu& c) const { return c.u8(address + type); }
+    [[nodiscard]] std::int16_t request(guest::Cpu& c) const { return c.i16(address + positions); }
+    [[nodiscard]] Word intensity_address(Word area) const { return address + levels + area; }
+    [[nodiscard]] std::uint8_t intensity(guest::Cpu& c, Word area) const { return c.u8(intensity_address(area)); }
+    void edited(guest::Cpu& c) const { c.put8(address + saved, 0); }
+};
+
 struct Manager {
     Word address;
-    static constexpr Word schedule_size = 0x98, assignment_size = 8;
+    static constexpr Word schedule_size = ScheduleRecord::size, assignment_size = 8;
     static constexpr Word assignments = 0x6328, records = 0x6338, record_size = 0x48;
     static constexpr Word week = records + rules::manager_count * record_size;
     static constexpr Word positions = 0x632c, used = 0x6330, capacity = 0x6334;
@@ -59,9 +72,10 @@ inline void reset_group(guest::Cpu& c, Manager training, Player player) {
 
 struct Person {
     static constexpr Word stride = 0x70;
+    static constexpr Word lower = 0x67, upper = 0x64;
     [[nodiscard]] Word employer(guest::Cpu& c) const { return c.u32(address + 0x24); }
-    [[nodiscard]] std::int8_t lower_trait(guest::Cpu& c) const { return c.i8(address + 0x67); }
-    [[nodiscard]] std::int8_t upper_trait(guest::Cpu& c) const { return c.i8(address + 0x64); }
+    [[nodiscard]] std::int8_t lower_trait(guest::Cpu& c) const { return c.i8(address + lower); }
+    [[nodiscard]] std::int8_t upper_trait(guest::Cpu& c) const { return c.i8(address + upper); }
     Word address;
     [[nodiscard]] Word player(guest::Cpu& c) const { return c.u32(address + 0x14); }
 };

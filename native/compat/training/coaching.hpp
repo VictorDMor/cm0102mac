@@ -2,6 +2,7 @@
 #include "call.hpp"
 #include "engine/training/coaching.hpp"
 #include "guest_fpu.hpp"
+#include <cstring>
 
 namespace cm::aot::training {
 
@@ -14,6 +15,26 @@ struct CoachRow {
 static_assert(CoachRow::size * rules::coach_count == Manager::record_size);
 
 namespace detail {
+// Every rating takes a private copy of the six divisors. The source
+// can overlap the frame. Read all six before the first store, and keep
+// individual transfers whenever an observer or partial fault can see them.
+inline void copy_divisors(guest::Cpu& c) {
+    constexpr unsigned parts[]{9, 8, 7, 6, 5, 0};
+    static_assert(std::size(parts) == rules::coach_count);
+    constexpr auto size = rules::coach_count * sizeof(Word);
+    const auto source = c.r(10), destination = c.sp() + 0x38;
+    auto& memory = c.s.memory;
+    const auto* from = GuestRegisterFrame::readable_span(memory, source, size);
+    auto* to = GuestRegisterFrame::writable_span(memory, destination, size);
+    if (from && to) {
+        std::memmove(to, from, size);
+        for (unsigned i = 0; i < rules::coach_count; ++i) c.set(parts[i], read_be<4>(to + 4 * i));
+        return;
+    }
+    for (unsigned i = 0; i < rules::coach_count; ++i) c.set(parts[i], c.u32(c.r(10) + 4 * i));
+    for (unsigned i = 0; i < rules::coach_count; ++i) c.put32(c.sp() + 0x38 + 4 * i, c.r(parts[i]));
+}
+
 // The divisor uses a single-precision table on the caller's stack. The
 // first conversion truncates before the double-precision percentage scale.
 inline int coaching_percentage(guest::Cpu& c, rules::Coaching group) {
@@ -65,11 +86,7 @@ inline void coaching_rating(State& s, SemanticDependencyDispatch* services) {
     call.spill(29);
     c.set(29, c.r(5));
     call.push(0x80);
-    // Read the entire source before writing the local copy, even for
-    // a missing club or overlapping input and stack.
-    constexpr unsigned parts[]{9, 8, 7, 6, 5, 0};
-    for (unsigned i = 0; i < rules::coach_count; ++i) c.set(parts[i], c.u32(c.r(10) + 4 * i));
-    for (unsigned i = 0; i < rules::coach_count; ++i) c.put32(c.sp() + 0x38 + 4 * i, c.r(parts[i]));
+    detail::copy_divisors(c);
     if (!club.address) return call.restore<29>(0x80, 0);
     const auto manager = club.manager(c);
     c.set(4, manager);

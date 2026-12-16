@@ -181,7 +181,7 @@ inline void assign_player(State& s, SemanticDependencyDispatch* services) {
     }
     c.set({{3, training.address}, {4, person.address}});
     call.manager(0x103d4390, 0x103d2754);
-    call.external(0x103d60e0, 0x103d2758);
+    call.schedule(0x103d60e0, 0x103d2758);
     c.set(6, c.toc(slot::injuries));
     c.set({{5, c.r(3)}, {4, person.address}});
     c.set(3, c.u32(c.r(6)));

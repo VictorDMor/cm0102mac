@@ -6,6 +6,7 @@
 #include "match_engine_adapter.hpp"
 #include "match_event_adapter.hpp"
 #include "training_manager_adapter.hpp"
+#include "training_schedule_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
@@ -52,6 +53,7 @@ constexpr Route routes[] = {
     {"CM_AOT_STRING_CORE_ORIGINAL", [](const State& s) { return s.string_original; }},
     {"CM_AOT_TIME_RUNTIME_ORIGINAL", [](const State& s) { return s.time_runtime_original; }},
     {"CM_AOT_TRAINING_MANAGER_ORIGINAL", [](const State& s) { return training_manager_diagnostics(s).original; }},
+    {"CM_AOT_TRAINING_SCHEDULE_ORIGINAL", [](const State& s) { return training_schedule_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},
 };

@@ -68,7 +68,7 @@ void check_arrival(const std::array<Word, N>& entries, Diagnostics diagnostics, 
 
 template <std::size_t N, class Diagnostics, class Hook>
 void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, Hook hook, Word end, unsigned same_page,
-                  unsigned cross_page, bool profile) {
+                  unsigned cross_page, bool profile, const std::set<Word>& indirect_only = {}) {
     auto state = std::make_unique<State>();
     state->pc = return_sentinel;
     const Image before(*state);
@@ -108,8 +108,11 @@ void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, H
         else
             ++cross;
     }
-    require(std::cin.eof() && same == same_page && cross == cross_page && roots.size() == N,
-            "Incomplete caller coverage");
+    std::set<Word> missing;
+    for (Word entry : entries)
+        if (!roots.contains(entry)) missing.insert(entry);
+    require(std::cin.eof() && same == same_page && cross == cross_page && missing == indirect_only,
+            "Incomplete caller coverage or stale callback inventory");
     std::cout << N << " entries through both dispatchers, " << same << " same-page and " << cross
               << " cross-page calls, " << (2 * N + callers.size()) << " original controls, "
               << (profile ? "profile" : "C++") << " route\n";

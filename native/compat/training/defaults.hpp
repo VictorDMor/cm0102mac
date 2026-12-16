@@ -43,7 +43,7 @@ inline void defaults_for(Call& call, Manager training, Word manager) {
             c.set({{0, Word(schedule.index) * Manager::schedule_size}, {3, training.schedule(schedule)}});
         }
         c.set({{4, i}, {5, Word(rules::personal_template(i))}});
-        call.external(0x103d5f70, i < 8 ? 0x103d4958 + 0x8c * i : 0x103d4de4);
+        call.schedule(0x103d5f70, i < 8 ? 0x103d4958 + 0x8c * i : 0x103d4de4);
     }
     c.set({{22, rules::personal_schedules}, {0, rules::personal_schedules}});
     c.compare(0, rules::personal_schedules, rules::personal_schedules);
@@ -66,7 +66,7 @@ inline void default_schedules(State& s, SemanticDependencyDispatch* services) {
     call.push(0x1d0);
     for (Word i = 0; i < rules::shared_schedules; ++i) {
         c.set({{3, training.schedule({int(i)})}, {4, i}, {5, i}});
-        call.external(0x103d5f70, 0x103d4854 + 0x10 * i);
+        call.schedule(0x103d5f70, 0x103d4854 + 0x10 * i);
     }
     for (Word owner = 0;; ++owner) {
         c.set({{24, owner}, {0, owner}});
@@ -79,7 +79,7 @@ inline void default_schedules(State& s, SemanticDependencyDispatch* services) {
         c.compare(0, i, rules::schedule_count);
         if (i == rules::schedule_count) break;
         c.set(3, training.schedule({int(i)}));
-        call.external(0x103d6350, 0x103d4e18);
+        call.schedule(0x103d6350, 0x103d4e18);
     }
     call.finish<22>(0x1d0, c.r(3));
 }
