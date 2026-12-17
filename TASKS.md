@@ -7,13 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Observed object calls (2026-12-16)
+## In-place dispatch (2026-12-16)
 
-- [x] Measure repeated observed list calls on captured inputs.
-- [x] Run the selected C++ owner with the original return scope and handler.
-- [x] Verify decline, both transfer destinations, live frames and forced paths.
-- [x] Exercise filtered Carbon declines with and without a memory observer.
-- [x] Verify 41 focused tests, 564 state comparisons and both captures, review and install.
+- [x] Compare region sizes across 12,510,544 lookups from ref-week.
+- [x] Validate an exact 512-byte grouping on the captured week.
+- [x] Check generated region selection, guarded calls, watched entries and fallbacks.
+- [x] Verify Release performance, six full replay traces, 41 tests and installation.
 
 ## Equivalence reliability (2026-12-11)
 

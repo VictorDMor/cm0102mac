@@ -112,6 +112,33 @@ class InPlaceOwnerCalls(unittest.TestCase):
         self.assertIn('#include "alpha_adapter.hpp"', table)
         self.assertIn('default: return false;', table)
 
+    def test_in_place_regions_keep_exact_entry_checks(self):
+        from production_routes import verify_owner_regions
+        owners = {0x10000200: 'beta', 0x100001fc: 'alpha', 0x10000000: 'beta', 0xfffffffc: 'alpha'}
+        table = render_direct_owners(owners)
+        verify_owner_regions(table)
+        verify_owner_regions(render_direct_owners({}))
+        self.assertEqual(table.count("default: return false;"), 4)
+        for pc, family in owners.items():
+            self.assertEqual(table.count(f"case {pc:#x}: return try_modern_{family}(s, {pc:#x});"), 1)
+
+        for old, new in (("entry >> 9", "entry >> 8"),
+                         ("case 524288:", "case 524290:"),
+                         ("switch (entry)", "switch (entry & 511)"),
+                         ("default: return false;", "default: return true;")):
+            with self.subTest(old=old), self.assertRaisesRegex(ValueError, "owner"):
+                verify_owner_regions(table.replace(old, new, 1))
+
+    def test_malformed_owner_labels_do_not_hide_destinations(self):
+        from production_routes import verify_owner_regions
+        table = render_direct_owners({0x8000: 'alpha', 0x8004: 'alpha'})
+        first = "case 0x8000: return try_modern_alpha(s, 0x8000);\n"
+        for bad in (table.replace("case 64:", "case 064:"),
+                    table.replace(first, first + "default: return false;\n}\ncase 64: switch (entry) {\n"),
+                    table.replace(first, first * 2)):
+            with self.assertRaisesRegex(ValueError, "owner"):
+                verify_owner_regions(bad)
+
     def test_an_owner_entered_through_a_charged_case_stays_off_the_table(self):
         hooks = {self.callee: [f'if (try_modern_{self.family}(s, 0x{self.callee:x})) return true;']}
         plain = f'case 0x{self.callee:x}: goto i_{self.callee:x};'

@@ -167,6 +167,32 @@ def resolve(config, replacements):
             "vtable": [{"slot": hex(s), "vector": hex(v), "entry": hex(e)} for s, v, e in cup.SLOTS]}
 
 
+def verify_owner_regions(direct):
+    """Every full-PC case must remain reachable from its own 512-byte region."""
+    _, header, body = direct.partition("switch (entry >> 9) {\n")
+    fallback = "default: return false;\n}\n"
+    if not header or not body.endswith(fallback + "}\n}\n"):
+        raise ValueError("Invalid in-place owner region switch or fallback")
+    groups = body.removesuffix(fallback + "}\n}\n").split(fallback)
+    if groups.pop():
+        raise ValueError("Missing in-place owner region fallback")
+    previous = -1
+    for group in groups:
+        key, _, body = group.partition("\n")
+        # C++ reads a leading zero as an octal prefix.
+        region = re.fullmatch(r"case (0|[1-9][0-9]*): switch \(entry\) \{", key)
+        if not region or not body or int(region[1]) <= previous // 512:
+            raise ValueError("Invalid or repeated in-place owner region")
+        for case in body.splitlines():
+            address = re.match(r"case (0x[0-9a-f]+): return ", case)
+            if not address:
+                raise ValueError(f"Invalid in-place owner in {key}")
+            pc = int(address[1], 16)
+            if pc // 512 != int(region[1]) or pc <= previous:
+                raise ValueError(f"Unreachable or repeated in-place owner in {key}")
+            previous = pc
+
+
 def verify_emission(manifest, generated):
     """Check the actual entry blocks and the in-place table, independently of hook flags."""
     pages = {}
@@ -203,6 +229,7 @@ def verify_emission(manifest, generated):
         elif (address in direct or family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
               body != [f"s.step({address});", f'return {family["symbol"]}(s, {address});']):
             raise ValueError(f"Expected Croatian Cup dispatch at {address}")
+    verify_owner_regions(direct)
     cup.validate_production_page(pages[cup.MODULE[0] >> 12])
 
 

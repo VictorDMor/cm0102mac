@@ -13,6 +13,7 @@ import functools
 import json
 import hashlib
 import inspect
+from itertools import groupby
 import multiprocessing
 import os
 import re
@@ -1024,8 +1025,16 @@ def render_direct_owners(owners):
     if GUARDED_LIBRARIES.intersection(owners.values()):
         code.append('#include "compat/runtime/library_owner.hpp"')
     code += [f'#include "{family}_adapter.hpp"' for family in sorted(set(owners.values()))]
-    code += ["namespace cm::aot {", "bool run_owner_in_place(State& s, std::uint32_t entry) {", "switch (entry) {"]
-    code += [f"case 0x{entry:x}: return {in_place_call(entry, family)};" for entry, family in sorted(owners.items())]
+    # The full table is too sparse for one jump table. Select a
+    # 512-byte region, then test the complete PC even for a singleton.
+    # Holes and unknown regions both fall back without touching State.
+    shift = 9
+    code += ["namespace cm::aot {", "bool run_owner_in_place(State& s, std::uint32_t entry) {",
+             f"switch (entry >> {shift}) {{"]
+    for region, entries in groupby(sorted(owners), key=lambda pc: pc >> shift):
+        code.append(f"case {region}: switch (entry) {{")
+        code += [f"case 0x{pc:x}: return {in_place_call(pc, owners[pc])};" for pc in entries]
+        code += ["default: return false;", "}"]
     code += ["default: return false;", "}", "}", "}", ""]
     return "\n".join(code)
 
