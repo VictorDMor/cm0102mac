@@ -251,6 +251,9 @@ class CountedRouteTests(unittest.TestCase):
         import fixture_filter_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_FIXTURE_FILTER_ORIGINAL"),
                          ("fixture_filter", set(fixture_filter_audit.ENTRIES)))
+        import ruling_body_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_RULING_BODY_ORIGINAL"),
+                         ("ruling_body", set(ruling_body_audit.ENTRIES)))
         import key_nation_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_KEY_NATION_ORIGINAL"),
                          ("key_nation", set(key_nation_audit.ENTRIES)))

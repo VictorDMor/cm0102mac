@@ -1,5 +1,6 @@
 // DISCIPLINE.CPP bans block (discipline_bans.hpp), native-first: registering a ban and clearing one.
 #include "discipline_bans.hpp"
+#include "compat/ruling_body/query.hpp"
 #include "discipline_bans_detail.hpp"
 #include "engine/discipline/suspension.hpp"
 
@@ -37,8 +38,7 @@ void announce(Cpu& c, std::uint32_t manager, std::uint32_t person, std::uint32_t
         const auto body = c.i8(ban_at + ban::bodies + std::uint32_t(slot));
         if (body == -1) continue;
         registers(c, manager, person, ban_at, index, std::uint32_t(slot));
-        c.set({{3, ruling_body(c, manager, body)}, {4, person}, {5, index}});
-        c.call(callee::add_entry, 0x100dff74);
+        rulebook::Body{ruling_body(c, manager, body)}.assign(c, {person}, index, 0x100dff74);
     }
 }
 
@@ -77,10 +77,10 @@ void register_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::uint
     for (std::int16_t slot = 0; slot < ban::body_slots; ++slot) {
         const auto body = c.i8(ban_at + ban::bodies + std::uint32_t(slot));
         if (body == -1) continue;
-        c.set({{3, ruling_body(c, manager, body)}, {4, person}, {5, 0}});
-        registers(c, manager, person, ban_at, not_found, std::uint32_t(slot));
-        c.call(callee::find_entry, 0x100dfb98);
-        const auto found = c.r(3);
+        const rulebook::Body book{ruling_body(c, manager, body)};
+        const auto found = book.find(c, {person}, rulebook::Lookup::existing, 0x100dfb98, [&] {
+            registers(c, manager, person, ban_at, not_found, std::uint32_t(slot));
+        });
         const auto held = found ? c.i16(found + body_entry_index) : std::int16_t(-1);
         if (found && held > -1) {
             const auto record = ban_record(c, manager, held);
@@ -163,9 +163,8 @@ void clear_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::int16_t
     for (std::int8_t slot = 0; slot < ban::body_slots; ++slot) {
         const auto body = c.i8(record + ban::bodies + std::uint32_t(std::int32_t(slot)));
         if (body == -1) continue;
-        c.set({{3, ruling_body(c, manager, body)}, {4, person}});
-        set_registers(slot);
-        c.call(callee::drop_entry, 0x100e0104);
+        const rulebook::Body book{ruling_body(c, manager, body)};
+        book.clear(c, {person}, 0x100e0104, [&] { set_registers(slot); });
         if (slot != ban::body_slots - 1) continue;
         // The fourth body is the one the sorted index follows: its entry is {person, key}, found by
         // the key of the person's first record, else of the second.

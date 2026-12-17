@@ -138,3 +138,14 @@ fallback = "none"
 reference = "make_fixture_filter_reference.py"
 checker = "cm-fixture-filter-checks"
 sources = ["fixture_filter_adapter.cpp"]
+
+[family.ruling_body]
+audit = "ruling_body_audit.ENTRIES"
+bindings = "compat/ruling_body/entries.inc"
+production = "cpp"
+implementation = "ruling_body"
+symbol = "try_modern_ruling_body"
+fallback = "none"
+reference = "make_ruling_body_reference.py"
+checker = "cm-ruling-body-checks"
+sources = ["ruling_body_adapter.cpp"]

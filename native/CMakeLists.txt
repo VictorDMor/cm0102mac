@@ -1666,6 +1666,21 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_RULING_BODY_REFERENCE "${CMAKE_BINARY_DIR}/ruling_body_reference.cpp")
+    cm_adapter_reference(ruling_body "${CM_RULING_BODY_REFERENCE}")
+    add_executable(cm-ruling-body-checks ../Tests/ruling_body/component.cpp
+        ../Tests/ruling_body/defaults.cpp ../Tests/ruling_body/lifetime.cpp ../Tests/ruling_body/archive.cpp
+        ../Tests/ruling_body/review.cpp ../Tests/ruling_body/reset.cpp ../Tests/ruling_body/fixture.cpp
+        ../Tests/ruling_body/bookings.cpp ../Tests/ruling_body/changes.cpp ../Tests/ruling_body/eligibility.cpp
+        ../Tests/ruling_body/description.cpp ../Tests/ruling_body/report.cpp "${CM_RULING_BODY_REFERENCE}")
+    cm_adapter_checker(cm-ruling-body-checks)
+    add_test(NAME ruling_body_equivalence COMMAND cm-ruling-body-checks)
+    add_executable(cm-ruling-body-route-checks ../Tests/ruling_body/routes.cpp)
+    cm_adapter_routes(ruling_body cm-ruling-body-route-checks)
+    add_executable(cm-ruling-body-world-checks ../Tests/ruling_body/world.cpp)
+    cm_adapter_world(ruling_body cm-ruling-body-world-checks)
+    add_custom_target(cm-ruling-body-verification DEPENDS cm-ruling-body-checks
+        cm-ruling-body-route-checks cm-ruling-body-rule-checks cm-ruling-body-world-checks)
     set(CM_FIXTURE_FILTER_REFERENCE "${CMAKE_BINARY_DIR}/fixture_filter_reference.cpp")
     cm_adapter_reference(fixture_filter "${CM_FIXTURE_FILTER_REFERENCE}")
     add_executable(cm-fixture-filter-checks ../Tests/fixture_filter/component.cpp "${CM_FIXTURE_FILTER_REFERENCE}")
@@ -1874,6 +1889,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
+    add_test(NAME ruling_body_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ruling_body_inventory.py")
     add_test(NAME fixture_filter_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_fixture_filter_inventory.py")
     add_test(NAME key_nation_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_key_nation_inventory.py")
     add_test(NAME squad_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_squad_manager_inventory.py")
@@ -1883,7 +1899,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(ruling_body_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -3826,6 +3842,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/ruling_body)
+target_link_libraries(cm_aot PRIVATE cm_ruling_body_rules)
 add_subdirectory(engine/fixture_filter)
 target_link_libraries(cm_aot PRIVATE cm_fixture_filter_rules)
 add_subdirectory(engine/key_nation)

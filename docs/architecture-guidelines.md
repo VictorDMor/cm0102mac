@@ -14,7 +14,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
 forward byte copy, 14 archive starts, seven record-list starts, 15
-virtual staff starts, 16 squad manager starts and 26 key nation starts.
+virtual staff starts, 16 squad manager starts, 26 key nation starts,
+three fixture filters and 23 shared rulebook starts.
 The 27th key nation entry retains its engine initialization owner.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
@@ -221,7 +222,8 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `VIRTUAL_STAFF.CPP` | 15 entries and 46 direct calls, including 28 within the family. The standalone rules in `engine/virtual_staff` cover reservations, eligibility, squad quotas and player generation. | `virtual_staff` owns all 15. The match-day and simulated-statistics callers use `MatchSquads`. Select the original family with `CM_AOT_VIRTUAL_STAFF_ORIGINAL=1`. |
 | `SQUAD_MANAGER.CPP` | 16 entries, 136 direct caller sites and two league calls through descriptors. `engine/squad_manager` separates number assignment, registration and notice rules from club and contract storage. | `squad_manager` owns all 16. Temporary player creation calls the numbering query directly. `CM_AOT_SQUAD_MANAGER_ORIGINAL=1` selects the original family independently of ZIPDIR. |
 | `KEY_NATION.CPP` | 27 entries and 203 direct caller sites. The [standalone rules](../native/engine/key_nation) cover calendar setup, date windows, season labels and nation ordering. | `key_nation` owns 26. The shared table initializer remains in `engine_initialization`. `CM_AOT_KEY_NATION_ORIGINAL=1` covers all 27 without changing other startup routines. |
-| Fixture filters in `FRIENDLY.CPP` (partial) | 3 predicates and 123 direct caller sites. The [standalone rules](../native/engine/fixture_filter) distinguish friendly cup IDs, daily candidates and statistics exclusions. | `fixture_filter` reads competition IDs in the original order and shares the calls with `COMP` and `COMP_UTIL`. `CM_AOT_FIXTURE_FILTER_ORIGINAL=1` selects all three originals. |
+| Fixture filters in `FRIENDLY.CPP` (partial) | 3 predicates and 123 direct caller sites. The [standalone rules](../native/engine/fixture_filter) distinguish friendly cup IDs, daily candidates and statistics exclusions. | `fixture_filter` reads competition IDs in the original order and shares the calls with `COMP`, `COMP_UTIL` and `RULING_BODY`. `CM_AOT_FIXTURE_FILTER_ORIGINAL=1` selects all three originals. |
+| `RULING_BODY.CPP` | 20 base methods and three shared virtual defaults, with 145 direct call sites. The [rules](../native/engine/ruling_body) cover cards, referrals, hearings and eligibility. | `ruling_body` owns all 23. Eight methods have only indirect callers. `CM_AOT_RULING_BODY_ORIGINAL=1` selects the originals without changing country rules. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
 For [family dispatch](../native/compat/runtime/family_dispatch.hpp) the
@@ -239,6 +241,14 @@ borrow the calendar table for one search when all 34 keys are readable,
 no observer needs the reads and the budget permits a complete scan.
 The [boundary tests](../Tests/key_nation/lookups.cpp) exercise every
 possible interruption and incomplete mappings for all four users.
+
+Build `cm-ruling-body-verification` and run `ruling_body_.*` for the
+[discipline interface](../native/compat/ruling_body/query.hpp). A booking
+query takes a person ID. A suspension check takes a staff record. Serving
+a ban can retire it, so [reload the row base](../Tests/ruling_body/eligibility.cpp)
+after serving and use the index obtained before the call. The [world
+check](../Tests/ruling_body/world.cpp) exercises the compressed book with
+the real list and virtual extension calls.
 
 The graph reports eleven generated dependencies below `ZIPDIR`, one
 below `TRAINING_MANAGER`, three each below `SQUAD_MANAGER` and

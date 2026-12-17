@@ -9,8 +9,7 @@ inline constexpr std::int32_t clubs = -0x7be8, database = -0x7b7c, database_resu
                               today = -0x7b80, news_source = -0x7b40, assert_flag = -0x7bac, pool = -0x5608;
 }
 namespace callee {
-inline constexpr std::uint32_t find_entry = 0x105bc2b0,       // RULING_BODY.CPP (body, person, 0): the person's entry or 0
-    list_append = 0x10738d10, list_next = 0x10738e00, list_remove = 0x10738e60, fill = 0x10778300,
+inline constexpr std::uint32_t list_append = 0x10738d10, list_next = 0x10738e00, list_remove = 0x10738e60, fill = 0x10778300,
     database_person = 0x10082f20, database_club = 0x10083110;
 }
 inline constexpr std::uint32_t club_size = 0x248, club_key_source = 0x2c, key_source_key = 0x68, key_source_nation = 0x74,

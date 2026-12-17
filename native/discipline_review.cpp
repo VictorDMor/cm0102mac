@@ -1,5 +1,6 @@
 // DISCIPLINE.CPP review block (discipline_review.hpp), native-first: the ruling of one player after a match.
 #include "discipline_review.hpp"
+#include "compat/ruling_body/query.hpp"
 #include "discipline_adapter.hpp"
 #include "discipline_bans.hpp"
 #include "discipline_review_detail.hpp"
@@ -40,9 +41,8 @@ void clear_held_bans(Cpu& c, std::uint32_t manager, std::uint32_t entry, std::ui
         const auto body = c.i8(row + std::uint32_t(slot) * 8);
         if (body == -1) continue;
         set_slot(slot);
-        c.set({{3, ruling_body(c, manager, body)}, {4, c.u32(entry + entry_field::person)}, {5, 0}});
-        c.call(callee::find_entry, 0x100e8840);
-        const auto held = c.r(3);
+        const rulebook::Body book{ruling_body(c, manager, body)};
+        const auto held = book.find(c, {c.u32(entry + entry_field::person)}, rulebook::Lookup::existing, 0x100e8840);
         if (held == 0 || c.i16(held + body_entry_index) <= -1) continue;
         set_slot(slot);
         c.link(0x100e8860);
@@ -121,8 +121,8 @@ std::uint32_t review_player(Cpu& c, std::uint32_t manager, std::uint32_t entry, 
     const auto flags = c.u8(flags_at) | flag_counted;
     c.put8(flags_at, (flags & ~flag_fresh) | (c.u8(entry + entry_field::cautioned) == 0 ? flag_fresh : 0));
 
-    c.set({{3, ruling_body(c, manager, 0)}, {4, c.u32(entry + entry_field::person)}, {5, 1}});
-    c.call(callee::find_entry, 0x100e8934);
+    const rulebook::Body general{ruling_body(c, manager, 0)};
+    general.find(c, {c.u32(entry + entry_field::person)}, rulebook::Lookup::create, 0x100e8934);
     c.link(0x100e8944);
     register_ban(c, c.u32(c.toc(globals::manager)), c.u32(entry + entry_field::person), frame.at(ban_at));
     c.set({{3, c.u32(c.toc(globals::manager))},

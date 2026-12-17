@@ -1,5 +1,6 @@
 // DISCIPLINE.CPP upkeep block (discipline_upkeep.hpp), native-first.
 #include "discipline_upkeep.hpp"
+#include "compat/ruling_body/query.hpp"
 #include "discipline_bans.hpp"
 #include "discipline_table.hpp"
 #include "discipline_upkeep_detail.hpp"
@@ -15,9 +16,7 @@ std::uint32_t pending_list(std::uint32_t manager) { return manager + manager::pe
 
 // The ruling-body lookup of the person's entry (r3 body, r4 person, r5 0); 0 when the body holds none.
 std::uint32_t find_entry(Cpu& c, std::uint32_t body, std::uint32_t person, std::uint32_t back) {
-    c.set({{3, body}, {4, person}, {5, 0}});
-    c.call(callee::find_entry, back);
-    return c.r(3);
+    return rulebook::Body{body}.find(c, {person}, rulebook::Lookup::existing, back);
 }
 
 // The ban record of a found entry cleared when the entry points at one (the call site's return address is `back`).

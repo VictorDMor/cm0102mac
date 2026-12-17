@@ -847,6 +847,15 @@ services remain external.
 
 ## The rb_*.cpp rulebooks
 
+The [base rulebook](../native/compat/ruling_body/archive.hpp) saves a
+32-bit booking count followed by 16-byte rows, then a 16-bit report count
+and 120 bytes per report. Reports contain both the IDs and the old pointers.
+Loading reconstructs just the competition, venue and two club pointers.
+The national extension follows the common data. On a short transfer both
+paths stop the game. A failed read returns zero and a failed write returns
+the dialog result. [Archive checks](../Tests/ruling_body/archive.cpp) cover
+the partial transfers and callback order.
+
 43 units, one per ruling body, each one class over RULING_BODY.CPP's base rulebook. In every unit
 the routines come in this order: constructor, report of a match's cards, nation text, "next card
 bans" query. The class's virtual table names the last three (+0x10, +0x18, +0x1c), the constructor

@@ -151,7 +151,7 @@ void probed_call(Diagnostics diagnostics, std::size_t index, Word site, Word tar
 template <std::size_t N, class Diagnostics, class Hook>
 void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, Hook hook, Word end, unsigned same_page,
                   unsigned cross_page, bool profile, const std::set<Word>& indirect_only = {},
-                  Probes probes = Probes::none) {
+                  Probes probes = Probes::none, const std::set<Word>& single_returns = {}) {
     auto state = std::make_unique<State>();
     state->pc = return_sentinel;
     const Image before(*state);
@@ -162,19 +162,24 @@ void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, H
     before.compare(*state, "Declined address");
     for (std::size_t i = 0; i < N; ++i) {
         for (bool in_place : {false, true}) check_arrival(entries, diagnostics, i, 0, in_place, profile);
-        // The first instruction following a hook is a valid continuation.
-        // A fresh activation here would redo the prologue.
-        state->pc = entries[i] + 4;
+        // A continuation must not redo the prologue. One-instruction
+        // returns are followed by uncompiled padding instead.
+        const bool padding = single_returns.contains(entries[i]);
+        const auto next = entries[i] + 4;
+        state->pc = next;
         state->executed = state->budget = 0;
         try {
             run_until(*state, return_sentinel);
             throw std::logic_error("Continuation returned without a step");
         } catch (const std::runtime_error& e) {
-            if (std::string_view(e.what()) != "Native instruction budget exhausted") throw;
+            if (padding) {
+                if (e.what() != "Uncompiled original address: " + hex_address(next)) throw;
+            } else if (std::string_view(e.what()) != "Native instruction budget exhausted") throw;
         }
         auto& d = diagnostics(*state);
-        require(!d.calls[i] && !d.original_calls[i] && !d.profile_original_calls[i] && state->executed == 1,
-                "Resumed at the entry instead of " + hex_address(entries[i] + 4));
+        require(!d.calls[i] && !d.original_calls[i] && !d.profile_original_calls[i] && state->executed == !padding &&
+                    state->pc == next,
+                "Unexpected activation after " + hex_address(entries[i]));
     }
 
     unsigned same = 0, cross = 0;

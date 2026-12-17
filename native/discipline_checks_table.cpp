@@ -333,6 +333,10 @@ void fixture_cases(const World& w, std::vector<Case>& cases) {
     const auto m = w.manager;
     constexpr auto fixture = scratch_base + 0x500, scratch_side = scratch_base + 0x700, scratch_league = scratch_base + 0x780;
     using Answers = std::vector<std::pair<std::uint32_t, std::uint32_t>>;
+    // In the no-budget production check no answers are installed. The
+    // rulebook reads the competition record before its first loop step.
+    const auto filter_record = w.scenario.global(-0x7bbc);
+    constexpr auto sheet = scratch_base + 0x90000;
     // Two real clubs whose leagues have different bodies.
     const auto league_body = [&](std::uint32_t club) -> int {  // the ruling body of the club's league, -1 if none
         const auto league = w.scenario.r32(club + 0x30);
@@ -358,10 +362,10 @@ void fixture_cases(const World& w, std::vector<Case>& cases) {
     };
     const auto add = [&](std::uint32_t competition, std::uint32_t home_side, std::uint32_t away_side, std::vector<Write> extra, Answers answers,
                          const std::string& label) {
-        std::vector<Write> memory = {word(fixture, competition), word(fixture + 0x14, 0x1234), word(fixture + 0x1c, home_side), word(fixture + 0x20, away_side)};
+        std::vector<Write> memory = {word(fixture, competition), word(fixture + 0x14, filter_record), word(fixture + 0x1c, home_side), word(fixture + 0x20, away_side)};
         memory.insert(memory.end(), extra.begin(), extra.end());
         answers.push_back({0x105bbee0, 0});
-        cases.push_back({.entry = 0x100e6e90, .registers = {{3, m}, {4, fixture}, {5, 0x77}}, .memory = std::move(memory),
+        cases.push_back({.entry = 0x100e6e90, .registers = {{3, m}, {4, fixture}, {5, sheet}}, .memory = std::move(memory),
                          .label = "table match day: " + label, .answers = std::move(answers)});
     };
     const auto filter = [](std::uint32_t accepts) { return Answers{{0x10494d20, accepts}}; };

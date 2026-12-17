@@ -1,6 +1,7 @@
 // DISCIPLINE.CPP bans block (discipline_bans.hpp), native-first: serving bans (their dates, days and
 // matches running out) and clearing the ones that have.
 #include "discipline_bans.hpp"
+#include "compat/ruling_body/query.hpp"
 #include "discipline_bans_detail.hpp"
 #include "discipline_adapter.hpp"
 #include "engine/discipline/suspension.hpp"
@@ -30,16 +31,15 @@ void serve_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::int8_t 
     // Its dead stack is compared (a later BlockMoveData copies it): the frame and the date copies
     // below are the original's.
     Frame frame(c, 0x100e0250, 0x70, {.first_gpr = 26});
-    // r26-r31 hold what the original keeps in them, from where it sets each: the generated callees
+    // r26-r31 hold what the original keeps in them, from where it sets each: the callees
     // (0x105bc2b0, 0x10717890, the history file, 0x105bc5c0 under clear_ban) save them in their frames,
     // and a ruling body later copies a ban struct it never fully wrote from that stack into a ban record
     // (bytes +0xd..+0xf; the BlockMoveData reader 0x10bf7bbc that tools/stack_contract.py lists for
     // 0x100e0250). Found by the live check on season-day. All callers pass r6 with `li`.
     const auto today_address = c.toc(toc_slot::today);
     c.set({{26, today_address}, {27, manager}, {28, person}, {29, std::uint32_t(std::int32_t(count_served))}});
-    c.set({{3, ruling_body(c, manager, body)}, {4, person}, {5, 0}});
-    c.call(callee::find_entry, 0x100e0288);
-    const auto entry = c.r(3);
+    const rulebook::Body book{ruling_body(c, manager, body)};
+    const auto entry = book.find(c, {person}, rulebook::Lookup::existing, 0x100e0288);
     c.set(31, entry);
     if (!entry || c.i16(entry + body_entry_index) == -1) return;
     const auto record = ban_record(c, manager, c.i16(entry + body_entry_index));
@@ -81,13 +81,11 @@ void reduce_ban(Cpu& c, std::uint32_t manager, std::uint32_t person, std::int8_t
                {27, manager}, {28, person}, {29, arguments[0]}, {30, arguments[2]}});
     };
     set_registers();
-    c.set({{3, ruling_body(c, manager, body)}, {4, person}, {5, 0}});
-    c.call(callee::find_entry, 0x100e0454);
-    const auto entry = c.r(3);
+    const rulebook::Body book{ruling_body(c, manager, body)};
+    const auto entry = book.find(c, {person}, rulebook::Lookup::existing, 0x100e0454);
     c.set(31, entry);
     if (!entry || c.i16(entry + body_entry_index) == -1) return;
-    c.set({{3, ruling_body(c, manager, body)}, {4, person}});
-    c.call(callee::touch_entry, 0x100e0478);
+    rulebook::Body{ruling_body(c, manager, body)}.remove_reports(c, {person}, 0x100e0478);
     const auto index = c.i16(entry + body_entry_index);
     const auto record = ban_record(c, manager, index);
     // The clear calls the original makes without setting r5 pass the index loaded above.
@@ -121,7 +119,7 @@ void serve_key_holders(Cpu& c, std::uint32_t manager, std::uint32_t ruling_body_
     Frame frame(c, 0x100e05c0, 0x60, {.first_gpr = 30});
     const auto list = frame.at(0x40), key = frame.at(0x38);
     // r30 is the manager throughout and r31 the argument, then the walk's entry pointer from the search on:
-    // the generated callees (the list object's, bsearch 0x10775600) save them in their frames, and a ruling
+    // the callees (the list object's, bsearch 0x10775600) save them in their frames, and a ruling
     // body later copies a ban struct it never fully wrote from that stack into a ban record (the
     // BlockMoveData reader 0x10bf7bbc that tools/stack_contract.py lists for 0x100e05c0).
     c.set({{30, manager}, {31, ruling_body_at}});

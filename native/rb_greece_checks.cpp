@@ -79,7 +79,7 @@ constexpr auto nation_array_slot = fixture + 0x514, league_slot = fixture + 0x51
 constexpr auto nation_array = fixture + 0x600, vtable = fixture + 0x900;
 constexpr auto report = fixture + 0xb00, details = fixture + 0xb80, booking = fixture + 0xc00;
 constexpr auto discipline_slot = fixture + 0xc20, players_slot = fixture + 0xc24, today = fixture + 0xc28;
-constexpr auto hearing_enabled = fixture + 0xc30, live_calendar = fixture + 0xc31;
+constexpr auto hearing_enabled = fixture + 0xc30;
 constexpr auto discipline = fixture + 0xd00, date_scratch = fixture + 0xd10;
 constexpr auto queue = fixture + 0xa00, hearing_copy = fixture + 0xe00, notice_copy = fixture + 0xec0;
 constexpr auto notice_event = fixture + 0xee0, index_base = fixture + 0xf00;
@@ -87,6 +87,7 @@ constexpr auto player = 7u;
 using Call = std::array<std::uint32_t, 34>;
 std::vector<Call>* calls = nullptr;
 
+template<bool real_calendar>
 bool dependency(State& s) {
     Cpu c(s);
     Call call{s.pc, c.lr()};
@@ -133,7 +134,7 @@ bool dependency(State& s) {
         c.set(3, c.u8(hearing_enabled));
         break;
     case 0x10717890: {
-        if (c.u8(live_calendar)) return false;
+        if constexpr (real_calendar) return false;
         const auto from = c.r(4), to = c.r(3), days = c.r(5);
         require((from == today || from == c.sp() + 0x50) &&
                     (days == 1 || days == 14), "discipline date adjustment ABI");
@@ -143,7 +144,7 @@ bool dependency(State& s) {
         break;
     }
     case 0x10715b20:
-        if (c.u8(live_calendar)) return false;
+        if constexpr (real_calendar) return false;
         require(c.r(3) == c.sp() + 0x50, "hearing weekday ABI");
         c.set(3, cm::calendar::weekday({c.i16(c.r(3)), c.u16(c.r(3) + 2)}, c.u8(c.r(3) + 4)));
         break;
@@ -178,8 +179,27 @@ struct CheckerScope {
 
 struct Model {
     decltype(dispatch_probe) previous = dispatch_probe;
-    Model() { dispatch_probe = dependency; }
+    RoutineChecker services;
+
+    // Generated direct calls can reach a native owner before the dispatch probe.
+    // Decline only services modeled by the fixture. Keep its configuration out
+    // of the game's memory trace even when a real date call bypasses the probe.
+    explicit Model(bool real_calendar = false) : services([real_calendar](std::uint32_t target) {
+        switch (target) {
+        case 0x10717890: case 0x10715b20: return real_calendar;
+        case 0x100dfb30: case 0x100e0700: return false;
+        default: return true;
+        }
+    }, 0, 0) {
+        dispatch_probe = real_calendar ? dependency<true> : dependency<false>;
+    }
     ~Model() { dispatch_probe = previous; calls = nullptr; }
+
+    void run_original(State& s, std::uint32_t target) {
+        CheckerScope restore;
+        routine_checker = &services;
+        rb_greece_run_original(s, target);
+    }
 };
 
 void check_lifetime_and_text() {
@@ -277,7 +297,7 @@ std::unique_ptr<State> discipline_seed(std::mt19937& random) {
     return seed;
 }
 
-void compare_discipline(const State& seed, std::string_view label, bool budget_stop = false) {
+void compare_discipline(Model& model, const State& seed, std::string_view label, bool budget_stop = false) {
     auto old = clone(seed), modern = clone(seed);
     std::vector<Call> old_calls, new_calls;
     Effects old_effects, new_effects;
@@ -287,7 +307,7 @@ void compare_discipline(const State& seed, std::string_view label, bool budget_s
         s.memory.date_observer = &effects;
         bool stopped = false;
         try {
-            if (original) rb_greece_run_original(s, report_cards);
+            if (original) model.run_original(s, report_cards);
             else run_until(s, done);
         } catch (const std::exception& error) {
             if (std::string_view(error.what()) != "Native instruction budget exhausted")
@@ -339,7 +359,7 @@ void check_discipline() {
             c.put8(report + 0x48, variant % 2);
             c.put8(hearing_enabled, (total + variant) % 2);
             c.put16(today, 50 + total % 7);
-            compare_discipline(*seed, "report total " + std::to_string(total) + " variant " + std::to_string(variant));
+            compare_discipline(model, *seed, "report total " + std::to_string(total) + " variant " + std::to_string(variant));
         }
     }
     // A booking in any of the four previous results delays the clean-run
@@ -349,13 +369,13 @@ void check_discipline() {
         Cpu c(*seed);
         c.put8(booking + 4, 4);
         c.put8(booking + 0xa, history);
-        compare_discipline(*seed, "clean match with recent caution " + std::to_string(history));
+        compare_discipline(model, *seed, "clean match with recent caution " + std::to_string(history));
     }
     auto seed = discipline_seed(random);
     Cpu c(*seed);
     c.put8(report + 0x2c, 128);
     seed->budget = 550;
-    compare_discipline(*seed, "signed caution loop limit", true);
+    compare_discipline(model, *seed, "signed caution loop limit", true);
 }
 
 
@@ -383,7 +403,7 @@ void check_route_guards() {
 }
 
 void check_combined_rulebook() {
-    Model model;
+    Model model(/*real_calendar=*/true);
     std::mt19937 random(0x4752434d);
     auto seed = discipline_seed(random);
     Cpu initial(*seed);
@@ -397,7 +417,6 @@ void check_combined_rulebook() {
     initial.put32(nation_slot, 1);
     initial.put32(nation_array_slot, nation_array);
     initial.put32(0x108b7ae4, date_scratch);
-    initial.put8(live_calendar, 1);
     initial.put8(hearing_enabled, 1);
     initial.put16(today, 363);  // Hearing and suspension dates cross a year boundary.
     initial.put8(booking + 4, 4);
@@ -426,7 +445,7 @@ void check_combined_rulebook() {
             c.set_lr(returned);
             c.set(args);
             try {
-                if (original) rb_greece_run_original(s, target);
+                if (original) model.run_original(s, target);
                 else run_until(s, returned);
             } catch (const std::exception& error) {
                 throw std::runtime_error("combined " + hex_address(target) + " at " +

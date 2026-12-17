@@ -309,6 +309,7 @@ from virtual_staff_audit import require_virtual_staff_index
 from squad_manager_audit import require_squad_manager_index
 from key_nation_audit import require_key_nation_index
 from fixture_filter_audit import require_fixture_filter_index
+from ruling_body_audit import require_ruling_body_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -921,7 +922,7 @@ GUARDED_LIBRARIES = frozenset({"allocator", "floating_input", "formatted_output"
 
 # Some checks intercept a symbolic target or a table of entries, invisible
 # to the literal PC scan. Let the dispatcher ask them before the owner.
-PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff", "squad_manager", "key_nation", "fixture_filter"})
+PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff", "squad_manager", "key_nation", "fixture_filter", "ruling_body"})
 
 
 def in_place_call(entry, family):
@@ -1597,7 +1598,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True):
+                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, ruling_body_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -3653,7 +3654,7 @@ INDEX_AUDITS = (
     require_zipdir_index,
     require_record_list_index,
     require_virtual_staff_index,
-    require_squad_manager_index, require_key_nation_index, require_fixture_filter_index,
+    require_squad_manager_index, require_key_nation_index, require_fixture_filter_index, require_ruling_body_index,
 )
 
 

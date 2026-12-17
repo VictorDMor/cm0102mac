@@ -54,9 +54,6 @@ inline constexpr std::int32_t people = -0x7be0, assert_flag = -0x7bac, message_b
                               strings = -0x5608, comparator = -0x560c;
 }
 namespace callee {
-// RULING_BODY.CPP (body object, person, ...)
-inline constexpr std::uint32_t find_entry = 0x105bc2b0, add_entry = 0x105bc4f0, drop_entry = 0x105bc5c0,
-                               touch_entry = 0x105bd4f0;
 // The runtime library: bsearch(key, base, count, size, cmp) and qsort(base, count, size, cmp), malloc, realloc.
 inline constexpr std::uint32_t bsearch = 0x10775600, qsort = 0x10768300, allocate = 0x10775130, reallocate = 0x107751b0;
 inline constexpr std::uint32_t add_days = 0x10717890;  // (out date, date, days)

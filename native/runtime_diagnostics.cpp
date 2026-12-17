@@ -73,6 +73,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "ruling_body_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "actor_flags_adapter.hpp"
@@ -168,6 +169,7 @@ struct RuntimeDiagnostics {
     RecordListDiagnostics record_list;
     VirtualStaffDiagnostics virtual_staff;
     SquadManagerDiagnostics squad_manager;
+    RulingBodyDiagnostics ruling_body;
     FixtureFilterDiagnostics fixture_filter;
     KeyNationDiagnostics key_nation;
     ActorFlagsDiagnostics actor_flags;
@@ -954,6 +956,14 @@ SquadManagerDiagnostics& squad_manager_diagnostics(State& state) {
 const SquadManagerDiagnostics& squad_manager_diagnostics(const State& state) {
     static const SquadManagerDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->squad_manager : empty;
+}
+RulingBodyDiagnostics& ruling_body_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->ruling_body;
+}
+const RulingBodyDiagnostics& ruling_body_diagnostics(const State& state) {
+    static const RulingBodyDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->ruling_body : empty;
 }
 FixtureFilterDiagnostics& fixture_filter_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

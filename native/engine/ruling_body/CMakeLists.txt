@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.28)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(RulingBodyRules LANGUAGES CXX)
+    enable_testing()
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
+add_library(cm_ruling_body_rules INTERFACE bookings.hpp sanction.hpp review.hpp fixture.hpp
+    eligibility.hpp description.hpp)
+target_compile_features(cm_ruling_body_rules INTERFACE cxx_std_23)
+add_executable(cm-ruling-body-rule-checks "../../../Tests/ruling_body/rules.cpp")
+set_target_properties(cm-ruling-body-rule-checks PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_libraries(cm-ruling-body-rule-checks PRIVATE cm_ruling_body_rules)
+target_include_directories(cm-ruling-body-rule-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME ruling_body_rules COMMAND cm-ruling-body-rule-checks)
