@@ -32,7 +32,7 @@ Plan arrange(GuiCanvas canvas, const Spec& spec) {
         buttons += count;
     }
     if (!buttons) return plan;
-    const int title_min = std::clamp(spec.title_text, 75, 168) + 53;
+    const int title_min = std::clamp(spec.title_text, 128, 221);
     const bool shortcut = spec.shortcut_text > 0 && spec.shortcut_text <= panel.width() && panel.width() >= 860 &&
                           required + std::max(106, spec.shortcut_text + 24) + token::gap + title_min <= panel.width();
     if (shortcut) {
@@ -50,10 +50,7 @@ Plan arrange(GuiCanvas canvas, const Spec& spec) {
     }
     if (toolbar.width() < 45) return plan;
     plan.title = toolbar;
-    plan.title.right = std::min(toolbar.right - 49, toolbar.left + std::clamp(spec.title_text, 75, panel.width()));
-    if (plan.title.width() < 54) plan.title.right = plan.title.left;
-    const auto count_left = plan.title.width() ? plan.title.right + token::gap : panel.left;
-    plan.count = {count_left, toolbar.top, count_left + 41, toolbar.bottom};
+    plan.title.right = panel.left + std::clamp(spec.title_text, 45, toolbar.width());
     y += height + gap;
 
     // Keep the five positions together. Long translations get another
@@ -87,6 +84,9 @@ Plan arrange(GuiCanvas canvas, const Spec& spec) {
         y += height + gap;
     }
     plan.header = band();
+    // The selected button's bevel extends a pixel below its bounds.
+    // Keep it outside the rectangle restored by a scroll of the list.
+    --plan.header.bottom;
     y += height + 1;
 
     const int available = canvas.height - 100 - y;

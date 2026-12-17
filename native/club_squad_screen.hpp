@@ -8,5 +8,4 @@ struct State;
 std::uint32_t visible_club_player(State&, std::uint32_t display, std::uint32_t history);
 void restore_club_player(State&, std::uint32_t display, std::uint32_t history, std::uint32_t player);
 bool layout_club_squad(State&, std::uint32_t display, GuiCanvas);
-bool paint_club_squad(State&, std::uint32_t display, GuiCanvas);
 } // namespace cm::aot

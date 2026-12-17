@@ -101,6 +101,17 @@ struct SquadRecords {
         const auto add = [&](unsigned at, unsigned size) {
             if (at) blocks.emplace_back(at, c.s.memory.copy_out(at, size));
         };
+        // Turning two halves into a list must not flatten the club tabs,
+        // popup buttons, lineup, status colours or disabled players.
+        const GuestScreen page{c, display};
+        for (unsigned i = 0; i < ui::control_count(page); ++i) {
+            const auto at = page.control(i);
+            const auto action = c.u32(at + 8);
+            if (action == 12 || action == 13 || action == 14) continue; // selected heading
+            add(at + 0x38, 4);
+            add(at + 0x6a, 4);
+            add(at + 0x70, 2);
+        }
         random = random_state(c.s);
         add(history, 0x114);
         add(c.toc(-0x7bb8), 256);
@@ -120,10 +131,35 @@ struct SquadRecords {
         if (blocks.empty()) return;
         for (const auto& [at, before] : blocks)
             require(s.memory.copy_out(at, before.size()) == before,
-                    "Club layout changed history, records or a shared text buffer");
+                    "Club layout changed an original control style, history, records or a shared text buffer");
         require(random_state(s) == random, "Club layout consumed randomness");
     }
 };
+
+// The Mac draws vector controls over the photograph. A popup can restore
+// the same opaque button over different hidden backing pixels. Verify
+// the composed result, including its text, as well as the guest bitmap.
+std::vector<std::uint8_t> squad_render(const NativeDrawing& scene, unsigned scale) {
+    const unsigned w = scene.width * scale, h = scene.height * scale;
+    std::vector<std::uint8_t> rgba(w * h * 4);
+    require(scene.background.size() == std::size_t(scene.width) * scene.height * 4, "Club background size");
+    for (unsigned y = 0; y < h; ++y)
+        for (unsigned x = 0; x < w; ++x) {
+            const auto origin = (y / scale * scene.width + x / scale) * 4;
+            const auto to = (y * w + x) * 4;
+            std::copy_n(scene.background.data() + origin + 1, 3, rgba.data() + to);
+            rgba[to + 3] = 255;
+        }
+    const auto colors = CGColorSpaceCreateDeviceRGB();
+    const auto context = CGBitmapContextCreate(rgba.data(), w, h, 8, w * 4, colors, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(colors);
+    require(context, "Squad backing context");
+    CGContextTranslateCTM(context, 0, h);
+    CGContextScaleCTM(context, scale, -double(scale));
+    draw_native_shapes(context, scene);
+    CGContextRelease(context);
+    return rgba;
+}
 
 // Use the real control monitor and CLUB_SCREENS action handler on a
 // disposable copy. Inspect their targets, rather than inferring that a
@@ -219,21 +255,55 @@ void check_squad_input(guest::Cpu& c, unsigned display, unsigned history, const 
         require(observer, "Missing Mac drawing observer");
         const auto scene = observer->snapshot(c.s, pixels);
         require(scene && !scene->shapes.empty(), "No vector content on the squad screen");
-        return std::pair{c.s.memory.copy_out(pixels, c.u16(c.r(2) - 0x3566) * scene->height), scene->background};
+        return std::pair{c.s.memory.copy_out(pixels, c.u16(c.r(2) - 0x3566) * scene->height), scene};
     };
     const auto check_redraw = [&] {
         const auto partial = saved_frame();
         draw();
-        require(partial == saved_frame(), "Squad repaint left a stale row or popup");
+        const auto full = saved_frame();
+        require(partial.first == full.first, "Squad repaint left a stale row or popup in the game");
+        for (unsigned scale : {1u, 2u}) {
+            const auto before = squad_render(*partial.second, scale);
+            const auto after = squad_render(*full.second, scale);
+            require(before.size() == after.size(), "Squad repaint changed the backing size");
+            unsigned changes = 0;
+            for (std::size_t i = 0; i < before.size(); ++i) {
+                if (before[i] == after[i]) continue;
+                ++changes;
+                require(std::abs(int(before[i]) - int(after[i])) == 1, "Visible squad paint mismatch");
+            }
+            // Splitting a glyph clip at a saved rectangle's edge can
+            // round a few antialiased channels by one level at 2x.
+            require(changes <= (scale == 1 ? 0u : 12u), "Squad repaint changed visible pixels");
+        }
     };
     require(c.s.platform->resize_gui_canvas(c.s, {1280, 900}), "Squad input canvas");
     build();
     draw();
     const auto initial = count(), filters = setting(24);
     require(initial > 1 && page.columns(table()) == 7, "Expected the default squad overview");
+    const auto tab = page.control(find(
+        [](unsigned, int owner, unsigned action, unsigned value) { return owner >= 0 && action == 2 && value == 1; }));
+    const auto selected = [&](unsigned action, unsigned key, unsigned arrow = 0) {
+        const auto ctl = page.control(shortcut(action, key));
+        require(c.u32(ctl + 0x38) == c.u32(tab + 0x38) && c.u16(ctl + 0x6a) == c.u16(tab + 0x6a) &&
+                    c.u16(ctl + 0x6c) == c.u16(tab + 0x6c) && c.u16(ctl + 0x70) == c.u16(tab + 0x70) &&
+                    (c.u32(ctl + 0xc) & 0x60000) == arrow,
+                "Squad selection lost its club tab style or sort arrow");
+    };
+    selected(8, 1);
+    selected(12, 8, 0x20000);
+    const auto normal = page.control(shortcut(12, 4));
+    require(c.u32(normal + 0x38) == 0x30 && c.u16(normal + 0x6a) == c.u16(c.toc(-0x7bc4)) &&
+                c.u16(normal + 0x70) == c.u16(c.toc(-0x7bc8)),
+            "Squad header lost the original raised menu button");
+    require(c.u16(page.control(cell(0, 4)) + 0x70) == c.u16(c.toc(-0x7bd8)) &&
+                c.u16(page.control(cell(0, 6)) + 0x70) == c.u16(c.toc(-0x7bf4)),
+            "Squad overview data ink");
     check_hits();
     for (unsigned mask : {2u, 4u, 8u, 16u}) {
         filter(mask);
+        selected(8, mask);
         require((setting(24) & 31) == mask && count() > 0 && count() < initial, "Club position filter");
     }
     filter(1);
@@ -254,13 +324,17 @@ void check_squad_input(guest::Cpu& c, unsigned display, unsigned history, const 
     require(setting(8) == 0x800000 && page.columns(table()) == 8 && !label(0, 7).empty(),
             "Missing average rating column");
     dispatch(shortcut(12, 4));
+    selected(12, 4, 0x20000);
     const auto first = player(0);
     dispatch(shortcut(12, 4));
+    selected(12, 4, 0x40000);
     require((setting(8) & 0x1000000) && player(0) != first, "Name order did not reverse");
     dispatch(shortcut(12, 0x4000));
+    selected(12, 0x4000, 0x40000);
     require(c.i8(player(0) + 0x5d) >= c.i8(player(count() - 1) + 0x5d), "Age order");
     dispatch(shortcut(12, 8));
     filter(0x400);
+    selected(8, 0x200); // the checked option now offers the command to exclude reserves
     const auto total = count();
     require(total > initial && total > page.rows(table()) && c.u8(table() + 0xbef), "Reserve inclusion or scrollbar");
     std::vector<std::pair<unsigned, std::string>> conditions;

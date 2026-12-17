@@ -17,7 +17,7 @@ struct Player {
 };
 struct Binding {
     Spec spec{};
-    Address title{}, lineup{}, header{};
+    Address title{}, lineup{}, header{}, tab{};
     std::array<Address, max_menus> menus{};
     std::array<Command, max_filters> filters{};
     std::array<Command, max_fields> headers{};

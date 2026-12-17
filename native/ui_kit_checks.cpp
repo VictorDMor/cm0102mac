@@ -66,8 +66,7 @@ void squad_geometry() {
         }
         require(p.fits, "Squad did not fit an adaptive canvas");
         const auto panel = ScreenLayout{size}.page(1600, 125);
-        std::vector<ScreenRect> parts{p.count, p.header, p.list};
-        if (p.title.width()) parts.push_back(p.title);
+        std::vector<ScreenRect> parts{p.title, p.header, p.list};
         if (p.switch_view.width()) parts.push_back(p.switch_view);
         if (s.lineup) parts.push_back(p.lineup);
         for (unsigned i = 0; i < max_menus; ++i)
@@ -93,8 +92,8 @@ void squad_geometry() {
         require(p.rows >= 8 && p.rows <= 30 && p.list.height() >= int(p.rows) * 21 &&
                     p.list.height() <= int(p.rows) * 36,
                 "Club row height or count exceeds the table limits");
-        require(p.header.right == p.list.right - (s.players > p.rows ? 22 : 0) && p.header.bottom < p.list.top,
-                "Scrollbar gutter");
+        require(p.header.right == p.list.right - (s.players > p.rows ? 22 : 0) && p.header.bottom + 1 < p.list.top,
+                "Scrollbar gutter or selected heading overlaps the scrolling area");
         int x = p.header.left;
         for (unsigned col = 0; col < (s.fields ? s.fields : detail_fields); ++col) {
             const auto r = p.fields[col];

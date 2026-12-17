@@ -11,14 +11,6 @@ using Address = std::uint32_t;
 constexpr std::uint32_t builder = 0x1001e2b0, view_action = 7, filter_action = 8, sort_action = 12;
 constexpr std::uint32_t traditional = 1, selection = 0x1000, reverse = 0x1000000;
 constexpr std::uint32_t name = 4, position = 8, nationality = 0x2000, age = 0x4000, condition = 0x200;
-constexpr std::uint16_t rgb(int r, int g, int b) {
-    return ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-}
-namespace ink {
-inline constexpr auto text = rgb(242, 248, 255), muted = rgb(176, 199, 226), mint = rgb(100, 241, 205),
-                      gold = rgb(255, 211, 100), blue = rgb(124, 193, 255), night = rgb(8, 26, 48),
-                      dim = rgb(129, 152, 177);
-}
 
 struct Page : GuestScreen {
     Address history;

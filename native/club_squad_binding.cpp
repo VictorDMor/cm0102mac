@@ -97,7 +97,11 @@ Decline bind(const Page& p, Binding& b) {
         const auto area = p.grid(i);
         if (p.parent(area) != -1 || p.rows(area) != 1 || p.size(area) == 0) continue;
         const auto box = p.rect(area);
-        if (box.top == 125 && box.left >= 110) {
+        if (box.top == 80 && p.columns(area) == 5) {
+            p.cells(area, [&](Address at) {
+                if (p.action(at) == 2 && p.value(at) == 1) b.tab = at;
+            });
+        } else if (box.top == 125 && box.left >= 110) {
             if (p.size(area) > 2 || p.columns(area) > 2) return {"unknown shape", "menu"};
             unsigned group = 1;
             p.cells(area, [&](Address ctl) {
@@ -232,7 +236,8 @@ Decline bind(const Page& p, Binding& b) {
             }
         }
     }
-    const auto added = b.spec.filters + 3 + b.spec.fields + (folded ? b.spec.players * (b.spec.fields - 4) : 0);
+    const auto added = b.spec.filters + unsigned(b.shortcut.action != 0) + unsigned(!b.spec.players) + b.spec.fields +
+                       (folded ? b.spec.players * (b.spec.fields - 4) : 0);
     if (count + added > 1199 || (folded && p.size(body) + added > 1200)) return {"capacity", "squad"};
     return {};
 }

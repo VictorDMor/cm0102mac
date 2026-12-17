@@ -43,7 +43,7 @@ target_sources(cm_aot PRIVATE database_seasons.cpp database_season_screen.cpp da
     croatia_first.cpp croatia_first_calendar.cpp croatia_first_split.cpp croatia_first_rollover.cpp
     competition_rules.cpp career_rules.cpp eng_fa_trophy_2000.cpp eng_conference_cup.cpp league_selection_layout.cpp)
 target_sources(cm_aot PRIVATE competition_values.cpp competition_overrides.cpp competition_defaults.cpp competition_editor_document.cpp competition_editor_text.cpp competition_editor_screen.cpp)
-target_sources(cm_aot PRIVATE club_squad_screen.cpp club_squad_binding.cpp club_squad_paint.cpp)
+target_sources(cm_aot PRIVATE club_squad_screen.cpp club_squad_binding.cpp)
 target_sources(cm_aot PRIVATE adaptive_gui.cpp screen_layout.cpp search_filter_layout.cpp transfer_proposal_layout.cpp contract_negotiation_layout.cpp negotiation_dialog_layout.cpp news_inbox_layout.cpp)
 target_sources(cm_aot PRIVATE club_information_layout.cpp next_match_layout.cpp)
 target_sources(cm_aot PRIVATE league_standings_layout.cpp competition_fixtures_layout.cpp match_report_layout.cpp)
@@ -3062,7 +3062,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/../.local/database-packs/si-3968/pack.json" AND E
         "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --history-2002)
     set_tests_properties(database_season_history_2002 PROPERTIES TIMEOUT 180)
 endif()
-target_link_libraries(cm-adaptive-gui-checks PRIVATE cm_aot)
+target_link_libraries(cm-adaptive-gui-checks PRIVATE cm_aot "-framework CoreGraphics")
 target_compile_options(cm-adaptive-gui-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_test(NAME adaptive_gui_memory COMMAND cm-adaptive-gui-checks)
 add_test(NAME adaptive_gui_tactics_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")

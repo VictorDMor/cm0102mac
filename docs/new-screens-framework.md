@@ -332,7 +332,11 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    (club sections 1, 2, 4 and search): with a panel it is the kit's page in all but name.
    **Club squad, 2026-12-17.** Section 1 now binds the builder's controls before measuring text or changing the display.
    `club_squad_layout` fits one player per row, using the original profile, selection and status indices. Quick filters
-   mirror the popup's current commands. The detail views keep their visible columns and measured widths. Only the tabs
+   mirror the popup's current commands. DISPLAY draws the selected photograph and the builder's existing controls.
+   New headings and filters take their colours from the club menu, tab and data inks, with the game's selection border
+   and symbol-font arrows. Leave a pixel outside that border for the scrolling area to restore. Check both the guest
+   bitmap and the composed Mac image after a scroll and after dismissing a popup.
+   The detail views keep their visible columns and measured widths. Only the tabs
    use the anchor recipe after a successful bind. Unsupported shapes and the penalties view keep the earlier recipe.
    A resize remembers one player within that rebuild because classic rows can hold two people. The history record stays
    unchanged. `adaptive_gui_roster_input` checks hit targets, filters, drag, scrolling, redraws and the classic boundary.

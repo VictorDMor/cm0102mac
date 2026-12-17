@@ -40,7 +40,11 @@ void measure(const Page& p, Binding& b) {
     c.set(1, c.sp() - 0x400);
     if (b.shortcut.action) b.spec.shortcut_text = label_width(c, b.shortcut.label, 1);
     for (unsigned i = 0; i < b.spec.filters; ++i) b.spec.filter_text[i] = label_width(c, b.filters[i].label, 1);
-    b.spec.title_text = label_width(c, b.title_text, 3) + 3;
+    // The original yellow title now includes the squad count.
+    const auto count = " (" + std::to_string(b.spec.players) + ")";
+    b.title_text += count;
+    b.short_title += count;
+    b.spec.title_text = label_width(c, b.title_text, 3) + 12;
     for (unsigned group = 0; group < b.menus.size(); ++group) {
         if (!b.menus[group]) continue;
         p.cells(b.menus[group], [&](Address at) {
@@ -63,13 +67,37 @@ void measure(const Page& p, Binding& b) {
         });
 }
 
-Address add(const Page& p, ScreenRect box, const Command& item, Word colour, Word font = 1, int grid = -1,
-            unsigned col = 0, unsigned row = 0) {
+// Leave the builder's controls in their own colours. Additional controls
+// use the displayed club tab and menu, plus the data inks CLUB_SCREENS
+// uses for a secondary field and the condition percentage.
+struct Face {
+    Word text, font = 1, paper = 0, style = 1;
+};
+
+struct Palette {
+    Word text, highlight, data, condition, menu, tab;
+    Palette(const Page& p, const Binding& b) {
+        const auto& c = p.c;
+        const auto view = p.cell(b.menus[0], 0);
+        text = c.u16(view + 0x70);
+        highlight = c.u16(b.title + 0x70);
+        data = c.u16(c.toc(-0x7bd8));
+        condition = c.u16(c.toc(-0x7bf4));
+        menu = c.u16(view + 0x6a);
+        tab = b.tab ? c.u16(b.tab + 0x6a) : menu;
+    }
+    Face button() const { return {text, 1, menu, 0x30}; }
+    Face filter(bool active) const { return {active ? highlight : text, 1, tab, active ? 0x830u : 0x30u}; }
+};
+
+Address add(const Page& p, ScreenRect box, const Command& item, Face face, int grid = -1, unsigned col = 0,
+            unsigned row = 0) {
     auto& c = p.c;
     const auto buffer = c.sp() + 0x100;
     set_label(c, buffer, item.label);
     Word off = 0x38;
-    for (auto v : {1u, 0u, 0u, 12u, font, colour, buffer, 0u, item.action, item.value, Word(grid)}) {
+    for (auto v : {face.style, face.paper, face.paper, 12u, face.font, face.text, buffer, 0u, item.action, item.value,
+                   Word(grid)}) {
         c.put32(c.sp() + off, v);
         off += 4;
     }
@@ -85,40 +113,17 @@ Address add(const Page& p, ScreenRect box, const Command& item, Word colour, Wor
     return p.control(c.r(3));
 }
 
-void style(guest::Cpu& c, Address at, Word colour, Word font = 1, Word alignment = 12) {
-    c.put32(at + 0x38, 1);
-    c.put32(at + 0x3c, alignment);
-    c.put16(at + 0x6e, font);
-    c.put16(at + 0x70, colour);
-}
-
 void across(guest::Cpu& c, Address at, ScreenRect box) {
     c.put32(at + 0x28, box.left);
     c.put32(at + 0x2c, box.right);
 }
-
-// A visual cue for the displayed percentage only. Do not query the
-// medical manager a second time or turn a missing value into zero.
-constexpr Word condition_colour(std::string_view label) {
-    if (label.size() < 2 || label.size() > 4 || label.back() != '%') return ink::muted;
-    label.remove_suffix(1);
-    int percent = 0;
-    for (char ch : label) {
-        if (ch < '0' || ch > '9') return ink::muted;
-        percent = percent * 10 + ch - '0';
-    }
-    if (percent > 100) return ink::muted;
-    return percent >= 95 ? ink::mint : percent >= 80 ? ink::gold : rgb(255, 151, 147);
-}
-static_assert(condition_colour("-") == ink::muted && condition_colour("95%") == ink::mint &&
-              condition_colour("90%") == ink::gold && condition_colour("79%") == rgb(255, 151, 147));
 
 // The split view asks DATABASE for layout 4 ("Surname, F"). Use
 // layout 1 like the selection view when there is room. Keep any suffix
 // the club builder added, and never expand a nickname on our own.
 void expand_name(guest::Cpu& c, Address at, Address staff, int room) {
     const auto old = cell_text(c, at + 0x78);
-    if (room < 200 || old.find(',') == std::string::npos) return;
+    if (old.find(',') == std::string::npos) return;
     const auto formatted = [&](unsigned mode) {
         const auto buffer = c.sp() + 0x100;
         c.set({{3, staff}, {4, buffer}, {5, 255}, {6, mode}});
@@ -188,7 +193,29 @@ std::string detail(guest::Cpu& c, Address staff, Word key) {
     }
 }
 
-void fold(const Page& p, const Binding& b, const Plan& plan) {
+// DISPLAY draws these arrows in its symbol font from the control flags.
+// Numeric columns start descending. Lineup order and text start ascending.
+void heading(const Page& p, const Palette& palette, Address at, int room, bool active) {
+    auto& c = p.c;
+    if (c.u32(at + 0x3c) == 1) {
+        const auto padded = "  " + cell_text(c, at + 0x78);
+        if (label_width(c, padded, 1) <= room - 3) set_label(c, at + 0x78, padded);
+    }
+    if (!active) return;
+    c.put32(at + 0x38, c.u32(at + 0x38) | 0x800);
+    c.put16(at + 0x6a, palette.tab);
+    c.put16(at + 0x6c, palette.tab);
+    c.put16(at + 0x70, palette.highlight);
+    if (width(c, at + 0x78) + 22 > room) return;
+    const auto action = p.action(at), key = p.value(at);
+    const bool high_first =
+        action == 13 || action == 14 || (key >= 0x80 && key != 0x1000 && key != nationality && key != 0x40000);
+    const bool descending = high_first != ((p.setting(8) & reverse) != 0);
+    c.put32(at + 0xc, (c.u32(at + 0xc) & ~0x60000u) | (descending ? 0x40000 : 0x20000));
+}
+
+constexpr int name_gutter = 7;
+void fold(const Page& p, const Binding& b, const Plan& plan, const Palette& palette) {
     auto& c = p.c;
     const auto area = p.body();
     const auto fields = b.spec.fields;
@@ -197,8 +224,9 @@ void fold(const Page& p, const Binding& b, const Plan& plan) {
         const auto box = plan.fields[col];
         c.put8(area + 0xbb2 + col, std::max(1, box.width() / 8));
         const auto& header = b.headers[col];
-        const auto at = add(p, box, header, header.active ? ink::mint : ink::muted);
+        const auto at = add(p, box, header, palette.button());
         if (col == 2) c.put32(at + 0x3c, 1);
+        heading(p, palette, at, box.width(), header.active);
     }
     // Rebuild only AutoGrid's display order. Original indices (including
     // every player, status, slot and transfer link) keep their meanings.
@@ -226,166 +254,76 @@ void fold(const Page& p, const Binding& b, const Plan& plan) {
                 const unsigned index = data.original[col < 3 ? col : 3];
                 if (!index) continue;
                 at = p.control(index - 1);
-                if (col == 2) expand_name(c, at, data.staff, box.width() - 2);
+                if (col == 2) expand_name(c, at, data.staff, box.width() - name_gutter - 2);
                 c.put32(at + 0x20, col);
                 c.put32(at + 0x24, row);
             } else {
                 const auto value = detail(c, data.staff, b.headers[col].value);
-                at = add(p, {}, Command{0, 0, value}, ink::text, 1, p.setting(11), col, row);
+                const auto ink = col == 6 ? palette.condition : palette.data;
+                at = add(p, {}, Command{0, 0, value}, {ink, 2}, p.setting(11), col, row);
             }
-            across(c, at, box);
             order.push_back((at - p.control(0)) / GuestScreen::control_size);
         }
     }
     for (unsigned i = 0; i < order.size(); ++i) c.put16(area + 0x212 + 2 * i, order[i]);
 }
 
-// Only the club's two tab strips and history buttons participate here.
-// The title retains its club colours. Popup entries and the career menu
-// have their own palettes and mouse states.
-void navigation(const Page& p, GuiCanvas canvas) {
-    auto& c = p.c;
-    const ScreenLayout shell{canvas};
-    for (unsigned i = 0, n = ui::grid_count(p); i < n; ++i) {
-        const auto area = p.grid(i);
-        if (p.parent(area) != -1 || p.rows(area) != 1) continue;
-        const auto bounds = p.rect(area);
-        if (bounds.left != shell.tabs_left() || (bounds.right != 790 && bounds.right != shell.tabs_right()) ||
-            bounds.height() != 35)
-            continue;
-        const bool tabs = bounds.top == 80 || bounds.top == canvas.height - 90;
-        if (tabs && !p.size(area) && p.columns(area) == 1) {
-            c.put32(area + 0x18, 1);
-            continue;
-        }
-        if (tabs ? p.columns(area) != 5 : (bounds.top != canvas.height - 45 || p.columns(area) != 2)) continue;
-        p.cells(area, [&](Address at) {
-            const bool active = p.action(at) == 2 && p.value(at) == 1;
-            const bool enabled = (c.u32(at + 12) & 2) != 0;
-            const auto paper = active    ? rgb(16, 68, 77)
-                               : tabs    ? rgb(27, 47, 70)
-                               : enabled ? rgb(34, 57, 84)
-                                         : rgb(18, 34, 51);
-            const auto colour = !enabled ? ink::dim : active ? ink::mint : bounds.top == 80 ? ink::text : ink::blue;
-            c.put32(at + 0x38, 0x10);
-            c.put16(at + 0x6a, paper);
-            c.put16(at + 0x6c, paper);
-            c.put16(at + 0x70, colour);
-            if (tabs)
-                c.put16(at + 0x6e, fit(c, at + 0x78, (shell.tabs_right() - shell.tabs_left()) / 5 - 20,
-                                       canvas.width >= 980 ? 2 : 1));
-            else {
-                c.put32(at + 0x3c, 12); // the classic embossed shadow assumes a light button
-                c.put16(at + 0x6e, 2);
-            }
-        });
-    }
-    const auto title = p.control(0);
-    if (p.owner(title) == -1 && c.i32(title + 0x14) == 10 && c.i32(title + 0x1c) == 70 && !p.action(title))
-        c.put32(title + 0x38, 0x10);
-    for (unsigned i = 1, n = ui::control_count(p); i < n; ++i) {
-        const auto at = p.control(i);
-        if (p.owner(at) != -1 || c.i32(at + 0x14) != 15 || c.i32(at + 0x1c) != 35 || p.action(at)) continue;
-        if (c.i32(at + 0x10) != 710 && c.i32(at + 0x10) != 105) continue;
-        c.put32(at + 0x38, 0x10);
-        c.put16(at + 0x6a, rgb(163, 199, 231));
-        c.put16(at + 0x6c, rgb(163, 199, 231));
-        c.put16(at + 0x70, ink::night);
-    }
-}
-
-void commit(const Page& p, const ui::Commit& edit, const Binding& b, const Plan& plan, GuiCanvas canvas) {
+void commit(const Page& p, const ui::Commit& edit, const Binding& b, const Plan& plan) {
     auto& c = p.c;
     const auto area = p.body();
     const auto players = b.spec.players;
-    navigation(p, canvas);
-    auto top = plan.title, count = plan.count;
-    const auto& caption_text = label_width(c, b.title_text, 1) <= top.width() ? b.title_text : b.short_title;
-    set_label(c, b.title + 0x78, label_width(c, caption_text, 1) <= top.width() ? caption_text : "");
-    const auto font = fit(c, b.title + 0x78, top.width(), top.height() < 26 ? 2 : 3);
-    style(c, b.title, ink::text, font, 1);
-    top.right = top.left + std::min(top.width(), width(c, b.title + 0x78, font));
+    const Palette palette(p, b);
+    const auto top = plan.title;
+    const auto& caption = label_width(c, b.title_text, 1) <= top.width() - 4 ? b.title_text : b.short_title;
+    set_label(c, b.title + 0x78,
+              label_width(c, caption, 1) <= top.width() - 4 ? caption : "(" + std::to_string(players) + ")");
+    c.put16(b.title + 0x6e, fit(c, b.title + 0x78, top.width() - 4, top.height() < 26 ? 2 : 3));
     edit.move(b.title, top);
-    count.left = top.right + (top.width() ? ui::token::gap + 3 : 0);
-    count.right = count.left + plan.count.width();
-    add(p, count, Command{0, 0, std::to_string(players)}, ink::mint, top.height() < 26 ? 1 : 3);
-    if (plan.switch_view.width()) add(p, plan.switch_view, b.shortcut, ink::blue);
+    if (plan.switch_view.width()) add(p, plan.switch_view, b.shortcut, palette.button());
 
     for (unsigned i = 0; i < b.menus.size(); ++i) {
         if (!b.menus[i]) continue;
         const auto menu = b.menus[i];
         p.cells(menu, [&](Address at) {
             set_label(c, at + 0x78, menu_caption(p, b, at, i));
-            const int space = plan.menus[i].width() / int(p.size(menu)) - (p.action(at) ? 8 : 22);
-            const bool side = i == 3 && !p.action(at) && !b.side.empty();
-            style(c, at,
-                  p.action(at) == 0x25 ? rgb(255, 190, 185)
-                  : side               ? ink::mint
-                                       : ink::text,
-                  fit(c, at + 0x78, space, 2));
             if (p.size(menu) == 1) across(c, at, plan.menus[i]);
         });
         edit.grid(menu, plan.menus[i], true);
     }
-    if (b.lineup) {
-        p.cells(b.lineup, [&](Address at) {
-            const bool occupied = (c.u32(at + 0x38) & 0x40) != 0;
-            style(c, at, !occupied ? ink::dim : p.value(at) < 11 ? ink::mint : ink::blue);
-        });
-        edit.grid(b.lineup, plan.lineup, true);
-    }
+    if (b.lineup) edit.grid(b.lineup, plan.lineup, true);
 
-    c.put32(area + 0x18, 1);
     if (p.split())
-        fold(p, b, plan);
+        fold(p, b, plan, palette);
     else {
         const auto frame = b.header - GuestScreen::grid_size;
-        if (p.size(frame) == 0 && p.columns(frame) == 1 && c.u32(frame + 0x18) == 2) c.put32(frame + 0x18, 1);
+        if (p.size(frame) == 0 && p.columns(frame) == 1 && c.u32(frame + 0x18) == 2)
+            edit.grid(frame, {plan.list.left, plan.header.top, plan.list.right, plan.list.bottom});
         p.cells(b.header, [&](Address at) {
             const bool active = p.sorted_by(at);
             const auto col = c.u32(at + 0x20);
             set_label(c, at + 0x78, b.numbers && !col ? "#" : cell_text(c, at + 0x78));
             across(c, at, plan.fields[col]);
-            style(c, at, active ? ink::mint : ink::muted, 1, col == 2 ? 1 : c.u32(at + 0x3c));
+            heading(p, palette, at, plan.fields[col].width(), active);
         });
         edit.grid(b.header, plan.header);
     }
     p.cells(area, [&](Address at) {
         const auto col = c.u32(at + 0x20);
         const bool roomy = plan.list.width() >= 860;
-        if (!p.split()) across(c, at, plan.fields[col]);
-        if (col == 0 || col == 1) {
-            if (b.numbers && !col) set_label(c, at + 0x78, std::to_string(c.u32(at + 0x24) + 1));
-            const bool selected = p.action(at) == 10, starter = selected && p.value(at) < 11;
-            const auto paper = col         ? rgb(71, 52, 32)
-                               : !selected ? rgb(30, 49, 70)
-                               : starter   ? rgb(12, 70, 69)
-                                           : rgb(21, 56, 98);
-            style(c, at, col ? ink::gold : starter ? ink::mint : ink::blue, roomy ? 2 : 1);
-            if (p.action(at)) {
-                c.put32(at + 0x38, 0x10);
-                c.put16(at + 0x6a, paper);
-                c.put16(at + 0x6c, paper);
-                if (plan.fields[col].width() >= 38) {
-                    auto box = plan.fields[col];
-                    const auto inset = std::min(roomy ? 10 : 3, (box.width() - 32) / 2);
-                    box.left += inset;
-                    box.right -= inset;
-                    across(c, at, box);
-                }
-                if (!col && p.action(at) == 11 && !c.u8(at + 0x78)) set_label(c, at + 0x78, "+");
-            }
-        } else if (col == 2)
-            style(c, at, ink::text,
-                  fit(c, at + 0x78, plan.fields[2].width() - 2,
-                      roomy && plan.list.height() >= int(plan.rows) * 24 ? 3 : 2),
-                  1);
-        else if (col == 6 && (p.split() || (p.setting(7) & ~0x40u) == selection))
-            style(c, at, condition_colour(cell_text(c, at + 0x78)), roomy ? 2 : 1);
-        else if (p.split())
-            style(c, at, col == 3 ? ink::blue : ink::text, roomy ? 2 : 1);
-        else
-            style(c, at, p.action(at) ? ink::blue : ink::text, 1, c.u32(at + 0x3c));
+        auto box = plan.fields[col];
+        if (col == 2) box.left += name_gutter;
+        across(c, at, box);
+        if (col == 0 && b.numbers) set_label(c, at + 0x78, std::to_string(c.u32(at + 0x24) + 1));
+        if (col == 0 && p.action(at) == 11 && !c.u8(at + 0x78)) set_label(c, at + 0x78, "+");
+        if (col == 2)
+            c.put16(at + 0x6e,
+                    fit(c, at + 0x78, box.width() - 3, roomy && plan.list.height() >= int(plan.rows) * 24 ? 3 : 2));
+        else if (col >= 3 && p.split()) {
+            c.put32(at + 0x3c, 12);
+            // Only a position or an optional sort field can outgrow the
+            // minimum tracks. Avoid probing the font for every number.
+            if (col == 3 || col == 7) c.put16(at + 0x6e, fit(c, at + 0x78, box.width() - 2, 2));
+        }
     });
     const auto scroll = std::min(p.setting(10), players > plan.rows ? players - plan.rows : 0);
     c.put32(area + 0x1fc, scroll);
@@ -394,11 +332,11 @@ void commit(const Page& p, const ui::Commit& edit, const Binding& b, const Plan&
     if (!players) {
         auto empty = plan.list;
         empty.bottom = empty.top + 80;
-        add(p, empty, {0, 0, b.empty}, ink::muted, 3);
+        add(p, empty, {0, 0, b.empty}, {palette.highlight, 3});
     }
     for (unsigned i = 0; i < b.spec.filters; ++i) {
-        const auto& button = b.filters[i];
-        add(p, plan.filters[i], button, button.active ? ink::night : ink::text, plan.list.width() > 940 ? 2 : 1);
+        const auto& filter = b.filters[i];
+        add(p, plan.filters[i], filter, palette.filter(filter.active));
     }
 }
 } // namespace
@@ -423,7 +361,7 @@ bool layout_club_squad(State& s, Address display, GuiCanvas canvas) {
         return false;
     }
     ui::Commit edit(s, c, page);
-    commit(page, edit, items, plan, canvas);
+    commit(page, edit, items, plan);
     return true;
 }
 // A real resize can cross the 800x600 boundary. In the original
