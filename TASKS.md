@@ -7,12 +7,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## In-place dispatch (2026-12-16)
+## Jump table audit (2026-12-17)
 
-- [x] Compare region sizes across 12,510,544 lookups from ref-week.
-- [x] Validate an exact 512-byte grouping on the captured week.
-- [x] Check generated region selection, guarded calls, watched entries and fallbacks.
-- [x] Verify Release performance, six full replay traces, 41 tests and installation.
+- [x] Pin the three delayed compares and inspect all dispatch and indirect shapes.
+- [x] Verify the active index, table source, condition and target registers.
+- [x] Exercise short, scheduled, clobbered and spilled-index cases independently.
+- [x] Prove the exact target lists and three inventory deltas across the full export.
+- [x] Regenerate, check MATCH_MAN and MATCH_PL and review before delivery.
 
 ## Equivalence reliability (2026-12-11)
 

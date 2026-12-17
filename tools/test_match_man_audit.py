@@ -31,8 +31,6 @@ class MatchManAuditTests(unittest.TestCase):
         cls.starts = gi.entries(cls.export, cls.vectors, gi.discovery_roots())
         cls.tables = {a: cases for a, flow in cls.export.flow.items() if flow == "COMPUTED_JUMP"
                       and (cases := gi.table_cases(cls.export.assembly, cls.export.word, a))}
-        for site, _, table, count, _ in audit.SWITCH_TABLES:
-            cls.tables[site] = [cls.export.word(table + 4 * n) for n in range(count)]
         lo, hi = audit.MODULE
         cls.bodies = {entry: gi.body(cls.export, entry, cls.starts, cls.tables)
                       for entry in sorted(cls.starts) if lo <= entry < hi}
@@ -75,16 +73,29 @@ class MatchManAuditTests(unittest.TestCase):
             self.assertEqual(code[address - gi.CODE_START:address - gi.CODE_START + 4], b"\0\0\0\0",
                              f"{address:x} is not padding")
 
+    def test_spilled_table_offset(self):
+        # Both loop counters begin at zero. The stack slot advances
+        # four bytes each time the compared player index advances one.
+        pc = 0x1020dac0
+        self.assertEqual(self.export.assembly[0x1020da9c], "stw r0,0x130(r1)")
+        self.assertEqual(self.export.assembly[0x1020daa0], "li r21,0x0")
+        self.assertEqual(self.export.assembly[pc - 24], "cmplwi r21,0x6")
+        self.assertEqual(self.export.assembly[0x1020dcac], "addi r21,r21,0x1")
+        self.assertEqual(self.export.assembly[0x1020dcb8], "addi r3,r3,0x4")
+        self.assertEqual(self.export.assembly[0x1020dcbc], "stw r3,0x130(r1)")
+        data = b"".join(target.to_bytes(4, "big") for target in self.tables[pc])
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "b6626b2236e059171a8d209a796854168ca9ed2060fc018a576024c681b33569")
+
     def test_switch_tables(self):
         computed = {a for entry, end in audit.ROUTINES for a in range(entry, end, 4)
                     if self.export.flow.get(a) == "COMPUTED_JUMP"}
         self.assertEqual(len(computed), 4)
         pinned_sites = {site for site, *_ in audit.SWITCH_TABLES}
-        # The others follow the pattern check_jump_tables.py resolves.
         for site in computed - pinned_sites:
             self.assertTrue(gi.table_cases(self.export.assembly, self.export.word, site), f"{site:x}")
         for site, slot, table, count, pinned in audit.SWITCH_TABLES:
-            self.assertIsNone(gi.table_cases(self.export.assembly, self.export.word, site) or None)
+            self.assertEqual(self.tables[site], [self.export.word(table + 4 * n) for n in range(count)])
             self.assertEqual(self.export.assembly[site], "bctr")
             self.assertTrue(self.export.assembly[site - 4].startswith("mtspr CTR"))
             self.assertEqual(self.export.word((gi.TOC + slot) & 0xFFFFFFFF), table)

@@ -496,6 +496,7 @@ add_test(NAME main_program_volatile_audit
 add_test(NAME ctest_inventory_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ctest_inventory.py")
 add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generator_workers.py")
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)
+add_test(NAME jump_tables COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_jump_tables.py")
 add_test(NAME generation_freshness COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generation_freshness.py")
 add_test(NAME native_source_discovery COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_native_sources.py")
 add_executable(cm-original-route-checks ../Tests/replay/original_routes.cpp)

@@ -21,9 +21,9 @@ ROUTINES are (entry, end, instructions): entries are direct-call and
 function-pointer targets, each body is what control flow reaches from its entry
 (through the switch table below), and end is the word after its last
 instruction. UNREACHABLE are words after an unconditional `b` that no flow
-reaches and the export doesn't hold (31 alignment nops and one branch). Three
-of the four switch tables follow check_jump_tables.py's pattern; the fourth is
-pinned below.
+reaches and the export doesn't hold (31 alignment nops and one branch). All
+four switch tables follow check_jump_tables.py's patterns. The scheduled
+compare also has an independent table digest below.
 
 0x1020e8f0 (prepare an actor for a squad member) was an actor_construction
 builder; the MATCH_MAN.CPP owner supersedes it (the generator drops the older
@@ -73,8 +73,8 @@ UNREACHABLE = frozenset({
     0x10210e5c, 0x102111fc, 0x1021132c, 0x1021142c, 0x10211694, 0x10211a3c, 0x10216674, 0x1021a728,
     0x1021a7f0, 0x1021a978, 0x1021a9d8, 0x1021aa08, 0x1021aae8, 0x1021ad04, 0x1021ad2c, 0x1021afb4,
 })
-# bctr, TOC slot, table, number of words, SHA256 of the table bytes. The bound
-# (cmplwi r0,8 at 0x10210910) is further back than check_jump_tables.py looks.
+# bctr, TOC slot, table, number of words, SHA256 of the table bytes.
+# The compiler scheduled the bound check 13 instructions before the jump.
 SWITCH_TABLES = (
     (0x10210944, -0x5284, 0x108cd0fc, 9, "6a7f6cf95e5e435db8238434253561100157ba362b2a6cc65a47aa044385aa45"),
 )

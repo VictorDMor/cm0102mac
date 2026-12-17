@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from check_jump_tables import table_cases
 import match_pl_audit as audit
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,8 +143,11 @@ class MatchPlAuditTests(unittest.TestCase):
     def test_all_computed_jumps_are_bounded_local_switch_tables(self):
         self.assertEqual({r["address"] for r in self.records.values()
                           if r["flow"].startswith("COMPUTED")}, {a for a, *_ in audit.SWITCH_TABLES})
+        assembly = {pc: r["assembly"] for pc, r in self.records.items()}
         table_words = set()
         for site, slot, table, count, pinned in audit.SWITCH_TABLES:
+            self.assertEqual(table_cases(assembly, self.word, site),
+                             [self.word(table + 4 * n) for n in range(count)], f"{site:x}")
             self.assertEqual(self.records[site]["assembly"], "bctr")
             self.assertEqual(self.word(0x108bba90 + slot), table)
             prefix = [r for pc, r in self.records.items() if site - 120 <= pc < site]
