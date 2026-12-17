@@ -1,4 +1,5 @@
 // DISPLAY.CPP block "table": see display_table.hpp.
+#include "engine_initialization.hpp"
 #include "display_table.hpp"
 #include <bit>
 
@@ -195,13 +196,7 @@ void corner_anchor(Cpu& c, u32 corner, u32 value) {
 }
 
 void initialize_unit(Cpu& c) {
-    const Frame frame(c, 0x107259a0, 0x40, {.first_gpr = 31});
-    const auto handler = c.toc(-0x5c28);
-    c.set(31, handler);
-    auto object = invoke(c, 0x1073ae10, 0x107259c4, {c.toc(-0x5c04), 0xc350});
-    invoke(c, 0x10772df0, 0x107259d0, {object, handler, c.toc(-0x3f98)});
-    object = invoke(c, 0x1073ae10, 0x107259dc, {c.toc(-0x5c08), 0xc00});
-    invoke(c, 0x10772df0, 0x107259e8, {object, handler, c.toc(-0x3f9c)});
+    engine_initialization::initialize_display_buffers(c.s);
 }
 
 void clear_table(Cpu& c, u32 table, u32 destroy_children_flag) {

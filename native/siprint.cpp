@@ -1,3 +1,4 @@
+#include "engine_initialization.hpp"
 #include "siprint.hpp"
 #include "guest_fpu.hpp"
 #include "guest_values.hpp"
@@ -137,10 +138,6 @@ void page_setup(Cpu& c, std::uint32_t printer) {
 }
 
 void initialize_global(Cpu& c) {
-    Frame frame(c, 0x1074d340, 0x40, {});
-    const auto printer = c.toc(-0x7408);
-    leave(c, {{3, printer}, {4, c.toc(-0x5b94)}, {5, c.toc(-0x3e1c)}});
-    c.put32(printer + 12, 0); c.put8(printer, 0); c.put32(printer + 8, 0);
-    Program{c}.call(0x10772df0, 0x1074d36c);
+    engine_initialization::initialize_global_printer(c.s);
 }
 }

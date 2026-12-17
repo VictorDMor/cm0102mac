@@ -217,6 +217,54 @@ void word_write_order_checks() {
                 "Faulting word observer changed write or notification semantics");
     }
 }
+// A normal scope exit can be interrupted by any of the epilogue's reads.
+// The dispatcher must see the exact restored prefix and its own scope chain.
+void interrupted_epilogue_checks() {
+    constexpr std::uint32_t sp = 0x37100100;
+    constexpr std::array<std::uint32_t, 5> addresses{sp - 16, sp - 12, sp - 8, sp + 4, sp + 8};
+    struct Observer final : MemoryObserver {
+        std::function<void(std::uint32_t, unsigned)> on_read;
+        void mapped(std::uint32_t, std::uint64_t) override {}
+        void cleared(std::uint32_t, std::uint64_t) override {}
+        void written(std::uint32_t, const std::uint8_t*, std::size_t) override {}
+        void read(std::uint32_t address, const std::uint8_t*, unsigned size) override { on_read(address, size); }
+    } observer;
+    auto state = std::make_unique<State>();
+    guest::Cpu c(*state);
+    state->memory.map(sp - 0x100, 0x200);
+    GuestDispatchScope dispatch(*state);
+    GuestNativeScope parent(*state);
+    for (bool transfer : {false, true}) for (unsigned stop = 0; stop < addresses.size(); ++stop) {
+        unsigned reads = 0;
+        observer.on_read = [&](std::uint32_t address, unsigned size) {
+            require(reads < addresses.size() && address == addresses[reads] && size == (reads == 2 ? 8u : 4u),
+                    "Unexpected epilogue read");
+            if (reads++ != stop) return;
+            if (transfer) throw GuestContextTransfer{state.get(), &dispatch};
+            throw std::runtime_error("Epilogue read fault");
+        };
+        c.set({{1, sp}, {30, 20}, {31, 30}});
+        c.set_f(31, 4.5); c.set_cr(2, 5); c.set_lr(0x1234);
+        bool caught = false;
+        try {
+            guest::Frame frame(c, 0x10100000, 0x40, {.first_gpr = 30, .first_fpr = 31, .cr = true});
+            c.set({{0, 0x11223344}, {30, 2}, {31, 3}});
+            c.set_f(31, 0.5); c.set_cr(2, 1); c.set_lr(0x5678);
+            state->memory.date_observer = &observer;
+        } catch (const GuestContextTransfer& jump) {
+            caught = transfer && dispatch.resumes(jump);
+        } catch (const std::runtime_error& error) {
+            caught = !transfer && std::string_view(error.what()) == "Epilogue read fault";
+        }
+        state->memory.date_observer = nullptr;
+        require(caught && reads == stop + 1 && state->native_scope == &parent && state->dispatch_scope == &dispatch,
+                "Interrupted epilogue lost its owner or retried a read");
+        require(c.r(30) == (stop >= 1 ? 20u : 2u) && c.r(31) == (stop >= 2 ? 30u : 3u) &&
+                c.f(31) == (stop >= 3 ? 4.5 : 0.5) && c.cr(2) == (stop >= 4 ? 5 : 1) &&
+                c.r(0) == 0x11223344 && c.lr() == 0x5678 && c.sp() == sp - 0x40, "Interrupted epilogue restored the wrong register prefix");
+    }
+}
+
 void frame_restore_checks() {
     auto state = std::make_unique<State>();
     auto& memory = state->memory;
@@ -844,6 +892,7 @@ void checks() {
     frame_unwinding_checks();
     prologue_shape_checks();
     frame_restore_checks();
+    interrupted_epilogue_checks();
     frame_save_checks();
     hardware_bounds_checks();
     write_notification_checks();

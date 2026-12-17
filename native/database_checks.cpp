@@ -48,8 +48,15 @@ bool probe(State& s) {
     if (ownership_mode && in_module(s.pc) && !database_hooked(s.pc))
         throw std::runtime_error("generated DATABASE.CPP code entered at " + hex_address(s.pc));
     if (active && active->stub && active->stub(s)) return true;
+    // Resume the private original after scripted calls as well as at
+    // entries. A production page may call the next service in place,
+    // bypassing the fixture's boundary (e.g. the date at 0x100cada4).
+    if (original_mode) {
+        if (!in_module(s.pc)) return false;
+        if (!database_reference(s)) throw std::runtime_error("Missing database reference at " + hex_address(s.pc));
+        return true;
+    }
     if (!database_lists(s.pc)) return false;
-    if (original_mode) return database_reference(s);
     if (production_mode) return false;  // the generated page and its hook
     database_run_rewrite(s, s.pc);
     return true;

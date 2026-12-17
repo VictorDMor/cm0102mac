@@ -2,11 +2,60 @@
 #include "platform.hpp"
 #include "semantic_io_checks.hpp"
 #include "engine_initialization_adapter.hpp"
+#include "database_adapter.hpp"
+#include "display_adapter.hpp"
+#include "guest_frame_observation.hpp"
+#include "routine_check.hpp"
+#include "siprint_adapter.hpp"
 #include <unistd.h>
 #include <copyfile.h>
 #include <cstdlib>
 
 namespace cm::engine_initialization_checks {
+// These generated entries call their own modules, including when the
+// engine-initialization adapter is in original or profiling mode. Their
+// adapters have no per-entry counters. Observe the real guest frames.
+struct ModuleOwner {
+    std::uint32_t entry, end;
+    bool (*invoke)(State&, std::uint32_t);
+    RoutineRunner original;
+};
+inline constexpr ModuleOwner owners[] = {
+    {0x100de3b0, 0x100de408, try_modern_database, database_run_original},
+    {0x107259a0, 0x107259fc, try_modern_display, display_run_original},
+    {0x1074d340, 0x1074d37c, try_modern_siprint, siprint_run_original},
+};
+inline const ModuleOwner* module_owner(std::uint32_t entry) {
+    for (const auto& owner : owners) if (owner.entry == entry) return &owner;
+    return nullptr;
+}
+
+class ModuleFrames {
+    static inline ModuleFrames* active = nullptr;
+    State& state;
+    std::array<unsigned, engine_initialization::entries.size()> counts{};
+    static void observe(State& s, std::uint32_t entry) noexcept {
+        if (&s != &active->state || !module_owner(entry)) return;
+        for (unsigned i = 0; i < active->counts.size(); ++i)
+            if (entry == engine_initialization::entries[i]) ++active->counts[i];
+    }
+public:
+    explicit ModuleFrames(State& s) : state(s) {
+        cm::semantic_io_checks::require(!native_scope_probe, "Initializer probe already installed");
+        active = this;
+        native_scope_probe = observe;
+    }
+    ~ModuleFrames() { native_scope_probe = nullptr; active = nullptr; }
+    ModuleFrames(const ModuleFrames&) = delete;
+    ModuleFrames& operator=(const ModuleFrames&) = delete;
+    void check(unsigned i) const {
+        const auto& d = engine_initialization_diagnostics(state);
+        cm::semantic_io_checks::require(counts[i] == 1 && !d.calls[i] && !d.returns[i] &&
+            !d.original_calls[i] && !d.profile_original_calls[i] && !d.transfers[i] && !d.faults[i] && !d.budget_stops[i],
+            hex_address(engine_initialization::entries[i]) + " must enter exactly one module frame outside the legacy adapter");
+    }
+};
+
 // Both independent platforms see the same private resource-file copy. User
 // state stays separate; no installed game, save or preference is written.
 struct NativeEnvironment {

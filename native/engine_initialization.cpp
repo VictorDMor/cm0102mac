@@ -1,6 +1,7 @@
 #include "engine_initialization.hpp"
 #include "hall_of_fame_adapter.hpp"
 #include "guest_context_transfer.hpp"
+#include "guest_abi.hpp"
 #include <algorithm>
 
 namespace cm::aot::engine_initialization {
@@ -8,15 +9,22 @@ namespace {
 // The ABI exposes intermediate register values, live TOC slots and distinct
 // fault PCs. Named initialization operations keep these checkpoints without
 // interpreting instructions or replaying the replaced guest body.
-class InitializerCall {
+// Module hooks have no per-instruction budget. The isolated checker
+// still stops at each instruction. Both execute the same reads, writes,
+// register updates and guest calls, including interrupted epilogues.
+template<bool Checkpoints>
+class StartupCall {
     State& state;
     std::uint32_t next;
     GuestNativeScope scope;
     DependencyDispatch* dependencies;
-    void checkpoint() { state.step(next); next += 4; }
+    void checkpoint() {
+        if constexpr (Checkpoints) state.step(next);
+        next += 4;
+    }
     std::uint32_t stack() const { return std::uint32_t(state.r<4>(4)); }
 public:
-    InitializerCall(State& s, std::uint32_t entry, DependencyDispatch* d)
+    StartupCall(State& s, std::uint32_t entry, DependencyDispatch* d)
         : state(s), next(entry), scope(s, entry), dependencies(d) {}
     void capture_link() { checkpoint(); state.wr<4>(0, state.r<4>(4128)); }
     void save_link() { checkpoint(); state.memory.write<4>(stack() + 8, state.r<4>(0)); }
@@ -37,9 +45,16 @@ public:
         checkpoint(); state.wr<4>(12, stack() + displacement);
     }
     void call(std::uint32_t target) {
-        checkpoint(); state.wr<4>(2440, state.r<4>(8)); state.wr<4>(4128, next); state.pc = target;
-        if (dependencies) dependencies->call(state, target, next);
-        else run_until(state, next);
+        checkpoint();
+        if constexpr (Checkpoints) {
+            state.wr<4>(2440, state.r<4>(8)); state.wr<4>(4128, next); state.pc = target;
+            if (dependencies) dependencies->call(state, target, next);
+            else run_until(state, next);
+        } else {
+            guest::Cpu cpu(state);
+            if (target == 0x107156f0) cpu.call_in_place(target, next);
+            else cpu.call(target, next);
+        }
     }
     void construct_array() { call(0x10773320); }
     void register_destructor() { call(0x10772df0); }
@@ -74,6 +89,7 @@ public:
         checkpoint(); state.wr<4>(4128, state.r<4>(0)); return_to_caller();
     }
 };
+using InitializerCall = StartupCall<true>;
 void initialize_date_group(InitializerCall& call, std::int32_t first, unsigned count) {
     call.capture_link(); call.global(3, first); call.save_link(); call.frame(); call.clear_date();
     for (unsigned i = 1; i < count; ++i) { call.global(3, first - std::int32_t(i * 4)); call.clear_date(); }
@@ -102,6 +118,36 @@ void register_global_object(InitializerCall& call, std::int32_t object, std::int
     call.capture_link(); call.global(3, object); call.save_link(); call.global(4, destructor);
     call.frame(); call.global(5, record); call.register_destructor();
 }
+void database_season_date(auto& call) {
+    call.capture_link(); call.save_owner(); call.global(31, -0x79e8); call.argument(4, 31); call.save_link();
+    call.argument(5, 7); call.argument(6, 2001); call.argument(7, UINT32_MAX); call.frame(80); call.stack_object(56);
+    call.construct_date(); call.publish_initial_date(); call.restore_link(80); call.restore_owner(); call.return_to_caller();
+}
+void display_buffers(auto& call) {
+    call.capture_link(); call.save_owner(); call.argument(4, 65536); call.global(31, -0x5c28); call.save_link();
+    call.offset(4, -0x3cb0); call.global(3, -0x5c04); call.frame(); call.call(0x1073ae10);
+    call.global(5, -0x3f98); call.owner_destructor(); call.register_destructor();
+    call.global(3, -0x5c08); call.argument(4, 0xc00); call.call(0x1073ae10);
+    call.global(5, -0x3f9c); call.owner_destructor(); call.register_destructor();
+    call.restore_link(); call.restore_owner(); call.return_to_caller();
+}
+void global_printer(auto& call) {
+    call.capture_link(); call.global(3, -0x7408); call.save_link(); call.argument(0, 0); call.global(4, -0x5b94);
+    call.frame(); call.global(5, -0x3e1c); call.clear_registered_object(); call.register_destructor();
+    call.restore_link(); call.return_to_caller();
+}
+}
+void initialize_database_season_date(State& s) {
+    StartupCall<false> call(s, entries[3], nullptr);
+    database_season_date(call);
+}
+void initialize_display_buffers(State& s) {
+    StartupCall<false> call(s, entries[15], nullptr);
+    display_buffers(call);
+}
+void initialize_global_printer(State& s) {
+    StartupCall<false> call(s, entries[18], nullptr);
+    global_printer(call);
 }
 unsigned entry_index(std::uint32_t entry) {
     const auto found = std::find(entries.begin(), entries.end(), entry);
@@ -125,10 +171,7 @@ void invoke(State& state, unsigned index, DependencyDispatch* dependencies) {
         call.global(5, -0x7b30); call.construct_array();
         call.global(4, -0x598c); call.argument(3, 0); call.global(5, -0x5990); call.register_destructor(); break;
     case 2: initialize_date_group(call, -0x799c, 16); break;
-    case 3:
-        call.capture_link(); call.save_owner(); call.global(31, -0x79e8); call.argument(4, 31); call.save_link();
-        call.argument(5, 7); call.argument(6, 2001); call.argument(7, UINT32_MAX); call.frame(80); call.stack_object(56);
-        call.construct_date(); call.publish_initial_date(); call.restore_link(80); call.restore_owner(); call.return_to_caller(); return;
+    case 3: database_season_date(call); return;
     case 4: initialize_date_pair(call, -0x7b80, -0x7434); break;
     case 6: initialize_plain_array(call, -0x7b44, -0x64cc, 0x4c, 0x22); break;
     case 7: initialize_registered_array(call, -0x5158, -0x63e8, -0x63ec, 0xfc, 16, -0x5164, -0x5168); break;
@@ -141,21 +184,13 @@ void invoke(State& state, unsigned index, DependencyDispatch* dependencies) {
     case 12: initialize_registered_object(call, -0x6178, 0x10738c00, -0x6314, -0x47a8); break;
     case 13: register_global_object(call, -0x6340, -0x5d84, -0x4178); break;
     case 14: register_global_object(call, -0x633c, -0x5d74, -0x4160); break;
-    case 15:
-        call.capture_link(); call.save_owner(); call.argument(4, 65536); call.global(31, -0x5c28); call.save_link();
-        call.offset(4, -0x3cb0); call.global(3, -0x5c04); call.frame(); call.call(0x1073ae10);
-        call.global(5, -0x3f98); call.owner_destructor(); call.register_destructor();
-        call.global(3, -0x5c08); call.argument(4, 0xc00); call.call(0x1073ae10);
-        call.global(5, -0x3f9c); call.owner_destructor(); call.register_destructor();
-        call.restore_link(); call.restore_owner(); call.return_to_caller(); return;
+    case 15: display_buffers(call); return;
     case 16:
         call.capture_link(); call.global(3, -0x3e70); call.save_link(); call.global(4, -0x5c38); call.frame();
         call.global(5, -0x5bc0); call.call(0x1074dec0);
         call.global(4, -0x5bc4); call.global(5, -0x3e88); call.register_destructor(); break;
     case 17: initialize_registered_object(call, -0x7bb0, 0x1073c1b0, -0x5ba4, -0x3e64); break;
-    case 18:
-        call.capture_link(); call.global(3, -0x7408); call.save_link(); call.argument(0, 0); call.global(4, -0x5b94);
-        call.frame(); call.global(5, -0x3e1c); call.clear_registered_object(); call.register_destructor(); break;
+    case 18: global_printer(call); return;
     case 19: initialize_registered_array(call, -0x3bd8, -0x5b18, -0x5b1c, 4, 8, -0x3bf8, -0x3bfc); break;
     default: throw std::runtime_error("Unknown engine initializer index");
     }

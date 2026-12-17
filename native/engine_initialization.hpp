@@ -13,6 +13,11 @@ struct DependencyDispatch {
     virtual ~DependencyDispatch() = default;
     virtual void call(State&, std::uint32_t target, std::uint32_t continuation) = 0;
 };
+// The three independent module adapters use these same bodies without
+// charging guest instructions. Keep their individual dispatch selectors.
+void initialize_database_season_date(State&);
+void initialize_display_buffers(State&);
+void initialize_global_printer(State&);
 unsigned entry_index(std::uint32_t);
 void invoke(State&, unsigned index, DependencyDispatch* = nullptr);
 }

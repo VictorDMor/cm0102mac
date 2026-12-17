@@ -36,36 +36,36 @@ DISPLAY_CASES("table") {
             cases.push_back({.entry = 0x10718b40, .registers = {{3, table}, {4, flag}}, .label = label("reset " + hex(flag), t)});
         // 0x10718ba0: the destroy of the real (empty) table; the pending pointer is freed as the game has it.
         for (const u32 flag : {0u, 1u, 0xffffu, 0x10000u, 0x8000u})
-            cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, flag}}, .answers = deleted,
-                             .label = label("destroy flag " + hex(flag), t)});
+            cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, flag}},
+                             .label = label("destroy flag " + hex(flag), t), .answers = deleted});
         // Areas and GUI objects present: their destructors and the element vectors run on the (zeroed) records.
         for (const u32 counts : {0x00010000u, 0x00020003u})
             cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 0}},
                              .memory = {{2, field(table, -0x625c), counts >> 16}, {2, field(table, -0x625a), counts & 0xffff}},
-                             .answers = deleted, .label = label("destroy with children " + hex(counts), t)});
+                             .label = label("destroy with children " + hex(counts), t), .answers = deleted});
         // Its owned blocks list: {pointer array, count}, each block freed, then the array.
         for (const u32 blocks : {0u, 1u}) {
             std::vector<Write> memory = {{4, table + display::table::string_list, scratch + 0x10}, {4, scratch + 0x10, block_b}, {4, scratch + 0x14, blocks},
                                          {4, block_b, block_a}, {4, field(table, -0x56d8), 0}, {2, count_variable, 1}};
-            cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 0}}, .memory = memory, .answers = deleted,
-                             .label = label("destroy with " + std::to_string(blocks) + " blocks", t)});
+            cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 0}}, .memory = memory,
+                             .label = label("destroy with " + std::to_string(blocks) + " blocks", t), .answers = deleted});
         }
         // Its buffers, and the pending pointer the game keeps outside the table.
         cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 0}},
                          .memory = {{4, field(table, -0x56dc), block_a}, {4, field(table, -0x56d8), block_b}, {2, count_variable, 1}},
-                         .answers = deleted, .label = label("destroy with buffers", t)});
+                         .label = label("destroy with buffers", t), .answers = deleted});
         for (const u32 count : {0u, 1u, 0xffffu})
             cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 1}}, .memory = {{2, count_variable, count}},
-                             .answers = deleted, .label = label("destroy with pending pointer, count " + hex(count), t)});
+                             .label = label("destroy with pending pointer, count " + hex(count), t), .answers = deleted});
         cases.push_back({.entry = 0x10718ba0, .registers = {{3, table}, {4, 0}}, .memory = {{4, pointer_variable, 0}},
-                         .answers = deleted, .label = label("destroy without pending pointer", t)});
+                         .label = label("destroy without pending pointer", t), .answers = deleted});
 
         // 0x10718d80 / 0x10718dd0: the element destructors, on the table's first area and first GUI object.
         for (const u32 flag : {0u, 1u, 0xffffu, 0x8000u}) {
-            cases.push_back({.entry = 0x10718d80, .registers = {{3, table + 4}, {4, flag}}, .answers = deleted,
-                             .label = label("area destructor " + hex(flag), t)});
-            cases.push_back({.entry = 0x10718dd0, .registers = {{3, table + 0xba864}, {4, flag}}, .answers = deleted,
-                             .label = label("GUI object destructor " + hex(flag), t)});
+            cases.push_back({.entry = 0x10718d80, .registers = {{3, table + 4}, {4, flag}},
+                             .label = label("area destructor " + hex(flag), t), .answers = deleted});
+            cases.push_back({.entry = 0x10718dd0, .registers = {{3, table + 0xba864}, {4, flag}},
+                             .label = label("GUI object destructor " + hex(flag), t), .answers = deleted});
         }
         cases.push_back({.entry = 0x10718d80, .registers = {{3, 0}, {4, 1}}, .label = label("area destructor, null", t)});
         cases.push_back({.entry = 0x10718dd0, .registers = {{3, 0}, {4, 1}}, .label = label("GUI object destructor, null", t)});

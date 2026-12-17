@@ -6,6 +6,8 @@
 #include "mac_abi.hpp"
 #include "match_turbo.hpp"
 #include "engine_initialization_fixtures.hpp"
+using cm::engine_initialization_checks::module_owner;
+using cm::engine_initialization_checks::ModuleFrames;
 
 namespace {
 using namespace cm::semantic_io_checks;
@@ -16,7 +18,9 @@ enum class Scenario { jump, restore_fault, handler_fault };
 struct Model final : CodeFragmentBoundaryObserver {
     unsigned index, stage = 0, parent_after = 0, callback_after = 0, callbacks = 0, handlers = 0;
     Scenario scenario;
-    std::uint32_t parent_frame = 0, initializer_link = 0;
+    std::uint32_t parent_frame = 0, interrupt_at = 0;
+    bool at_owner;
+    decltype(State::registers) interrupted{};
     std::uint64_t context_steps = 0;
     struct ImportBoundary {
         bool leave; std::string name; decltype(State::registers) registers; std::uint32_t pc;
@@ -28,7 +32,7 @@ struct Model final : CodeFragmentBoundaryObserver {
         Accounting(State& s, std::uint64_t& t) : state(s), total(t), before(s.executed) {}
         ~Accounting() { total += state.executed - before; }
     };
-    Model(unsigned root, Scenario kind) : index(root), scenario(kind) {}
+    Model(unsigned root, Scenario kind, bool owner) : index(root), scenario(kind), at_owner(owner) {}
     void enter(const State&, std::uint32_t, bool) override {}
     void leave(State&, std::uint32_t, bool) override {}
     void import_enter(const State& s, const char* name) override { imports.push_back({false, name, s.registers, s.pc}); }
@@ -49,15 +53,26 @@ struct Model final : CodeFragmentBoundaryObserver {
         parent_frame = parent.r(1); s.wr<4>(12, saved_context);
         { Accounting measured(s, context_steps); parent.call(0x10773eb0, parent_import); }
         require(s.r<4>(12) == 0, "Original scalar capture initial zero");
-        initializer_link = parent.r(1) + 8;
-        stage = 1; parent.call(init::entries[index], parent_function + 0x40); ++parent_after;
+        interrupt_at = at_owner ? parent.r(1) - 4 : parent.r(1) + 8;
+        stage = 1;
+        const auto entry = init::entries[index];
+        if (const auto* owner = module_owner(entry); owner && engine_initialization_diagnostics(s).original) {
+            // The old initializer flag does not reach an independent owner.
+            // Use the same guest call boundary, declining that module's hook.
+            s.wr<4>(2440, parent.r(2));
+            s.wr<4>(4128, parent_function + 0x40);
+            owner->original(s, entry);
+        } else parent.call(entry, parent_function + 0x40);
+        ++parent_after;
         parent.store(marker, 1, parent_function + 0x44); parent.pop(112, parent_function + 0x48);
         parent.restore_link(); parent.finish(); return true;
     }
     void read(State& s, std::uint32_t address, unsigned width) {
         // Generated PC is exact only at a straight-line block's start.
-        // Interrupt the actual saved-link load in both implementations.
-        if (stage != 1 || width != 4 || address != initializer_link) return;
+        // Interrupt the actual saved-link or saved-owner load. Capture
+        // the live registers before restore can overwrite the differences.
+        if (stage != 1 || width != 4 || address != interrupt_at) return;
+        interrupted = s.registers;
         ++callbacks; stage = 2;
         s.wr<4>(12, scenario == Scenario::restore_fault ? fixture + 0xffe : saved_context); s.wr<4>(16, 7);
         { Accounting measured(s, context_steps); invoke_register_context(s, 0x10773f30); }
@@ -65,7 +80,7 @@ struct Model final : CodeFragmentBoundaryObserver {
     }
 };
 unsigned cases = 0, fault_cases = 0;
-void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode, bool turbo) {
+void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode, bool turbo, bool at_owner = false) {
     auto a = clone(seed), b = clone(seed);
     cm::engine_initialization_checks::NativeEnvironment environment(*a, *b);
     cm::engine_initialization_checks::prepare_initializer(*a, *b, index);
@@ -74,7 +89,7 @@ void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode
     if (mode == 0) b->register_context_original = true;
     if (mode == 2) b->register_context_entry_original[28] = true;
     if (mode == 3) b->register_context_entry_original[29] = true;
-    Model old(index, scenario), modern(index, scenario); Effects x, y;
+    Model old(index, scenario, at_owner), modern(index, scenario, at_owner); Effects x, y;
     x.state = a.get(); y.state = b.get();
     x.on_read = [&old](State& s, Effects&, std::uint32_t address, unsigned width) { old.read(s, address, width); };
     y.on_read = [&modern](State& s, Effects&, std::uint32_t address, unsigned width) { modern.read(s, address, width); };
@@ -86,11 +101,15 @@ void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode
         catch (const std::exception& e) { return std::string(e.what()); }
         return std::string{};
     };
+    ModuleFrames frames(*b);
     set_match_turbo_enabled(false); const auto ae = execute(*a);
     set_match_turbo_enabled(turbo); const auto be = execute(*b); set_match_turbo_enabled(false);
     a->memory.date_observer = b->memory.date_observer = nullptr;
     a->code_fragment_observer = b->code_fragment_observer = nullptr;
-    const auto label = hex_address(init::entries[index]) + " nonlocal scenario=" + std::to_string(unsigned(scenario));
+    const auto label = hex_address(init::entries[index]) + (at_owner ? " saved owner" : " saved link") +
+        " nonlocal scenario=" + std::to_string(unsigned(scenario));
+    if (module_owner(init::entries[index]))
+        require(old.interrupted == modern.interrupted, label + " live register image at callback");
     require(ae == be && !ae.empty() == (scenario != Scenario::jump), label + " outcomes old=" + ae + " modern=" + be);
     if (scenario == Scenario::restore_fault) require(ae.starts_with("Unmapped data access at "), label + " restore fault prefix");
     if (scenario == Scenario::handler_fault) require(ae == "Fixture initializer resumed-handler fault", label + " handler fault");
@@ -105,9 +124,12 @@ void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode
     require(!old.parent_after && !modern.parent_after && !old.callback_after && !modern.callback_after &&
         b->memory.read<4>(marker) == 0xa7a7a7a7, label + " abandoned host continuations");
     const auto& d = engine_initialization_diagnostics(*b);
-    require(d.calls[index] == 1 && !d.returns[index] && !d.original_calls[index] && !d.original_body && !d.dispatch_escapes &&
-        d.transfers[index] == unsigned(scenario != Scenario::restore_fault) && d.faults[index] == unsigned(scenario == Scenario::restore_fault) &&
-        !a->register_context_unknown_transfers && !b->register_context_unknown_transfers, label + " dedicated known-transfer evidence");
+    require(!d.original_body && !d.dispatch_escapes && !a->register_context_unknown_transfers &&
+        !b->register_context_unknown_transfers, label + " known transfer without a dispatch escape");
+    if (module_owner(init::entries[index])) frames.check(index);
+    else require(d.calls[index] == 1 && !d.returns[index] && !d.original_calls[index] &&
+        d.transfers[index] == unsigned(scenario != Scenario::restore_fault) &&
+        d.faults[index] == unsigned(scenario == Scenario::restore_fault), label + " dedicated known-transfer evidence");
     require(old.callbacks == 1 && modern.callbacks == 1 && old.handlers == modern.handlers &&
         modern.handlers == unsigned(scenario != Scenario::restore_fault), label + " callback and resumed-handler counts");
     ++cases; fault_cases += scenario != Scenario::jump;
@@ -124,8 +146,11 @@ void engine_initialization_transfer_checks(const std::filesystem::path& input) {
         for (auto kind : {Scenario::jump, Scenario::restore_fault, Scenario::handler_fault})
             for (unsigned mode = 0; mode < 2; ++mode) compare(*seed, root, kind, mode, false);
         compare(*seed, root, Scenario::jump, 1, true);
+        if (init::entries[root] == 0x100de3b0 || init::entries[root] == 0x107259a0)
+            for (auto kind : {Scenario::jump, Scenario::restore_fault, Scenario::handler_fault})
+                compare(*seed, root, kind, 1, false, true);
     }
     for (unsigned mode : {2u, 3u}) compare(*seed, 0, Scenario::jump, mode, false);
     std::cout << cases << " nonlocal initializer comparisons; " << fault_cases
-        << " restore/handler faults; eighteen legacy initializer frames and interrupted continuations abandoned\n";
+        << " restore/handler faults; eighteen initializer frames across all four owners and interrupted continuations abandoned\n";
 }

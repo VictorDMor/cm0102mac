@@ -114,7 +114,7 @@ DISPLAY_CASES("input") {
             return join(b.writes, globals(in));
         };
         const auto edit = [&](const std::string& label, const Field& f, const Input& in) {
-            cases.push_back({.entry = text_field_key, .registers = {{3, table}, {4, 2}}, .memory = field(f, in), .answers = drawing, .label = which + "text " + label});
+            cases.push_back({.entry = text_field_key, .registers = {{3, table}, {4, 2}}, .memory = field(f, in), .label = which + "text " + label, .answers = drawing});
         };
         edit("assertion: not an edit control", {.flags = 0}, {});
         for (const u32 overlay : {0u, 0x1234u}) {
@@ -184,7 +184,7 @@ DISPLAY_CASES("input") {
                 b.put(4, s + offset, value);
             b.put(1, s + bar::hot, bar.hot);
             cases.push_back({.entry = scroll_bar, .registers = {{3, table}, {4, area}}, .memory = join(b.writes, globals(in)),
-                             .answers = drawing, .label = which + "scroll bar " + label});
+                             .label = which + "scroll bar " + label, .answers = drawing});
         };
         scroll("arrow up", {}, {.x = 705, .y = 15});
         scroll("arrow up at the top", {.position = 0}, {.x = 705, .y = 15});
@@ -207,8 +207,8 @@ DISPLAY_CASES("input") {
         scroll("pointer outside the bar, hot before", {.hot = 2}, {.x = 500, .y = 120});
         scroll("pointer between", {}, {.x = 705, .y = 20});
         scroll("pointer on the gap", {}, {.x = 705, .y = 295});
-        scroll("steps 0", {.steps = 0, .position = 0}, {.x = 705, .y = 290});
-        scroll("arrow down, steps 1", {.steps = 1, .position = 0}, {.x = 705, .y = 290});
+        scroll("steps 0", {.position = 0, .steps = 0}, {.x = 705, .y = 290});
+        scroll("arrow down, steps 1", {.position = 0, .steps = 1}, {.x = 705, .y = 290});
         scroll("page down, negative position", {.position = -7}, {.x = 705, .y = 200});
         scroll("arrow up, large position", {.position = 0x7fffffff, .steps = 0x7fffffff}, {.x = 705, .y = 15});
         scroll("arrow up, minimum position", {.position = std::int32_t(0x80000000u)}, {.x = 705, .y = 15});
@@ -220,8 +220,8 @@ DISPLAY_CASES("input") {
         // 0x1071a280 and 0x1071aa10: scenes of controls and areas.
         const auto both = [&](const std::string& label, const Builder& b, const Input& in) {
             for (const auto entry : {pointer_press, pointer_nested})
-                cases.push_back({.entry = entry, .registers = {{3, table}}, .memory = join(b.writes, globals(in)), .answers = drawing,
-                                 .label = which + (entry == pointer_press ? "press " : "nested ") + label});
+                cases.push_back({.entry = entry, .registers = {{3, table}}, .memory = join(b.writes, globals(in)),
+                                 .label = which + (entry == pointer_press ? "press " : "nested ") + label, .answers = drawing});
         };
         // Controls only: 0 hover, 1 hover with the pressed flag, 2 hover and drag with tracks, in order [0, 1, 2].
         for (const auto& [x, name] : std::initializer_list<std::pair<std::int32_t, const char*>>{{50, "on 0"}, {250, "on 1"}, {450, "on 2"}, {700, "nowhere"}})
@@ -339,10 +339,10 @@ DISPLAY_CASES("input") {
                                         for (const auto entry : {pointer_nested})
                                             cases.push_back({.entry = entry, .registers = {{3, table}},
                                                              .memory = join(b.writes, globals({.x = x, .y = y, .success = ok})),
-                                                             .answers = drawing, .label = which + "nested " + name + ", success " + std::to_string(ok) + ", hot8 " +
+                                                             .label = which + "nested " + name + ", success " + std::to_string(ok) + ", hot8 " +
                                                                       std::to_string(hot8) + ", hot7 " + std::to_string(hot7) + ", children " +
                                                                       std::to_string(hot_children) + (age ? ", old" : ", new") +
-                                                                      (target == 4 ? (target_open ? ", target open" : ", target closed") : "")});
+                                                                      (target == 4 ? (target_open ? ", target open" : ", target closed") : ""), .answers = drawing});
                                     }
     }
     // The assertion of 0x1071bd00: the scroll bar's address wraps to 0 (the original compares the sum only; no

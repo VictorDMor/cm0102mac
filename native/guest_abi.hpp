@@ -262,7 +262,10 @@ public:
     // this thread's and outlives the frame: a frame is a stack object of the
     // thread that built it, and no thread-exit destructor in this code base
     // runs guest code (every thread_local here is a plain pointer).
-    ~Frame() { if (!left_ && detail::uncaught_exceptions(uncaught_) == exceptions_) leave(); }
+    // Restoring a register is a guest read. On a normal return it may fault
+    // or transfer control from a read callback. Propagate that boundary to
+    // the dispatcher. Skip the epilogue when unwinding this frame.
+    ~Frame() noexcept(false) { if (!left_ && detail::uncaught_exceptions(uncaught_) == exceptions_) leave(); }
     Frame(const Frame&) = delete;
     Frame& operator=(const Frame&) = delete;
     // The new stack pointer, and the address of a local at sp+offset.

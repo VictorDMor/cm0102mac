@@ -6,6 +6,9 @@
 #include "engine_initialization_fixtures.hpp"
 #include <numeric>
 
+using cm::engine_initialization_checks::module_owner;
+using cm::engine_initialization_checks::ModuleFrames;
+
 void engine_initialization_transfer_checks(const std::filesystem::path&);
 
 namespace {
@@ -36,11 +39,36 @@ struct Boundary final : EngineInitializationBoundaryObserver {
         if (corrupt && entry == root && !original && outcome == EngineInitializationOutcome::returned) s.wr<4>(12, s.r<4>(12) ^ 1);
     }
 };
-std::string execute(State& s, unsigned index, Path path) {
+// The old adapter's original switch cannot select the other modules'
+// original bodies. Decline their production hook on the reference side,
+// including when reached through the actual CFM descriptor.
+struct ModuleReference {
+    static bool original(State& s) {
+        const auto* owner = module_owner(s.pc);
+        if (!owner) return false;
+        owner->original(s, s.pc);
+        return true;
+    }
+    ModuleReference() {
+        require(!dispatch_probe, "Unexpected initializer dispatcher probe");
+        dispatch_probe = original;
+    }
+    ~ModuleReference() { dispatch_probe = nullptr; }
+};
+std::string execute(State& s, unsigned index, Path path, bool reference = false) {
     try {
         s.wr<4>(4128, return_sentinel); s.pc = init::entries[index];
-        if (path == Path::direct) require(try_modern_engine_initialization(s, s.pc), "Direct initializer adapter handles entry");
-        else {
+        if (reference && module_owner(s.pc)) {
+            if (path == Path::cfm) {
+                ModuleReference route;
+                s.wr<4>(48, fixture); s.pc = 0x10781320;
+                run_until(s, return_sentinel);
+            } else ModuleReference::original(s);
+        } else if (path == Path::direct) {
+            const auto* owner = module_owner(s.pc);
+            require(owner ? owner->invoke(s, s.pc) : try_modern_engine_initialization(s, s.pc),
+                "Direct initializer adapter handles entry");
+        } else {
             if (path == Path::cfm) { s.wr<4>(48, fixture); s.pc = 0x10781320; }
             run_until(s, return_sentinel);
         }
@@ -63,7 +91,10 @@ void compare(unsigned index, const State& seed, Path path, Mode mode, bool negat
     a->memory.date_observer = &x; b->memory.date_observer = &y;
     a->code_fragment_observer = &oi; b->code_fragment_observer = &mi;
     old.observer = &ob; modern.observer = &mb;
-    const auto ae = execute(*a, index, path), be = execute(*b, index, path);
+    ModuleFrames frames(*b);
+    const auto ae = execute(*a, index, path, true), be = execute(*b, index, path);
+    const auto* owner = module_owner(init::entries[index]);
+    if (negative && owner) b->wr<4>(12, b->r<4>(12) ^ 1);
     a->memory.date_observer = b->memory.date_observer = nullptr;
     a->code_fragment_observer = b->code_fragment_observer = nullptr; old.observer = modern.observer = nullptr;
     const auto label = hex_address(init::entries[index]) + " production path=" + std::to_string(unsigned(path));
@@ -77,9 +108,11 @@ void compare(unsigned index, const State& seed, Path path, Mode mode, bool negat
         Image(*a).compare(*b, label);
         require(x.bytes == y.bytes && oi.events == mi.events, label + " complete ordered guest accesses and import boundaries");
     }
-    require(a->executed == b->executed, label + " exact initializer/dependency accounting");
+    const auto original_steps = owner ? (owner->end - owner->entry) / 4 : 0;
+    require(a->executed == b->executed + original_steps, label + " exact initializer/dependency accounting");
     const bool original = mode == Mode::entry || mode == Mode::global || mode == Mode::profile;
-    require(modern.calls[index] == unsigned(!original) && modern.returns[index] == unsigned(!original) &&
+    if (owner) frames.check(index);
+    else require(modern.calls[index] == unsigned(!original) && modern.returns[index] == unsigned(!original) &&
         modern.original_calls[index] == unsigned(mode == Mode::entry || mode == Mode::global) &&
         modern.profile_original_calls[index] == unsigned(mode == Mode::profile) &&
         !modern.faults[index] && !modern.budget_stops[index] && !modern.transfers[index], label + " dedicated entry evidence");
@@ -104,9 +137,19 @@ void composed(const State& seed) {
     auto state = clone(seed);
     auto peer = clone(seed);
     cm::engine_initialization_checks::NativeEnvironment environment(*peer, *state);
+    ModuleFrames frames(*state);
     require(try_modern_engine_initialization(*state, init::entries[0]), "Complete initialization composition");
     const auto& d = engine_initialization_diagnostics(*state);
     for (unsigned n = 0; n < init::entries.size(); ++n) {
+        if (module_owner(init::entries[n])) {
+            frames.check(n);
+            if (init::entries[n] == 0x100de3b0) {
+                const auto date = state->memory.read<4>(state->r<4>(8) - 0x79e8);
+                require(state->memory.read<2>(date) == 242 && state->memory.read<2>(date + 2) == 2001,
+                    "Database initializer published the season date");
+            }
+            continue;
+        }
         if (init::entries[n] == 0x100939b0) {
             const auto& contracts = contract_manager_diagnostics(*state);
             require(contracts.date_initialization_calls == 1 && contracts.date_initialization_returns == 1 &&

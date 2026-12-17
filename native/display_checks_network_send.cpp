@@ -67,43 +67,43 @@ DISPLAY_CASES("network-1") {
         for (u32 capacity = 0; capacity <= 72; capacity += (t ? 5 : 1)) {
             auto memory = stream_memory(stream, capacity);
             memory.insert(memory.end(), {{2, field(table, -0x625c), 3}, {2, field(table, -0x625a), 9}, {1, table + display::table::width_flag, 1}, {2, table + display::table::height_flag, 0x1234}});
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x1234}, {5, 0x2345}, {6, 0}}, .memory = memory, .answers = sent,
-                             .label = label("header, capacity " + std::to_string(capacity), t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x1234}, {5, 0x2345}, {6, 0}}, .memory = memory,
+                             .label = label("header, capacity " + std::to_string(capacity), t), .answers = sent});
         }
-        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, 0}}, .memory = stream_memory(stream, 0x100), .answers = refused,
-                         .label = label("header, send fails", t)});
+        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, 0}}, .memory = stream_memory(stream, 0x100),
+                         .label = label("header, send fails", t), .answers = refused});
         // ---- other values of the part byte: the stream, a part nothing handles.
         for (const u32 part : {4u, 0x80u, 0xffu, 0x102u, 0x7fu})
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, part}}, .memory = stream_memory(stream, 0x100), .answers = sent,
-                             .label = label("part " + hex(part), t)});
-        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, 4}}, .memory = stream_memory(stream, 0), .answers = sent,
-                         .label = label("part 4, no room", t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, part}}, .memory = stream_memory(stream, 0x100),
+                             .label = label("part " + hex(part), t), .answers = sent});
+        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 1}, {5, 2}, {6, 4}}, .memory = stream_memory(stream, 0),
+                         .label = label("part 4, no room", t), .answers = sent});
         // ---- mode 2: the command stream goes out as it is.
         for (const auto& answers : {sent, refused}) {
             auto memory = stream_memory(stream, 0x100);
             memory.insert(memory.end(), {{4, stream2, second_stream}, {4, stream2 + 4, 0x37}, {4, stream2 + 8, 0x100}});
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 2}}, .memory = memory, .answers = answers,
-                             .label = label(answers[0].second ? "command stream" : "command stream, send fails", t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 2}}, .memory = memory,
+                             .label = label(answers[0].second ? "command stream" : "command stream, send fails", t), .answers = answers});
         }
-        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 2}}, .memory = stream_memory(stream, 0), .answers = sent,
-                         .label = label("command stream, no room for the part byte", t)});
+        cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 2}}, .memory = stream_memory(stream, 0),
+                         .label = label("command stream, no room for the part byte", t), .answers = sent});
         // ---- mode 3: each area with an id, then the closing message.
         for (const u32 areas : {0u, 1u, 3u}) {
             auto memory = stream_memory(stream, 0x100);
             memory.push_back({2, field(table, -0x625c), areas});
             const u32 ids[] = {5, 0xffffffffu, 0x01020304u};
             for (u32 n = 0; n < areas; ++n) memory.push_back({4, table + 4 + n * 0xbf0 + 0x200, ids[n]});
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = memory, .answers = sent,
-                             .label = label("areas, count " + std::to_string(areas), t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = memory,
+                             .label = label("areas, count " + std::to_string(areas), t), .answers = sent});
             if (areas == 3) {
                 for (const unsigned nth : {1u, 2u, 3u})
-                    cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = memory, .answers = sent,
-                                     .nth_answers = {{send_entry, nth, 0}}, .label = label("areas, send " + std::to_string(nth) + " fails", t)});
+                    cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = memory,
+                                     .label = label("areas, send " + std::to_string(nth) + " fails", t), .answers = sent, .nth_answers = {{send_entry, nth, 0}}});
                 for (u32 capacity = 0; capacity <= 8; ++capacity) {
                     auto small = memory;
                     small[2] = {4, stream + 8, capacity};
-                    cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = small, .answers = sent,
-                                     .label = label("areas, capacity " + std::to_string(capacity), t)});
+                    cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 3}}, .memory = small,
+                                     .label = label("areas, capacity " + std::to_string(capacity), t), .answers = sent});
                 }
             }
         }
@@ -128,8 +128,8 @@ DISPLAY_CASES("network-1") {
                 for (u32 n = 0; n < g.copy.size(); ++n) put_object(memory, table, copy_row + n * 0x17c, g.copy[n]);
                 memory.push_back({2, copy_row + 0x6f540, g.copy_count.value_or(u32(g.copy.size()))});
             }
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 1}}, .memory = memory, .answers = g.answers,
-                             .nth_answers = g.nth, .label = label("objects, " + g.name, t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 1}}, .memory = memory,
+                             .label = label("objects, " + g.name, t), .answers = g.answers, .nth_answers = g.nth});
         };
         Object bare;
         Object named = rich(1);
@@ -179,14 +179,14 @@ DISPLAY_CASES("network-1") {
         gui_case({.name = "mirrored, send fails", .list = {rich(0)}, .mirrored = true, .copy = {rich(0)}, .answers = refused});
         if (t == 0)
             for (u32 capacity = 0; capacity <= 40; ++capacity)
-                gui_case({.name = "mirrored, capacity " + std::to_string(capacity), .list = {changed}, .mirrored = true, .copy = {rich(0)}, .capacity = capacity});
+                gui_case({.name = "mirrored, capacity " + std::to_string(capacity), .list = {changed}, .capacity = capacity, .mirrored = true, .copy = {rich(0)}});
         {  // No copy buffer at all (the shared pointer is null).
             auto memory = stream_memory(stream, 0x1000);
             memory.push_back({2, field(table, -0x625a), 1});
             put_object(memory, table, guio_records, rich(0));
             memory.insert(memory.end(), {{1, field(table, -0x56c1), 1}, {4, shared_variable, 0}});
-            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 1}}, .memory = memory, .answers = sent,
-                             .label = label("objects, mirrored without a copy buffer", t)});
+            cases.push_back({.entry = send_part, .registers = {{3, table}, {4, 0x77}, {5, 0x88}, {6, 1}}, .memory = memory,
+                             .label = label("objects, mirrored without a copy buffer", t), .answers = sent});
         }
 
         // ---- 0x1071c1d0: the whole screen.
@@ -198,22 +198,22 @@ DISPLAY_CASES("network-1") {
                 put_object(memory, table, guio_records + n * 0x17c, rich(n));
                 memory.push_back({4, table + 4 + n * 0xbf0 + 0x200, 10 + n});
             }
-            cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = memory, .answers = sent,
-                             .label = label(wanted ? "screen, reply wanted" : "screen", t)});
+            cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = memory,
+                             .label = label(wanted ? "screen, reply wanted" : "screen", t), .answers = sent});
             if (!wanted)
                 for (const unsigned nth : {1u, 2u, 3u, 4u})
-                    cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = memory, .answers = sent,
-                                     .nth_answers = {{send_entry, nth, 0}}, .label = label("screen, send " + std::to_string(nth) + " fails", t)});
+                    cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = memory,
+                                     .label = label("screen, send " + std::to_string(nth) + " fails", t), .answers = sent, .nth_answers = {{send_entry, nth, 0}}});
         }
-        cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = {{1, peer + 0xc35b8, 0}}, .answers = sent,
-                         .label = label("screen, peer not set up", t)});
-        cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, 0}, {5, 3}}, .answers = sent, .label = label("screen, no peer", t)});
+        cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, peer}, {5, 3}}, .memory = {{1, peer + 0xc35b8, 0}},
+                         .label = label("screen, peer not set up", t), .answers = sent});
+        cases.push_back({.entry = send_screen, .registers = {{3, table}, {4, 0}, {5, 3}}, .label = label("screen, no peer", t), .answers = sent});
 
         // ---- 0x10723850: the reply {5, byte}.
         for (u32 capacity = 0; capacity <= 3; ++capacity)
             for (const auto& answers : {sent, refused})
-                cases.push_back({.entry = reply, .registers = {{4, 0x11}, {5, 0x22}, {6, 0x1ab}}, .memory = stream_memory(stream, capacity), .answers = answers,
-                                 .label = label("reply, capacity " + std::to_string(capacity) + (answers[0].second ? "" : ", send fails"), t)});
+                cases.push_back({.entry = reply, .registers = {{4, 0x11}, {5, 0x22}, {6, 0x1ab}}, .memory = stream_memory(stream, capacity),
+                                 .label = label("reply, capacity " + std::to_string(capacity) + (answers[0].second ? "" : ", send fails"), t), .answers = answers});
     }
 
     // ---- 0x10723650: a path rewritten to the game's own folders.
@@ -223,8 +223,8 @@ DISPLAY_CASES("network-1") {
         for (u32 n = 0; n <= path.size(); ++n) memory.push_back({1, text_area + n, n < path.size() ? std::uint8_t(path[n]) : 0u});
         // 0x10739d60 (a file check) and 0x10739640 (a path normalizer) reach the file system: answered.
         answers.insert(answers.end(), {{0x10739640, 0}});
-        cases.push_back({.entry = localize, .registers = {{3, text_area}, {4, pictures_first}}, .memory = memory, .answers = std::move(answers),
-                         .label = "path " + name});
+        cases.push_back({.entry = localize, .registers = {{3, text_area}, {4, pictures_first}}, .memory = memory,
+                         .label = "path " + name, .answers = std::move(answers)});
     };
     for (const u32 first : {0u, 1u, 0x100u}) {
         const std::string suffix = ", flag " + hex(first);
