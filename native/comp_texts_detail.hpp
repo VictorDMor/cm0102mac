@@ -17,7 +17,7 @@ inline constexpr std::uint32_t text_set = 0x1074b830,    // (text object, text):
                                stage_gender = 0x10476ec0,
                                club_text = 0x10192350,   // (n, club row, buffer, size)
                                fate_by_flag = 0x10469710, fate_by_stage = 0x10464d00,
-                               fixture_rules_query = 0x10494d20, round_row = 0x1049ea00;
+                               round_row = 0x1049ea00;
 // The tags of a link row: a club's name, a competition's name.
 inline constexpr std::uint32_t club_tag = 0x7d5, competition_tag = 0x7d0;
 

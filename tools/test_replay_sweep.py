@@ -248,6 +248,9 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(self.compare(cpp=bad)[0], "DIFFERS")
 
     def test_calendar_report_includes_the_shared_startup(self):
+        import fixture_filter_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_FIXTURE_FILTER_ORIGINAL"),
+                         ("fixture_filter", set(fixture_filter_audit.ENTRIES)))
         import key_nation_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_KEY_NATION_ORIGINAL"),
                          ("key_nation", set(key_nation_audit.ENTRIES)))

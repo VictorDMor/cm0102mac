@@ -5,9 +5,8 @@
 // a routine takes the `Cpu` where the original leaves registers a caller can read (comp_util_routines*.inc
 // lines call it with the guest ABI's arguments).
 //
-// Dependencies still generated, called through the dispatcher (c.call): COMP_STATS.CPP 0x10459b50 (a club's row
-// in a competition's statistics), the boundary routine 0x104abf40 (whether the statistics owner marks a
-// competition record), and the league's virtual +0xa0 through the pointer glue 0x10781320.
+// The race check calls the statistics filter directly. It still dispatches the club row
+// query in COMP_STATS.CPP and the league's virtual +0xa0 through the pointer glue.
 #include "guest_abi.hpp"
 
 namespace cm::aot::comp_util {

@@ -127,3 +127,14 @@ fallback = "none"
 reference = "make_key_nation_reference.py"
 checker = "cm-key-nation-checks"
 sources = ["key_nation_adapter.cpp"]
+
+[family.fixture_filter]
+audit = "fixture_filter_audit.ENTRIES"
+bindings = "compat/fixture_filter/entries.inc"
+production = "cpp"
+implementation = "fixture_filter"
+symbol = "try_modern_fixture_filter"
+fallback = "none"
+reference = "make_fixture_filter_reference.py"
+checker = "cm-fixture-filter-checks"
+sources = ["fixture_filter_adapter.cpp"]

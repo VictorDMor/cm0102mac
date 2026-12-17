@@ -11,6 +11,7 @@
 // starting at 0x104643d4). Each integer-to-double conversion therefore stores its two words where the original
 // does. r4-r10 are not left as the original does: its 12 callers read r3 only.
 #include "comp_util_detail.hpp"
+#include "compat/fixture_filter/query.hpp"
 #include <bit>
 #include <cstdlib>
 
@@ -42,7 +43,11 @@ public:
     double converted_signed(std::uint32_t slot, std::int32_t value) { return converted(slot, std::uint32_t(value) ^ 0x80000000u); }
 
     // The weighted average of a club's four figures. Fewer than 25 games played scale the weights.
-    double rating(std::uint32_t row, const Slots& slot) {
+    struct Rating {
+        double value;
+        std::uint32_t figure_77;
+    };
+    Rating rating(std::uint32_t row, const Slots& slot) {
         Weights w{constant(constant::weight_a), constant(constant::weight_a), constant(constant::weight_b), constant(constant::weight_b)};
         const std::uint32_t games = c.u8(row + stats_row::games);
         const auto bias = constant(constant::unsigned_bias);
@@ -66,9 +71,10 @@ public:
         auto sum = fp.multiply_add(slot.site_76, v76, w.figure_76, weighted_75);
         const auto v78 = fp.fsub(converted(slot.figure_78, c.u8(row + stats_row::figure_78)), bias);
         sum = fp.multiply_add(slot.site_78, v78, w.figure_78, sum);
-        const auto v77 = fp.fsub(converted(slot.figure_77, c.u8(row + stats_row::figure_77)), bias);
+        const auto figure_77 = c.u8(row + stats_row::figure_77);
+        const auto v77 = fp.fsub(converted(slot.figure_77, figure_77), bias);
         sum = fp.multiply_add(slot.site_77, v77, w.figure_77, sum);
-        return fp.fdiv(sum, total);
+        return {fp.fdiv(sum, total), figure_77};
     }
 
     // Whether both clubs' figure 77 (less the unsigned bias) stays within the other club's rating: the test every
@@ -108,7 +114,8 @@ std::uint32_t contenders_class(Cpu& c, std::uint32_t first_club_row, std::uint32
     const auto record = c.u32(first_club_row + club::competition_record);
     if (record == 0 || record != c.u32(second_club_row + club::competition_record)) return 0;
     h.publish();
-    if (std::int8_t(invoke(c, callee::marks_record, 0x104641b4, {c.u32(c.toc(toc::stats_owner)), record})) != 0) return 0;
+    const fixture_filter::Statistics statistics{c.u32(c.toc(toc::stats_owner))};
+    if (statistics.excludes(c, {record}, 0x104641b4)) return 0;
     const auto id = c.u32(c.u32(first_club_row + club::competition_record));
     const auto object = c.u32(c.u32(c.toc(toc::competitions)) + id * 4);
     h.v[28] = object;
@@ -132,8 +139,11 @@ std::uint32_t contenders_class(Cpu& c, std::uint32_t first_club_row, std::uint32
     c.put64(frame.at(0x48), fp.fctiwz(0, limit));
     if (difference > std::int16_t(c.u32(frame.at(0x4c)))) return 0;
 
-    const auto first_rating = race.rating(first_row, first_club_slots);
-    const auto second_rating = race.rating(second_row, second_club_slots);
+    const auto first_rating = race.rating(first_row, first_club_slots).value;
+    const auto [second_rating, last_figure] = race.rating(second_row, second_club_slots);
+    // The virtual queries see the last unsigned conversion. Do not reload
+    // the figure or republish it over a callback's changes.
+    c.set({{4, last_figure}, {5, conversion_high}});
     // The ratings stay in f31 and f30 across the virtual calls.
     c.set_f(31, first_rating);
     c.set_f(30, second_rating);
@@ -152,8 +162,10 @@ std::uint32_t contenders_class(Cpu& c, std::uint32_t first_club_row, std::uint32
         }
     }
     if (promotion_places(0x104644fc) != 0) {
+        const auto clubs = league_size();
         const auto automatic = std::int32_t(c.i8(object + league::automatic_promotion));
-        const auto quotient = fp.fdiv(fp.fsub(race.converted_signed(0x40, league_size()), bias), race.constant(constant::promotion_divisor));
+        c.set(4, std::uint32_t(automatic));
+        const auto quotient = fp.fdiv(fp.fsub(race.converted_signed(0x40, clubs), bias), race.constant(constant::promotion_divisor));
         const auto places = fp.fsub(race.converted_signed(0x38, automatic), bias);
         const auto threshold = fp.fadd(places, quotient);
         if (race.ratings_within(first_rating, second_rating, threshold) && race.both_within(first_row, second_row, first_rating, second_rating))
@@ -162,8 +174,9 @@ std::uint32_t contenders_class(Cpu& c, std::uint32_t first_club_row, std::uint32
     if (promotion_places(0x104645c4) == 0) return 0;
     const auto playoff = std::int32_t(c.i8(object + league::playoff_clubs));
     if (playoff == 0) return 0;
-    const auto size = race.converted_signed(0x38, league_size());
+    const auto clubs = league_size();
     const auto automatic = std::int32_t(c.i8(object + league::automatic_promotion));
+    const auto size = race.converted_signed(0x38, clubs);
     const auto quotient = fp.fdiv(fp.fsub(size, bias), race.constant(constant::promotion_divisor));
     const auto places = fp.fsub(race.converted_signed(0x40, automatic), bias);
     const auto playoffs = fp.fsub(race.converted_signed(0x48, playoff), bias);

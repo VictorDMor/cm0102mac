@@ -15,6 +15,8 @@ import record_list_audit
 import virtual_staff_audit
 import squad_manager_audit
 import key_nation_audit
+import fixture_filter_audit
+from adapter_contract import ranges
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -36,6 +38,7 @@ ADAPTERS = {
     "virtual_staff": virtual_staff_audit,
     "squad_manager": squad_manager_audit,
     "key_nation": key_nation_audit.Production,
+    "fixture_filter": fixture_filter_audit,
 }
 
 
@@ -47,8 +50,7 @@ def adapter_hooks(page, instructions, selected, enabled):
     """Validate every selected fragment, then hook only genuine routine starts."""
     hooks = {}
     for name, audit in ADAPTERS.items():
-        lo, hi = audit.MODULE
-        if not lo >> 12 <= page <= (hi - 1) >> 12 or not enabled[f"{name}_hooks"]:
+        if not enabled[f"{name}_hooks"] or not any(lo >> 12 <= page <= (hi - 1) >> 12 for lo, hi in ranges(audit)):
             continue
         for entry, end, count, pinned in audit.ROUTINES:
             if not entry >> 12 <= page <= (end - 1) >> 12:

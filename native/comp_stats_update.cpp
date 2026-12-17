@@ -6,6 +6,7 @@
 // (tools/stack_contract.py module COMP_STATS.CPP).
 #include "comp_stats.hpp"
 #include "comp_stats_detail.hpp"
+#include "compat/fixture_filter/query.hpp"
 #include "comp_util.hpp"
 #include "qsort4x.hpp"
 #include <array>
@@ -16,7 +17,6 @@ using guest::Cpu;
 using guest::Frame;
 using namespace detail;
 
-constexpr std::uint32_t friendly_test = 0x10494d20;        // FRIENDLY.CPP, still generated
 constexpr std::uint32_t news_start = 0x102bdf90, news_file = 0x102cc9e0;  // NEWS.CPP
 constexpr std::uint32_t bsearch = 0x10775600, memory_free = 0x10775170, reallocate = 0x107751b0;
 constexpr std::uint32_t memory_allocate = 0x107735f0, memory_release = 0x10773610, memory_set = 0x10778300;
@@ -89,9 +89,8 @@ bool records_statistic(Cpu& c, std::uint32_t stats, std::int8_t kind) {
     Frame frame(c, 0x1045a7f0, 0x40, {.first_gpr = 30});
     c.set({{30, stats}, {31, std::uint32_t(std::int32_t(kind))}});
     const auto competition = c.u32(stats + stats::competition);
-    c.set({{3, c.u32(c.toc(-0x7b54))}, {4, c.u32(competition + competition_record::id_cell)}});
-    c.call(friendly_test, 0x1045a820);
-    if (std::int8_t(c.r(3)) != 0) return false;  // a friendly keeps no statistics
+    const fixture_filter::Friendlies rules{c.u32(c.toc(-0x7b54))};
+    if (rules.contains(c, {c.u32(competition + competition_record::id_cell)}, 0x1045a820)) return false;
     if (kind == 8) return c.u8(c.u32(stats + stats::competition) + 0x42) != 4;
     if (kind == 2) return competition_current(c, stats);
     return true;

@@ -7,6 +7,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "fixture_filter_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "engine_initialization_adapter.hpp"
 #include <ostream>
@@ -49,6 +50,7 @@ inline void write_calendar_counts(const State& s, std::string_view family, std::
 }
 
 inline constexpr RouteCounts counters[] = {
+    {"fixture_filter", write_counts<fixture_filter::entries, fixture_filter_diagnostics>},
     {"key_nation", write_calendar_counts},
     {"training_manager", write_counts<training_manager::entries, training_manager_diagnostics>},
     {"training_schedule", write_counts<training_schedule::entries, training_schedule_diagnostics>},

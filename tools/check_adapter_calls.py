@@ -5,17 +5,18 @@ from pathlib import Path
 import sqlite3
 import subprocess
 
+from adapter_contract import ranges
 from production_routes import ADAPTERS
 
 
 def calls(db, audit):
-    lo, hi = audit.MODULE
+    bounds = ranges(audit)
     sites = db.execute("""
         SELECT address, json_extract(body, '$.flows[0]') AS target FROM instructions
         WHERE body LIKE '%UNCONDITIONAL_CALL%' AND json_extract(body, '$.flow')='UNCONDITIONAL_CALL'
-        AND target >= ? AND target < ? ORDER BY address""", (lo, hi))
+        AND target >= ? AND target < ? ORDER BY address""", (bounds[0][0], bounds[-1][1]))
     for site, target in sites:
-        if target in getattr(audit, "SHARED", {}):
+        if not any(lo <= target < hi for lo, hi in bounds) or target in getattr(audit, "SHARED", {}):
             continue
         if target not in audit.ENTRIES:
             raise ValueError(f"Call from {site:#x} to interior {target:#x}")

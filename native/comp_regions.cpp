@@ -1,6 +1,7 @@
 // COMP.CPP: the nation descriptors' codes (toc::descriptors, 34 rows of 0x4c bytes). A lookup matches a row
 // whose nation is loaded (its +0x120 byte nonzero) and answers the row's code byte; no match answers 3.
 #include "comp_detail.hpp"
+#include "compat/fixture_filter/query.hpp"
 
 namespace cm::aot::comp {
 
@@ -68,8 +69,7 @@ std::uint32_t fixture_descriptor_code(Cpu& c, std::uint32_t fixture, std::uint32
     const auto rows = c.toc(toc::descriptors);      // r30
     const auto nation = c.u32(fixture + 8);         // r28
     c.set({{26, fixture}, {27, context}, {28, nation}, {29, no_club}, {30, rows}, {31, rules}});
-    invoke(c, 0x10494d20, 0x10451834, {c.u32(rules), fixture});
-    const bool ruled = std::uint8_t(c.r(3)) != 0;
+    const bool ruled = fixture_filter::Friendlies{c.u32(rules)}.contains(c, {fixture}, 0x10451834);
     // The fixture belongs to the rules' competition when it is ruled so or names the "none" word, and the
     // context's word +0x14 is the rules object's +4 or points at that word.
     bool in_competition = (ruled || c.u32(fixture) == c.u32(no_club)) && context != 0;

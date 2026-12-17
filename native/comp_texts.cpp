@@ -6,6 +6,7 @@
 #include "comp_news.hpp"
 #include "croatia_first.hpp"
 #include "comp_texts_detail.hpp"
+#include "compat/fixture_filter/query.hpp"
 
 namespace cm::aot::comp {
 using namespace texts;
@@ -74,9 +75,9 @@ void league_fate_text(Cpu& c, std::uint32_t competition, std::uint32_t club, std
             link(c, 0x104501bc, output, record() + 0x4d, competition_tag, record());
         } else {
             long_form({0x104500f0, 0x104500fc, 0x10450114, 0, 0, 0x6a, 0x1a});
-            c.set({{3, c.u32(c.toc(toc::fixture_rules))}, {4, record()}});
-            c.call(fixture_rules_query, 0x10450128);
-            if (sext8(c.r(3)) == 0) link(c, 0x10450140, output, record() + 0x1a, competition_tag, record());
+            const fixture_filter::Friendlies rules{c.u32(c.toc(toc::fixture_rules))};
+            if (!rules.contains(c, {record()}, 0x10450128))
+                link(c, 0x10450140, output, record() + 0x1a, competition_tag, record());
         }
     } else if (kind_value >= 0 && kind_value <= 3) {
         if (sext8(form) == 0) {

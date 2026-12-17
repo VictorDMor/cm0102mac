@@ -26,7 +26,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(Counter(manifest["entries"].values()), {
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
-            "virtual_staff": 15, "squad_manager": 16, "key_nation": 26,
+            "virtual_staff": 15, "squad_manager": 16, "key_nation": 26, "fixture_filter": 3,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])

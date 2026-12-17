@@ -3221,9 +3221,9 @@ file's run of function descriptors, the class vtable 0x108cf608 and the contigui
   127 can run indefinitely if there is no match. The counter wraps without signed host overflow.
 - 0x10452ed0 is called from MATCH_ENG, MATCH_MAN and MATCH_PL, so it keeps the original frame until the match replays
   have a stack audit.
-- 0x10452ed0 and 0x10451f80 call 0x10459b50, which reads r7-r10 that neither wrote: they are leftovers of the earlier
-  callees 0x104abf40 and 0x10494d20 (or the caller's own). The rewrite leaves them alone, which is equal only while
-  those callees run generated code; revisit when they are rewritten.
+- 0x10452ed0 and 0x10451f80 call 0x10459b50. Its r7-r10 are live across the earlier statistics and friendly filters
+  (0x104abf40 and 0x10494d20), or come from the caller. The typed filters keep those registers intact. The club-row
+  check observes the downstream arguments on both the original and C++ routes.
 - The news texts call 0x1074bab0, which copies register save areas into the news link row; the copy reaches r13-r24,
   so those hold the original's values before each such call.
 - 0x10450ee0 (the fixture calendar) reads address 0 when its date allocation fails and never bounds its 1000-row
@@ -3464,6 +3464,9 @@ checker `cm-comp-util-checks`. The neighbour 0x10462b80 has no proof of owner an
   TOC -0x35ac.
 - An error arm of 0x1046f1f0 does not return: 1,667 of them fall through into the next range test, which is why a
   code outside one stretch still answers from a later one.
+- 0x10464160 passes the last converted figure in r4 and the high word of its conversion in r5 to each of the three
+  virtual league calls at +0xa0. The last call reads the league size before the automatic promotion count. The
+  checker includes all four promotion combinations and a callback that changes the next call's inputs.
 - With language 8 and a kind no caller passes, 0x10469bb0 translates text it never initialised (leftover stack)
   and faults; the rewrite faults alike.
 - r4-r10 are left as the original except for the entries listed, with their proof, in

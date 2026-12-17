@@ -137,8 +137,7 @@ inline constexpr std::uint32_t allocate = 0x10775130, release = 0x10775170, fill
                                reseed = 0x1077b770,  // the pooled generator's refill
                                club_is_inactive = 0x100c7d00;  // DATABASE.CPP (club): a byte (finance_detail.hpp's name, inferred)
 
-inline constexpr std::uint32_t stats_row = 0x10459b50,       // COMP_STATS.CPP (statistics object, club) -> row, or 0
-                               marks_record = 0x104abf40;    // (statistics owner, competition record) -> byte, nonzero: excluded
+inline constexpr std::uint32_t stats_row = 0x10459b50;       // COMP_STATS.CPP (statistics object, club) -> row, or 0
 }
 // The weights a stats row's four figures get: a base weight, scaled while the club has played fewer than 25
 // games (0x10464160).

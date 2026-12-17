@@ -3,6 +3,7 @@
 // import (the assertion, the allocator, the virtual calls) the original's non-volatile registers are set first.
 #include "comp_detail.hpp"
 #include "comp_stages.hpp"
+#include "compat/fixture_filter/query.hpp"
 #include "match_play.hpp"
 
 namespace cm::aot::comp {
@@ -223,16 +224,16 @@ std::uint32_t club_still_in(Cpu& c, std::uint32_t object, std::uint32_t club) {
     c.set({{30, object}, {31, club}});
     const auto asked = c.u32(c.toc(cell::stats_owner));
     if (!asked) return 0;  // the competition is not read before this test (0x10452ef0..0x10452ef8)
-    if (low_byte_set(invoke(c, 0x104abf40, 0x10452f04, {asked, c.u32(object + competition::record)}))) return 0;
+    if (fixture_filter::Statistics{asked}.excludes(c, {c.u32(object + competition::record)}, 0x10452f04)) return 0;
     const auto rules = c.u32(c.toc(toc::fixture_rules));
     if (!rules) return 0;
-    if (low_byte_set(invoke(c, 0x10494d20, 0x10452f24, {rules, c.u32(object + competition::record)}))) return 0;
+    if (fixture_filter::Friendlies{rules}.contains(c, {c.u32(object + competition::record)}, 0x10452f24)) return 0;
     if (c.i8(object + competition::owner) != -1) return 1;
     if (const auto stats = c.u32(object + competition::stats)) {
         // The rows the league's sort reorders (LEAGUE 0x1049eb30): found and read in its turn while plays run on
         // workers (match_play.hpp; measured: a set-up here beside a play's sort).
         const LeagueTurn turn(c.s);
-        // r7..r10 are what 0x10494d20 left (0x10459b50 reads them); nothing here touches them.
+        // Both filters preserve r7..r10. The row query reads all four.
         const auto row = invoke(c, 0x10459b50, 0x10452f60, {stats, club});
         if (row && c.u8(row + 0x77) == c.u8(row + 0x78) && c.u8(row + 0x77) != 0) return 0;
     }

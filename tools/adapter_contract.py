@@ -9,6 +9,11 @@ from tactics_audit import digest, routine_records
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def ranges(audit):
+    """An adapter may own disjoint intervals without owning their neighbors."""
+    return audit.RANGES if hasattr(audit, "RANGES") else (audit.MODULE,)
+
+
 def require_index(db, name, bounds, routines, entries, fragments):
     """Reject gaps in the index, missing starts and stale original or per-page pins."""
     lo, hi = bounds

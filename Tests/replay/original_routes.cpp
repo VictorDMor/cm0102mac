@@ -14,6 +14,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "fixture_filter_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
@@ -69,6 +70,7 @@ constexpr Route routes[] = {
     {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
     {"CM_AOT_VIRTUAL_STAFF_ORIGINAL", [](const State& s) { return virtual_staff_diagnostics(s).original; }},
     {"CM_AOT_SQUAD_MANAGER_ORIGINAL", [](const State& s) { return squad_manager_diagnostics(s).original; }},
+    {"CM_AOT_FIXTURE_FILTER_ORIGINAL", [](const State& s) { return fixture_filter_diagnostics(s).original; }},
     {"CM_AOT_KEY_NATION_ORIGINAL", [](const State& s) { return key_nation_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},

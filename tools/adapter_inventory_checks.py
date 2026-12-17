@@ -1,4 +1,4 @@
-"""Independent export-side checks for contiguous, ABI-aligned routine families."""
+"""Independent export-side checks for ABI-aligned routine families."""
 from contextlib import closing
 import hashlib
 import json
@@ -35,25 +35,24 @@ class InventoryChecks:
         cls.export = gi.Export(EXPORT)
         cls.vectors = gi.transition_vectors(cls.export)
         cls.starts = gi.entries(cls.export, cls.vectors, gi.discovery_roots())
-        lo, hi = cls.audit.MODULE
+        cls.addresses = {pc for lo, hi in adapter_contract.ranges(cls.audit) for pc in range(lo, hi)}
         cls.tables = {}
         for pc, flow in cls.export.flow.items():
             if flow == "COMPUTED_JUMP":
                 cases = gi.table_cases(cls.export.assembly, cls.export.word, pc)
-                if cases and (lo <= pc < hi or any(c is not None and lo <= c < hi for c in cases)):
+                if cases and (pc in cls.addresses or any(c in cls.addresses for c in cases)):
                     cls.tables[pc] = cases
         cls.bodies = {entry: gi.body(cls.export, entry, cls.starts, cls.tables)
-                      for entry in sorted(cls.starts) if lo <= entry < hi}
+                      for entry in sorted(cls.starts) if entry in cls.addresses}
         cls.owners = {pc: entry for entry, (body, *_) in cls.bodies.items() for pc in body}
 
     def test_inventory_and_gaps(self):
-        lo, hi = self.audit.MODULE
         self.assertEqual(tuple(self.bodies), self.audit.ENTRIES)
         self.assertEqual(len(self.owners), self.instruction_count)
-        self.assertEqual(set(self.owners), {pc for pc in self.export.flow if lo <= pc < hi})
+        self.assertEqual(set(self.owners), {pc for pc in self.export.flow if pc in self.addresses})
         self.assertEqual(tuple((entry, max(body) + 4, len(body)) for entry, (body, *_) in self.bodies.items()),
                          tuple(row[:3] for row in self.audit.ROUTINES))
-        free = set(range(lo, hi, 4))
+        free = {pc for pc in self.addresses if not pc & 3}
         holes = set()
         for entry, end, *_ in self.audit.ROUTINES:
             self.assertEqual(self.starts[entry], self.root_types.get(entry, {"call"}))
@@ -100,32 +99,30 @@ class InventoryChecks:
                     self.verify(db)
 
     def test_direct_calls_and_no_crossing_branches(self):
-        lo, hi = self.audit.MODULE
         incoming, outgoing = [], []
         for pc, target in self.export.target.items():
-            if lo <= target < hi and self.export.flow[pc] == "UNCONDITIONAL_CALL":
+            if target in self.addresses and self.export.flow[pc] == "UNCONDITIONAL_CALL":
                 self.assertIn(target, self.bodies)
                 incoming.append((pc, target))
-            elif lo <= pc < hi and not lo <= target < hi:
+            elif pc in self.addresses and target not in self.addresses:
                 self.assertEqual(self.export.flow[pc], "UNCONDITIONAL_CALL")
                 outgoing.append((pc, target))
-            elif lo <= target < hi:
+            elif target in self.addresses:
                 self.assertEqual(self.owners.get(pc), self.owners[target])
         for pc, target in self.export.next.items():
-            if lo <= target < hi or lo <= pc < hi:
+            if target in self.addresses or pc in self.addresses:
                 self.assertEqual(self.owners[pc], self.owners[target])
         for pc, cases in self.tables.items():
             for target in cases:
                 self.assertEqual(self.owners[pc], self.owners[target])
-        self.assertEqual((len(incoming), sum(lo <= a < hi for a, _ in incoming), len(outgoing)), self.call_counts)
+        self.assertEqual((len(incoming), sum(a in self.addresses for a, _ in incoming), len(outgoing)), self.call_counts)
         self.assertEqual(edges_digest(incoming), self.incoming_digest)
         self.assertEqual(edges_digest(outgoing), self.outgoing_digest)
 
     def data_references(self):
-        lo, hi = self.audit.MODULE
         return {start + i * 4: word for start, data in self.export.segments
                 for i, (word,) in enumerate(struct.iter_unpack(">I", memoryview(data)[:len(data) // 4 * 4]))
-                if lo <= word < hi}
+                if word in self.addresses}
 
     def loads(self, slot):
         return {pc for pc, op in self.export.assembly.items() if op.endswith(f",{slot:#x}(r2)")}
@@ -148,18 +145,18 @@ class ProductionChecks(InventoryChecks):
 
     def test_partial_and_changed_pages(self):
         audit = routes.ADAPTERS[self.adapter]
-        lo, hi = audit.MODULE
+        bounds = adapter_contract.ranges(audit)
         manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
         enabled = compiler.production_hook_options(manifest)
         bounded = compiler.production_hook_options(manifest, complete=False)
         self.assertFalse(bounded[f"{self.adapter}_hooks"])
         userops = json.loads((EXPORT / "program.json").read_text())["userops"]
         with closing(sqlite3.connect((EXPORT / "instructions.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
-            records = adapter_contract.routine_records(db, lo, hi)
+            records = [r for lo, hi in bounds for r in adapter_contract.routine_records(db, lo, hi)]
             if audit.FRAGMENTS:
                 with patch.object(self.audit, "FRAGMENTS", {}), self.assertRaisesRegex(ValueError, "page contracts"):
                     self.verify(db)
-        for page in range(lo >> 12, ((hi - 1) >> 12) + 1):
+        for page in sorted({pc >> 12 for pc in self.addresses}):
             part = [r for r in records if r["address"] >> 12 == page]
             selected = {r["address"] for r in part}
             hooks = routes.adapter_hooks(page, part, selected, enabled)
