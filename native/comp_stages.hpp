@@ -35,6 +35,9 @@ std::int32_t all_clubs(Cpu&, std::uint32_t competition, std::uint32_t out);     
 std::uint32_t club_still_in(Cpu&, std::uint32_t competition, std::uint32_t club);                   // 0x10452ed0
 // `!0x10464880(halfword at +0x30 of the record)`; `record` is r4 (the object in r3 is unused).
 std::uint32_t lacks_property(Cpu&, std::uint32_t record);                                            // 0x10451f50
+// Called after the virtual dispatch selects the C++ owner. A live receiver
+// can request another iteration of the same club or fixture update.
+bool continue_update(Cpu&, std::uint32_t entry);
 // Three bytes of a club's stats row (+0x76, +0x77, +0x78 of 0x10459b50's row) when the competition is its own
 // (owner -1); otherwise the same call on the competition object of the record's id (virtual +0x70). r4, r5 pass
 // through untouched to the callee.

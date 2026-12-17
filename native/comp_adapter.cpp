@@ -56,7 +56,10 @@ bool run(State& s, const Routine& routine) {
         routine_checker->check(s, routine.entry, run_original, run_rewrite, routine.results);
     }
     Cpu c(s);
-    routine.hook(c);
+    // The dispatcher has resolved a real virtual call and run its checker.
+    // Re-enter a pending competition update on the guest stack.
+    if ((routine.entry != 0x10451f80 && routine.entry != 0x104530f0) || !comp::continue_update(c, routine.entry))
+        routine.hook(c);
     c.finish();
     return true;
 }

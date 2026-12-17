@@ -3214,6 +3214,11 @@ file's run of function descriptors, the class vtable 0x108cf608 and the contigui
 - 0x10453190 keeps its 0x70 frame and the original r29-r31 at its call at 0x10453280: the BlockMoveData bridge later
   reads 417 bytes that `delete[]` leaves under that call (`same-save-continue` reaches it; the case checker cannot
   see this reader, only the paired replay).
+- 0x10451f80 and 0x104530f0 can delegate through their own virtual slots. Each real dispatch keeps its guest frame
+  and live receiver. Repeated forwarding no longer grows the host stack. A cycle still reaches the original guest
+  memory fault. The fixture's two nibble writes each read the last byte left by the previous operation.
+- 0x10450710 increments a word and compares its low signed byte with the club count. A malformed count above
+  127 can run indefinitely if there is no match. The counter wraps without signed host overflow.
 - 0x10452ed0 is called from MATCH_ENG, MATCH_MAN and MATCH_PL, so it keeps the original frame until the match replays
   have a stack audit.
 - 0x10452ed0 and 0x10451f80 call 0x10459b50, which reads r7-r10 that neither wrote: they are leftovers of the earlier

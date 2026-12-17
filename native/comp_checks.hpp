@@ -25,7 +25,6 @@ struct Case {
     std::vector<std::pair<unsigned, std::uint32_t>> registers;  // r3...
     std::vector<Write> memory;                                  // applied to both sides, undone afterwards
     std::optional<double> f1;
-    std::string label = {};
     // Another module's routines answered on both sides (entry, r3) when dispatched, with no
     // body run: for paths that depend on what the snapshot can't produce.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> answers = {};
@@ -42,6 +41,7 @@ struct Case {
     // file read of a record).
     struct NthAnswer { std::uint32_t entry; unsigned nth; std::uint32_t answer; };
     std::vector<NthAnswer> nth_answers = {};
+    std::string label = {};
 };
 struct Scenario {
     State& s;

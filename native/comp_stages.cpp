@@ -30,11 +30,12 @@ void club_finish(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t
         const auto stage = stage_unchecked(c, object, index);
         if (c.i16(stage + competition::code) == 0x3fc) continue;
         if (c.u8(stage + competition::kind) == competition::knockout) {
-            // The counter is a char: r22 counts on and r24 is its sign-extended byte.
+            // Only the low signed byte is tested. An oversized count can
+            // cycle indefinitely, so keep the full register unsigned.
             c.set(23, stage);
-            for (std::int32_t counter = 0;; ++counter) {
+            for (std::uint32_t counter = 0;; ++counter) {
                 const std::int32_t row = std::int8_t(counter);
-                c.set({{22, std::uint32_t(counter)}, {24, std::uint32_t(row)}});
+                c.set({{22, counter}, {24, std::uint32_t(row)}});
                 if (row >= c.i16(stage + competition::club_count)) break;
                 const auto entry = invoke(c, 0x1049ea00, 0x1045078c, {stage, std::uint32_t(row)});
                 if (c.u32(entry) == club) {
@@ -265,45 +266,6 @@ std::uint32_t lacks_property(Cpu& c, std::uint32_t record) {
     const Frame frame(c, 0x10451f50, 0x40, {});
     const auto answer = invoke(c, 0x10464880, 0x10451f64, {std::uint32_t(std::int32_t(c.i16(record + 0x30)))});
     return std::int8_t(answer) == 0 ? 1 : 0;
-}
-
-void set_club_bytes(Cpu& c, std::uint32_t object, std::uint32_t first, std::uint32_t second, std::uint32_t third) {
-    const Frame frame(c, 0x10451f80, 0x50, {.first_gpr = 29});
-    c.set({{29, first}, {30, second}, {31, third}});
-    if (c.i8(object + competition::owner) == -1) {
-        // r4 (and r7..r10) reach 0x10459b50 as the caller left them.
-        c.set(3, c.u32(object + competition::stats));
-        c.call(0x10459b50, 0x10451fe8);
-        const auto row = c.r(3);
-        c.put8(row + 0x76, first);
-        c.put8(row + 0x77, second);
-        c.put8(row + 0x78, third);
-        return;
-    }
-    const auto id = c.u32(c.u32(object + competition::record));
-    c.set(9, c.toc(toc::competitions));
-    virtual_call(c, 0x70, 0x10451fd8, {c.u32(c.u32(c.toc(toc::competitions)) + (id << 2))});
-}
-
-void pack_fixture_rules(Cpu& c, std::uint32_t object, std::uint32_t fixture) {
-    const Frame frame(c, 0x104530f0, 0x40, {});
-    if (c.i8(object + competition::owner) != -1) {
-        const auto cell = c.toc(toc::competitions), table = c.u32(cell);
-        if (table) {
-            const auto other = c.u32(table + (c.u32(c.u32(object + competition::record)) << 2));
-            if (other) {
-                c.set({{5, c.u32(object + competition::record)}, {6, table}});
-                virtual_call(c, 0x84, 0x10453144, {other});
-                return;
-            }
-        }
-    }
-    // Bench size to the high nibble, then the substitutes to the low one: two stores, as the original.
-    auto packed = c.u8(fixture + 0x4e);
-    packed = std::uint8_t((packed & 0x0f) | (std::uint32_t(std::int8_t(c.u8(object + competition::bench))) << 4 & 0xf0));
-    c.put8(fixture + 0x4e, packed);
-    packed = std::uint8_t((c.u8(fixture + 0x4e) & 0xf0) | (std::uint32_t(std::int8_t(c.u8(object + competition::substitutes))) & 0x0f));
-    c.put8(fixture + 0x4e, packed);
 }
 
 std::uint32_t stage_virtual_5c(Cpu& c, std::uint32_t object, std::uint32_t other) {
