@@ -14,11 +14,13 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "key_nation_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
 #include "tree_mutation_adapter.hpp"
 #include "utility_object_adapter.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -67,6 +69,7 @@ constexpr Route routes[] = {
     {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
     {"CM_AOT_VIRTUAL_STAFF_ORIGINAL", [](const State& s) { return virtual_staff_diagnostics(s).original; }},
     {"CM_AOT_SQUAD_MANAGER_ORIGINAL", [](const State& s) { return squad_manager_diagnostics(s).original; }},
+    {"CM_AOT_KEY_NATION_ORIGINAL", [](const State& s) { return key_nation_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},
 };
@@ -79,6 +82,18 @@ void check_counters() {
     d.original_calls[0] = 8;
     d.profile_original_calls[0] = 3;
     d.exits[0] = 2;
+    // Report the existing startup counters exactly once, alongside the
+    // 26 new entries. A fallback must never count as a successful return.
+    auto& init = engine_initialization_diagnostics(*s);
+    init.calls[6] = 4;
+    init.returns[6] = init.faults[6] = init.budget_stops[6] = init.transfers[6] = 1;
+    init.original_calls[6] = 8;
+    std::ostringstream calendars;
+    replay::route_counts("key_nation").report(*s, calendars);
+    const auto lines = calendars.str();
+    if (std::count(lines.begin(), lines.end(), '\n') != 27 ||
+        !lines.ends_with("route count: key_nation 0x101935b0 cpp=4 returned=1 original=8 profile=0 exits=3\n"))
+        throw std::runtime_error("Missing shared calendar constructor");
     const auto& counters = replay::route_counts("forward_copy");
     std::ostringstream output;
     counters.report(*s, output);

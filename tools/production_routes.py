@@ -14,6 +14,7 @@ import zipdir_audit
 import record_list_audit
 import virtual_staff_audit
 import squad_manager_audit
+import key_nation_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -34,6 +35,7 @@ ADAPTERS = {
     "record_list": record_list_audit,
     "virtual_staff": virtual_staff_audit,
     "squad_manager": squad_manager_audit,
+    "key_nation": key_nation_audit.Production,
 }
 
 
@@ -128,7 +130,14 @@ def resolve(config, replacements):
     }
     for name, audit in ADAPTERS.items():
         family = families[name]
-        if (family.get("audit") != f"{name}_audit.ENTRIES" or "takeover" in family or
+        # A source unit can include an existing, independently checked
+        # startup entry. Verify its sole owner without emitting a second hook.
+        shared = getattr(audit, "SHARED", {})
+        for pc, owner in shared.items():
+            if pc in audit.ENTRIES or legacy.get(pc) != owner:
+                raise ValueError(f"Unresolved shared owner for {name} at {pc:#x}")
+        selector = "Production.ENTRIES" if shared else "ENTRIES"
+        if (family.get("audit") != f"{name}_audit.{selector}" or "takeover" in family or
                 family.get("implementation") != name or family.get("symbol") != f"try_modern_{name}" or
                 family.get("sources") != [f"{name}_adapter.cpp"] or
                 family.get("reference") != f"make_{name}_reference.py" or

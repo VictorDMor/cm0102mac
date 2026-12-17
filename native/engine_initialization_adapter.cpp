@@ -1,4 +1,5 @@
 #include "engine_initialization_adapter.hpp"
+#include "key_nation_adapter.hpp"
 #include "guest_context_transfer.hpp"
 #include "hall_of_fame_adapter.hpp"
 #include "match_turbo.hpp"
@@ -32,6 +33,7 @@ bool try_modern_engine_initialization(State& s, std::uint32_t entry) {
     if (engine_initialization_diagnostics(s).original_body == entry) return false;
     const bool hall_of_fame = entry == hall_of_fame_static_table_entry;
     bool original = engine_initialization_diagnostics(s).original || engine_initialization_diagnostics(s).entry_original[index] ||
+                    (entry == key_nation::startup && key_nation_diagnostics(static_cast<const State&>(s)).original) ||
                     (hall_of_fame && !hall_of_fame_wants_modern(entry));
     if (original) ++engine_initialization_diagnostics(s).original_calls[index];
     else if (match_pc_profile_enabled()) { original = true; ++engine_initialization_diagnostics(s).profile_original_calls[index]; }

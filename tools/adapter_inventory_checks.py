@@ -135,7 +135,7 @@ class ProductionChecks(InventoryChecks):
     """Verify native slots, sparse experimental pages and pinned production fragments."""
 
     def test_native_binding_slots(self):
-        audit = self.audit
+        audit = routes.ADAPTERS[self.adapter]
         family = routes.declarations()["family"][self.adapter]
         bindings = family["bindings"]
         body = (routes.NATIVE / bindings).read_text()
@@ -147,7 +147,7 @@ class ProductionChecks(InventoryChecks):
                     routes.verify_bindings(self.adapter, bindings, audit.ENTRIES)
 
     def test_partial_and_changed_pages(self):
-        audit = self.audit
+        audit = routes.ADAPTERS[self.adapter]
         lo, hi = audit.MODULE
         manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
         enabled = compiler.production_hook_options(manifest)
@@ -157,7 +157,7 @@ class ProductionChecks(InventoryChecks):
         with closing(sqlite3.connect((EXPORT / "instructions.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
             records = adapter_contract.routine_records(db, lo, hi)
             if audit.FRAGMENTS:
-                with patch.object(audit, "FRAGMENTS", {}), self.assertRaisesRegex(ValueError, "page contracts"):
+                with patch.object(self.audit, "FRAGMENTS", {}), self.assertRaisesRegex(ValueError, "page contracts"):
                     self.verify(db)
         for page in range(lo >> 12, ((hi - 1) >> 12) + 1):
             part = [r for r in records if r["address"] >> 12 == page]

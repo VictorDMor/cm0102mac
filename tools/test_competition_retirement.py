@@ -1,4 +1,5 @@
 """Pin the deliberate historical policy outside original-equivalence owners."""
+from contextlib import closing
 import inspect
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ EXPORT = ROOT / ".local/current/export"
 class CompetitionRetirementTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with sqlite3.connect((EXPORT / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect((EXPORT / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
             cls.pages = {page: [json.loads(row[0]) for row in db.execute(
                 "SELECT body FROM instructions WHERE address>=? AND address<? ORDER BY address",
                 (page << 12, (page + 1) << 12))]
@@ -48,7 +49,10 @@ class CompetitionRetirementTests(unittest.TestCase):
 
     def test_creation_scope_wraps_new_world_initializer_and_leaves_save_loader_alone(self):
         expression = "inter_amer_cup_initialize_new_career(s)"
-        self.assertIn(expression, self.generate(self.pages[0x10345]))
+        world = self.generate(self.pages[0x10345])
+        self.assertIn('#include "direct_owner_call.hpp"', world)
+        self.assertIn(expression + ";\nif (!continues_after_owner(s, 0x10345bb4)) return true;\n"
+                      "goto i_10345bb4;", world)
         self.assertNotIn(expression, self.generate(self.pages[0x10345], retirement=False))
         self.assertNotIn(expression, self.generate(self.pages[0x1034a]))
 
@@ -79,13 +83,15 @@ class CompetitionRetirementTests(unittest.TestCase):
                               (0x1049d, 0x1049dfa8), (0x1049d, 0x1049dfa4)):
             records = [dict(record, assembly="nop") if record["address"] == address else record
                        for record in self.pages[page]]
-            with self.subTest(address=hex(address)), self.assertRaisesRegex(ValueError, "no longer matches"):
+            # The Premier League load hook validates this same instruction first.
+            expected = "Fixture successful-read boundary changed" if address == 0x1048aa94 else "no longer matches"
+            with self.subTest(address=hex(address)), self.assertRaisesRegex(ValueError, expected):
                 self.generate(records)
 
 
     def test_host_skip_resumes_at_original_next_item(self):
         self.assertIn("s.pc = 0x1049e1cc; return true;", self.generate(self.pages[0x1049d]))
-        with sqlite3.connect((EXPORT / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect((EXPORT / "instructions.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
             for address, assembly in ((0x1049e1cc, "or r3,r25,r25"),
                                       (0x1049e1d0, "bl 0x10738e00"),
                                       (0x1049e1d8, "bne 0x1049dfa8")):

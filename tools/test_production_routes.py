@@ -26,7 +26,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(Counter(manifest["entries"].values()), {
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
-            "virtual_staff": 15, "squad_manager": 16,
+            "virtual_staff": 15, "squad_manager": 16, "key_nation": 26,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
@@ -35,6 +35,15 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
         self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
                           for row in manifest["vtable"]], list(SLOTS))
+
+    def test_key_nation_keeps_the_owned_engine_constructor(self):
+        startup = 0x101935b0
+        owners = [(pc, owner) for pc, owner in compiler.OWNER_REPLACEMENTS if pc != startup]
+        for overrides in ([], [(startup, "match_eng_adapter")]):
+            with self.assertRaisesRegex(ValueError, "Unresolved shared owner.*0x101935b0"):
+                routes.resolve(routes.declarations(), owners + overrides)
+        with self.assertRaisesRegex(ValueError, "Duplicate registered owner"):
+            routes.resolve(routes.declarations(), [*compiler.OWNER_REPLACEMENTS, (startup, "key_nation_adapter")])
 
     def test_conflicting_or_missing_owners(self):
         owners = compiler.OWNER_REPLACEMENTS

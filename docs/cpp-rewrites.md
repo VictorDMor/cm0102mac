@@ -2154,7 +2154,7 @@ comparator through the game's qsort. Equal keys have no guaranteed stable identi
 
 `MANAGER_MANAGER.CPP` is 105 routines / 49,690 instructions in 0x10193630-0x101c42f0 (`tools/manager_manager_audit.py`;
 the test re-derives every body). KEY_NATION.CPP closes before it with its static initializer 0x101935b0 and the
-destructor 0x101935f0, which sits in KEY_NATION.CPP's transition-vector group (each unit's group runs in descending
+row constructor 0x101935f0, which sits in KEY_NATION.CPP's transition-vector group (each unit's group runs in descending
 address order); MANAGER_SCREENS.CPP opens at 0x101c42f0, whose unit slots adjoin its pool -0x5310. The module's slots are
 -0x5360..-0x5420, its source pool -0x5368. Nine jump-table cases of 0x101b3c90 and 0x101b83f0 are also discovery roots;
 the audit folds them into those routines.

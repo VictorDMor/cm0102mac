@@ -247,6 +247,11 @@ class CountedRouteTests(unittest.TestCase):
         bad = self.output(instructions=78).replace("route count:", "ignored:")
         self.assertEqual(self.compare(cpp=bad)[0], "DIFFERS")
 
+    def test_calendar_report_includes_the_shared_startup(self):
+        import key_nation_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_KEY_NATION_ORIGINAL"),
+                         ("key_nation", set(key_nation_audit.ENTRIES)))
+
     def test_unregistered_counter_is_rejected(self):
         with self.assertRaisesRegex(SystemExit, "No entry counters"):
             replay_sweep.counted_adapter("CM_AOT_RNG_ORIGINAL")

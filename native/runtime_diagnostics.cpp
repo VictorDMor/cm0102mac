@@ -73,6 +73,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "key_nation_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -166,6 +167,7 @@ struct RuntimeDiagnostics {
     RecordListDiagnostics record_list;
     VirtualStaffDiagnostics virtual_staff;
     SquadManagerDiagnostics squad_manager;
+    KeyNationDiagnostics key_nation;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -950,6 +952,14 @@ SquadManagerDiagnostics& squad_manager_diagnostics(State& state) {
 const SquadManagerDiagnostics& squad_manager_diagnostics(const State& state) {
     static const SquadManagerDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->squad_manager : empty;
+}
+KeyNationDiagnostics& key_nation_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->key_nation;
+}
+const KeyNationDiagnostics& key_nation_diagnostics(const State& state) {
+    static const KeyNationDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->key_nation : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

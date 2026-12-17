@@ -113,7 +113,7 @@ class ManagerManagerAuditTests(unittest.TestCase):
         self.assertIn(hi, self.starts)
         self.assertTrue({-0x5304, -0x5308, -0x530c} <= self.slots(hi, hi + 0x170))
         # Before: KEY_NATION.CPP's static initializer fills the table its routine 0x10193550 walks,
-        # and the destructor 0x101935f0 sits in KEY_NATION.CPP's vector group.
+        # and the row constructor 0x101935f0 sits in KEY_NATION.CPP's vector group.
         last_end = max(gi.body(self.export, 0x101935f0, self.starts, self.tables)[0]) + 4
         self.assertTrue(last_end <= lo < last_end + 16)  # then alignment padding
         self.assertFalse([e for e in self.starts if last_end <= e < lo])

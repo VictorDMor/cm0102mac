@@ -1664,6 +1664,22 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_KEY_NATION_REFERENCE "${CMAKE_BINARY_DIR}/key_nation_reference.cpp")
+    cm_adapter_reference(key_nation "${CM_KEY_NATION_REFERENCE}")
+    add_executable(cm-key-nation-checks ../Tests/key_nation/component.cpp
+        ../Tests/key_nation/lookups.cpp ../Tests/key_nation/dates.cpp ../Tests/key_nation/indices.cpp
+        ../Tests/key_nation/defaults.cpp ../Tests/key_nation/seasons.cpp ../Tests/key_nation/lifetime.cpp
+        ../Tests/key_nation/initials.cpp ../Tests/key_nation/order.cpp ../Tests/key_nation/options.cpp
+        ../Tests/key_nation/bootstrap.cpp ../Tests/key_nation/setup.cpp "${CM_KEY_NATION_REFERENCE}")
+    cm_adapter_checker(cm-key-nation-checks)
+    add_test(NAME key_nation_equivalence COMMAND cm-key-nation-checks)
+    set_tests_properties(key_nation_equivalence PROPERTIES TIMEOUT 120)
+    add_executable(cm-key-nation-route-checks ../Tests/key_nation/routes.cpp)
+    cm_adapter_routes(key_nation cm-key-nation-route-checks)
+    add_executable(cm-key-nation-world-checks ../Tests/key_nation/world.cpp)
+    cm_adapter_world(key_nation cm-key-nation-world-checks)
+    add_custom_target(cm-key-nation-verification DEPENDS cm-key-nation-checks
+        cm-key-nation-route-checks cm-key-nation-rule-checks cm-key-nation-world-checks)
     set(CM_SQUAD_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/squad_manager_reference.cpp")
     cm_adapter_reference(squad_manager "${CM_SQUAD_MANAGER_REFERENCE}")
     add_executable(cm-squad-manager-checks ../Tests/squad_manager/component.cpp
@@ -1845,6 +1861,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
+    add_test(NAME key_nation_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_key_nation_inventory.py")
     add_test(NAME squad_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_squad_manager_inventory.py")
     add_test(NAME record_list_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_list_inventory.py")
     add_test(NAME zipdir_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_zipdir_inventory.py")
@@ -1852,7 +1869,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -3774,6 +3791,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/key_nation)
+target_link_libraries(cm_aot PRIVATE cm_key_nation_rules)
 add_subdirectory(engine/squad_manager)
 target_link_libraries(cm_aot PRIVATE cm_squad_manager_rules)
 

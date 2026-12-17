@@ -4,7 +4,7 @@ competition result tables, staff decisions).
 Bounds (closed 2026-11-07, tools/test_manager_manager_audit.py re-derives them):
 - Start 0x10193630. KEY_NATION.CPP ends before it: its static initializer
   0x101935b0 (reached from the start-up table) fills the 34 x 0x4c table at
-  TOC -0x7b44 that KEY_NATION.CPP's 0x10193550 walks, and the destructor
+  TOC -0x7b44 that KEY_NATION.CPP's 0x10193550 walks, and the row constructor
   0x101935f0 (a function pointer only) sits in KEY_NATION.CPP's vector group:
   the data segment groups each unit's transition vectors in unit order, each
   group by descending address, and 0x108b8b5c holds 0x101935f0 next to

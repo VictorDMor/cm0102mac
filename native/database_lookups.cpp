@@ -2,6 +2,7 @@
 // club lists (database_lookups.hpp). Every routine leaves the registers and cr0 of
 // the original, in the order of its loads and compares.
 #include "database_lookups.hpp"
+#include "compat/key_nation/club_query.hpp"
 #include "database_lookups_detail.hpp"
 #include "database_detail.hpp"
 #include "database.hpp"
@@ -187,9 +188,7 @@ std::uint32_t forward_if_set(Cpu& c, std::uint32_t record) {
     compare_logical(c, record);
     guest::Frame frame(c, entry, 0x40, {});
     if (record == 0) return answer(c, false);
-    c.set({{4, 0}, {5, 0}});
-    c.call_in_place(0x101929b0, entry + 0x20);
-    return c.r(3);
+    return key_nation::active_window(c, {c.r(3)}, entry + 0x20);
 }
 
 namespace {

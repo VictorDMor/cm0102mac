@@ -307,6 +307,7 @@ from zipdir_audit import require_zipdir_index
 from record_list_audit import require_record_list_index
 from virtual_staff_audit import require_virtual_staff_index
 from squad_manager_audit import require_squad_manager_index
+from key_nation_audit import require_key_nation_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -919,7 +920,7 @@ GUARDED_LIBRARIES = frozenset({"allocator", "floating_input", "formatted_output"
 
 # Some checks intercept a symbolic target or a table of entries, invisible
 # to the literal PC scan. Let the dispatcher ask them before the owner.
-PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff", "squad_manager"})
+PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff", "squad_manager", "key_nation"})
 
 
 def in_place_call(entry, family):
@@ -969,6 +970,7 @@ def owner_entries_in_place(watched=frozenset()):
 # stopping at the PC never saw these calls. Production pages keep the
 # dispatcher for them. Host code must not watch them (generation fails).
 CPP_IN_PLACE_WATCHED = frozenset({
+    0x10191cd0,  # database season and Inter-American Cup checks stop before the competition constructors
     0x10738d10,  # DISPUTE checks the boundary before a null-list append
     0x10082f20, 0x10082f90,  # CONTRACT_MANAGER's primary and club contract queries
     0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0,  # ZIPDIR file checks
@@ -1594,7 +1596,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True):
+                  squad_manager_hooks=True, key_nation_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -2970,6 +2972,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             if item["assembly"] != "bl 0x10191cd0" or plain_direct_call(item) != 0x10191cd0:
                 raise ValueError("New-career initialization call no longer matches the audited release")
             code.extend(["inter_amer_cup_initialize_new_career(s);",
+                         "if (!continues_after_owner(s, 0x10345bb4)) return true;",
                          transfer(a + 4, transfer_page, selected)])
             isolated.add(a)
             continue
@@ -3314,7 +3317,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, f'#include "{family}_adapter.hpp"')
     for family in sorted(cpp_leaves):
         code.insert(1, f'#include "{family}_leaves.hpp"')
-    if called_families:
+    if called_families or (competition_retirement_hooks and 0x10345bb0 in page_addresses):
         code.insert(1, '#include "direct_owner_call.hpp"')
     if PROBED_OWNER_FAMILIES.intersection(called_families):
         code.insert(1, '#include "routine_check.hpp"')
@@ -3649,7 +3652,7 @@ INDEX_AUDITS = (
     require_zipdir_index,
     require_record_list_index,
     require_virtual_staff_index,
-    require_squad_manager_index,
+    require_squad_manager_index, require_key_nation_index,
 )
 
 

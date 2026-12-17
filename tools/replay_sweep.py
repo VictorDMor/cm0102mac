@@ -179,7 +179,7 @@ def counted_adapter(variable):
 
     for name, audit in ADAPTERS.items():
         if variable == f"CM_AOT_{name.upper()}_ORIGINAL":
-            return name, set(audit.ENTRIES)
+            return name, set(audit.ENTRIES).union(getattr(audit, "SHARED", ()))
     raise SystemExit(f"No entry counters for {variable}")
 
 

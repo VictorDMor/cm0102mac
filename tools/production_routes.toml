@@ -116,3 +116,14 @@ fallback = "none"
 reference = "make_squad_manager_reference.py"
 checker = "cm-squad-manager-checks"
 sources = ["squad_manager_adapter.cpp"]
+
+[family.key_nation]
+audit = "key_nation_audit.Production.ENTRIES"
+bindings = "compat/key_nation/entries.inc"
+production = "cpp"
+implementation = "key_nation"
+symbol = "try_modern_key_nation"
+fallback = "none"
+reference = "make_key_nation_reference.py"
+checker = "cm-key-nation-checks"
+sources = ["key_nation_adapter.cpp"]

@@ -175,9 +175,13 @@ void check_extra_division_availability(State& s) {
     const auto rng=random_state(s);
     require(invoke(s,0x10192d60,{nation,0,0})==1,"English Conference toggle unavailable");
     require(invoke(s,0x10192d60,{0,0,0})==0,"Null-nation availability changed");
-    // Scotland retains its original optional lower divisions in every season.
-    const auto scotland=c.u32(c.toc(-0x7b98))+c.u32(c.toc(-0x7af4))*0x128;
-    require(invoke(s,0x10192d60,{scotland,0,0})==1,"Other country's extra divisions changed");
+    // Germany offers optional lower divisions. Scotland's row has no such choice.
+    const auto calendars=c.toc(-0x7b44);
+    const auto germany=c.u32(calendars+17*0x4c), scotland=c.u32(calendars+28*0x4c);
+    require(germany && germany==c.u32(c.toc(-0x7b98))+c.u32(c.toc(-0x7af4))*0x128 &&
+            invoke(s,0x10192d60,{germany,0,0})==1,"German extra divisions changed");
+    require(scotland && scotland==c.u32(c.toc(-0x7b98))+c.u32(c.toc(-0x7a1c))*0x128 &&
+            invoke(s,0x10192d60,{scotland,0,0})==0,"Unexpected Scottish extra division");
     // The new-game defaults: England selected (playable or background) gains its Conference; unselected stays so.
     for(const auto [before,on,off]:{std::array<unsigned,3>{2,6,2},{1,5,1},{0,0,0},{6,6,6}}) {
         c.put8(nation+0x120,before); new_game_english_conference(s);
@@ -589,15 +593,14 @@ void survey_constructors(State& s) {
         run_until(s,0x10344200);
         std::cout<<"reached 0x10344200 after "<<s.executed<<" instructions\n";
         s.wr<4>(14*4,2); s.wr<4>(13*4,0x2c);
-        // The generated page reaches 0x10345bb4 through the native 0x10191cd0 wrapper, so this stop is never seen and
-        // the page runs on into its next stage; that later stage fails (fixture) after all constructors have spoken.
+        // The new-career policy wrapper must return to this dispatcher before the next construction stage.
         run_until(s,0x10345bb4);
         outcome="0x10191cd0 returned "+std::to_string(s.r<4>(12));
     }
     catch(const std::exception& e) {
         guest::Cpu c2(s); std::string chain; auto sp=c2.sp();
         for(unsigned depth=0;depth<12 && sp;++depth) { const auto back=c2.u32(sp); if(!back) break; chain+=" "+hex_address(c2.u32(back+8)); sp=back; }
-        outcome="run ended (after the dispatcher; later stage) at "+hex_address(s.pc)+", return addresses up the stack:"+chain+": "+e.what(); }
+        outcome="run ended at "+hex_address(s.pc)+", return addresses up the stack:"+chain+": "+e.what(); }
     survey_messages=nullptr; constructor_targets.clear();
     std::cout<<outcome<<", "<<messages.size()<<" dialogs\n";
     for(const auto& message:messages)std::cout<<"  dialog "<<message<<"\n";

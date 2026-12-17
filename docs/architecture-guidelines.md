@@ -13,8 +13,9 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 **Production routes** — The [route registry](../tools/production_routes.toml)
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
-forward byte copy, 14 archive starts, seven record-list starts and 15
-virtual staff starts.
+forward byte copy, 14 archive starts, seven record-list starts, 15
+virtual staff starts, 16 squad manager starts and 26 key nation starts.
+The 27th key nation entry retains its engine initialization owner.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
@@ -27,11 +28,11 @@ using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 3,968 / 7,742 (51.3%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,774 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,166 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 71 / 105 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 98 / 390 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 3,994 / 7,742 (51.6%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,748 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,147 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 69 / 106 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 99 / 390 | Delivery status under the workbook's own module definitions |
 
 The graph reports six generated routines below `MATCH_ENG`, none below `MATCH_PL`,
 32 below `MANAGER_MANAGER` and 73 below `DISCIPLINE`. These sets can overlap.
@@ -219,6 +220,7 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | Record lists | Seven operations and 739 direct calls. Portable removal and assignment rules live in `engine/records`. | `record_list` owns the cursor, append, removal and assignment. Select `CM_AOT_RECORD_LIST_ORIGINAL=1` for these seven and `CM_AOT_UTILITY_OBJECT_ORIGINAL=1` for the node and list lifetimes. |
 | `VIRTUAL_STAFF.CPP` | 15 entries and 46 direct calls, including 28 within the family. The standalone rules in `engine/virtual_staff` cover reservations, eligibility, squad quotas and player generation. | `virtual_staff` owns all 15. The match-day and simulated-statistics callers use `MatchSquads`. Select the original family with `CM_AOT_VIRTUAL_STAFF_ORIGINAL=1`. |
 | `SQUAD_MANAGER.CPP` | 16 entries, 136 direct caller sites and two league calls through descriptors. `engine/squad_manager` separates number assignment, registration and notice rules from club and contract storage. | `squad_manager` owns all 16. Temporary player creation calls the numbering query directly. `CM_AOT_SQUAD_MANAGER_ORIGINAL=1` selects the original family independently of ZIPDIR. |
+| `KEY_NATION.CPP` | 27 entries and 203 direct caller sites. The [standalone rules](../native/engine/key_nation) cover calendar setup, date windows, season labels and nation ordering. | `key_nation` owns 26. The shared table initializer remains in `engine_initialization`. `CM_AOT_KEY_NATION_ORIGINAL=1` covers all 27 without changing other startup routines. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
 For [family dispatch](../native/compat/runtime/family_dispatch.hpp) the
@@ -230,9 +232,17 @@ before its first step. Leave markers for other addresses intact. The
 dispatchers, every direct call and the following activation, including
 the profiling path.
 
-The graph reports eleven generated dependencies below `ZIPDIR`,
-one each below `VIRTUAL_STAFF` and `TRAINING_MANAGER`, three
-below `TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
+The [club date query](../native/compat/key_nation/club_query.hpp) accepts
+a club address and issues both null date outputs explicitly. A lookup can
+borrow the calendar table for one search when all 34 keys are readable,
+no observer needs the reads and the budget permits a complete scan.
+The [boundary tests](../Tests/key_nation/lookups.cpp) exercise every
+possible interruption and incomplete mappings for all four users.
+
+The graph reports eleven generated dependencies below `ZIPDIR`, one
+below `TRAINING_MANAGER`, three each below `SQUAD_MANAGER` and
+`TRAINING_SCHEDULE`, and none below `TRAINING_EDIT_SESSION`,
+`VIRTUAL_STAFF` or `KEY_NATION`. Keep inferred
 module membership separate from audited totals. For families outside
 the registry `production` remains `unknown`.
 

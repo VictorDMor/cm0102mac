@@ -7,6 +7,8 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "key_nation_adapter.hpp"
+#include "engine_initialization_adapter.hpp"
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -32,7 +34,22 @@ void write_counts(const State& state, std::string_view family, std::ostream& out
             << " profile=" << d.profile_original_calls[i] << " exits=" << d.exits[i] << '\n';
 }
 
+// KEY_NATION also contains an array constructor routed by engine startup.
+// Include it in comparison runs without registering a second C++ owner.
+inline void write_calendar_counts(const State& s, std::string_view family, std::ostream& out) {
+    constexpr unsigned index = 6;
+    static_assert(engine_initialization::entries[index] == key_nation::startup);
+    const auto& d = engine_initialization_diagnostics(s);
+    if (d.original_body == key_nation::startup) throw std::runtime_error("Unfinished calendar startup");
+    write_counts<key_nation::entries, key_nation_diagnostics>(s, family, out);
+    out << "route count: " << family << ' ' << hex_address(key_nation::startup) << " cpp=" << d.calls[index]
+        << " returned=" << d.returns[index] << " original=" << d.original_calls[index]
+        << " profile=" << d.profile_original_calls[index]
+        << " exits=" << d.faults[index] + d.budget_stops[index] + d.transfers[index] << '\n';
+}
+
 inline constexpr RouteCounts counters[] = {
+    {"key_nation", write_calendar_counts},
     {"training_manager", write_counts<training_manager::entries, training_manager_diagnostics>},
     {"training_schedule", write_counts<training_schedule::entries, training_schedule_diagnostics>},
     {"training_edit_session", write_counts<training_edit_session::entries, training_edit_session_diagnostics>},

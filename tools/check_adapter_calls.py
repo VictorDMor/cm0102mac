@@ -15,6 +15,8 @@ def calls(db, audit):
         WHERE body LIKE '%UNCONDITIONAL_CALL%' AND json_extract(body, '$.flow')='UNCONDITIONAL_CALL'
         AND target >= ? AND target < ? ORDER BY address""", (lo, hi))
     for site, target in sites:
+        if target in getattr(audit, "SHARED", {}):
+            continue
         if target not in audit.ENTRIES:
             raise ValueError(f"Call from {site:#x} to interior {target:#x}")
         yield site, target
