@@ -7,19 +7,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Record lists (2026-12-16)
+## Observed object calls (2026-12-16)
 
-- [x] Map the list and node entries, their callers, aliases, search index and stack readers.
-- [x] Reconstruct traversal, mutation, copying and ownership with typed records.
-- [x] Compare the guest ABI, effects, errors, interruptions and controls against the original.
-- [x] Restore the constructor routes and exact utility and tree fault locations.
-- [x] Exercise relocated frames, observed child calls and fields wrapping through zero.
-- [x] Verify 739 caller sites, 68 focused tests and replay contracts on ref-week and save-load.
-- [x] Prove both routes when original and C++ charge the same instruction count.
-- [x] Restore fixture-copy assertion continuations and compare serialized fixtures and history writes.
-- [x] Complete 708 controlled calendar queries and updates, including partial copy failures.
-- [x] Compare all 1,290,043 list calls in the two captures and measure paired costs.
-- [x] Review and install the verified block for delivery.
+- [x] Measure repeated observed list calls on captured inputs.
+- [x] Run the selected C++ owner with the original return scope and handler.
+- [x] Verify decline, both transfer destinations, live frames and forced paths.
+- [x] Exercise filtered Carbon declines with and without a memory observer.
+- [x] Verify 41 focused tests, 564 state comparisons and both captures, review and install.
 
 ## Equivalence reliability (2026-12-11)
 

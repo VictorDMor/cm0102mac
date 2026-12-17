@@ -13,6 +13,12 @@ struct Buffer {
     Word capacity() const { return address + 8; }
 };
 
+// The Carbon hook reports filtered entries even when it declines.
+// Only its page can try this once for every selection and probe.
+inline void dialog_service(Lifetime& call, Word target) {
+    call.invoke<try_modern_graph_carbon>(target, false);
+}
+
 // Split the source name into the two frame buffers and format the
 // allocation error. If the dialog returns, clear the running byte first.
 inline void allocation_error(Lifetime& call) {
@@ -23,7 +29,7 @@ inline void allocation_error(Lifetime& call) {
     call.tick().set(4, 0);
     call.tick().set(5, 0);
     call.invoke<try_modern_assertion>(0x10739890);
-    call.invoke<try_modern_graph_carbon>(0x10768810);
+    dialog_service(call, 0x10768810);
 
     call.tick().set(5, c.r(3));
     call.tick().set(3, c.r(30));
@@ -38,7 +44,7 @@ inline void allocation_error(Lifetime& call) {
     call.tick().set(4, c.r(30));
     call.tick().set(3, c.r(31) + 0x41);
     call.tick().set(5, 0);
-    call.invoke<try_modern_graph_carbon>(0x10769b60);
+    dialog_service(call, 0x10769b60);
 
     call.tick().set(4, c.toc(-0x7bac));
     call.tick().set(0, 0);

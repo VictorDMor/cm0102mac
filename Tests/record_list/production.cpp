@@ -1,7 +1,12 @@
 #include "session.hpp"
 #include "compat/record_list/empty.hpp"
+#include "compat/utility_object/buffer.hpp"
 #include "engine_initialization_fixtures.hpp"
 #include "tree_mutation_adapter.hpp"
+
+namespace cm::aot {
+extern void (*graph_carbon_leaver_probe)(State&, std::uint32_t);
+}
 
 namespace cm::checks::lists {
 namespace {
@@ -135,6 +140,140 @@ void wrapped_boundaries(State& s) {
     }
 }
 
+// The initial selection is consumed once. Both a decline and a local
+// transfer to the very same entry continue through normal page dispatch.
+void selected_boundaries() {
+    auto state = input(peek);
+    auto& s = *state;
+    guest::Cpu c(s);
+    chain(c, list, 1, 1, node(1));
+    static unsigned attempts = 0;
+    const auto selected = [](State& state, Word entry) {
+        require(++attempts <= 2 && entry == peek && state.dispatch_scope &&
+                    state.dispatch_scope->return_pc() == return_sentinel,
+                "Unexpected selected dispatch");
+        if (attempts == 2) throw GuestContextTransfer{&state, state.dispatch_scope};
+        return false;
+    };
+    for (unsigned n : {1u, 2u}) {
+        c.set(3, list);
+        s.pc = peek;
+        compat::run_scoped_owner(s, return_sentinel, selected);
+        require(attempts == n && c.r(3) == data(1) && s.pc == return_sentinel && !s.dispatch_scope,
+                "Selected owner did not resume on its page");
+    }
+    compat::run_scoped_owner(s, return_sentinel, selected);
+    require(attempts == 2, "Entered owner at its return address");
+
+    GuestDispatchScope outer(s, other);
+    static GuestDispatchScope* destination = nullptr;
+    Scope<GuestDispatchScope> installed(destination, &outer);
+    bool propagated = false;
+    s.pc = peek;
+    try {
+        compat::run_scoped_owner(s, return_sentinel,
+                                 [](State& state, Word) -> bool { throw GuestContextTransfer{&state, destination}; });
+    } catch (const GuestContextTransfer& transfer) {
+        propagated = outer.resumes(transfer);
+    }
+    require(propagated && s.dispatch_scope == &outer, "Consumed a transfer to the parent");
+}
+
+// Resume the generated link reload after both frees. Restarting the
+// destructor here would release both allocations twice.
+struct ResumeLink final : MemoryObserver {
+    State& state;
+    unsigned reloads = 0;
+    explicit ResumeLink(State& s) : state(s) {}
+    void mapped(Word, std::uint64_t) override {}
+    void cleared(Word, std::uint64_t) override {}
+    void written(Word, const std::uint8_t*, std::size_t) override {}
+    void read(Word at, const std::uint8_t*, unsigned) override {
+        if (state.pc != 0x10738bdc) return;
+        require(at == guest::Cpu(state).sp() + 72 && state.dispatch_scope &&
+                    state.dispatch_scope->return_pc() == 0x10738ccc,
+                "Missing destructor dispatch scope");
+        if (++reloads == 1) throw GuestContextTransfer{&state, state.dispatch_scope};
+    }
+};
+
+void resume_destruction(const State& seed) {
+    auto old = clone(seed), current = clone(seed);
+    NativeEnvironment environment(*old, *current);
+    utility_object_diagnostics(*old).original = true;
+    record_list_diagnostics(*old).original = true;
+    for (auto* s : {old.get(), current.get()}) {
+        perform(*s, empty);
+        require(perform(*s, append, list, value), "Prepare record for transfer");
+    }
+    perform(*old, clear);
+    ResumeLink callback(*current);
+    {
+        Scope<MemoryObserver> watch(current->memory.date_observer, &callback);
+        perform(*current, clear);
+    }
+    require(callback.reloads == 2 && current->allocated == seed.allocated, "Did not resume the destructor once");
+    Image(*old).compare(*current, "Resumed destructor frame");
+}
+
+// A resume belongs to the destination page. The direct call must
+// leave it intact even when assignment makes a nested append.
+void resumed_append(State& s, bool watched) {
+    perform(s, empty);
+    perform(s, empty, source);
+    require(perform(s, append, source, value), "Prepare resumed assignment");
+    auto& d = record_list_diagnostics(s);
+    constexpr auto index = owner::Index::find(append);
+    const auto before = d.calls[index], originals = d.original_calls[index];
+    d.resume = append;
+    {
+        Effects effects;
+        effects.state = &s;
+        Scope<MemoryObserver> watch(s.memory.date_observer, watched ? &effects : nullptr);
+        perform(s, assign, list, source);
+    }
+    require(!d.resume && d.calls[index] == before && d.original_calls[index] == originals &&
+                guest::Cpu(s).u16(list) == 1,
+            watched ? "Split observed append resume" : "Split direct append resume");
+    require(perform(s, append, list, value) && d.calls[index] == before + 1,
+            "Append resume leaked to the next operation");
+    perform(s, clear, source);
+    perform(s, clear);
+}
+
+// Stop at the first generated instruction. A Carbon decline must
+// report exactly one visit and retain the original call's link.
+void declined_dialogs(bool force_original, bool observed) {
+    static unsigned visits;
+    struct RestoreCarbon {
+        bool previous = graph_carbon_declining;
+        ~RestoreCarbon() { graph_carbon_declining = previous; }
+    } restore;
+    graph_carbon_declining = force_original;
+    Scope<void(State&, Word)> leaves(graph_carbon_leaver_probe, [](State& s, Word entry) {
+        require(s.pc == entry && s.dispatch_scope && s.dispatch_scope->return_pc() == guest::Cpu(s).lr(),
+                "Missing Carbon return boundary");
+        ++visits;
+    });
+    for (const auto& [site, target] : {std::pair{0x1073ae70u, 0x10768810u}, std::pair{0x1073ae9cu, 0x10769b60u}}) {
+        auto state = input(site);
+        Effects effects;
+        effects.state = state.get();
+        Scope<MemoryObserver> watch(state->memory.date_observer, observed ? &effects : nullptr);
+        visits = 0;
+        state->budget = 1;
+        utility_object::Lifetime call(*state, site, nullptr);
+        bool exhausted = false;
+        try {
+            utility_object::dialog_service(call, target);
+        } catch (const std::runtime_error& error) {
+            exhausted = std::string_view(error.what()) == "Native instruction budget exhausted";
+        }
+        require(exhausted && visits == 1 && state->pc == target && call.cpu.lr() == site + 4 && !state->dispatch_scope,
+                "Replayed a declined dialog call");
+    }
+}
+
 bool child_seen = false;
 void capture_scope(State& s, Word pc) {
     if (pc == destroy) child_seen = s.dispatch_scope && s.dispatch_scope->return_pc() == 0x10738ccc;
@@ -151,6 +290,8 @@ void boundaries(const State& seed) {
     shifted(*current);
     Image(*old).compare(*current, "Moved destructor frame");
     family_boundaries(*current);
+    resumed_append(*current, true);
+    resumed_append(*current, false);
     wrapped_boundaries(*old);
     wrapped_boundaries(*current);
     require(perform(*current, append, list, value), "Prepare nested scope");
@@ -239,13 +380,22 @@ void production(const std::filesystem::path& export_dir) {
     seed->memory.copy_in(fixture, std::vector<std::uint8_t>(0x1000, 0xa7));
     seed->memory.write<4>(other, 0x12131415);
     for (unsigned selection = 0; selection < 4; ++selection) exercise(*seed, selection);
+    selected_boundaries();
+    declined_dialogs(true, true);
+    declined_dialogs(true, false);
+    resume_destruction(*seed);
     boundaries(*seed);
 }
 } // namespace cm::checks::lists
 
 int main(int argc, char** argv) try {
     cm::semantic_io_checks::require(argc == 2, "Expected original fixture directory");
-    cm::checks::lists::production(argv[1]);
+    if (std::string_view(argv[1]) == "--filtered-dialogs") {
+        cm::checks::lists::declined_dialogs(false, true);
+        cm::checks::lists::declined_dialogs(false, false);
+    } else {
+        cm::checks::lists::production(argv[1]);
+    }
 } catch (const std::exception& error) {
     std::cerr << error.what() << '\n';
     return 1;

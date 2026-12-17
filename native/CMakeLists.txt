@@ -2555,6 +2555,9 @@ if(TARGET cm-record-list-verification)
     add_test(NAME record_list_production COMMAND "${CMAKE_COMMAND}" -E env
         "CM_AOT_ORIGINAL_APPLICATION=${CM_ORIGINAL_APPLICATION_FILE}"
         $<TARGET_FILE:cm-record-list-production-checks> "${CM_ORACLE_DIR}")
+    add_test(NAME record_list_filtered_dialogs COMMAND "${CMAKE_COMMAND}" -E env
+        "CM_GRAPH_CARBON_ONLY=0x1076ca50"
+        $<TARGET_FILE:cm-record-list-production-checks> --filtered-dialogs)
 endif()
 add_executable(cm-utility-object-production-checks utility_object_production_checks.cpp utility_object_transfer_checks.cpp)
 target_link_libraries(cm-utility-object-production-checks PRIVATE cm_aot)

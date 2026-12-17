@@ -49,7 +49,9 @@ public:
     }
     void append(Word back) {
         const auto& diagnostics = record_list_diagnostics(static_cast<const State&>(cpu.s));
-        member<try_modern_record_list>(0x10738d10, back, !diagnostics.observer);
+        constexpr Word entry = 0x10738d10;
+        // Only the page may consume a pending one-shot resume.
+        member<try_modern_record_list>(entry, back, !diagnostics.observer && diagnostics.resume != entry);
     }
 };
 } // namespace cm::aot::record_list

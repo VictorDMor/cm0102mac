@@ -16,6 +16,7 @@
 #include "season_reference.hpp"
 #include "routine_check.hpp"
 #include "owner_in_place.hpp"
+#include "compat/runtime/scoped_owner.hpp"
 #include <algorithm>
 #include <sys/ucontext.h>
 #include <csignal>
@@ -317,11 +318,10 @@ extern const std::uint32_t import_stubs_begin, import_stubs_end;
 namespace {
 // The dispatcher loop. Check tools (dispatch_probe) get a copy that asks the
 // probe before each page; testing the probe on every iteration cost the
-// day replay 2-4%. With `owner_first`, the first instruction's page is not
-// dispatched when its entry has a C++ owner that runs in place
-// (run_owner_in_place); the page would only ask that owner's hook.
+// day replay 2-4%. A known owner can run as the first action inside
+// this same scope. Only a decline needs the entry page.
 template <bool Probe> void dispatch_until(State& s, std::uint32_t return_pc, bool quick_save_boundary = false,
-                                          bool owner_first = false) {
+                                          compat::EntryOwner initial_owner = nullptr) {
     GuestDispatchScope dispatch(s, return_pc);
     struct QuickSaveBoundary {
         bool enabled;
@@ -337,11 +337,12 @@ template <bool Probe> void dispatch_until(State& s, std::uint32_t return_pc, boo
     static const bool trace = std::getenv("CM_AOT_TRACE_IMPORTS") != nullptr;
     for (;;) {
     try {
-    if (owner_first) {
-        owner_first = false;
-        // A decline (or no such owner) leaves the state untouched: the loop
-        // then dispatches the page, whose hook is asked again.
-        if (s.pc != return_pc) run_owner_in_place(s, s.pc);
+    if (initial_owner) {
+        // Consume the selection before entering. A transfer resumes at
+        // the live PC, including when it points back at this same entry.
+        const auto owner = initial_owner;
+        initial_owner = nullptr;
+        if (s.pc != return_pc) owner(s, s.pc);
     }
     while (s.pc != return_pc) {
         if (const char* name = s.pc - import_stubs_begin < import_stubs_end - import_stubs_begin ? import_name(s.pc) : nullptr) {
@@ -402,12 +403,15 @@ template <bool Probe> void dispatch_until(State& s, std::uint32_t return_pc, boo
         owner_first = false;  // the call's entry has run; s.pc is elsewhere
     }
     if (dispatch_probe) [[unlikely]] dispatch_until<true>(s, return_pc);
-    else dispatch_until<false>(s, return_pc, false, owner_first);
+    else dispatch_until<false>(s, return_pc, false, owner_first ? run_owner_in_place : nullptr);
 }
 }
 void run_until(State& s, std::uint32_t return_pc) { run_until_from(s, return_pc, false); }
 // Check tools (a probe or a routine checker) keep the page dispatch they observe.
 void run_owner_until(State& s, std::uint32_t return_pc) { run_until_from(s, return_pc, !routine_checker); }
+void compat::run_scoped_owner(State& s, std::uint32_t return_pc, EntryOwner owner) {
+    dispatch_until<false>(s, return_pc, false, owner);
+}
 void run_quick_save_until(State& s, std::uint32_t return_pc) {
     if (dispatch_probe) [[unlikely]] dispatch_until<true>(s, return_pc, true);
     else dispatch_until<false>(s, return_pc, true);
