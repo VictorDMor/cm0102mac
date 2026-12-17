@@ -134,7 +134,7 @@ struct Session {
         d.original = original;
         training_schedule_diagnostics(*state).original = original;
         training_edit_session_diagnostics(*state).original = original;
-        state->memory.map(copy, 0x7000);
+        map_world_scratch(*state, copy, 0x7000);
     }
     void save(const World& world) {
         auto& s = *state;

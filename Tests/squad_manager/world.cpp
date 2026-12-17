@@ -1,12 +1,13 @@
 #include "fixture.hpp"
 #include "support/family_trace.hpp"
+#include "support/world_scratch.hpp"
 #include "match_replay.hpp"
 #include "rng_core_adapter.hpp"
 #include "import_descriptor_adapter.hpp"
 
 namespace cm::checks::squads {
 namespace {
-constexpr Word slots = 0x60000000;
+constexpr Word slots = world_scratch;
 struct World {
     Word manager, team = 0, division = 0, player = 0, index = 0;
     explicit World(State& s) {
@@ -40,7 +41,7 @@ struct World {
         require(manager && division && team && player, "Loaded numbered competition and full team");
         // Limit only the cloned league to one genuine club. Keep its real
         // vtable, descriptor, team roster, contracts and position ratings.
-        s.memory.map(slots, 0x1000);
+        map_world_scratch(s, slots, 0x1000);
         c.put32(slots, team);
         c.put32(division + 0x30, Word(-1));
         c.put16(division + 0x3e, 1);

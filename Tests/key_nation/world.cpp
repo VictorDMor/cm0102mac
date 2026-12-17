@@ -1,12 +1,13 @@
 #include "fixture.hpp"
 #include "support/family_trace.hpp"
+#include "support/world_scratch.hpp"
 #include "match_replay.hpp"
 #include "rng_core_adapter.hpp"
 #include "import_descriptor_adapter.hpp"
 
 namespace cm::checks::nations {
 namespace {
-constexpr Word slots = 0x60000000;
+constexpr Word slots = world_scratch;
 struct Selection {
     Word team, row, nation, division;
 };
@@ -81,7 +82,7 @@ struct Run {
 };
 void exercise(State& initial) {
     const auto [team, row, nation, division] = representative(initial);
-    initial.memory.map(slots, 0x1000);
+    map_world_scratch(initial, slots, 0x1000);
     guest::Cpu c(initial);
     const auto table = c.toc(-0x7b44), england = c.u32(table + 14 * 76);
     require(england, "English calendar");

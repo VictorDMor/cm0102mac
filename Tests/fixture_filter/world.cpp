@@ -2,12 +2,13 @@
 #include "fixture_filter_adapter.hpp"
 #include "comp_util_adapter.hpp"
 #include "support/family_trace.hpp"
+#include "support/world_scratch.hpp"
 #include "match_replay.hpp"
 #include "routine_check.hpp"
 
 namespace cm::checks::fixtures {
 namespace {
-constexpr Word scratch = 0x60000000;
+constexpr Word scratch = world_scratch;
 constexpr Word match = scratch, competition = scratch + 0x100, stats = scratch + 0x200, club_a = scratch + 0x900,
                club_b = scratch + 0xa00, standing = scratch + 0xb00, news = scratch + 0xc00;
 
@@ -78,7 +79,7 @@ struct Run {
         const auto table = c.u32(c.toc(-0x7bbc)), size = c.u32(c.toc(-0x7b64));
         const auto rules = c.u32(c.toc(-0x7b54)), manager = c.u32(c.toc(-0x7b34));
         require(table && rules && manager && size > 127 && size < 10000, "Expected a loaded competition table");
-        state->memory.map(scratch, 0x1000);
+        map_world_scratch(*state, scratch, 0x1000);
         c.put32(stats + 0x5b0, competition);
         c.put8(competition + 0x44, 2);
         bool own_news = false, friendly_news = false;

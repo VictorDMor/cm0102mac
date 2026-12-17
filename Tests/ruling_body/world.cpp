@@ -1,13 +1,14 @@
 #include "fixture.hpp"
 #include "match_replay.hpp"
 #include "support/family_trace.hpp"
+#include "support/world_scratch.hpp"
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
 #include "rng_core_adapter.hpp"
 #include "import_descriptor_adapter.hpp"
 namespace cm::checks::rulebooks {
 namespace {
-constexpr Word base = 0x60000000, source = base, restored = base + 0x80, incident = base + 0x180,
+constexpr Word base = world_scratch, source = base, restored = base + 0x80, incident = base + 0x180,
                hearing = base + 0x260;
 constexpr Word match_info = base + 0x400, text_buffer = base + 0x600, file = base + 0x800, terminator = file + 4,
                handle = base + 0x1000;
@@ -69,7 +70,7 @@ struct Run {
 void exercise_world(State& initial) {
     guest::Cpu c(initial);
     c.set(2, toc);
-    initial.memory.map(base, 0xb0000);
+    map_world_scratch(initial, base, 0xb0000);
     const auto cell = [&](int offset) { return c.u32(c.toc(offset)); };
     const auto office = cell(-0x7aa4), staff_table = cell(-0x7be0);
     const auto directory_base = c.u32(office + 0x14);

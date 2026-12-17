@@ -113,7 +113,7 @@ int main(int argc, char** argv) try {
     auto input_state = std::make_unique<State>();
     load_match_snapshot(*input_state, argv[1]);
     const world::World game(*input_state);
-    input_state->memory.map(world::space, 0x3000);
+    cm::checks::map_world_scratch(*input_state, world::space, 0x3000);
     for (auto action : {world::Action::cancel, world::Action::unchanged, world::Action::commit})
         world::cycle(*input_state, game, action);
     world::check_files(*input_state, game);

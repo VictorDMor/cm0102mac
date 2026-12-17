@@ -1,5 +1,6 @@
 #include "matches.hpp"
 #include "support/family_trace.hpp"
+#include "support/world_scratch.hpp"
 #include "compat/virtual_staff/match_call.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "match_replay.hpp"
@@ -10,7 +11,7 @@
 namespace cm::checks::virtuals {
 namespace {
 using namespace matches;
-constexpr Word record = 0x60000000;
+constexpr Word record = world_scratch;
 struct World {
     Word service, first_team, second_team, staff, players, attributes, people_base;
     explicit World(State& s) {
@@ -46,7 +47,7 @@ struct World {
         require(c.u32(manager) == staff - 1, "Manager reservation");
         c.put32(c.toc(-0x7bb0) + 4, manager);
         c.put32(service + 0x18, 0);
-        s.memory.map(record, 4096);
+        map_world_scratch(s, record, 4096);
         c.put32(record, 0xfffffffe);
         c.put32(record + 0x1c, first_team);
         c.put32(record + 0x20, second_team);

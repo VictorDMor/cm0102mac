@@ -83,7 +83,7 @@ int main(int argc, char** argv) try {
     load_match_snapshot(*initial, argv[1]);
     const world::World game(*initial);
     guest::Cpu c(*initial);
-    initial->memory.map(world::space, 0x3000);
+    cm::checks::map_world_scratch(*initial, world::space, 0x3000);
     initial->memory.copy_in(world::record, initial->memory.copy_out(game.manager + 152, 152));
     for (auto [slot, entry] : {std::pair{-0x621c, constructor}, std::pair{-0x6218, filter}}) {
         const auto vector = c.toc(slot);

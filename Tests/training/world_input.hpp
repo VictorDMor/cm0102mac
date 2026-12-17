@@ -2,9 +2,10 @@
 #include "fixture.hpp"
 #include "startup.hpp"
 #include "training_manager_adapter.hpp"
+#include "support/world_scratch.hpp"
 
 namespace cm::checks::training::world {
-constexpr Word work = 0x60000000, members = work + 0x100, position = work + 0x601, reserved = work + 0x800,
+constexpr Word work = world_scratch, members = work + 0x100, position = work + 0x601, reserved = work + 0x800,
                grid = work + 0x1000;
 struct World {
     Word manager, person = 0, head, employer, record, index = 0, assignment = 0;
@@ -31,7 +32,7 @@ struct World {
             break;
         }
         require(person && c.u32(person) == index && index > 1 && index + 2 < size, "Missing outfield player");
-        s.memory.map(work, 0x2000);
+        map_world_scratch(s, work, 0x2000);
     }
 
     void prepare(State& s, Word entry, unsigned variant = 0) const {
