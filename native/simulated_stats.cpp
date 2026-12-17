@@ -1,4 +1,5 @@
 #include "simulated_stats_adapter.hpp"
+#include "compat/virtual_staff/match_call.hpp"
 #include "guest_values.hpp"
 #include "guest_range_sampler.hpp"
 #include "simulated_stats_detail.hpp"
@@ -1172,7 +1173,7 @@ void prepare_stats_match(StatsUpdate& update, std::uint32_t byte_offset, std::ui
         c.s.memory.copy_in(record, c.s.memory.copy_out(update.match(), generated_squads::record_size));
         c.set(4, record);
     }
-    c.call(0x10430090, 0x10371be8);
+    virtual_staff::MatchSquads{c.r(3), c.r(4)}.prepare(c, virtual_staff::Slot(c.r(5)), 0x10371be8, c.r(6));
 }
 
 void report_stats_match_allocation(StatsUpdate& update) {
@@ -1268,9 +1269,7 @@ void finish_stats_match(StatsUpdate& update, std::uint32_t record) {
     c.set({{3, c.r(19)}, {4, 1}});
     c.call(0x101d3e50, 0x10371d10);
     block(c, 0x10371d10, 3);
-    c.set(3, c.u32(update.match_service_slot()));
-    c.set(4, record);
-    c.call(0x10430550, 0x10371d1c);
+    virtual_staff::MatchSquads{c.u32(update.match_service_slot()), record}.release(c, 0x10371d1c);
 }
 
 void run_stats_match(StatsUpdate& update, std::uint32_t byte_offset) {

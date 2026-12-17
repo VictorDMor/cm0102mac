@@ -12,6 +12,7 @@
 #include "forward_copy_adapter.hpp"
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
+#include "virtual_staff_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
@@ -63,6 +64,7 @@ constexpr Route routes[] = {
     {"CM_AOT_FORWARD_COPY_ORIGINAL", [](const State& s) { return forward_copy_diagnostics(s).original; }},
     {"CM_AOT_ZIPDIR_ORIGINAL", [](const State& s) { return zipdir_diagnostics(s).original; }},
     {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
+    {"CM_AOT_VIRTUAL_STAFF_ORIGINAL", [](const State& s) { return virtual_staff_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},
 };

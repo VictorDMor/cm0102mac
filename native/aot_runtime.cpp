@@ -395,10 +395,10 @@ template <bool Probe> void dispatch_until(State& s, std::uint32_t return_pc, boo
     }
     }
 }
-// A call into a leaf routine (getters and other short straight-line bodies)
-// needs no dispatcher scope: it cannot call or transfer.
+// An ordinary leaf cannot transfer. A constructor that notifies an
+// observer must first obtain the scope for this particular activation.
 [[gnu::always_inline]] inline void run_until_from(State& s, std::uint32_t return_pc, bool owner_first) {
-    if (s.pc != return_pc && run_leaf(s)) {
+    if (s.pc != return_pc && compat::run_initial_leaf(s)) {
         if (s.pc == return_pc) return;
         owner_first = false;  // the call's entry has run; s.pc is elsewhere
     }

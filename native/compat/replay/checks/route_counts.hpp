@@ -5,6 +5,7 @@
 #include "forward_copy_adapter.hpp"
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
+#include "virtual_staff_adapter.hpp"
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -37,6 +38,7 @@ inline constexpr RouteCounts counters[] = {
     {"forward_copy", write_counts<forward_copy::entries, forward_copy_diagnostics>},
     {"zipdir", write_counts<zipdir::entries, zipdir_diagnostics>},
     {"record_list", write_counts<record_list::entries, record_list_diagnostics>},
+    {"virtual_staff", write_counts<virtual_staff::entries, virtual_staff_diagnostics>},
 };
 
 inline const RouteCounts& route_counts(std::string_view family) {

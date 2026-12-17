@@ -26,6 +26,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(Counter(manifest["entries"].values()), {
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
+            "virtual_staff": 15,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
@@ -127,6 +128,25 @@ class EmittedTests(unittest.TestCase):
             with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", lambda p: changed if p == direct else read(p)):
                 with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
                     routes.verify_emission(self.manifest, GENERATED)
+
+    def test_only_the_entry_page_consumes_a_resume(self):
+        read = Path.read_text
+        direct = read(GENERATED / "direct_owners.cpp")
+        for name, audit in routes.ADAPTERS.items():
+            entry = audit.ENTRIES[0]
+            page = GENERATED / f"page_{entry >> 12:x}.cpp"
+            code = read(page)
+            hook, resume = routes.adapter_hook(name, entry), routes.adapter_resume(name, entry)
+            self.assertNotIn(resume, direct)
+            self.assertEqual(code.count(hook + "\n" + resume), 1)
+            for replacement in (hook, resume + "\n" + hook, hook + "\n" + resume + "\n" + resume):
+                changed = code.replace(hook + "\n" + resume, replacement)
+                with self.subTest(name=name, replacement=replacement):
+                    with self.assertRaisesRegex(ValueError, "Missing or misplaced"):
+                        routes.verify_adapter_hooks(changed, {entry: name})
+                    with patch.object(Path, "read_text", lambda p: changed if p == page else read(p)):
+                        with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
+                            routes.verify_emission(self.manifest, GENERATED)
 
     def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
         # Intercept reads only. Never alter a generated unit on disk.

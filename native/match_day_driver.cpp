@@ -1,4 +1,5 @@
 #include "match_day_driver.hpp"
+#include "compat/virtual_staff/match_call.hpp"
 #include "guest_abi.hpp"
 #include "guest_scratch.hpp"
 #include "guest_worker_pool.hpp"
@@ -120,7 +121,7 @@ struct Driver {
     bool prepare_human_fixture(std::uint32_t fixture) {
         const auto kind = c.i8(fixture + 0x47);
         if (kind == -2 || kind > -1 || c.i8(fixture + 0x54) == 0) return false;
-        call(0x10430090, 0x101cba70, {c.u32(calendar), fixture + 4, 0xffffffff, 0});
+        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.prepare(c, virtual_staff::Slot::automatic, 0x101cba74);
         c.put32(fixture + 0x5c, call(0x10773520, 0x101cba78, {0x58}));
         auto viewers = c.u32(fixture + 0x5c);
         if (!viewers) { out_of_memory(0x101cba8c, 0xe8, 0x70, 0x24d); return false; }
@@ -221,7 +222,7 @@ struct Driver {
             call(0x1029e9e0, 0x101cbff8, {c.u32(post_match), c.u32(fixture + 0x58), c.u32(fixture + 0x60)});
             call(0x101d3e50, 0x101cc004, {c.u32(fixture + 0x58), 1});
             c.put32(fixture + 0x58, 0);
-            call(0x10430550, 0x101cc018, {c.u32(calendar), fixture + 4});
+            virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.release(c, 0x101cc01c);
             call(0x107735a0, 0x101cc020, {c.u32(fixture + 0x5c)});
             c.put32(fixture + 0x5c, 0);
         }
@@ -259,7 +260,7 @@ struct Driver {
         if ((human(c.u32(fixture + 0x20), c.u8(fixture + 0x44), 0, 0x101cc160) ||
              human(c.u32(fixture + 0x24), c.u8(fixture + 0x45), 0, 0x101cc180)) && c.i8(c.toc(-0x642c)) != 0)
             return Prepared::human;
-        call(0x10430090, 0x101cc1c8, {c.u32(calendar), fixture + 4, 0xfffffffe, 0});
+        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.prepare(c, virtual_staff::Slot::shared, 0x101cc1cc);
         const auto match = call(0x10773520, 0x101cc1d4, {0xe0bc});
         c.set(19, match);
         if (match) call(0x101d16a0, 0x101cc1e0);
@@ -386,7 +387,7 @@ struct Driver {
         log_result(fixture, notes);
         call(0x101d3e50, 0x101cc364, {c.u32(fixture + 0x58), 1});
         c.put32(fixture + 0x58, 0);
-        call(0x10430550, 0x101cc378, {c.u32(calendar), fixture + 4});
+        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.release(c, 0x101cc37c);
         if (std::int8_t(first_byte) == 0) list_result(fixture);
     }
 

@@ -25,6 +25,7 @@ class InventoryChecks:
     """A module supplies its own bounds, caller digests and exceptional root types."""
     root_types = {}
     unreachable_branches = {}
+    padding_after_returns = frozenset()
 
     @classmethod
     def setUpClass(cls):
@@ -66,8 +67,12 @@ class InventoryChecks:
         self.assertEqual((len(free), len(holes)), self.gaps)
         self.assertTrue(all(self.export.word(pc) == 0 for pc in free))
         self.assertLessEqual(self.unreachable_branches.keys(), holes)
+        self.assertLessEqual(self.padding_after_returns, holes - self.unreachable_branches.keys())
         for pc in sorted(holes):
-            if pc - 4 not in self.unreachable_branches:
+            if pc in self.padding_after_returns:
+                self.assertEqual(self.export.flow[pc - 4], "TERMINATOR")
+                self.assertEqual(self.export.assembly[pc - 4], "blr")
+            elif pc - 4 not in self.unreachable_branches:
                 self.assertEqual(self.export.flow[pc - 4], "UNCONDITIONAL_JUMP")
             if pc in self.unreachable_branches:
                 target = self.unreachable_branches[pc]

@@ -46,10 +46,12 @@ class InPlaceOwnerCalls(unittest.TestCase):
 
     def test_probes_before_direct_entry(self):
         import record_list_audit
+        import virtual_staff_audit
         import zipdir_audit
         self.check_probes("zipdir", zipdir_audit.ENTRIES,
                           {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0})
         self.check_probes("record_list", record_list_audit.ENTRIES, {0x10738d10})
+        self.check_probes("virtual_staff", virtual_staff_audit.ENTRIES, set())
 
     def check_probes(self, family, entries, watched):
         self.assertEqual(CPP_IN_PLACE_WATCHED.intersection(entries), watched)

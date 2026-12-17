@@ -71,6 +71,7 @@
 #include "forward_copy_adapter.hpp"
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
+#include "virtual_staff_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -162,6 +163,7 @@ struct RuntimeDiagnostics {
     ForwardCopyDiagnostics forward_copy;
     ZipdirDiagnostics zipdir;
     RecordListDiagnostics record_list;
+    VirtualStaffDiagnostics virtual_staff;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -930,6 +932,14 @@ RecordListDiagnostics& record_list_diagnostics(State& state) {
 const RecordListDiagnostics& record_list_diagnostics(const State& state) {
     static const RecordListDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->record_list : empty;
+}
+VirtualStaffDiagnostics& virtual_staff_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->virtual_staff;
+}
+const VirtualStaffDiagnostics& virtual_staff_diagnostics(const State& state) {
+    static const VirtualStaffDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->virtual_staff : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

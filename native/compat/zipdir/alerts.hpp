@@ -1,8 +1,6 @@
 #pragma once
 #include "call.hpp"
-#include "assertion_adapter.hpp"
-#include "formatted_output_adapter.hpp"
-#include "graph_carbon_adapter.hpp"
+#include "compat/runtime/source_alert.hpp"
 
 namespace cm::aot::zipdir {
 
@@ -24,19 +22,8 @@ inline void format(Call& call, Word back) {
 // The error path displays the source and line and returns to a caller
 // that clears the running flag. Its two short strings live on that frame.
 inline void alert(Call& call, Word pool, Word message, Alert site) {
-    auto& c = call.cpu;
-    c.set({{3, pool}, {6, c.sp() + site.name}, {7, c.sp() + site.extension}, {4, 0}, {5, 0}});
-    call.owned<try_modern_assertion>(0x10739890, site.split_return);
-    call.owned<try_modern_graph_carbon>(0x10768810, site.split_return + 4);
-    c.set({{5, c.r(3)},
-           {3, message},
-           {4, pool + 0xb},
-           {6, c.sp() + site.name},
-           {7, c.sp() + site.extension},
-           {8, site.line}});
-    format(call, site.split_return + 0x20);
-    c.set({{4, message}, {3, pool + 0x18}, {5, 0}});
-    call.owned<try_modern_graph_carbon>(0x10769b60, site.split_return + 0x30);
+    compat::source_alert(call, pool, message, {site.line, site.name, site.extension, site.split_return},
+                         {0, 0xb, 0x18});
 }
 
 inline Word failed_allocation(Call& call, Word pool, Word message, Alert site, Word result) {

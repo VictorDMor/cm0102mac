@@ -1,6 +1,7 @@
 #include "fixture.hpp"
 #include "cases.hpp"
 #include "startup.hpp"
+#include "support/required_file.hpp"
 #include "compat/training/lifecycle.hpp"
 #include "tape.hpp"
 #include "compat/training/archive.hpp"
@@ -20,6 +21,34 @@ void check_lifecycle() {
                             "load or defaults");
                 }
     auto s = startup(5, out);
+    // The schedules can resume in a different frame. Restore the
+    // original one before the manager finishes loading.
+    auto moved = compare(*s, create, {.reply = [](State& st, Word target, unsigned n) {
+        guest::Cpu c(st);
+        if (target == read_manager) {
+            require(c.r(3) == task + 0x8000 && c.r(4) == out, "Lost redirected manager");
+            c.set(1, stack - 0x350);
+            return Word{1};
+        }
+        auto value = Startup{0, 5, 1}(st, target, n);
+        if (target == make_schedules) redirect_manager(st, task + 0x8000);
+        return value;
+    }});
+    require(guest::Cpu(*moved).r(3) == task && guest::Cpu(*moved).u32(task + 0x632c) == 0xffffffff,
+            "Lost manager frame");
+    // The stream comparison precedes publication of the empty arrays.
+    compare(*s, create, {.reply = Startup{0, 5, 1}, .on_write = [](State& st, Effects& e, Word at, unsigned) {
+                             if (!e.mutated && at == task + 0x6330) {
+                                 e.mutated = true;
+                                 guest::Cpu(st).set_cr(0, 2);
+                             }
+                         }});
+    check_handled_lookup(lookup_name, popup, Startup{1, 5, 1},
+                         [&](const Reply& reply) { compare(*s, create, {.reply = reply}); });
+    compare(*s, create, {.reply = [](State& st, Word target, unsigned n) {
+        if (target == lookup_name) guest::Cpu(st).set(27, 0);
+        return Startup{0, 5, 1}(st, target, n);
+    }});
     for (unsigned i = 1; i <= 10; ++i) compare(*s, create, {.reply = Startup{1, 5, 0}, .stop_at = i});
     compare(*s, create, {.reply = Startup{0, 5, 1}, .repeat_unobserved = true});
     compare(*s, create, {.reply = Startup{0, 16, 1}, .change = [](State& st, Effects& e, Word at, unsigned) {
@@ -64,16 +93,10 @@ void check_lifecycle() {
         compare(*stale, create, {.reply = lookup, .mutation = true, .repeat_unobserved = true});
     }
     {
-        // Without a terminator the interleaved destination feeds both
-        // source cursors. Cross the budget checkpoint and fault on the
-        // first byte outside the mapped stack on both implementations.
         auto unterminated = startup(16, 0);
-        constexpr Word start = stack - 0x350 + 0x59, end = stack + 0x22000;
-        unterminated->budget = 2'000'000;
-        unterminated->memory.map(stack + 0x1000, end - (stack + 0x1000));
-        unterminated->memory.copy_in(start, std::vector<std::uint8_t>(end - start, 0x55));
-        auto result = compare(*unterminated, create, {.reply = Startup{0, 16, 0}, .fault = true});
-        require(result->r<4>(11) >= end - 1 && result->executed >= 65536, "Missing unterminated name checkpoint");
+        isolated::check_unterminated_lookup(*unterminated, [&](State& state) {
+            return compare(state, create, {.reply = Startup{0, 16, 0}, .fault = true});
+        });
     }
     report(create_manager, 106,
            {make_schedules, lookup_name, localize, popup, read_manager, allocation, coach_init, defaults_entry});
@@ -110,6 +133,7 @@ void check_lifecycle() {
                 }
             }
     auto empty = input(destroy_manager);
+    compare(*empty, destroy, {.reply = response, .on_write = mark_empty});
     empty->wr<4>(12, 0);
     compare(*empty, destroy);
     empty->wr<4>(12, 0x34506000);

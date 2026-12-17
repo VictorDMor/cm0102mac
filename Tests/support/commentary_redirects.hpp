@@ -1,30 +1,10 @@
 #pragma once
 #include "commentary_text_cases.hpp"
+#include "redirect_probe.hpp"
 
 namespace cm::checks::commentary::expansion {
 
-// Continue through the shipping pages, keeping the same external services
-// that the isolated reference used. A computed branch does not link.
-struct RedirectProbe {
-    inline static SemanticDependencyDispatch* port = nullptr;
-    RoutineChecker select{[](Word) { return false; }, 0, 0};
-
-    explicit RedirectProbe(SemanticDependencyDispatch& services) {
-        require(!dispatch_probe && !port && !routine_checker, "Nested continuation probe");
-        port = &services;
-        routine_checker = &select;
-        dispatch_probe = [](State& s) {
-            if (s.pc >= live_entry && s.pc < 0x10204710) return false;
-            port->call(s, s.pc, s.r<4>(4128));
-            return true;
-        };
-    }
-    ~RedirectProbe() {
-        dispatch_probe = nullptr;
-        routine_checker = nullptr;
-        port = nullptr;
-    }
-};
+using RedirectProbe = isolated::RedirectProbe<live_entry, 0x10204710>;
 
 inline void redirects(bool live) {
     constexpr auto slot = table + 4 * ('D' - 'C');

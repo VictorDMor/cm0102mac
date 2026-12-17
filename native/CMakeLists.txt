@@ -1654,7 +1654,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         add_test(NAME ${module}_profile COMMAND ${calls} --profile)
         set_tests_properties(${module}_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
     endfunction()
-    function(cm_training_world module target)
+    function(cm_adapter_world module target)
         cm_adapter_checker(${target})
         set(snapshot "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
         if(EXISTS "${snapshot}")
@@ -1663,6 +1663,25 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
             set_tests_properties(${module}_world_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
         endif()
     endfunction()
+
+    set(CM_VIRTUAL_STAFF_REFERENCE "${CMAKE_BINARY_DIR}/virtual_staff_reference.cpp")
+    cm_adapter_reference(virtual_staff "${CM_VIRTUAL_STAFF_REFERENCE}")
+    add_executable(cm-virtual-staff-checks ../Tests/virtual_staff/component.cpp
+        ../Tests/virtual_staff/selection.cpp ../Tests/virtual_staff/positions.cpp
+        ../Tests/virtual_staff/lifetime.cpp ../Tests/virtual_staff/reservations.cpp
+        ../Tests/virtual_staff/relocation.cpp ../Tests/virtual_staff/match_setup.cpp
+        ../Tests/virtual_staff/clubs.cpp ../Tests/virtual_staff/match_release.cpp
+        ../Tests/virtual_staff/assessment.cpp ../Tests/virtual_staff/fill.cpp
+        ../Tests/virtual_staff/generation.cpp "${CM_VIRTUAL_STAFF_REFERENCE}")
+    cm_adapter_checker(cm-virtual-staff-checks)
+    add_test(NAME virtual_staff_equivalence COMMAND cm-virtual-staff-checks)
+    set_tests_properties(virtual_staff_equivalence PROPERTIES TIMEOUT 120)
+    add_executable(cm-virtual-staff-route-checks ../Tests/virtual_staff/routes.cpp)
+    cm_adapter_routes(virtual_staff cm-virtual-staff-route-checks)
+    add_executable(cm-virtual-staff-world-checks ../Tests/virtual_staff/world.cpp)
+    cm_adapter_world(virtual_staff cm-virtual-staff-world-checks)
+    add_custom_target(cm-virtual-staff-verification DEPENDS cm-virtual-staff-checks
+        cm-virtual-staff-route-checks cm-virtual-staff-rule-checks cm-virtual-staff-world-checks)
 
     set(CM_RECORD_LIST_REFERENCE "${CMAKE_BINARY_DIR}/record_list_reference.cpp")
     cm_adapter_reference(record_list "${CM_RECORD_LIST_REFERENCE}")
@@ -1720,7 +1739,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-training-route-checks ../Tests/training/routes.cpp ../Tests/training/boundaries.cpp)
     cm_adapter_routes(training_manager cm-training-route-checks)
     add_executable(cm-training-world-checks ../Tests/training/world.cpp ../Tests/training/world_storage.cpp)
-    cm_training_world(training_manager cm-training-world-checks)
+    cm_adapter_world(training_manager cm-training-world-checks)
     add_custom_target(cm-training-manager-verification DEPENDS cm-training-manager-checks cm-training-route-checks
         cm-training-world-checks cm-training-rule-checks cm-original-route-checks cm-pooled-draw-checks cm-world-replay)
 
@@ -1737,7 +1756,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     cm_adapter_routes(training_schedule cm-training-schedule-route-checks)
     add_executable(cm-training-schedule-world-checks ../Tests/training/schedule/world.cpp
         ../Tests/training/schedule/world_storage.cpp)
-    cm_training_world(training_schedule cm-training-schedule-world-checks)
+    cm_adapter_world(training_schedule cm-training-schedule-world-checks)
     add_custom_target(cm-training-schedule-verification DEPENDS cm-training-schedule-checks
         cm-training-schedule-rule-checks cm-training-schedule-route-checks cm-training-schedule-world-checks
         cm-original-route-checks cm-world-replay)
@@ -1754,7 +1773,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     cm_adapter_routes(training_edit_session cm-training-edit-session-route-checks)
     add_executable(cm-training-edit-session-world-checks ../Tests/training/edit/world.cpp
         ../Tests/training/edit/world_storage.cpp)
-    cm_training_world(training_edit_session cm-training-edit-session-world-checks)
+    cm_adapter_world(training_edit_session cm-training-edit-session-world-checks)
     add_custom_target(cm-training-edit-session-verification DEPENDS cm-training-edit-session-checks
         cm-training-edit-session-rule-checks cm-training-edit-session-route-checks cm-training-edit-session-world-checks
         cm-original-route-checks cm-world-replay)
@@ -1808,13 +1827,14 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME match_event_component_equivalence COMMAND cm-match-event-checks
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
+    add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
     add_test(NAME record_list_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_list_inventory.py")
     add_test(NAME zipdir_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_zipdir_inventory.py")
     add_test(NAME forward_copy_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_forward_copy_inventory.py")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -2549,6 +2569,18 @@ target_link_libraries(cm-engine-initialization-production-checks PRIVATE cm_aot)
 target_compile_options(cm-engine-initialization-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 set(CM_ORIGINAL_APPLICATION_FILE "$ENV{HOME}/Library/Application Support/CM 01-02 Native/Game/CM 01-02"
     CACHE FILEPATH "Original application including its resource fork, read only by initialization fixtures")
+if(TARGET cm-virtual-staff-verification)
+    add_executable(cm-virtual-staff-production-checks ../Tests/virtual_staff/production.cpp
+        ../Tests/virtual_staff/boundaries.cpp ../Tests/virtual_staff/template_search.cpp)
+    cm_adapter_checker(cm-virtual-staff-production-checks)
+    add_dependencies(cm-virtual-staff-verification cm-virtual-staff-production-checks)
+    add_test(NAME virtual_staff_production COMMAND "${CMAKE_COMMAND}" -E env
+        "CM_AOT_ORIGINAL_APPLICATION=${CM_ORIGINAL_APPLICATION_FILE}"
+        $<TARGET_FILE:cm-virtual-staff-production-checks> "${CM_ORACLE_DIR}")
+    add_test(NAME virtual_staff_filtered_dialogs COMMAND "${CMAKE_COMMAND}" -E env
+        "CM_GRAPH_CARBON_ONLY=0x1076ca50"
+        $<TARGET_FILE:cm-virtual-staff-production-checks> "${CM_ORACLE_DIR}" --filtered-dialogs)
+endif()
 if(TARGET cm-record-list-verification)
     add_executable(cm-record-list-production-checks ../Tests/record_list/production.cpp)
     cm_adapter_checker(cm-record-list-production-checks)
@@ -3723,6 +3755,9 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_compile_definitions(cm-euro-champ-qual-checks PRIVATE CM_EURO_CHAMP_QUAL_COVERAGE=1)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
+
+add_subdirectory(engine/virtual_staff)
+target_link_libraries(cm_aot PRIVATE cm_virtual_staff_rules)
 
 add_subdirectory(engine/records)
 target_link_libraries(cm_aot PRIVATE cm_record_list_rules)

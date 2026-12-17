@@ -28,10 +28,9 @@ bool dispatch_family(State& s, std::uint32_t entry) {
     if (index == Index::missing) return false;
     auto& d = Diagnostics(s);
     s.pc = entry;
-    if (d.resume == entry) [[unlikely]] {
-        d.resume = 0;
-        return false;
-    }
+    // A direct owner and its fallback page may both ask. Leave the
+    // marker intact until that page starts the original body.
+    if (d.resume == entry) [[unlikely]] return false;
     if (routine_checker && !routine_checker->wants(entry)) [[unlikely]]
         return false;
     const bool requested = d.original || d.entry_original[index];

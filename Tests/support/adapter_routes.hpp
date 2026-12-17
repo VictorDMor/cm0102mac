@@ -31,7 +31,10 @@ void check_arrival(const std::array<Word, N>& entries, Diagnostics diagnostics, 
     const auto entry = entries.at(index);
     const auto back = caller ? caller + 4 : return_sentinel;
     const auto label = hex_address(entry) + " from " + hex_address(caller);
-    for (bool control : {false, true}) {
+    enum class Mode { normal, original, resume };
+    for (Mode mode : {Mode::normal, Mode::original, Mode::resume}) {
+        const bool control = mode == Mode::original;
+        const bool resumed = mode == Mode::resume;
         auto state = std::make_unique<State>();
         auto& s = *state;
         auto& d = diagnostics(s);
@@ -42,6 +45,7 @@ void check_arrival(const std::array<Word, N>& entries, Diagnostics diagnostics, 
         c.set({{1, stack}, {2, toc}});
         c.set_lr(return_sentinel);
         d.entry_original[index] = control;
+        if (resumed) d.resume = entry;
         if (!control) d.observer = &arrival;
         try {
             if (in_place)
@@ -50,20 +54,48 @@ void check_arrival(const std::array<Word, N>& entries, Diagnostics diagnostics, 
                 run_until(s, back);
             throw std::logic_error("Unexpected return from " + label);
         } catch (const Arrival::Stop&) {
-            require(!control && arrival.target == entry && arrival.generated == profile && d.calls[index] == !profile &&
+            require(mode == Mode::normal && arrival.target == entry && arrival.generated == profile && d.calls[index] == !profile &&
                         d.profile_original_calls[index] == profile && !d.original_calls[index] && !d.returns[index] &&
                         s.executed == s.budget,
                     label + " wrong route");
         } catch (const std::runtime_error& error) {
-            if (!control || std::string_view(error.what()) != "Native instruction budget exhausted")
+            if (mode == Mode::normal || std::string_view(error.what()) != "Native instruction budget exhausted")
                 throw std::runtime_error(label + " " + error.what());
-            require(d.original_calls[index] == 1 && !d.calls[index] && !d.profile_original_calls[index] &&
-                        s.executed == s.budget + 1,
-                    label + " incorrect original control");
+            require(d.original_calls[index] == control && !d.calls[index] && !d.profile_original_calls[index] &&
+                        !d.returns[index] && !d.exits[index] && s.executed == s.budget + 1,
+                    label + (resumed ? " counted original resume" : " incorrect original control"));
         }
-        d.observer = nullptr;
         require(s.pc == entry && c.lr() == back && c.sp() == stack && c.r(2) == toc && !d.original_body && !d.resume,
                 label + " entry state or original scope");
+        if (resumed) {
+            // The next activation must be observable. Retain any marker
+            // intended for another entry throughout this activation.
+            const auto other = N > 1 ? entries[(index + 1) % N] : 0u;
+            d.resume = other;
+            if (other && !caller && !in_place) {
+                RoutineChecker reject([](Word) { return false; }, 0, 0);
+                isolated::Scope<RoutineChecker> filter(routine_checker, &reject);
+                const auto prior = s.executed;
+                try {
+                    run_until(s, back);
+                    throw std::logic_error(label + " filtered entry unexpectedly returned");
+                } catch (const std::runtime_error& e) {
+                    if (std::string_view(e.what()) != "Native instruction budget exhausted") throw;
+                    require(s.pc == entry && s.executed == prior + 1 && d.resume == other && reject.totals().empty(),
+                            label + " filtered entry consumed another resume");
+                }
+            }
+            try {
+                run_owner_until(s, back);
+                throw std::logic_error(label + " resumed twice");
+            } catch (const Arrival::Stop&) {
+                require(d.resume == other && arrival.target == entry && arrival.generated == profile &&
+                            d.calls[index] == !profile && d.profile_original_calls[index] == profile &&
+                            !d.original_calls[index] && !s.dispatch_scope && !s.native_scope,
+                        label + " lost subsequent activation");
+            }
+        }
+        d.observer = nullptr;
     }
 }
 
@@ -166,7 +198,7 @@ void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, H
     require(std::cin.eof() && same == same_page && cross == cross_page && missing == indirect_only,
             "Incomplete caller coverage or stale callback inventory");
     std::cout << N << " entries through both dispatchers, " << same << " same-page and " << cross
-              << " cross-page calls, " << (2 * N + callers.size()) << " original controls, "
+              << " cross-page calls, " << (2 * N + callers.size()) << " original and resume controls each, "
               << (profile ? "profile" : "C++") << " route\n";
 }
 } // namespace cm::checks::routes

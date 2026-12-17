@@ -87,7 +87,42 @@ bool handle_constructor(State& s) {
     return true;
 }
 
+// A probe may explicitly run a leaf it already owns. A nested entry
+// arriving before that probe still needs a scope for its own return.
+void nested_constructors(State& s, Word parent_return, bool direct) {
+    guest::Cpu c(s);
+    GuestDispatchScope parent(s, parent_return);
+    for (Word entry : {empty, 0x1074dec0u}) {
+        for (bool observed : {false, true}) {
+            c.set(3, list);
+            c.set_lr(return_sentinel);
+            s.pc = entry;
+            ConstructorWatch watched(s);
+            Scope<MemoryObserver> memory(s.memory.observer, observed ? &watched : nullptr);
+            static unsigned calls;
+            calls = 0;
+            Scope<bool(State&)> installed(dispatch_probe, [](State& st) {
+                require(st.dispatch_scope && st.dispatch_scope->return_pc() == return_sentinel && !calls++,
+                        "Nested constructor probe");
+                require(run_leaf(st), "Constructor declined inside probe");
+                return true;
+            });
+            if (direct)
+                run_owner_until(s, return_sentinel);
+            else
+                run_until(s, return_sentinel);
+            require(s.dispatch_scope == &parent && calls == 1 && watched.writes == (observed ? 4u : 0u) &&
+                        c.r(3) == list,
+                    "Lost constructor return");
+        }
+    }
+}
+
 void leaf_boundaries(State& s) {
+    for (Word parent : {return_sentinel, return_sentinel - 4}) {
+        nested_constructors(s, parent, false);
+        nested_constructors(s, parent, true);
+    }
     for (Word entry : {empty, 0x1074dec0u}) {
         {
             Scope<bool(State&)> installed(dispatch_probe, handle_constructor);

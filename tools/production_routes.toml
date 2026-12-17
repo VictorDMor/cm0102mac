@@ -94,3 +94,14 @@ fallback = "none"
 reference = "make_record_list_reference.py"
 checker = "cm-record-list-checks"
 sources = ["record_list_adapter.cpp"]
+
+[family.virtual_staff]
+audit = "virtual_staff_audit.ENTRIES"
+bindings = "compat/virtual_staff/entries.inc"
+production = "cpp"
+implementation = "virtual_staff"
+symbol = "try_modern_virtual_staff"
+fallback = "none"
+reference = "make_virtual_staff_reference.py"
+checker = "cm-virtual-staff-checks"
+sources = ["virtual_staff_adapter.cpp"]

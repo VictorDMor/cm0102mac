@@ -103,8 +103,14 @@ class ContractTests(unittest.TestCase):
         constructors = set(UTILITY_OBJECT_ENTRIES).intersection(leaves)
         self.assertEqual(constructors, {0x10738c00, 0x1074dec0})
         code = render_leaves(leaves, self.userops)
+        initial, probe = code.split('bool run_leaf(State& s) {')
+        self.assertIn('bool compat::run_initial_leaf(State& s)', initial)
         for target in constructors:
-            self.assertIn(f'case {target:#x}: {{\nreturn try_utility_object_leaf(s, {target:#x});', code)
+            self.assertIn(f'case {target:#x}: {{\nreturn try_utility_object_leaf(s, {target:#x});', initial)
+            self.assertIn(f's.pc == {target:#x}', probe)
+        self.assertIn('if (s.dispatch_scope && (', probe)
+        self.assertIn('return try_modern_utility_object(s, s.pc);', probe)
+        self.assertIn('return compat::run_initial_leaf(s);', probe)
 
     def test_generated_hooks_precede_original_operations_at_every_root(self):
         for page in tuple(sorted({start >> 12 for start, _, _, _ in CONTRACTS})):

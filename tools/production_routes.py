@@ -12,6 +12,7 @@ import training_edit_session_audit
 import forward_copy_audit
 import zipdir_audit
 import record_list_audit
+import virtual_staff_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -30,6 +31,7 @@ ADAPTERS = {
     "forward_copy": forward_copy_audit,
     "zipdir": zipdir_audit,
     "record_list": record_list_audit,
+    "virtual_staff": virtual_staff_audit,
 }
 
 
@@ -62,13 +64,21 @@ def adapter_hook(name, entry):
     return f"if (try_modern_{name}(s, {entry:#x})) return true;"
 
 
+def adapter_resume(name, entry):
+    """Only the destination page consumes a one-shot bypass after a decline."""
+    return (f"if (auto& resume = {name}_diagnostics(s).resume; resume == {entry:#x}) "
+            "resume = 0;")
+
+
 def verify_adapter_hooks(code, hooks):
     for entry, name in hooks.items():
         label = f"i_{entry:x}:"
         hook = adapter_hook(name, entry)
         lines = code.partition(label)[2].split("\ni_", 1)[0].splitlines()
-        if (code.count(hook) != 1 or len(lines) < 3 or lines[1] != hook or
-                not lines[2].startswith((f"s.step({entry:#x});", f"counter.step({entry:#x});"))):
+        resume = adapter_resume(name, entry)
+        if (code.count(hook) != 1 or code.count(resume) != 1 or len(lines) < 4 or
+                lines[1:3] != [hook, resume] or
+                not lines[3].startswith((f"s.step({entry:#x});", f"counter.step({entry:#x});"))):
             raise ValueError(f"Missing or misplaced {name} hook at {entry:#x}")
 
 
@@ -212,6 +222,10 @@ def verify_emission(manifest, generated):
         body = code.split(label)[1].split("\ni_", 1)[0].splitlines()[1:]
         if name == "match_event" or name in ADAPTERS:
             hook = match_event_hook(entry) if name == "match_event" else adapter_hook(name, entry)
+            prefix = [hook]
+            if name in ADAPTERS:
+                prefix.append(adapter_resume(name, entry))
+            body_start = len(prefix)
             label = name.replace("_", " ")
             # The emitter is a stop point for ball action and player
             # checkers. Generated callers must still dispatch it by PC.
@@ -222,9 +236,10 @@ def verify_emission(manifest, generated):
             elif direct.count(in_place) != 1 or direct.count(address) != 2:
                 raise ValueError(f"Expected in-place {label} at {address}")
             if (family["production"] != "cpp" or family["implementation"] != name or
-                    family["symbol"] != f"try_modern_{name}" or len(body) < 4 or
-                    body[0] != hook or code.count(hook) != 1 or
-                    not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[1]) or body[2] != "{"):
+                    family["symbol"] != f"try_modern_{name}" or len(body) < body_start + 3 or
+                    body[:body_start] != prefix or any(code.count(line) != 1 for line in prefix) or
+                    not re.fullmatch(rf"s\.step\({address}\);( s\.charge\(\d+\);)?", body[body_start]) or
+                    body[body_start + 1] != "{"):
                 raise ValueError(f"Expected C++ {label} at {address}")
         elif (address in direct or family["production"] != "cpp" or family["implementation"] != "croatia_cup" or
               body != [f"s.step({address});", f'return {family["symbol"]}(s, {address});']):

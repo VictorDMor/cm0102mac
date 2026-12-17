@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.28)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(VirtualStaffRules LANGUAGES CXX)
+    enable_testing()
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
+add_library(cm_virtual_staff_rules INTERFACE selection.hpp positions.hpp matches.hpp pool.hpp
+    assessment.hpp targets.hpp fill.hpp generation.hpp)
+target_compile_features(cm_virtual_staff_rules INTERFACE cxx_std_23)
+add_executable(cm-virtual-staff-rule-checks "../../../Tests/virtual_staff/rules.cpp")
+set_target_properties(cm-virtual-staff-rule-checks PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_libraries(cm-virtual-staff-rule-checks PRIVATE cm_virtual_staff_rules)
+target_include_directories(cm-virtual-staff-rule-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME virtual_staff_rules COMMAND cm-virtual-staff-rule-checks)

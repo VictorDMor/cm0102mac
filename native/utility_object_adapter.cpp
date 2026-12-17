@@ -29,14 +29,14 @@ void leave(State& s, unsigned index, bool original, UtilityObjectOutcome outcome
     if (d.observer) d.observer->leave(s, utility_object::entries[index], original, outcome);
 }
 }
-// The leaf runner precedes the dispatch loop. A top-level constructor
-// that can call an observer needs a scope for a possible guest transfer.
-// Inside a probe the existing scope already owns that continuation.
+// A parent scope cannot own a new constructor's callbacks, even
+// when both calls use the same return PC. A probe that explicitly
+// runs this leaf inside its own scope uses the normal owner.
 bool try_utility_object_leaf(State& s, std::uint32_t entry) {
     // A linear observer range cannot cover guest fields wrapping through zero.
-    if (!s.dispatch_scope && (dispatch_probe || native_scope_probe || s.memory.read_trace ||
+    if (dispatch_probe || native_scope_probe || s.memory.read_trace ||
         s.r<4>(12) > UINT32_MAX - 15 || s.memory.write_observed(s.r<4>(12), 16) ||
-        utility_object_diagnostics(static_cast<const State&>(s)).observer)) return false;
+        utility_object_diagnostics(static_cast<const State&>(s)).observer) return false;
     return try_modern_utility_object(s, entry);
 }
 bool try_modern_utility_object(State& s, std::uint32_t entry) {

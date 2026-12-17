@@ -305,6 +305,7 @@ from training_edit_session_audit import require_training_edit_session_index
 from forward_copy_audit import require_forward_copy_index
 from zipdir_audit import require_zipdir_index
 from record_list_audit import require_record_list_index
+from virtual_staff_audit import require_virtual_staff_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -917,7 +918,7 @@ GUARDED_LIBRARIES = frozenset({"allocator", "floating_input", "formatted_output"
 
 # Some checks intercept a symbolic target or a table of entries, invisible
 # to the literal PC scan. Let the dispatcher ask them before the owner.
-PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list"})
+PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff"})
 
 
 def in_place_call(entry, family):
@@ -1362,12 +1363,15 @@ def leaf_body(records, userops, local_temporaries=True):
 
 
 def render_leaves(leaves, userops):
+    """Share the leaf runner between a new guest call and an active check probe.
+
+    Constructor callbacks need the new call's own dispatcher. Once inside
+    the probe, run_leaf can enter the owner in the existing dispatch scope.
+    """
     owners = SEMANTIC_OWNERS
     leaves = {target: body for target, body in leaves.items()
               if target not in CPP_LEAVES or target in MATCH_ENG_LEAVES}
-    """run_leaf: runs the leaf at the PC exactly as its page would (its run's
-    step and charge, then blr), without a dispatcher scope; run_until uses it
-    for calls from C++ owners. Faults and budget stops are the page's."""
+    constructors = sorted(target for target in leaves if owners.get(target) == "utility_object_adapter")
     # A page bitmap rejects most PCs before the switch: owners call run_until
     # for many more routines than leaves.
     base, pages = 0x10000000, {target >> 12 for target in leaves}
@@ -1377,20 +1381,21 @@ def render_leaves(leaves, userops):
     bitmap = [0] * words
     for page in pages:
         bitmap[(page - (base >> 12)) // 64] |= 1 << ((page - (base >> 12)) % 64)
-    code = ['#include "aot_runtime.hpp"', '#include "floating_point.hpp"', '#include "match_eng_leaves.hpp"', "#include <array>", "namespace cm::aot {",
+    code = ['#include "aot_runtime.hpp"', '#include "compat/runtime/scoped_owner.hpp"',
+            '#include "floating_point.hpp"', '#include "match_eng_leaves.hpp"', "#include <array>", "namespace cm::aot {",
             f"static constexpr std::array<std::uint64_t, {words}> leaf_pages{{" +
             ", ".join(f"0x{word:x}" for word in bitmap) + "};",
             "bool is_leaf_entry(std::uint32_t address) {",
             "switch (address) {"] + [f"case 0x{target:x}:" for target in sorted(leaves)] + [
             "return true;", "default: return false;", "}", "}",
-            "bool run_leaf(State& s) {",
+            "bool compat::run_initial_leaf(State& s) {",
             f"const auto page = (s.pc - 0x{base:x}u) >> 12;",
             "if (page >= leaf_pages.size() * 64 || !((leaf_pages[page / 64] >> (page % 64)) & 1)) return false;",
             "switch (s.pc) {"]
     for target in sorted(leaves):
         body = leaves[target]
         code.append(f"case 0x{target:x}: {{")
-        if owners.get(target) == "utility_object_adapter":
+        if target in constructors:
             # A dispatched constructor can abandon its caller from a
             # memory callback. Preserve selection and the lifetime boundary.
             code += [f"return try_utility_object_leaf(s, 0x{target:x});", "}"]
@@ -1407,9 +1412,12 @@ def render_leaves(leaves, userops):
             code.append(f"s.step(0x{addresses[start]:x});" + (f" s.charge({end - start - 1});" if end - start > 1 else ""))
             code.extend(leaf_body(body[start:min(end, len(body))], userops))
         code += ["s.pc = std::uint32_t(s.r<4>(4128));", "return true;", "}"]
-    code += ["default: return false;", "}", "}", "}"]
-    if any(owners.get(target) == "utility_object_adapter" for target in leaves):
+    code += ["default: return false;", "}", "}", "bool run_leaf(State& s) {"]
+    if constructors:
         code.insert(1, '#include "utility_object_adapter.hpp"')
+        test = " || ".join(f"s.pc == {pc:#x}" for pc in constructors)
+        code.append(f"if (s.dispatch_scope && ({test})) return try_modern_utility_object(s, s.pc);")
+    code += ["return compat::run_initial_leaf(s);", "}", "}"]
     return "\n".join(code) + "\n"
 
 
@@ -1584,7 +1592,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   stream_buffer_hooks=True, stream_io_hooks=True, file_controller_hooks=True,
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
-                  forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True):
+                  forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -2942,6 +2950,10 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                 raise ValueError(f"Semantic hook at {a:x} bypasses the Turbo instruction counter")
         if direct_owner_calls is not None and records_owner_hooks(a):
             direct_owner_calls.entry_hooks[a] = code[hooks_start:]
+        # A declined direct call still dispatches the target. The resume
+        # belongs to its original body, outside the in-place hook.
+        if a in adapter_hooks:
+            code.append(production_routes.adapter_resume(adapter_hooks[a], a))
         code.append(f"{'counter' if match_hot_page else 's'}.step(0x{a:x});")
         if register_context_hooks and a in CAPTURE_OBSERVATIONS:
             code.append(CAPTURE_OBSERVATIONS[a])
@@ -3634,6 +3646,7 @@ INDEX_AUDITS = (
     require_forward_copy_index,
     require_zipdir_index,
     require_record_list_index,
+    require_virtual_staff_index,
 )
 
 

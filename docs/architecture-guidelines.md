@@ -13,7 +13,8 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 **Production routes** — The [route registry](../tools/production_routes.toml)
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
-forward byte copy, 14 archive starts and seven record-list starts.
+forward byte copy, 14 archive starts, seven record-list starts and 15
+virtual staff starts.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
@@ -21,16 +22,16 @@ The other families still rely on registration as an estimate. Use
 
 The 11 December 2026 review found that an entry can have a C++ implementation
 while production still executes generated instructions. The reverse also occurs.
-A fresh run of [game_inventory.py](../tools/game_inventory.py) on 16 December
+A fresh run of [game_inventory.py](../tools/game_inventory.py) on 17 December
 using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 3,937 / 7,742 (50.9%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,805 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,178 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 71 / 103 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 96 / 390 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 3,952 / 7,742 (51.0%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,790 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,171 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 71 / 104 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 97 / 390 | Delivery status under the workbook's own module definitions |
 
 The graph reports six generated routines below `MATCH_ENG`, none below `MATCH_PL`,
 36 below `MANAGER_MANAGER` and 73 below `DISCIPLINE`. These sets can overlap.
@@ -200,7 +201,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for eight
+The version 1 registry selects hooks and supplies the CMake sources for nine
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -216,10 +217,20 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `TRAINING_EDIT_SESSION.CPP` | 12 entries and 23 direct call sites. Both destructors are reached through descriptors. The manager also uses the element destructor. | All 12 dispatch to `training_edit_session`. Use `CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL=1` for the original routines. |
 | `ZIPDIR.CPP` | 14 entries and 1,634 direct calls, including 18 within the family. Portable directory, name, transfer and run-length rules live in `engine/archive`. | All 14 dispatch to `zipdir`. Use `CM_AOT_ZIPDIR_ORIGINAL=1` to select the original family. |
 | Record lists | Seven operations and 739 direct calls. Portable removal and assignment rules live in `engine/records`. | `record_list` owns the cursor, append, removal and assignment. Select `CM_AOT_RECORD_LIST_ORIGINAL=1` for these seven and `CM_AOT_UTILITY_OBJECT_ORIGINAL=1` for the node and list lifetimes. |
+| `VIRTUAL_STAFF.CPP` | 15 entries and 46 direct calls, including 28 within the family. The standalone rules in `engine/virtual_staff` cover reservations, eligibility, squad quotas and player generation. | `virtual_staff` owns all 15. The match-day and simulated-statistics callers use `MatchSquads`. Select the original family with `CM_AOT_VIRTUAL_STAFF_ORIGINAL=1`. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
+For [family dispatch](../native/compat/runtime/family_dispatch.hpp) the
+original-body marker belongs to one activation. A direct caller can try
+the owner and then enter its fallback page. Both must decline the same
+marker. Only the generated page consumes it, after its entry hook and
+before its first step. Leave markers for other addresses intact. The
+[route controls](../Tests/support/adapter_routes.hpp) check both root
+dispatchers, every direct call and the following activation, including
+the profiling path.
+
 The graph reports eleven generated dependencies below `ZIPDIR`,
-one below `TRAINING_MANAGER`, three
+one each below `VIRTUAL_STAFF` and `TRAINING_MANAGER`, three
 below `TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
 module membership separate from audited totals. For families outside
 the registry `production` remains `unknown`.
@@ -258,7 +269,30 @@ clears the destination before reading the source, including on self-assignment.
 The [list tests](../Tests/record_list/production.cpp) exercise the two
 selectors independently. Constructors, destructors and mutators invalidate
 the search index before the first possible partial write. Cursor changes
-alone keep the index valid.
+alone keep the index valid. A constructor that can notify an observer
+enters its own dispatcher before the first store. Even matching return
+addresses can belong to different calls. A probe within that dispatcher
+may explicitly run the leaf in its current scope.
+
+Build `cm-virtual-staff-verification` and run `virtual_staff_.*`. The
+[world check](../Tests/virtual_staff/world.cpp) clones an existing week,
+empties two rosters and compares real draws, registration, reassignment,
+relocation and release. Keep profile classification separate from template
+selection. A keeper rating of 15 qualifies for the squad count, but only 20
+accepts a template. After 1,000 misses the last sample is still copied.
+The [search](../native/compat/virtual_staff/template_search.hpp) checks
+the live jump table. It can use the portable selection loop when the
+target is unchanged, the pool is mapped, its inputs cannot alias the
+generator state and the full retry limit fits the remaining budget. Each
+draw still advances the generator in order. Selectors, probes, observed
+accesses and partial mappings retain individual calls and reads. The
+[boundary tests](../Tests/virtual_staff/template_search.cpp) compare
+the final attempt with the original generator, including a first match
+on attempt 1,000 and a complete miss.
+
+Attribute assignment copies 70 of 72 bytes. A higher overlapping destination
+can feed a later load, so it keeps the scalar field order. An observed or
+partly mapped record also needs individual accesses.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker
