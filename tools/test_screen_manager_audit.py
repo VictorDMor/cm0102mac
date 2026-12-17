@@ -28,9 +28,23 @@ class ScreenManagerTests(unittest.TestCase):
         with closing(sqlite3.connect(INPUT/'instructions.sqlite')) as db:
             self.assertEqual(volatile_reads(db),[])
     def test_single_modern_owner_and_24_superseded_owners(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS),963)
-        self.assertEqual(len(SCREEN_MANAGER_TAKEOVERS),24)
-        entries={a for a,_ in ROUTINES}
+        # Changes in other modules must not weaken or invalidate this census.
+        prior = {
+            'aggregate_object_adapter': (0x1073c1b0, 0x1073c460, 0x1073c4e0, 0x1073f4e0),
+            'engine_initialization_adapter': (0x10744640,),
+            'record_group_adapter': (0x1073edb0, 0x1073ede0, 0x1073ee30, 0x1073ef70,
+                                     0x1073f0a0, 0x1073f1e0, 0x1073f530, 0x1073f700,
+                                     0x1073f7a0, 0x1073f860, 0x1073f900),
+            'record_history_adapter': (0x1073e350, 0x1073e4b0),
+            'record_query_adapter': (0x1073e990, 0x1073e9b0, 0x1073ea20, 0x1073eb00,
+                                     0x1073ec00, 0x1073ecd0),
+        }
+        entries = {a for a, _ in ROUTINES}
+        expected = sorted((a, owner) for owner, group in prior.items() for a in group)
+        self.assertEqual(len(expected), 24)
+        self.assertEqual(sorted((a, m) for a, m in SEMANTIC_REPLACEMENTS if a in entries),
+                         expected)
+        self.assertEqual(SCREEN_MANAGER_TAKEOVERS, frozenset(a for a, _ in expected))
         self.assertEqual([(a,m) for a,m in OWNER_REPLACEMENTS if a in entries],
                          [(a,'screen_manager_adapter') for a,_ in ROUTINES])
     def test_hooks_replace_prior_owners_and_reference_disables_all(self):
