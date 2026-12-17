@@ -1,5 +1,6 @@
 #include "screen_layout.hpp"
 #include "adaptive_gui.hpp"
+#include "club_squad_screen.hpp"
 #include "gui_guest_scope.hpp"
 #include "form_layout.hpp"
 #include "ui_kit_screen.hpp"
@@ -66,6 +67,7 @@ struct TableRecipe {
     bool search_shell = false;
     // The columns the page's grids follow (zero: the whole content area).
     ScreenRect panel{};
+    bool only_tabs = false;
 };
 void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, TableRecipe recipe) {
     const auto panel = recipe.panel.width() > 0 ? recipe.panel : layout.content();
@@ -93,6 +95,7 @@ void apply_recipe(State& s, std::uint32_t display, const ScreenLayout& layout, T
         c.put32(at + 8, rect.right); c.put32(at + 12, rect.bottom);
     };
     const auto grid_rule = [&](ScreenRect rect) -> const GridAnchor* {
+        if (recipe.only_tabs && (rect.left != 100 || rect.right != 790)) return nullptr;
         for (const auto rules : {std::span<const GridAnchor>{club_grids}, recipe.grids})
             for (const auto& rule : rules) if (rect.left == rule.left && rect.right == rule.right) return &rule;
         return nullptr;
@@ -385,7 +388,13 @@ void lay_out_built_screen(State& s, std::uint32_t display, std::uint32_t builder
         switch (adaptive_club_section(s)) {
         // The squad, transfers and calendar follow the club pages' panel (1600 at most, centered), as Next Match and
         // Club Information do.
-        case 1: apply_recipe(s, display, layout, {squad_grids, {}, {}, false, false, layout.page(1600)}); break;
+        case 1: {
+            // The list publishes its own cells. Measure only the common tab bars again,
+            // or use the complete previous recipe when the builder has a different shape.
+            const bool squad = layout_club_squad(s, display, layout.canvas);
+            apply_recipe(s, display, layout, {squad_grids, {}, {}, false, false, layout.page(1600), squad});
+            break;
+        }
         case 2: apply_recipe(s, display, layout, {{}, transfer_controls, {}, false, false, layout.page(1600)}); break;
         case 4: apply_recipe(s, display, layout, {calendar_grids, calendar_controls, calendar_cells, false, false, layout.page(1600)}); break;
         case 3: layout_next_match(s, display, layout.canvas); break;

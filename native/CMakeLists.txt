@@ -20,7 +20,7 @@ file(GLOB_RECURSE CM_YOGA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}
 add_library(cm_yoga STATIC ${CM_YOGA_SOURCES})
 target_include_directories(cm_yoga SYSTEM PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/vendor")
 set_target_properties(cm_yoga PROPERTIES CXX_STANDARD 20 POSITION_INDEPENDENT_CODE ON)
-add_library(cm_form_layout STATIC form_layout.cpp ui_kit.cpp)
+add_library(cm_form_layout STATIC form_layout.cpp ui_kit.cpp club_squad_layout.cpp)
 target_link_libraries(cm_form_layout PRIVATE cm_yoga)
 target_compile_options(cm_form_layout PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_library(cm_audio STATIC audio_bridge.mm audio_samples.cpp)
@@ -43,6 +43,7 @@ target_sources(cm_aot PRIVATE database_seasons.cpp database_season_screen.cpp da
     croatia_first.cpp croatia_first_calendar.cpp croatia_first_split.cpp croatia_first_rollover.cpp
     competition_rules.cpp career_rules.cpp eng_fa_trophy_2000.cpp eng_conference_cup.cpp league_selection_layout.cpp)
 target_sources(cm_aot PRIVATE competition_values.cpp competition_overrides.cpp competition_defaults.cpp competition_editor_document.cpp competition_editor_text.cpp competition_editor_screen.cpp)
+target_sources(cm_aot PRIVATE club_squad_screen.cpp club_squad_binding.cpp club_squad_paint.cpp)
 target_sources(cm_aot PRIVATE adaptive_gui.cpp screen_layout.cpp search_filter_layout.cpp transfer_proposal_layout.cpp contract_negotiation_layout.cpp negotiation_dialog_layout.cpp news_inbox_layout.cpp)
 target_sources(cm_aot PRIVATE club_information_layout.cpp next_match_layout.cpp)
 target_sources(cm_aot PRIVATE league_standings_layout.cpp competition_fixtures_layout.cpp match_report_layout.cpp)
@@ -3050,6 +3051,7 @@ target_compile_options(cm-adaptive-gui-checks PRIVATE -Wall -Wextra -Werror -Wpe
 add_test(NAME adaptive_gui_memory COMMAND cm-adaptive-gui-checks)
 add_test(NAME adaptive_gui_tactics_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
 add_test(NAME adaptive_gui_roster_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --roster)
+add_test(NAME adaptive_gui_roster_input COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --roster-input)
 add_test(NAME adaptive_gui_club_tables_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --club-lists)
 # The text-fit audit (adaptive_text_fit.hpp) must refuse labels cut by a narrowed cell.
 add_test(NAME adaptive_gui_text_fit_mutant COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --club-lists)

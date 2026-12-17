@@ -31,7 +31,7 @@ only, no review for geometry and `low` for binding/commit. What exists now:
   (the game's object storage sub-allocates, so the heap's books cannot be rolled back with the table). Known findings (two,
   both the original's own link widths) are listed in the header and reported on every run; `adaptive_gui_text_fit_mutant` narrows every cell to a third and must
   be refused.
-- Not done from section 2: a binding/decline pass for the two recipe screens (club tables, search) (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); a text-measured
+- Not done from section 2: a binding/decline pass for the remaining recipe screens (transfers, calendar, search) (`table`, `form`, `split` and `grid` came in steps 3-4, `tabs` and `details` in step 5); a text-measured
   button width (`ButtonSpec::text_px` exists, callers pass 0, so every footer is 150 today); the leading cluster is implemented
   in `buttons()` but unused, because the holiday footer is one AutoGrid grid whose equal cells cannot be split.
 - Measured: the kit's own part (binding, geometry, validation) is 9-10 us per holiday build; `dialog()` is 1 us; a solve still
@@ -330,6 +330,13 @@ The holiday fix in progress shows which capture works; I haven't confirmed it he
    its tables, toolbars, pager row and lower tabs follow it, the funds line stays in the title bar, and Back/Next is the
    kit's row in the bottom band, right-aligned to the page. `apply_recipe` stays as the rule table for these two screens
    (club sections 1, 2, 4 and search): with a panel it is the kit's page in all but name.
+   **Club squad, 2026-12-17.** Section 1 now binds the builder's controls before measuring text or changing the display.
+   `club_squad_layout` fits one player per row, using the original profile, selection and status indices. Quick filters
+   mirror the popup's current commands. The detail views keep their visible columns and measured widths. Only the tabs
+   use the anchor recipe after a successful bind. Unsupported shapes and the penalties view keep the earlier recipe.
+   A resize remembers one player within that rebuild because classic rows can hold two people. The history record stays
+   unchanged. `adaptive_gui_roster_input` checks hit targets, filters, drag, scrolling, redraws and the classic boundary.
+   `adaptive_gui_roster_state` checks bindings and the guest records, and the geometry checks cover both column layouts.
 5. Tabbed profiles and match pages last: they are the largest and need `tabs` plus `DetailsLayout`.
 
 The host modals move onto the blocks as soon as `form` and `table` exist; their checks already cover them.

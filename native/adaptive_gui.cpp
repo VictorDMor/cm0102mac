@@ -6,6 +6,7 @@
 #include "screen_layout.hpp"
 #include "transfer_screens_adapter.hpp"
 #include "club_control.hpp"
+#include "club_squad_screen.hpp"
 #include "match_debugging.hpp"
 #include <algorithm>
 #include <vector>
@@ -474,6 +475,7 @@ void draw_adaptive_background(State& s) {
     const auto canvas = gui_canvas(s);
     if (canvas.original()) return;
     guest::Cpu c(s);
+    if (paint_club_squad(s, c.r(24), canvas)) return;
     const auto image = c.u32(c.r(24) + 0x12a928);
     if (!image) return;
     const auto width = c.i32(image), height = c.i32(image + 4);

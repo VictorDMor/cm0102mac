@@ -6,6 +6,7 @@
 #include "host_additions.hpp"
 #include "adaptive_gui.hpp"
 #include "screen_layout.hpp"
+#include "club_squad_screen.hpp"
 #include "profiling.hpp"
 #include "database_seasons.hpp"
 #include "news_screens_inline.hpp"
@@ -203,7 +204,7 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
         for(;;) {
             c.set(4,extended(manager.current()));if(compare(c,c.r(4),16)>=0)break;
             const auto group=manager.group();
-            std::uint32_t adaptive_builder=0;
+            std::uint32_t adaptive_builder=0, resize_player=0;
             // While host additions stand still (host_additions.hpp) the canvas is
             // neither requested nor restored: restoring it would change the heap too.
             if (manager.current() == 0 && c.s.platform && manager.count(0) > 0 && !host_additions_suspended()) {
@@ -213,7 +214,13 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                 // geometry. Only the local, disconnected builder opts in.
                 const auto builder = vector && !c.u32(address + 0x2c64) ? c.u32(vector) : 0;
                 if (adaptive_screen_available(c.s,builder)) adaptive_builder=builder;
-                if (c.s.platform->request_adaptive_screen(adaptive_builder)) c.put8(group + 24, 1);
+                if (c.s.platform->request_adaptive_screen(adaptive_builder)) {
+                    // A clean display is being rebuilt only to change its size.
+                    // Never carry an anchor into a pending navigation or filter.
+                    if (builder == 0x1001e2b0 && !c.u8(group + 24))
+                        resize_player = visible_club_player(c.s, monitor.screen(), history);
+                    c.put8(group + 24, 1);
+                }
             }
             if(byte_nonzero(c,c.u8(group+24))) {
                 if(compare(c,manager.count(manager.current()))<=0)c.put8(group+24,0);
@@ -231,6 +238,8 @@ std::uint32_t run(Cpu& c,std::uint32_t address) {
                     }
                     monitor.history_callback(0,0x1073c904,false);
                     if (adaptive_builder) layout_built_screen(c.s,monitor.screen(),adaptive_builder);
+                    if (resize_player)
+                        restore_club_player(c.s, monitor.screen(), manager.history().get(), resize_player);
                     if (manager.current() == 0) {
                         const auto history=manager.history().get();
                         database_season_after_build(c.s,history?c.u32(c.u32(history)):0);

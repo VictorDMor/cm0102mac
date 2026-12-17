@@ -2,6 +2,7 @@
 // sweep, mutants that their validators must refuse, the God Mode and club-picker footers on the kit's row, the geometry
 // time and that a steady-state solve allocates nothing. No guest, no snapshot.
 #include "debug_club_picker_layout.hpp"
+#include "club_squad_layout.hpp"
 #include "debug_options_layout.hpp"
 #include "ui_kit.hpp"
 #include <yoga/Yoga.h>
@@ -42,6 +43,111 @@ std::vector<GuiCanvas> canvases() {
     for (const int height : {600, 770, 1035, 1500})
         for (int width = 800; width <= 2000; width += 40) sizes.push_back({width, height});
     return sizes;
+}
+
+// A scrollbar replaces the rightmost 22 pixels of the heading, never a
+// field. The classic canvas deliberately retains the game's own layout.
+void squad_geometry() {
+    using namespace ui::squad;
+    Spec spec{.menus = {2, 1, 0, 2},
+              .menu_text = {75, 87, 0, 100},
+              .title_text = 105,
+              .shortcut_text = 112,
+              .filter_text = {92, 74, 45, 47, 62, 72, 88, 102},
+              .filters = 8,
+              .players = 47,
+              .fields = 7,
+              .lineup = true};
+    const auto check = [](GuiCanvas size, const Spec& s) {
+        const auto p = arrange(size, s);
+        if (size.original()) {
+            require(!p.fits, "Classic club layout was replaced");
+            return;
+        }
+        require(p.fits, "Squad did not fit an adaptive canvas");
+        const auto panel = ScreenLayout{size}.page(1600, 125);
+        std::vector<ScreenRect> parts{p.count, p.header, p.list};
+        if (p.title.width()) parts.push_back(p.title);
+        if (p.switch_view.width()) parts.push_back(p.switch_view);
+        if (s.lineup) parts.push_back(p.lineup);
+        for (unsigned i = 0; i < max_menus; ++i)
+            if (s.menus[i]) {
+                require(p.menus[i].width() >= int(s.menus[i]) * s.menu_text[i], "Clipped club popup");
+                parts.push_back(p.menus[i]);
+            }
+        for (unsigned i = 0; i < s.filters; ++i) {
+            require(p.filters[i].width() >= s.filter_text[i] + 16, "Clipped filter");
+            parts.push_back(p.filters[i]);
+        }
+        for (unsigned i = 0; i < parts.size(); ++i) {
+            const auto a = parts[i];
+            require(a.left >= panel.left && a.top >= 125 && a.right <= panel.right && a.bottom <= size.height - 100 &&
+                        a.width() > 0 && a.height() >= 21,
+                    "Club control crossed page or tab bar");
+            for (unsigned j = 0; j < i; ++j) {
+                const auto b = parts[j];
+                require(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top,
+                        "Club control overlaps another");
+            }
+        }
+        require(p.rows >= 8 && p.rows <= 30 && p.list.height() >= int(p.rows) * 21 &&
+                    p.list.height() <= int(p.rows) * 36,
+                "Club row height or count exceeds the table limits");
+        require(p.header.right == p.list.right - (s.players > p.rows ? 22 : 0) && p.header.bottom < p.list.top,
+                "Scrollbar gutter");
+        int x = p.header.left;
+        for (unsigned col = 0; col < (s.fields ? s.fields : detail_fields); ++col) {
+            const auto r = p.fields[col];
+            require(r.left == x && r.top == p.header.top && r.bottom == p.header.bottom,
+                    "Broken table headings");
+            if (!s.fields && !s.detail_weight[col])
+                require(r.width() == 0, "Hidden detail field acquired space");
+            else
+                require(r.width() > 0 && r.width() >= s.detail_text[col], "Body label lost space");
+            x = r.right;
+        }
+        require(x == p.header.right && p.fields[2].width() >= 150, "Club columns lost width");
+    };
+    for (const auto size : canvases()) {
+        check(size, spec);
+        auto extra = spec;
+        extra.fields = 8;
+        extra.filter_text[0] = 150; // force two filter bands on smaller canvases
+        extra.menus[2] = 1;
+        extra.menu_text[2] = 74;
+        check(size, extra);
+        auto visiting = spec;
+        visiting.lineup = false;
+        visiting.fields = 0;
+        visiting.menus = {1, 0, 0, 1};
+        visiting.players = 0;
+        visiting.detail_weight = {5, 5, 24, 14, 10, 12, 6, 6, 6, 0, 0, 0, 10};
+        visiting.detail_text = {32, 32, 155, 64, 52, 74, 30, 30, 40, 0, 0, 0, 54};
+        check(size, visiting);
+        visiting.players = 47;
+        visiting.detail_weight = {5, 5, 24, 6, 6, 6, 6, 6, 6, 6, 6, 6, 10};
+        visiting.detail_text = {32, 32, 155, 36, 36, 36, 36, 36, 36, 36, 36, 36, 54};
+        check(size, visiting);
+    }
+    for (const int height : {739, 740, 839, 840}) check({801, height}, spec);
+    for (auto bad : {0u, 4u, 9u}) {
+        spec.filters = bad;
+        require(!arrange({1280, 900}, spec).fits, "Unrecognised filter set accepted");
+    }
+    spec.filters = 8;
+    spec.fields = 9;
+    require(!arrange({1280, 900}, spec).fits, "Unrecognised overview accepted");
+    spec.fields = 0;
+    require(!arrange({1280, 900}, spec).fits, "Details without a name column accepted");
+    spec.detail_weight[2] = 24;
+    spec.detail_text[3] = 32;
+    require(!arrange({1280, 900}, spec).fits, "Label in a hidden field accepted");
+    spec.detail_weight[3] = 6;
+    spec.detail_text[2] = 690;
+    require(!arrange({801, 601}, spec).fits, "Detail fields allowed to overflow");
+    spec.fields = 7;
+    spec.filter_text[2] = 3000;
+    require(!arrange({1280, 900}, spec).fits, "Filter wider than the panel accepted");
 }
 
 // The club picker's parts: none may overlap another or leave the panel (the same rule the debugging checks apply).
@@ -415,6 +521,7 @@ int main() {
     try {
         solver_matches_fresh();
         sweep();
+        squad_geometry();
         mutants();
         time_and_allocations();
         std::cout << "ui kit: dialog, table, form, split, grid, tabs, details and button row at " << canvases().size() << " canvases, mutants refused, footers shared" << std::endl;

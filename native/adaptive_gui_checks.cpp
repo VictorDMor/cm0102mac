@@ -4,6 +4,8 @@
 #include "competition_editor_screen.hpp"
 #include <cstring>
 #include "adaptive_gui.hpp"
+#include "club_squad_screen.hpp"
+#include "native_drawing.hpp"
 #include "check_shards.hpp"
 #include "guest_abi.hpp"
 #include "guest_screen.hpp"
@@ -415,7 +417,9 @@ void builder(const char* path) {
     require(random_state(s) == random && s.memory.copy_out(teams, team_bytes.size()) == team_bytes,
             "Read-only adaptive screen changed RNG or saved rosters");
 }
-void club_builder(const char* path, unsigned section) {
+#include "adaptive_club_squad_checks.hpp"
+
+void club_builder(const char* path, unsigned section, bool input = false) {
     Temporary temp; Clock clock; clock.idle_input = true;
     auto state = std::make_unique<State>(); auto& s = *state;
     load_match_snapshot(s, path); s.code_fragment_observer = &clock;
@@ -439,6 +443,7 @@ void club_builder(const char* path, unsigned section) {
         }
         return c.r(3);
     };
+    bool check_declines = input;
     bool explicit_cell_fixture = false;
     unsigned explicit_cell = 0;
     const auto build = [&] {
@@ -459,14 +464,34 @@ void club_builder(const char* path, unsigned section) {
             require(explicit_cell, "Calendar explicit-cell fixture has no row");
         }
         const auto scroll = c.u32(grid + 0x1fc);
+        SquadRecords snapshot;
+        if (section == 1) snapshot.remember(c, history, display, grid);
+        const auto controls_before = c.u16(display + 0x129da6);
         const auto registers = s.registers;
         const auto unique = s.unique; const auto pc = s.pc, stack_base = c.sp() - 0x8000;
         const auto stack = s.memory.copy_out(stack_base, 0x8100);
+        if (check_declines) {
+            check_squad_declines(c, display, grid);
+            check_declines = false;
+        }
         layout_built_screen(s, display, 0x1001e2b0);
         require(s.registers == registers && s.unique == unique && s.pc == pc &&
                 s.memory.copy_out(stack_base, stack.size()) == stack,
                 "Shared table layout clobbered the caller's registers or stack");
-        require(c.u32(grid + 0x1fc) == scroll, "Shared table layout changed the builder's clamped scroll position");
+        snapshot.verify(s);
+        if (section == 1 && controls_before < c.u16(display + 0x129da6)) {
+            const unsigned players = c.u16(grid + 0xb74) ? c.u32(grid + 0x14) + 1 : 0;
+            const unsigned visible = c.u8(grid + 0xbb1);
+            require(c.u32(grid + 0x1fc) == std::min(c.u32(setting(10)), players > visible ? players - visible : 0),
+                    "Club list lost the single-column scroll position");
+        } else require(c.u32(grid + 0x1fc) == scroll, "Shared table layout changed the builder's clamped scroll position");
+        if (input) {
+            // Use the real screen draw order. Pre-publishing hidden popup
+            // areas would replace saved backgrounds before the first click.
+            invoke(0x10718fc0, {display, ~0u, ~0u, ~0u, ~0u});
+            if (controls_before < c.u16(display + 0x129da6)) check_squad_labels(c, display, c.u32(setting(grid_slot)));
+            return;
+        }
         for (unsigned i = 0; i < c.u16(display + 0x129da4); ++i) {
             const auto grid = display + 4 + i * 0xbf0;
             invoke(0x10714630, {grid}); invoke(0x10714110, {grid, 0});
@@ -492,6 +517,7 @@ void club_builder(const char* path, unsigned section) {
     select_new_screens(false);
     require(!adaptive_screen_available(s, 0x1001e2b0), "Disabled New Screens still adapts squad");
     select_new_screens(true);
+    if (input) return check_squad_input(c, display, history, invoke, build);
 
     const auto actions = [&] {
         std::vector<std::pair<unsigned, unsigned>> result;
@@ -529,7 +555,11 @@ void club_builder(const char* path, unsigned section) {
                                   GuiCanvas{822,680}, GuiCanvas{801,601}, GuiCanvas{800,600}}) {
             require(s.platform->resize_gui_canvas(s, canvas), "Roster canvas resize");
             build();
-            require(actions() == original_actions, "Roster resize changed player/control actions or their order");
+            const bool squad_list = section == 1 && !canvas.original();
+            if (squad_list) {
+                check_squad_layout(c, display, c.u32(setting(grid_slot)), original_actions, actions());
+                check_squad_labels(c, display, c.u32(setting(grid_slot)));
+            } else require(actions() == original_actions, "Roster resize changed player/control actions or their order");
             require(c.u32(setting(8)) == sort && c.u32(setting(24)) == filter, "Roster resize changed sort/filter settings");
             const auto grid_index = c.u32(setting(grid_slot));
             require(grid_index < c.u16(display + 0x129da4), "Roster lost its active grid");
@@ -552,8 +582,8 @@ void club_builder(const char* path, unsigned section) {
                 }
                 require(tab_bars == 2 && !misplaced, "Club tab bars do not span the title bar or the left toolbar left the page");
             }
-            require(c.u8(grid + 0xbb1) <= 30 && c.u8(grid + 0xbb1) >= original_rows,
-                    "Roster visible rows overflow AutoGrid or shrink on a larger canvas");
+            if (!squad_list) require(c.u8(grid + 0xbb1) <= 30 && c.u8(grid + 0xbb1) >= original_rows,
+                                      "Roster visible rows overflow AutoGrid or shrink on a larger canvas");
             if (canvas.height >= 900) require(c.u8(grid + 0xbb1) > original_rows, "Taller roster did not reveal more rows");
             bool print = false, calendar_cancel = false, transfer_menu = false;
             for (unsigned i = 0; i < c.u16(display + 0x129da6); ++i) {
@@ -1462,8 +1492,12 @@ int main(int argc, char** argv) {
         cm::aot::check_shards::Options shards;
         if (shard_args) cm::aot::check_shards::parse(shards, argv[3], [&] { return std::string(argv[4]); });
         checks(); screens_preference();
-        text_fit::install();
+        // The text-fit audit publishes every area, even hidden popup
+        // menus. The input fixture needs the untouched save-under images.
+        const bool roster_input = argc == 3 && std::string_view(argv[2]) == "--roster-input";
+        if (!roster_input) text_fit::install();
         if (argc == 3 && std::string_view(argv[2]) == "--roster") club_builder(argv[1], 1);
+        else if (roster_input) club_builder(argv[1], 1, true);
         else if (argc == 3 && std::string_view(argv[2]) == "--club-lists") {
             club_builder(argv[1], 2); club_builder(argv[1], 4);
         }
