@@ -58,15 +58,5 @@ public:
         service<target, try_modern_stream_io, stream_io_entries>(back, s.stream_io_original, s.stream_io_entry_original,
                                                                  s.stream_io_original_resume, s.stream_io_observer);
     }
-
-    // Single-register saves have no transfer cursor, unlike stmw/lmw.
-    void spill(unsigned reg) { cpu.put32(cpu.sp() - 4 * (32 - reg), cpu.r(reg)); }
-    template <unsigned First> void restore(Word bytes) {
-        cpu.set(0, cpu.u32(cpu.sp() + bytes + 8));
-        cpu.set(1, cpu.sp() + bytes);
-        cpu.set_lr(cpu.r(0));
-        for (unsigned n = 32; n-- > First;) cpu.set(n, cpu.u32(cpu.sp() - 4 * (32 - n)));
-        cpu.finish();
-    }
 };
 } // namespace cm::aot::zipdir

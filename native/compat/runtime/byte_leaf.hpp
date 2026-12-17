@@ -1,12 +1,12 @@
 #pragma once
 #include "aot_runtime.hpp"
 #include "guest_context_transfer.hpp"
+#include "guest_frame_observation.hpp"
 #include "guest_register_frame.hpp"
 #include <initializer_list>
 #include <optional>
 
 namespace cm::aot {
-extern void (*native_scope_probe)(State&, std::uint32_t);
 
 namespace compat {
 // Only for frameless, call-free leaves that access individual bytes.

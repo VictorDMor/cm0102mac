@@ -401,9 +401,7 @@ void scan_clashes(Cpu& c, std::uint32_t object, std::uint32_t match, std::uint32
             if (list == 0) continue;
             c.put32(list + list::cursor, c.u32(list + list::head));
             for (;;) {
-                c.set(3, list);
-                c.call(list::next, 0x1048ce2c);
-                const auto item = c.r(3);
+                const auto item = record_list::next_item(c, list, 0x1048ce2c);
                 if (item == 0) break;
                 examine(item, list, std::int8_t(c.i8(kinds + std::uint32_t(index))));
             }

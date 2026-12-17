@@ -39,12 +39,16 @@ def require_utility_object_edges(edges):
 
 
 def require_utility_object_contract(page, instructions, selected=None):
+    """Return the exact memory sites observed during object lifetimes."""
+    accesses = set()
     addresses = {r['address'] for r in instructions} | set(selected or ())
     for start, end, count, expected in CONTRACTS:
         if start >> 12 != page or not any(start <= a < end for a in addresses): continue
         body = [r for r in instructions if start <= r['address'] < end]
         if len(body) != count or fingerprint(body) != expected:
             raise ValueError(f'Mac utility-object contract changed or missing at {start:x}')
+        accesses.update(r['address'] for r in body if any(op[0] in ('LOAD', 'STORE') for op in r['ops']))
+    return accesses
 
 
 def require_utility_object_index(db, selected=None):

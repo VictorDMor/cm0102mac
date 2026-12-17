@@ -295,7 +295,8 @@ bool season_save(Cpu& c, std::uint32_t object, std::uint32_t recurse) {
                 const auto first = c.u32(c.u32(entry + slot * 4) + std::uint32_t(k) * 4);
                 c.put32(first + list::cursor, c.u32(first + list::head));
                 for (;;) {
-                    const auto item = call(c, list::next, slots[slot].after_next, {c.u32(c.u32(entry + slot * 4) + std::uint32_t(k) * 4)});
+                    const auto list = c.u32(c.u32(entry + slot * 4) + std::uint32_t(k) * 4);
+                    const auto item = record_list::next_item(c, list, slots[slot].after_next);
                     if (item == 0) break;
                     call(c, libc::write, slots[slot].after_write, {item, fixture::size, 1, file});
                     c.put32(count, c.u32(count) + 1);
@@ -462,7 +463,7 @@ void legs_save(Cpu& c) {
     if (file == 0) return;
     call(c, libc::write, 0x1048ea10, {count, 2, 1, file});
     c.put32(legs + list::cursor, c.u32(legs + list::head));
-    for (auto leg = call(c, list::next, 0x1048ea8c, {legs}); leg != 0; leg = call(c, list::next, 0x1048ea8c, {legs}))
+    for (auto leg = record_list::next_item(c, legs, 0x1048ea8c); leg != 0; leg = record_list::next_item(c, legs, 0x1048ea8c))
         if (call(c, libc::write, 0x1048ea2c, {leg, 0x10, 1, file}) != 1) assertion(c, frame, 0x1048ea48, 0x44, 0x3c, 0x10df, {});
     call(c, libc::close_file, 0x1048ea9c, {file});
 }

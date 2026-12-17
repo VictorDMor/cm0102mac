@@ -110,9 +110,7 @@ void note_clash(Cpu& c, std::uint32_t object, std::uint32_t match, std::uint32_t
         c.call(sch::routine::news_set, at + 4);
     };
     for (;;) {
-        c.set(3, c.u32(object + season::pending));
-        c.call(list::next, 0x104890f4);
-        const auto existing = c.r(3);
+        const auto existing = record_list::next_item(c, c.u32(object + season::pending), 0x104890f4);
         c.set(31, existing);
         if (existing == 0) break;
         if (same_field(existing, sch::news::home, c.u32(match + fixture::home_id), 0x10489050) &&
@@ -413,9 +411,7 @@ bool schedule_fixture(Cpu& c, std::uint32_t object, std::uint32_t match, bool fi
                 const auto copy = frame.at(0x84);
                 c.put32(clashes.list + list::cursor, c.u32(clashes.list + list::head));
                 for (;;) {
-                    c.set(3, clashes.list);
-                    c.call(list::next, 0x10488da0);
-                    const auto other = c.r(3);
+                    const auto other = record_list::next_item(c, clashes.list, 0x10488da0);
                     c.set(20, other);
                     if (other == 0) break;
                     c.set({{3, cell_object(c, sch::cell::fixture_rules)}, {4, c.u32(other + fixture::record)}});

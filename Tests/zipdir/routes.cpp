@@ -6,47 +6,6 @@
 namespace cm::checks::zip {
 namespace {
 
-struct Probe {
-    Word target, back;
-    bool handle;
-    unsigned hits = 0;
-};
-Probe* active;
-
-bool intercept(State& s) {
-    if (s.pc != active->target) return false;
-    guest::Cpu c(s);
-    require(!active->hits++ && c.lr() == active->back && c.r(2) == toc, "Wrong direct call probe context");
-    if (!active->handle) return false;
-    c.set(3, 0x814);
-    c.finish();
-    return true;
-}
-
-void probed_call(Word site, Word target, bool profile) {
-    const auto index = owner::Index::find(target);
-    for (bool handle : {false, true}) {
-        auto state = input(site);
-        auto& s = *state;
-        Probe probe{target, site + 4, handle};
-        Scope<Probe> watch(active, &probe);
-        Scope<bool(State&)> instrument(dispatch_probe, intercept);
-        auto& d = zipdir_diagnostics(s);
-        routes::Arrival arrival;
-        Scope<compat::RoutineObserver> observer(d.observer, &arrival);
-        try {
-            run_until(s, site + 4);
-            require(handle && s.pc == site + 4 && guest::Cpu(s).r(3) == 0x814 && !d.calls[index] &&
-                        !d.profile_original_calls[index],
-                    "Handled dependency ran the owner");
-        } catch (const routes::Arrival::Stop&) {
-            require(!handle && s.pc == target && arrival.target == target && arrival.generated == profile,
-                    "Declining probe lost the selected owner");
-        }
-        require(probe.hits == 1, "Direct call bypassed a dependency probe");
-    }
-}
-
 bool reposition(State& s) {
     if (s.pc != file_seek) return false;
     guest::Cpu c(s);
@@ -171,13 +130,10 @@ void extraction_observers() {
 void checks(bool profile) {
     stack_writers();
     extraction_observers();
-    probed_call(0x100a56a4, unpack, profile);
-    probed_call(0x10748294, read_directory, profile);
-    probed_call(0x103d0128, open_member, profile);
     seek_tree(profile);
     routes::check_routes(
         owner::entries, [](State& s) -> auto& { return zipdir_diagnostics(s); }, try_modern_zipdir, 0x10748bb0, 6, 1628,
-        profile);
+        profile, {}, routes::Probes::all);
 }
 } // namespace
 } // namespace cm::checks::zip

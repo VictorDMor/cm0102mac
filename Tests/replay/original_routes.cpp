@@ -1,5 +1,6 @@
 // Exercise each switch independently of the binding and of source discovery.
 #include "compat/replay/original_routes.hpp"
+#include "compat/replay/checks/route_counts.hpp"
 #include "aot_runtime.hpp"
 #include "aggregate_object_adapter.hpp"
 #include "engine_initialization_adapter.hpp"
@@ -10,6 +11,7 @@
 #include "training_edit_session_adapter.hpp"
 #include "forward_copy_adapter.hpp"
 #include "zipdir_adapter.hpp"
+#include "record_list_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
 #include "record_query_adapter.hpp"
@@ -60,9 +62,41 @@ constexpr Route routes[] = {
     {"CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL", [](const State& s) { return training_edit_session_diagnostics(s).original; }},
     {"CM_AOT_FORWARD_COPY_ORIGINAL", [](const State& s) { return forward_copy_diagnostics(s).original; }},
     {"CM_AOT_ZIPDIR_ORIGINAL", [](const State& s) { return zipdir_diagnostics(s).original; }},
+    {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},
 };
+
+void check_counters() {
+    auto s = std::make_unique<State>();
+    auto& d = forward_copy_diagnostics(*s);
+    d.calls[0] = 17;
+    d.returns[0] = 15;
+    d.original_calls[0] = 8;
+    d.profile_original_calls[0] = 3;
+    d.exits[0] = 2;
+    const auto& counters = replay::route_counts("forward_copy");
+    std::ostringstream output;
+    counters.report(*s, output);
+    if (output.str() != "route count: forward_copy 0x10771110 cpp=17 returned=15 original=8 profile=3 exits=2\n")
+        throw std::runtime_error("Wrong per-entry report");
+    for (bool resume : {false, true}) {
+        d.resume = resume ? forward_copy::entries[0] : 0;
+        d.original_body = !resume;
+        try {
+            counters.report(*s, output);
+        } catch (const std::runtime_error&) {
+            continue;
+        }
+        throw std::runtime_error("Incomplete original route was reported");
+    }
+    try {
+        replay::route_counts("absent");
+    } catch (const std::invalid_argument&) {
+        return;
+    }
+    throw std::runtime_error("Unknown route accepted");
+}
 
 void check(const State& state, std::string_view only, bool recording = false) {
     for (const auto& route : routes) {
@@ -75,6 +109,7 @@ void check(const State& state, std::string_view only, bool recording = false) {
 }
 
 int main() try {
+    check_counters();
     auto state = std::make_unique<State>();
     auto worker = std::make_unique<State>();
     for (const auto& route : routes) if (unsetenv(route.name)) throw std::runtime_error(route.name);

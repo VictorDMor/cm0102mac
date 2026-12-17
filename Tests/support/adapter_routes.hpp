@@ -2,7 +2,8 @@
 #include "compat/runtime/routine_family.hpp"
 #include "guest_abi.hpp"
 #include "match_turbo.hpp"
-#include "semantic_io_checks.hpp"
+#include "isolated_oracle.hpp"
+#include "routine_check.hpp"
 #include <set>
 
 namespace cm::checks::routes {
@@ -66,9 +67,59 @@ void check_arrival(const std::array<Word, N>& entries, Diagnostics diagnostics, 
     }
 }
 
+// A symbolic service can handle a dependency or decline it. Exercise
+// both paths at the original call instruction, including in-place calls.
+enum class Probes { none, all };
+struct Probe {
+    Word target, back;
+    bool handle;
+    unsigned hits = 0;
+};
+inline thread_local Probe* active_probe;
+
+inline bool intercept(State& s) {
+    if (s.pc != active_probe->target) return false;
+    guest::Cpu c(s);
+    require(!active_probe->hits++ && c.lr() == active_probe->back && c.r(2) == toc, "Wrong direct call probe context");
+    if (!active_probe->handle) return false;
+    c.set(3, 0x814);
+    c.finish();
+    return true;
+}
+
+template<class Diagnostics>
+void probed_call(Diagnostics diagnostics, std::size_t index, Word site, Word target, bool profile) {
+    using isolated::Scope;
+    for (bool handle : {false, true}) {
+        auto state = std::make_unique<State>();
+        auto& s = *state;
+        s.pc = site;
+        guest::Cpu c(s);
+        c.set({{1, stack}, {2, toc}});
+        c.set_lr(return_sentinel);
+        Probe probe{target, site + 4, handle};
+        Scope<Probe> watch(active_probe, &probe);
+        Scope<bool(State&)> instrument(dispatch_probe, intercept);
+        auto& d = diagnostics(s);
+        Arrival arrival;
+        Scope<compat::RoutineObserver> observer(d.observer, &arrival);
+        try {
+            run_until(s, site + 4);
+            require(handle && s.pc == site + 4 && guest::Cpu(s).r(3) == 0x814 && !d.calls[index] &&
+                        !d.profile_original_calls[index],
+                    "Handled dependency ran the owner");
+        } catch (const Arrival::Stop&) {
+            require(!handle && s.pc == target && arrival.target == target && arrival.generated == profile,
+                    "Declining probe lost the selected owner");
+        }
+        require(probe.hits == 1, "Direct call bypassed a dependency probe");
+    }
+}
+
 template <std::size_t N, class Diagnostics, class Hook>
 void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, Hook hook, Word end, unsigned same_page,
-                  unsigned cross_page, bool profile, const std::set<Word>& indirect_only = {}) {
+                  unsigned cross_page, bool profile, const std::set<Word>& indirect_only = {},
+                  Probes probes = Probes::none) {
     auto state = std::make_unique<State>();
     state->pc = return_sentinel;
     const Image before(*state);
@@ -102,6 +153,7 @@ void check_routes(const std::array<Word, N>& entries, Diagnostics diagnostics, H
         const auto it = std::lower_bound(entries.begin(), entries.end(), entry);
         require(it != entries.end() && *it == entry, "Unknown target " + hex_address(entry));
         check_arrival(entries, diagnostics, std::size_t(it - entries.begin()), caller, false, profile);
+        if (probes == Probes::all) probed_call(diagnostics, std::size_t(it - entries.begin()), caller, entry, profile);
         roots.insert(entry);
         if ((caller >> 12) == (entry >> 12))
             ++same;

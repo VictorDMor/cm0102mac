@@ -1,4 +1,5 @@
 #include "transfer_manager_selection.hpp"
+#include "compat/record_list/traversal.hpp"
 #include "transfer_manager_adapter.hpp"
 #include "transfer_manager_collections.hpp"
 #include "guest_values.hpp"
@@ -11,7 +12,7 @@ constexpr std::int32_t contracts_slot = -0x7b7c, message_slot = -0x7ba8,
     pool_slot = -0x4b9c, success_slot = -0x7bac, people_slot = -0x7be0;
 constexpr std::uint32_t registrations_offset = 0xa5c, status_table_offset = 0x9a0,
     lookup_registered_contract = 0x10083110, associated_club = 0x100ce320, staff_size = 0x70,
-    append_node = 0x10738d10, next_node = 0x10738e00, construct_list = 0x10738c00,
+    append_node = 0x10738d10, construct_list = 0x10738c00,
     reset_list = 0x10738ca0, destroy_list = 0x10738c20, offer_value = 0x10416710;
 
 std::uint32_t call(Cpu& c, std::uint32_t address, std::uint32_t back,
@@ -41,7 +42,7 @@ struct List {
         cpu.put32(address + 0xc, first);
     }
 
-    std::uint32_t next(std::uint32_t back) const { return call(cpu, next_node, back, {address}); }
+    std::uint32_t next(std::uint32_t back) const { return record_list::next_item(cpu, address, back); }
 };
 
 struct OfferTable {

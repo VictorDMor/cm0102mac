@@ -1,5 +1,6 @@
 #include "contract_manager_adapter.hpp"
 #include "contract_manager_detail.hpp"
+#include "compat/record_list/traversal.hpp"
 #include "routine_check.hpp"
 #include "contract_query_adapter.hpp"
 #include "contract_storage_adapter.hpp"
@@ -105,6 +106,10 @@ bool contract_manager::detail::call_rewritten(Cpu& c, std::uint32_t entry, std::
         if (!hook->call(c.s)) return false;
         if (c.s.pc != back || c.sp() != stack)
             throw std::logic_error("Hooked contract-manager call returned elsewhere: " + hex_address(entry));
+        return true;
+    }
+    if (entry == record_list::next_entry) {
+        record_list::next_item(c, c.r(3), back);
         return true;
     }
     if (routine_checker && (!routine_check_child() || !routine_checker->wants(entry))) return false;

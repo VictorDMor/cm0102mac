@@ -27,6 +27,18 @@ class NativeCall {
         }
     }
 
+protected:
+    bool needs_dispatch() const {
+        return dependencies || dispatch_probe || routine_checker || match_pc_profile_enabled();
+    }
+
+    template<auto Owner> void linked(std::uint32_t target, std::uint32_t back, bool direct) {
+        cpu.link(back);
+        cpu.s.pc = target;
+        if (dependencies) return dependencies->call(cpu.s, target, back);
+        if (!direct || !Owner(cpu.s, target) || cpu.s.pc != back) run_until(cpu.s, back);
+    }
+
 public:
     guest::Cpu cpu;
     NativeCall(State& s, std::uint32_t entry, SemanticDependencyDispatch* dependencies)
@@ -35,6 +47,31 @@ public:
     template<unsigned First> void save() {
         cpu.set(0, cpu.lr());
         if constexpr (First < 32) transfer<First, false>();
+    }
+    // Individual saves run from high registers to low. Unlike stmw/lmw
+    // they leave the transfer cursor untouched. An owner with per-instruction
+    // stops can retain each checkpoint, even in the middle of a restore.
+    void spill(unsigned reg) { cpu.put32(cpu.sp() - 4 * (32 - reg), cpu.r(reg)); }
+    template<unsigned First> void restore_frame(std::uint32_t bytes, auto checkpoint) {
+        checkpoint();
+        cpu.set(0, cpu.u32(cpu.sp() + bytes + 8));
+        checkpoint();
+        cpu.set(1, cpu.sp() + bytes);
+        checkpoint();
+        cpu.set_lr(cpu.r(0));
+        for (unsigned n = 32; n-- > First;) {
+            checkpoint();
+            cpu.set(n, cpu.u32(cpu.sp() - 4 * (32 - n)));
+        }
+        checkpoint();
+        cpu.finish();
+    }
+    template<unsigned First> void restore(std::uint32_t bytes) {
+        restore_frame<First>(bytes, [] {});
+    }
+    template<unsigned First> void restore(std::uint32_t bytes, std::uint32_t result) {
+        cpu.set(3, result);
+        restore<First>(bytes);
     }
     void save_link() { cpu.put32(cpu.sp() + 8, cpu.r(0)); }
     void allocate_frame(std::uint32_t bytes) {
@@ -77,12 +114,9 @@ public:
     // original selectors retain the guest call boundary, including nested
     // calls at the same return address. A changed LR must still be followed.
     template<auto Owner> void owned(std::uint32_t target, std::uint32_t back) {
-        if (dependencies || dispatch_probe || routine_checker || match_pc_profile_enabled()) [[unlikely]]
-            return external(target, back);
+        if (needs_dispatch()) [[unlikely]] return external(target, back);
         const auto stack = cpu.sp();
-        cpu.link(back);
-        cpu.s.pc = target;
-        if (!Owner(cpu.s, target) || cpu.s.pc != back) run_until(cpu.s, back);
+        linked<Owner>(target, back, true);
         if (cpu.sp() != stack) throw std::logic_error("Native call returned on a different stack: " + hex_address(target));
     }
     // Library hooks count a declined call. A forced or resumed original

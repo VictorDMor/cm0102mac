@@ -197,6 +197,61 @@ class ReplaySweepTests(unittest.TestCase):
 
 
 
+class CountedRouteTests(unittest.TestCase):
+    variable = "CM_AOT_RECORD_LIST_ORIGINAL"
+    entries = (0x10738d10, 0x10738e00, 0x10738e30, 0x10738e60, 0x10738f50, 0x10738ff0, 0x10739010)
+
+    def output(self, original=False, count=9, instructions=77):
+        output = f"original state route: {self.variable}\n" if original else ""
+        for i, entry in enumerate(self.entries):
+            n = count if i == 1 else 0
+            cpp = 0 if original else n
+            output += (f"route count: record_list {entry:#x} cpp={cpp} returned={cpp} "
+                       f"original={n-cpp} profile=0 exits=0\n")
+        return output + RelaxedVerdictTests.run_output(instructions)[1]
+
+    def compare(self, old=None, cpp=None, production=None, *, relaxed=True):
+        outputs = (old or self.output(True), cpp or self.output(), production or self.output())
+        with mock.patch.object(replay_sweep, "replay", side_effect=[(0, s) for s in outputs]) as runs:
+            result = replay_sweep.pair(None, Path("unused"), self.variable, 10, relaxed, verify_routes=True)
+            for call in runs.call_args_list:
+                self.assertEqual(call.args[2][-2:], ("--route-counts", "record_list"))
+            return result
+
+    def test_observed_calls_prove_execution_with_equal_instruction_counts(self):
+        for relaxed in (False, True):
+            verdict, note = self.compare(relaxed=relaxed)
+            self.assertEqual(verdict, "MATCH")
+            self.assertIn("9 calls across 1/7 entries", note)
+
+    def test_empty_family_is_never_evidence(self):
+        empty = self.output(count=0)
+        self.assertEqual(self.compare(self.output(True, 0), empty, empty)[0], "SAME")
+
+    def test_untrusted_reports_cannot_upgrade_a_pair(self):
+        good = self.output()
+        for bad in (good.replace("cpp=9", "cpp=0"), good.replace("returned=9", "returned=8"),
+                    good.replace("original=0", "original=1"), good.replace("profile=0", "profile=1"),
+                    good.replace("exits=0", "exits=1"), good.replace("record_list", "zipdir"),
+                    good.replace("0x10738e00", "0x10738d10"), good.replace("0x10738e00", "0x10738e04"),
+                    good.replace("cpp=9", "cpp=-9"), good.split("\n", 1)[1], self.output(count=8),
+                    good.replace("outside the stacks: bb", "outside the stacks: cc")):
+            for side in ("cpp", "production"):
+                with self.subTest(side=side, bad=bad[:100]):
+                    self.assertEqual(self.compare(**{side: bad})[0], "DIFFERS")
+        self.assertEqual(self.compare(old=self.output(True).replace("original=9", "original=8"))[0], "DIFFERS")
+        self.assertEqual(self.compare(old=self.output(True).replace("cpp=0 returned=0", "cpp=1 returned=1"))[0],
+                         "DIFFERS")
+
+    def test_different_instruction_counts_still_require_the_counters(self):
+        bad = self.output(instructions=78).replace("route count:", "ignored:")
+        self.assertEqual(self.compare(cpp=bad)[0], "DIFFERS")
+
+    def test_unregistered_counter_is_rejected(self):
+        with self.assertRaisesRegex(SystemExit, "No entry counters"):
+            replay_sweep.counted_adapter("CM_AOT_RNG_ORIGINAL")
+
+
 class RelaxedVerdictTests(unittest.TestCase):
     @staticmethod
     def run_output(instructions, imports="aa", outside="bb", end=None):

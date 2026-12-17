@@ -81,9 +81,7 @@ void daily_pass(Cpu& c, std::uint32_t object) {
         const auto queue = c.u32(object + season::pending);
         c.put32(queue + list::cursor, c.u32(queue + list::head));
         for (;;) {
-            c.set(3, c.u32(object + season::pending));
-            c.call(list::next, 0x104893e4);
-            const auto item = c.r(3);
+            const auto item = record_list::next_item(c, c.u32(object + season::pending), 0x104893e4);
             c.set(22, item);
             if (item == 0) break;
             const auto club_of = [&](std::uint32_t field, std::uint32_t after) {
@@ -162,9 +160,7 @@ void daily_pass(Cpu& c, std::uint32_t object) {
     if (c.i16(legs + list::count) != 0) {
         c.put32(legs + list::cursor, c.u32(legs + list::head));
         for (;;) {
-            c.set(3, legs);
-            c.call(list::next, 0x104895d0);
-            const auto leg_record = c.r(3);
+            const auto leg_record = record_list::next_item(c, legs, 0x104895d0);
             if (leg_record == 0) break;
             const auto id = c.i32(leg_record + leg::competition);
             if (id < 0) continue;
@@ -207,9 +203,7 @@ void readd_club_fixtures(Cpu& c, std::uint32_t object, std::uint32_t club, std::
     c.set(3, copy_range_fixtures(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8), c.r(9), c.r(10), c.u8(c.sp() + 0x3b), c.u8(c.sp() + 0x3f)));
     c.put32(found + list::cursor, c.u32(found + list::head));
     for (;;) {
-        c.set(3, found);
-        c.call(list::next, 0x1048a110);
-        const auto match = c.r(3);
+        const auto match = record_list::next_item(c, found, 0x1048a110);
         c.set(30, match);
         if (match == 0) break;
         const auto when = frame.at(0x50);
@@ -246,9 +240,7 @@ bool resolve_clash(Cpu& c, std::uint32_t object, std::uint32_t mover, std::uint3
     c.call(other::date_init, 0x1048cec4);
     c.put32(search_result, 0);
     c.put32(clashes + list::cursor, c.u32(clashes + list::head));
-    c.set(3, clashes);
-    c.call(list::next, 0x1048cedc);
-    const auto other_match = c.r(3);
+    const auto other_match = record_list::next_item(c, clashes, 0x1048cedc);
     c.set(31, other_match);
     if (mover == 0 || other_match == 0) {
         assertion(c, frame, 0x1048cf04, 0x5c, 0x44, 0xde5,
@@ -382,9 +374,7 @@ void settle_after_add(Cpu& c, std::uint32_t object, std::uint32_t added) {
         c.set(3, copy_range_fixtures(c, c.r(3), c.r(4), c.r(5), c.r(6), c.r(7), c.r(8), c.r(9), c.r(10), c.u8(c.sp() + 0x3b), c.u8(c.sp() + 0x3f)));
         if ((c.r(3) & 0xffff) == 0) return;
         c.put32(found + list::cursor, c.u32(found + list::head));
-        c.set(3, found);
-        c.call(list::next, s.next);
-        const auto item = c.r(3);
+        const auto item = record_list::next_item(c, found, s.next);
         copy_fixture(c, item, first_copy);
         copy_fixture(c, first_copy, second_copy);
         const auto word = [&](std::uint32_t at) { return c.u32(first_copy + at); };
@@ -419,9 +409,7 @@ void settle_after_add(Cpu& c, std::uint32_t object, std::uint32_t added) {
         if (clashing != 0) {
             c.put32(clashing + list::cursor, c.u32(clashing + list::head));
             for (;;) {
-                c.set(3, clashing);
-                c.call(list::next, s.next_clash);
-                const auto other_item = c.r(3);
+                const auto other_item = record_list::next_item(c, clashing, s.next_clash);
                 if (other_item == 0) break;
                 c.set({{3, first_copy}, {4, other_item}, {5, fixture::size}});
                 c.call(routine::compare, s.compare);

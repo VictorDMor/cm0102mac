@@ -10,7 +10,10 @@ With a transcript every mode compares file writes, including the strict replay.
   MATCH     every run reaches the capture's recorded end state
   STALE     the original itself fails, so the capture proves nothing
   DIFFERS   the original passes and a C++ run does not
-  SAME      all pass with the original's instruction count, so the C++ may not have run
+  SAME      no evidence of C++ execution from instruction counts or requested entry counters
+With --verify-routes a pair compares per-entry calls across all three runs.
+This covers adapters that preserve the original instruction count. It requires
+a positive call count on the requested family and rejects mixed routes.
 With --relaxed every run takes --relax --state-digest: imports compare only their
 order, so a capture runs past where strict inputs stop it, and MATCH needs the
 original and every C++ run to print the same import digest, state digest outside
@@ -171,9 +174,54 @@ def relaxed_verdict(original, rewrite, production=None, *, transcript=False):
     return verdict, f"{note}; end state {expected['end state'][:60]}"
 
 
-def pair(binary, capture, variable, timeout, relaxed=False):
+def counted_adapter(variable):
+    from production_routes import ADAPTERS
+
+    for name, audit in ADAPTERS.items():
+        if variable == f"CM_AOT_{name.upper()}_ORIGINAL":
+            return name, set(audit.ENTRIES)
+    raise SystemExit(f"No entry counters for {variable}")
+
+
+def verify_counts(adapter, original, rewrite, production, note):
+    """Require unambiguous selection and the same calls at each audited entry."""
+    family, entries = adapter
+    expected = None
+    for mode, result in (("original", original), ("C++", rewrite), ("production", production)):
+        calls = {}
+        for line in result[1].splitlines():
+            if not line.startswith("route count:"):
+                continue
+            match = re.fullmatch(r"route count: (\w+) (0x[0-9a-f]{8}) cpp=(\d+) returned=(\d+) "
+                                 r"original=(\d+) profile=(\d+) exits=(\d+)", line)
+            if not match or match[1] != family:
+                return "DIFFERS", f"{mode}: invalid route report for {family}"
+            pc = int(match[2], 16)
+            if pc not in entries or pc in calls:
+                return "DIFFERS", f"{mode}: unexpected or duplicate entry {pc:#x}"
+            cpp, returned, old, profile, exits = map(int, match.groups()[2:])
+            if profile or exits or cpp != returned or (cpp if mode == "original" else old):
+                return "DIFFERS", f"{mode}: wrong route or incomplete return at {pc:#x}"
+            calls[pc] = old + cpp
+        if entries != calls.keys():
+            return "DIFFERS", f"{mode}: missing route counters for {family}"
+        if expected is None:
+            expected = calls
+        for pc, count in calls.items():
+            if expected[pc] != count:
+                return "DIFFERS", f"{mode}: {pc:#x} ran {count} times, original {expected[pc]}"
+    reached = sum(n > 0 for n in expected.values())
+    if not reached:
+        return "SAME", f"no calls to {family} recorded"
+    return "MATCH", f"{family}: {sum(expected.values())} calls across {reached}/{len(entries)} entries; {note}"
+
+
+def pair(binary, capture, variable, timeout, relaxed=False, *, verify_routes=False):
     rewrite_environment = replay_environment()
     extra = RELAXED if relaxed else ()
+    if verify_routes:
+        adapter = counted_adapter(variable)
+        extra = (*extra, "--route-counts", adapter[0])
     original = replay(binary, capture, extra, environment={**rewrite_environment, variable: "1"}, timeout=timeout)
     rewrite = replay(binary, capture, extra, environment=rewrite_environment, timeout=timeout)
     # A failed original settles the verdict, whatever the production run would do.
@@ -184,9 +232,11 @@ def pair(binary, capture, variable, timeout, relaxed=False):
         for name, run, on in (("original", original, [variable]), ("C++", rewrite, ()), ("production", production, ())):
             if error := selection_error(run[1], on):
                 return "DIFFERS", f"{name}: {error}"
-    if relaxed:
-        return relaxed_verdict(original, rewrite, production, transcript=(capture / "imports.gz").exists())
-    return pair_verdict(original, rewrite, production, transcript=(capture / "imports.gz").exists())
+    compare = relaxed_verdict if relaxed else pair_verdict
+    verdict, note = compare(original, rewrite, production, transcript=(capture / "imports.gz").exists())
+    if verify_routes and verdict in ("MATCH", "SAME"):
+        return verify_counts(adapter, original, rewrite, production, note)
+    return verdict, note
 
 
 def label(capture, root=ROOT):
@@ -202,7 +252,11 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--timeout", type=int, default=900, help="seconds per replay")
     parser.add_argument("--relaxed", action="store_true", help="--relax runs: a pair compares their digests; a census counts past strict inputs")
+    parser.add_argument("--verify-routes", action="store_true",
+                        help="pair: require matching per-entry original and C++ execution counts")
     args = parser.parse_args(argv)
+    if args.verify_routes and args.mode != "pair":
+        parser.error("--verify-routes requires a pair")
     selected = [path.resolve() for path in args.captures] if args.captures else captures()
     if not selected:
         parser.error("no captures found")
@@ -213,7 +267,8 @@ def main(argv=None):
         work = lambda capture: census(args.binary, capture, args.argument, args.timeout, args.relaxed)
     else:
         require_original_variable(args.argument)
-        work = lambda capture: pair(args.binary, capture, args.argument, args.timeout, args.relaxed)
+        work = lambda capture: pair(args.binary, capture, args.argument, args.timeout, args.relaxed,
+                                    verify_routes=args.verify_routes)
     with ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(work, selected))
     if args.mode == "census":

@@ -1,6 +1,7 @@
 #pragma once
 // FIX_MAN.CPP's records and constants (tools/fix_man_audit.py). Blocks add the names they need here, once.
 #include "guest_abi.hpp"
+#include "compat/record_list/traversal.hpp"
 #include <cstdint>
 #include <initializer_list>
 #include <utility>
@@ -64,15 +65,14 @@ constexpr std::uint32_t size = 0x50;
 constexpr std::uint32_t row_index = 0x04, row = 0x18;
 }
 
-// The game's linked list (0x10 bytes; still generated, called through c.call): a 16-bit count at +0, the first node at +4,
-// the last at +8, the cursor at +0xc. A node: the item at +0, the next node at +8, the previous at +0xc.
+// The schedule and the list owners share one guest record layout.
 namespace list {
-constexpr std::uint32_t count = 0x0, head = 0x4, tail = 0x8, cursor = 0xc, size = 0x10;
+using Header = record_list::List;
+constexpr auto count = Header::count, head = Header::head, tail = Header::tail, cursor = Header::cursor, size = Header::bytes;
 constexpr std::uint32_t construct = 0x10738c00;  // (list): empty
-constexpr std::uint32_t destroy = 0x10738c20;    // (list, flags): frees the nodes (and the list when flags & 1)
+constexpr std::uint32_t destroy = 0x10738c20;    // Free nodes, and the list if the signed short flag is positive.
 constexpr std::uint32_t clear = 0x10738ca0;      // (list)
 constexpr std::uint32_t append = 0x10738d10;     // (list, item, size): a copy of the item at the end; the copy, 0 on failure
-constexpr std::uint32_t next = 0x10738e00;       // (list): the cursor's item, the cursor moving forward; 0 at the end
 constexpr std::uint32_t previous = 0x10738e30;   // (list): the cursor's item, the cursor moving back
 constexpr std::uint32_t remove = 0x10738e60;     // (list, item)
 constexpr std::uint32_t unlink = 0x10738f50;     // (list, node)

@@ -1,4 +1,5 @@
 #include "transfer_manager_collections.hpp"
+#include "compat/record_list/traversal.hpp"
 #include "transfer_manager_adapter.hpp"
 #include "guest_values.hpp"
 
@@ -8,7 +9,7 @@ using namespace guest;
 
 constexpr std::int32_t staff_count_slot = -0x7be4, contracts_slot = -0x7b7c,
     last_contract_slot = -0x7b78, clubs_slot = -0x7be8;
-constexpr std::uint32_t filter_entry = 0x103fb390, next_list_item = 0x10738e00,
+constexpr std::uint32_t filter_entry = 0x103fb390,
     append_list_item = 0x10738d10, primary_contract = 0x10082f20, club_size = 0x248;
 
 struct OfferArray {
@@ -43,12 +44,6 @@ void reset_list(Cpu& c, std::uint32_t list) {
     const auto head = c.u32(list + 4);
     c.set(0, head);
     c.put32(list + 0xc, head);
-}
-
-std::uint32_t next(Cpu& c, std::uint32_t list, std::uint32_t back) {
-    c.set(3, list);
-    c.call(next_list_item, back);
-    return c.r(3);
 }
 
 void append_index(Cpu& c, std::uint32_t output, std::uint32_t index_address, std::uint32_t back) {
@@ -172,7 +167,7 @@ std::uint32_t collect_staff_offers(Cpu& c, std::uint32_t manager, std::uint32_t 
     Kept<25> count(c, 0);
     reset_list(c, children);
     for (;;) {
-        const Kept<26> node(c, next(c, first.linked_offers(), 0x103eafb0));
+        const Kept<26> node(c, record_list::next_item(c, first.linked_offers(), 0x103eafb0));
         if (!nonzero(c, std::int32_t(std::uint32_t(node)))) break;
         const auto item_index = c.u32(node);
         const auto base = offers.start();
@@ -232,7 +227,7 @@ std::uint32_t collect_primary_club_offers(Cpu& c, std::uint32_t manager, std::ui
             if (nonzero_logical(c, staff_list)) {
                 reset_list(c, staff_list);
                 for (;;) {
-                    const auto node = next(c, offer_at_cursor().linked_staff(), 0x103eb194);
+                    const auto node = record_list::next_item(c, offer_at_cursor().linked_staff(), 0x103eb194);
                     if (!nonzero_logical(c, node)) break;
                     const auto member = c.i32(node);
                     c.set(3, std::uint32_t(member));
@@ -291,7 +286,7 @@ std::uint32_t collect_secondary_club_offers(Cpu& c, std::uint32_t manager, std::
                 if (nonzero_logical(c, staff_list)) {
                     reset_list(c, staff_list);
                     for (;;) {
-                        const auto node = next(c, offer.linked_staff(), 0x103eb324);
+                        const auto node = record_list::next_item(c, offer.linked_staff(), 0x103eb324);
                         if (!nonzero_logical(c, node)) break;
                         const auto member = c.i32(node);
                         c.set(3, std::uint32_t(member));

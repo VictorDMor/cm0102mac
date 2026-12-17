@@ -83,3 +83,14 @@ fallback = "none"
 reference = "make_zipdir_reference.py"
 checker = "cm-zipdir-checks"
 sources = ["zipdir_adapter.cpp"]
+
+[family.record_list]
+audit = "record_list_audit.ENTRIES"
+bindings = "compat/record_list/entries.inc"
+production = "cpp"
+implementation = "record_list"
+symbol = "try_modern_record_list"
+fallback = "none"
+reference = "make_record_list_reference.py"
+checker = "cm-record-list-checks"
+sources = ["record_list_adapter.cpp"]

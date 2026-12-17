@@ -4,6 +4,7 @@
 // shows them.
 #include "guest_abi.hpp"
 #include "guest_values.hpp"
+#include "compat/record_list/layout.hpp"
 #include <cstdint>
 
 namespace cm::aot::manager_manager {
@@ -16,12 +17,8 @@ constexpr std::int32_t message = -0x7ba8, success = -0x7bac;
 }
 // The game's linked list (the container classes of the runtime library): a
 // 16-bit count, the first node and a cursor that list_next (0x10738e00) moves.
-namespace list {
-constexpr std::uint32_t count = 0x0, head = 0x4, cursor = 0xc;  // count: int16
-}
-namespace list_node {
-constexpr std::uint32_t data = 0x0, next = 0x8;
-}
+using list = record_list::List;
+using list_node = record_list::Node;
 // The module's draw table: TOC slots of the cell with its base (a value redrawn at each wrap),
 // its first entry, the cell with its last entry and the cell with the cursor (a pointer to the
 // next halfword). The draw 0x10195e10 and its inlined copies in the review and the post-match

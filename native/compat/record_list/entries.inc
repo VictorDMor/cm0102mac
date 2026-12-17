@@ -1,0 +1,8 @@
+// Original ABI entry and handwritten owner, in address order.
+CM_RECORD_LIST_ENTRY(0x10738d10, append)
+CM_RECORD_LIST_ENTRY(0x10738e00, next)
+CM_RECORD_LIST_ENTRY(0x10738e30, previous)
+CM_RECORD_LIST_ENTRY(0x10738e60, erase_first)
+CM_RECORD_LIST_ENTRY(0x10738f50, erase_node)
+CM_RECORD_LIST_ENTRY(0x10738ff0, peek)
+CM_RECORD_LIST_ENTRY(0x10739010, assign)

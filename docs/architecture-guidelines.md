@@ -13,7 +13,7 @@ and delivery rules in [CLAUDE.md](../CLAUDE.md) and the comparison contracts in
 **Production routes** — The [route registry](../tools/production_routes.toml)
 verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
-forward byte copy and 14 archive starts.
+forward byte copy, 14 archive starts and seven record-list starts.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
 
@@ -21,19 +21,19 @@ The other families still rely on registration as an estimate. Use
 
 The 11 December 2026 review found that an entry can have a C++ implementation
 while production still executes generated instructions. The reverse also occurs.
-A fresh run of [game_inventory.py](../tools/game_inventory.py) on 13 December
+A fresh run of [game_inventory.py](../tools/game_inventory.py) on 16 December
 using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 3,837 / 7,742 (49.6%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,905 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,158 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 72 / 95 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 91 / 390 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 3,937 / 7,742 (50.9%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,805 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,178 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 71 / 103 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 96 / 390 | Delivery status under the workbook's own module definitions |
 
-The graph reports 14 generated routines below `MATCH_ENG`, 18 below `MATCH_PL`,
-51 below `MANAGER_MANAGER` and 82 below `DISCIPLINE`. These sets can overlap.
+The graph reports six generated routines below `MATCH_ENG`, none below `MATCH_PL`,
+36 below `MANAGER_MANAGER` and 73 below `DISCIPLINE`. These sets can overlap.
 Typed calls can bypass old edges, and unresolved indirect calls can hide others.
 Do not sum the counts or infer the fraction of a match spent in generated code.
 Record the export, generation inputs and build used for each new measurement.
@@ -200,7 +200,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for seven
+The version 1 registry selects hooks and supplies the CMake sources for eight
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -215,11 +215,11 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `TRAINING_SCHEDULE.CPP` | 15 entries, 44 direct call sites and two callback descriptors. The file filter has no direct caller. | All 15 dispatch to `training_schedule`. Use `CM_AOT_TRAINING_SCHEDULE_ORIGINAL=1` for this family, independently of the manager selector. |
 | `TRAINING_EDIT_SESSION.CPP` | 12 entries and 23 direct call sites. Both destructors are reached through descriptors. The manager also uses the element destructor. | All 12 dispatch to `training_edit_session`. Use `CM_AOT_TRAINING_EDIT_SESSION_ORIGINAL=1` for the original routines. |
 | `ZIPDIR.CPP` | 14 entries and 1,634 direct calls, including 18 within the family. Portable directory, name, transfer and run-length rules live in `engine/archive`. | All 14 dispatch to `zipdir`. Use `CM_AOT_ZIPDIR_ORIGINAL=1` to select the original family. |
+| Record lists | Seven operations and 739 direct calls. Portable removal and assignment rules live in `engine/records`. | `record_list` owns the cursor, append, removal and assignment. Select `CM_AOT_RECORD_LIST_ORIGINAL=1` for these seven and `CM_AOT_UTILITY_OBJECT_ORIGINAL=1` for the node and list lifetimes. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
-With these routes active the same export has 3,930 C++ owners and 3,812
-generated starts, including 2,139 at layer zero. The graph reports eleven
-generated dependencies below `ZIPDIR`, one below `TRAINING_MANAGER`, four
+The graph reports eleven generated dependencies below `ZIPDIR`,
+one below `TRAINING_MANAGER`, three
 below `TRAINING_SCHEDULE` and none below `TRAINING_EDIT_SESSION`. Keep inferred
 module membership separate from audited totals. For families outside
 the registry `production` remains `unknown`.
@@ -251,6 +251,14 @@ its value, so no borrowed span survives a file call. The original consumes
 a partial compressed item and retains the last run on an exact boundary.
 The [archive checks](../Tests/zipdir/archive_flow.cpp) compare the serialized
 directory, padding, payload and file calls through close and reopen.
+
+Build `cm-record-list-verification` and run `record_list_.*` alongside the
+utility-object checks. A null payload still advances a live cursor. Assignment
+clears the destination before reading the source, including on self-assignment.
+The [list tests](../Tests/record_list/production.cpp) exercise the two
+selectors independently. Constructors, destructors and mutators invalidate
+the search index before the first possible partial write. Cursor changes
+alone keep the index valid.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker
@@ -331,6 +339,15 @@ The two Croatian Cup reference switches belong to the checker alone.
 Selection establishes configuration. Use the specific checker or a trace
 to prove execution. The whole-game scan lists equal instruction counts
 separately for that reason.
+
+For an adapter with per-entry counters, run
+`python3 tools/replay_sweep.py pair CM_AOT_RECORD_LIST_ORIGINAL --verify-routes`
+with the relevant selector and captures. This checks the existing counters
+after execution without installing a probe. It requires equal call counts for
+each audited entry across the original, checked C++ and production runs. A
+profile override, incomplete C++ return or missing report fails the pair.
+A family with zero calls supplies no evidence. A relaxed pair still reports
+any shared difference from the historical capture.
 
 ## 4. Make verification failures visible
 

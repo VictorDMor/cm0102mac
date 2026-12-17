@@ -11,6 +11,7 @@ import training_schedule_audit
 import training_edit_session_audit
 import forward_copy_audit
 import zipdir_audit
+import record_list_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -28,6 +29,7 @@ ADAPTERS = {
     "training_edit_session": training_edit_session_audit,
     "forward_copy": forward_copy_audit,
     "zipdir": zipdir_audit,
+    "record_list": record_list_audit,
 }
 
 

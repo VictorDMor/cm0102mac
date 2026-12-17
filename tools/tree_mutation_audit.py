@@ -31,12 +31,16 @@ def require_tree_mutation_edges(edges):
 
 
 def require_tree_mutation_contract(page, instructions, selected=None):
+    """Return memory sites whose PC is visible during recursive cleanup and insertion."""
+    accesses = set()
     addresses = {r['address'] for r in instructions} | set(selected or ())
     for start, end, count, expected in CONTRACTS:
         if start >> 12 != page or not any(start <= a < end for a in addresses): continue
         body = [r for r in instructions if start <= r['address'] < end]
         if len(body) != count or fingerprint(body) != expected:
             raise ValueError(f'Mac tree-mutation contract changed or missing at {start:x}')
+        accesses.update(r['address'] for r in body if any(op[0] in ('LOAD', 'STORE') for op in r['ops']))
+    return accesses
 
 
 def require_tree_mutation_index(db, selected=None):

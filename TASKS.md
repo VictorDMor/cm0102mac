@@ -7,15 +7,19 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## ZIPDIR.CPP (2026-12-16)
+## Record lists (2026-12-16)
 
-- [x] Bound the archive module, classify its entries, calls, padding and captured uses.
-- [x] Check the directory formats, including short reads and both legacy versions.
-- [x] Reconstruct member access, compression, seeking and cleanup with byte-level comparisons.
-- [x] Verify archive listing, filtering, extraction, packing and their failure paths.
-- [x] Check production routing, file outputs, stack readers, complete replays and paired timings.
-- [x] Restore precise allocation and release fault PCs in the existing object-storage comparison.
-- [x] Review, install, refresh the local workbook and publish the verified block.
+- [x] Map the list and node entries, their callers, aliases, search index and stack readers.
+- [x] Reconstruct traversal, mutation, copying and ownership with typed records.
+- [x] Compare the guest ABI, effects, errors, interruptions and controls against the original.
+- [x] Restore the constructor routes and exact utility and tree fault locations.
+- [x] Exercise relocated frames, observed child calls and fields wrapping through zero.
+- [x] Verify 739 caller sites, 68 focused tests and replay contracts on ref-week and save-load.
+- [x] Prove both routes when original and C++ charge the same instruction count.
+- [x] Restore fixture-copy assertion continuations and compare serialized fixtures and history writes.
+- [x] Complete 708 controlled calendar queries and updates, including partial copy failures.
+- [x] Compare all 1,290,043 list calls in the two captures and measure paired costs.
+- [x] Review and install the verified block for delivery.
 
 ## Equivalence reliability (2026-12-11)
 

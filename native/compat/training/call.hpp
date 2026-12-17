@@ -27,18 +27,6 @@ public:
         cpu.put8(cpu.r(3), 0);
     }
 
-    // These routines save individual registers around TOC loads. Unlike
-    // stmw/lmw, they move from high to low and leave the transfer cursor alone.
-    void spill(unsigned n) { cpu.put32(cpu.sp() - 4 * (32 - n), cpu.r(n)); }
-    template <unsigned First> void restore(Word frame, Word result) {
-        cpu.set(3, result);
-        cpu.set(0, cpu.u32(cpu.sp() + frame + 8));
-        cpu.set(1, cpu.sp() + frame);
-        cpu.set_lr(cpu.r(0));
-        for (unsigned n = 32; n-- > First;) cpu.set(n, cpu.u32(cpu.sp() - 4 * (32 - n)));
-        cpu.finish();
-    }
-
     // A returning assertion dialog still clears the game's running flag.
     // Each site owns its two path buffers in the caller's actual frame.
     void report(Word pool, Word message, Alert site, AlertText text = {0x37, 0x4c, 0x59}) {

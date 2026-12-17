@@ -3,8 +3,7 @@
 // to a date, or asking whether a date holds one. Native-first; frames only where a call, an assertion or the stack contract needs
 // the original's (fix_man.hpp).
 //
-// The queries call block 1a's
-// season_list and national_team_byte directly, and the game's lists, COMP.CPP and the club routines through the dispatcher.
+// A list iteration, season_list and national_team_byte call their C++ owners directly.
 #include "fix_man.hpp"
 #include "fix_man_adapter.hpp"
 #include "fix_man_detail.hpp"
@@ -44,16 +43,35 @@ std::uint32_t club_call(Cpu& c, std::uint32_t target, std::uint32_t record, std:
 
 // A game list's cursor goes to its first node, then each next() gives an item until 0.
 void rewind(Cpu& c, std::uint32_t list) { c.put32(list + list::cursor, c.u32(list + list::head)); }
-std::uint32_t next_item(Cpu& c, std::uint32_t list, std::uint32_t after) {
-    c.set(3, list);
-    c.call(list::next, after);
-    return c.r(3);
-}
+using record_list::next_item;
 // A copy of the fixture appended to `list`; whether it could be made.
 bool append_copy(Cpu& c, std::uint32_t list, std::uint32_t item, std::uint32_t after) {
     c.set({{3, list}, {4, item}, {5, fixture_bytes}});
     c.call(list::append, after);
     return c.r(3) != 0;
+}
+
+// These two sites reload the text pool and message buffer between calls.
+// The extra loads also put the last two returns beyond the standard
+// assertion sequence. The dialogue can save both links in a guest frame.
+void neighbour_copy_failure(Cpu& c, const Frame& frame, bool forward, Registers registers) {
+    c.set(registers);
+    const auto name = frame.at(forward ? 0x74 : 0x54);
+    const auto extension = frame.at(forward ? 0x40 : 0x38);
+    c.set({{3, pool(c) + pool_offset::unit_name}, {4, 0}, {5, 0}, {6, name}, {7, extension}});
+    c.call(0x10739890, forward ? 0x1048b980 : 0x1048bcf8);
+    c.call(0x10768810, forward ? 0x1048b984 : 0x1048bcfc);
+    c.set({{4, pool(c)}, {5, c.r(3)}});
+    c.set(3, buffer(c));
+    c.set({{6, name}, {4, c.r(4) + pool_offset::version_format}, {7, extension}, {8, forward ? 0xa53u : 0xaf4u}});
+    c.call(0x1077b720, forward ? 0x1048b9a4 : 0x1048bd1c);
+    c.set({{3, pool(c)}, {5, 0}});
+    c.set(4, buffer(c));
+    c.set(3, c.r(3) + pool_offset::error);
+    c.call(0x10769b60, forward ? 0x1048b9b8 : 0x1048bd30);
+    const auto success = flag(c);
+    c.set({{4, success}, {0, 0}, {3, c.r(23)}});
+    c.put8(success, 0);
 }
 
 // Whether one of the two clubs is the fixture's home or away club (a filter of -1 accepts every fixture).
@@ -395,14 +413,14 @@ std::uint32_t club_neighbour_fixture(Cpu& c, std::uint32_t object, std::uint32_t
                         if (!append_copy(c, filters.target, item, forward ? 0x1048b95c : 0x1048bcd4)) {
                             const auto position = kinds + std::uint32_t(at);
                             if (forward)
-                                assertion(c, frame, 0x1048b97c, 0x74, 0x40, 0xa53,
+                                neighbour_copy_failure(c, frame, true,
                                           {{13, day16}, {14, position}, {15, competition}, {16, round_from}, {17, round_to},
                                            {18, club_a}, {19, club_b}, {20, std::uint32_t(limit)}, {21, filters.mode_a},
                                            {22, filters.mode_b}, {23, count}, {24, slot}, {25, std::uint32_t(day)},
                                            {26, std::uint32_t(side)}, {27, std::uint32_t(stage)}, {28, std::uint32_t(total)},
                                            {29, std::uint32_t(at)}, {30, list}, {31, year16}});
                             else
-                                assertion(c, frame, 0x1048bcf4, 0x54, 0x38, 0xaf4,
+                                neighbour_copy_failure(c, frame, false,
                                           {{13, day16}, {14, year16}, {15, competition}, {16, round_from}, {17, round_to},
                                            {18, club_a}, {19, club_b}, {20, std::uint32_t(limit)}, {21, filters.mode_a},
                                            {22, filters.mode_b}, {23, count}, {24, slot}, {25, std::uint32_t(day)}, {26, list},

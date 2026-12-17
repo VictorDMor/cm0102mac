@@ -1,6 +1,8 @@
 #include "utility_object_adapter.hpp"
 #include "application_exit.hpp"
 #include "guest_context_transfer.hpp"
+#include "guest_frame_observation.hpp"
+#include "routine_check.hpp"
 #include "list_search.hpp"
 #include "match_turbo.hpp"
 #include <sstream>
@@ -27,13 +29,23 @@ void leave(State& s, unsigned index, bool original, UtilityObjectOutcome outcome
     if (d.observer) d.observer->leave(s, utility_object::entries[index], original, outcome);
 }
 }
+// The leaf runner precedes the dispatch loop. A top-level constructor
+// that can call an observer needs a scope for a possible guest transfer.
+// Inside a probe the existing scope already owns that continuation.
+bool try_utility_object_leaf(State& s, std::uint32_t entry) {
+    // A linear observer range cannot cover guest fields wrapping through zero.
+    if (!s.dispatch_scope && (dispatch_probe || native_scope_probe || s.memory.read_trace ||
+        s.r<4>(12) > UINT32_MAX - 15 || s.memory.write_observed(s.r<4>(12), 16) ||
+        utility_object_diagnostics(static_cast<const State&>(s)).observer)) return false;
+    return try_modern_utility_object(s, entry);
+}
 bool try_modern_utility_object(State& s, std::uint32_t entry) {
     s.pc = entry;
     const auto index = utility_object::entry_index(entry);
     auto& d = utility_object_diagnostics(s);
     if (d.original_body == entry) return false;
-    // The node and list routines (node constructor and destructor, list destructor and clear; the list
-    // constructor is inlined by the generated code) change lists the search index may hold, whichever body runs.
+    // A node or list can be reused at the same address. Invalidate before
+    // either body, including a constructor that stops after a partial write.
     if (index <= 4) note_list_mutation(s);
     bool original = d.original || d.entry_original[index];
     if (original) ++d.original_calls[index];

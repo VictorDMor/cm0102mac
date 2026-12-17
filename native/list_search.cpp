@@ -1,5 +1,6 @@
 #include "list_search.hpp"
 #include "list_search_index.hpp"
+#include "compat/record_list/layout.hpp"
 #include "aot_runtime.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
@@ -15,8 +16,8 @@ namespace cm::aot {
 namespace {
 // Record layouts the search reads (offsets in bytes).
 namespace container { constexpr std::uint32_t list = 0x8; }
-namespace list { constexpr std::uint32_t count = 0x0, head = 0x4, cursor = 0xc; }  // count: int16
-namespace node { constexpr std::uint32_t data = 0x0, next = 0x8; }
+using list = record_list::List;
+using node = record_list::Node;
 namespace element { constexpr std::uint32_t key = 0x8; }
 
 struct Outcome {

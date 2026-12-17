@@ -22,6 +22,6 @@ std::uint64_t native_list_search_index_answers();
 void set_native_list_search_index(bool enabled);
 struct ListSearchIndex;
 ListSearchIndex& list_search_index(State& state);
-// Called by the utility-object owners for every node and list routine they run (original and C++ bodies alike).
+// Called on structural operations and object lifetimes, for both original and C++ bodies.
 void note_list_mutation(State& state);
 }

@@ -84,6 +84,7 @@
 //                     the stack pointer stays there, so compare the digest outside the stacks
 //   --worker-heap     as --worker-stack, with the worker's scratch heap too: blocks have other addresses, so
 //                     the register comparison at imports is relaxed and the evidence is the replay's RNG check
+//   --route-counts <family>  print per-entry original, C++ and profile counts after the replay
 //   --state-digest    print a digest of the mapped guest memory and the registers when the run ends,
 //                     also when it ends early
 //   --stack-audit-all as --stack-audit, listing every site, offset and writer
@@ -109,6 +110,7 @@
 #include "match_turbo.hpp"
 #include "guest_profiler.hpp"
 #include "compat/replay/original_routes.hpp"
+#include "compat/replay/checks/route_counts.hpp"
 #include "season_reference.hpp"
 #include "semantic_io_checks.hpp"
 #include "stack_audit.hpp"
@@ -262,6 +264,7 @@ int replay_main(int argc, char** argv) {
         std::unique_ptr<std::FILE, decltype(&std::fclose)> relaxed_trace(nullptr, &std::fclose);
         bool timing = false, relaxed = false, match_sharing = false, club_sharing = false, advance_on_worker = false, worker_stack = false, worker_heap = false, state_digest = false, match_phases = false, stack_audit = false, stack_audit_all = false, club_control_check = false, club_control_shifted = false;
         std::optional<std::uint64_t> scramble;
+        const replay::RouteCounts* counts = nullptr;
         bool checker_corrupted = false;
         std::optional<std::set<std::uint32_t>> only;
         bool strict_volatile = false, compare_f1 = false;
@@ -289,6 +292,7 @@ int replay_main(int argc, char** argv) {
             else if (option == "--worker-stack") advance_on_worker = worker_stack = true;
             else if (option == "--worker-heap") advance_on_worker = worker_stack = worker_heap = true;
             else if (option == "--state-digest") state_digest = true;
+            else if (option == "--route-counts" && i + 1 < argc) counts = &replay::route_counts(argv[++i]);
             else if (option == "--relax") relaxed = true;
             else if (option == "--relax-trace" && i + 1 < argc) {
                 relaxed = true;
@@ -683,6 +687,7 @@ int replay_main(int argc, char** argv) {
             const auto cpu_seconds = double(std::clock() - cpu) / CLOCKS_PER_SEC;
             if (phases) { phases->report(std::cerr); phases.reset(); }
             if (transcript) { require_season_replay_eof(); close_season_replay(); }
+            if (counts) counts->report(*state, std::cout);
             state->memory.observer = nullptr;
             if (audit) { state->memory.date_observer = nullptr; audit->report(std::cerr, stack_audit_all); audit_reported = true; }
             // The flipped byte itself is excluded; only its effects on the run count.

@@ -8,27 +8,30 @@ from pathlib import Path
 import re
 import sqlite3
 import unittest
-from compile_recomp import SEMANTIC_REPLACEMENTS, generate_page
+from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, generate_page
 from tree_mutation_audit import (CONTRACTS, TREE_MUTATION_ENTRIES, require_tree_mutation_bodies,
                                  require_tree_mutation_edges, require_tree_mutation_index,
                                  require_tree_mutation_contract, require_tree_mutation_hooks, tree_mutation_hook)
 from make_tree_mutation_reference import render_reference
 
 ROOT = Path(__file__).resolve().parent.parent
-INPUT = Path(os.environ.get('CM_TREE_MUTATION_INPUT', ROOT / '.local/current/export'))
+INPUT = Path(os.environ.get('CM_TREE_MUTATION_INPUT', os.environ.get('CM_ORACLE_DIR', ROOT / '.local/current/export')))
 
 
 class ScopeTests(unittest.TestCase):
-    def test_complete_scope_and_preserved_570_entry_prefix(self):
+    def test_complete_scope_and_preserved_utility_prefix(self):
         self.assertEqual(len(CONTRACTS), 3)
         self.assertEqual(sum(n for _, _, n, _ in CONTRACTS), 285)
         self.assertEqual(TREE_MUTATION_ENTRIES, tuple(sorted(set(TREE_MUTATION_ENTRIES))))
         baseline = [{'entry': f'0x{a:x}', 'module': m} for a, m in SEMANTIC_REPLACEMENTS]
-        self.assertEqual(len(baseline), 963)
-        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(hashlib.sha256(json.dumps(baseline[:570], sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '7c46bda5a1297c19d312785558d5b5dbec2beff2c1c06fd9e11a1aa5cbbb7256')
-        self.assertEqual(SEMANTIC_REPLACEMENTS[570:573], tuple((a, 'tree_mutation_adapter') for a in TREE_MUTATION_ENTRIES))
+        # The calendar and date owners moved out of the earlier library prefix.
+        self.assertEqual(hashlib.sha256(json.dumps(baseline[:538], sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+                         '0d4a8f8c4b85b5a6bf1cc891e19a17a50a105b2b36bfd400435274a1b38475a8')
+        expected = tuple((a, 'tree_mutation_adapter') for a in TREE_MUTATION_ENTRIES)
+        self.assertEqual(SEMANTIC_REPLACEMENTS[538:541], expected)
+        for owners in (SEMANTIC_REPLACEMENTS, OWNER_REPLACEMENTS):
+            self.assertEqual(len({a for a, _ in owners}), len(owners))
+            self.assertEqual(tuple(row for row in owners if row[1] == 'tree_mutation_adapter'), expected)
 
     def test_only_roots_are_exterior_entrances(self):
         for start, end, _, _ in CONTRACTS:
@@ -90,6 +93,21 @@ class ContractTests(unittest.TestCase):
                     self.assertNotIn(f'goto i_{start:x};', fragment)
                     recursive += 1
         self.assertEqual(recursive, 18)
+
+    def test_checkpoint_each_tree_access_in_an_accounted_page(self):
+        count = 0
+        for page in sorted({entry >> 12 for entry in TREE_MUTATION_ENTRIES}):
+            records = [r for r in self.records if r['address'] >> 12 == page]
+            expected = {r['address'] for r in records if r['assembly'].split()[0] in
+                        {'lwz', 'stw', 'stwu', 'lmw', 'stmw'}}
+            self.assertEqual(require_tree_mutation_contract(page, records), expected)
+            code = generate_page(page, records, {r['address'] for r in records},
+                                 userops=self.userops, block_accounting=True)
+            for pc in expected:
+                block = code.split(f'\ni_{pc:x}:', 1)[1].split('\ni_', 1)[0]
+                self.assertIn(f'\ns.step({pc:#x});\n', block)
+            count += len(expected)
+        self.assertEqual(count, 82)
 
     def test_generated_hooks_precede_original_operations_at_every_root(self):
         for page in tuple(sorted({start >> 12 for start, _, _, _ in CONTRACTS})):

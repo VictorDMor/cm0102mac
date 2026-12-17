@@ -1663,6 +1663,24 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_RECORD_LIST_REFERENCE "${CMAKE_BINARY_DIR}/record_list_reference.cpp")
+    cm_adapter_reference(record_list "${CM_RECORD_LIST_REFERENCE}")
+    add_executable(cm-record-list-checks ../Tests/record_list/component.cpp
+        ../Tests/record_list/insert.cpp ../Tests/record_list/erase.cpp ../Tests/record_list/assign.cpp
+        "${CM_RECORD_LIST_REFERENCE}")
+    cm_adapter_checker(cm-record-list-checks)
+    add_test(NAME record_list_equivalence COMMAND cm-record-list-checks)
+    set_tests_properties(record_list_equivalence PROPERTIES TIMEOUT 120)
+    add_executable(cm-record-list-route-checks ../Tests/record_list/routes.cpp ../Tests/record_list/traversal.cpp)
+    cm_adapter_routes(record_list cm-record-list-route-checks)
+    add_executable(cm-record-list-flow-checks ../Tests/record_list/flow.cpp ../Tests/record_list/limits.cpp
+        ../Tests/record_list/empty.cpp ../Tests/record_list/fixtures.cpp)
+    cm_adapter_checker(cm-record-list-flow-checks)
+    add_test(NAME record_list_flow COMMAND cm-record-list-flow-checks)
+    set_tests_properties(record_list_flow PROPERTIES TIMEOUT 90)
+    add_custom_target(cm-record-list-verification DEPENDS cm-record-list-checks cm-record-list-route-checks
+        cm-record-list-flow-checks cm-record-list-rule-checks)
+
     set(CM_ZIPDIR_REFERENCE "${CMAKE_BINARY_DIR}/zipdir_reference.cpp")
     cm_adapter_reference(zipdir "${CM_ZIPDIR_REFERENCE}")
     add_executable(cm-zipdir-checks ../Tests/zipdir/component.cpp
@@ -1789,12 +1807,13 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME match_event_component_equivalence COMMAND cm-match-event-checks
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
+    add_test(NAME record_list_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_list_inventory.py")
     add_test(NAME zipdir_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_zipdir_inventory.py")
     add_test(NAME forward_copy_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_forward_copy_inventory.py")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -2529,6 +2548,14 @@ target_link_libraries(cm-engine-initialization-production-checks PRIVATE cm_aot)
 target_compile_options(cm-engine-initialization-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 set(CM_ORIGINAL_APPLICATION_FILE "$ENV{HOME}/Library/Application Support/CM 01-02 Native/Game/CM 01-02"
     CACHE FILEPATH "Original application including its resource fork, read only by initialization fixtures")
+if(TARGET cm-record-list-verification)
+    add_executable(cm-record-list-production-checks ../Tests/record_list/production.cpp)
+    cm_adapter_checker(cm-record-list-production-checks)
+    add_dependencies(cm-record-list-verification cm-record-list-production-checks)
+    add_test(NAME record_list_production COMMAND "${CMAKE_COMMAND}" -E env
+        "CM_AOT_ORIGINAL_APPLICATION=${CM_ORIGINAL_APPLICATION_FILE}"
+        $<TARGET_FILE:cm-record-list-production-checks> "${CM_ORACLE_DIR}")
+endif()
 add_executable(cm-utility-object-production-checks utility_object_production_checks.cpp utility_object_transfer_checks.cpp)
 target_link_libraries(cm-utility-object-production-checks PRIVATE cm_aot)
 target_compile_options(cm-utility-object-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -3152,6 +3179,11 @@ target_link_libraries(cm-memory-primitives-checks PRIVATE cm_aot)
 target_compile_options(cm-memory-primitives-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)
 add_executable(cm-string-core-checks string_core_checks.cpp)
 if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
+    add_test(NAME utility_object_audit COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/../tools/test_utility_object_audit.py")
+    add_test(NAME tree_mutation_audit COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/../tools/test_tree_mutation_audit.py")
+    set_tests_properties(utility_object_audit tree_mutation_audit PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME cpp_object_storage_audit COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/../tools/test_cpp_object_storage_audit.py")
     set_tests_properties(cpp_object_storage_audit PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
@@ -3688,6 +3720,8 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
 
+add_subdirectory(engine/records)
+target_link_libraries(cm_aot PRIVATE cm_record_list_rules)
 add_subdirectory(engine/archive)
 target_link_libraries(cm_aot PRIVATE cm_archive_rules)
 add_subdirectory(engine/training)

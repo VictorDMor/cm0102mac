@@ -154,9 +154,7 @@ std::uint32_t find_fixture(Cpu& c, std::uint32_t object, std::uint32_t match) {
         const auto entries = fixture_list(c, object, match, 0x1048ad54);
         c.put32(entries + list::cursor, c.u32(entries + list::head));
         for (;;) {
-            c.set(3, entries);
-            c.call(list::next, 0x1048adb0);
-            const auto item = c.r(3);
+            const auto item = record_list::next_item(c, entries, 0x1048adb0);
             if (item == 0) return 0;
             c.set({{3, item}, {4, match}, {5, fixture_bytes}});
             c.call(routine::compare, 0x1048ad94);

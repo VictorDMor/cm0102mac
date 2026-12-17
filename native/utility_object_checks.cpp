@@ -184,8 +184,14 @@ void matrix(unsigned index) {
     }
     if (index == 5) compare(index, *seed, "allocation-failure-reporting", [](Monitor&, Dependencies& d) { d.allocation_fails = true; });
     if (index == 1 || index == 3 || index == 6 || index == 8) {
-        for (std::uint32_t flag : {0u, 0x7fffu, 0x8000u, 0xffffu, 0x10001u}) {
-            auto s = clone(*seed); s->wr<4>(16, flag); compare(index, *s, "deleting-flag=" + std::to_string(flag));
+        for (std::uint32_t flag : {0u, 2u, 0x7fffu, 0x8000u, 0xffffu, 0x10000u, 0x10001u}) {
+            auto s = clone(*seed); s->wr<4>(16, flag);
+            compare(index, *s, "deleting-flag=" + std::to_string(flag), {}, [flag](const State&, const Dependencies& d) {
+                const auto frees = std::count_if(d.calls.begin(), d.calls.end(), [](const auto& call) {
+                    return call[0] == 0x107735a0 && call[4] == fixture;
+                });
+                require(frees == (std::int16_t(flag) > 0), "Only positive deleting arguments release the owner");
+            });
         }
         auto s = clone(*seed); s->wr<4>(12, 0); compare(index, *s, "null-owner");
     }
@@ -194,6 +200,12 @@ void matrix(unsigned index) {
     }
     if (index == 3 || index == 4) {
         auto s = clone(*seed); s->memory.write<4>(fixture + 4, 0); compare(index, *s, "empty-list");
+        s = clone(*seed); s->memory.write<2>(fixture, 0);
+        compare(index, *s, "zero-count-with-nodes", {}, [](const State&, const Dependencies& d) {
+            require(std::count_if(d.calls.begin(), d.calls.end(), [](const auto& call) {
+                return call[0] == 0x10738ba0;
+            }) == 2, "List cleanup follows the chain regardless of count");
+        });
     }
     if (index == 6) {
         auto s = clone(*seed); s->memory.write<4>(fixture, 0); compare(index, *s, "null-buffer-payload");

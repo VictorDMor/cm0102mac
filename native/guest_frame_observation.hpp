@@ -2,6 +2,10 @@
 
 #include "aot_runtime.hpp"
 
+namespace cm::aot {
+extern void (*native_scope_probe)(State&, std::uint32_t);
+}
+
 namespace cm::aot::guest {
 
 // Check the stack span from the deepest back chain through the saved link at

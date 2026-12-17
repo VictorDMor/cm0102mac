@@ -171,11 +171,11 @@ bool offer_allowed(Cpu& c, std::uint32_t manager, std::uint32_t person, std::uin
         return refuse(7, 0x103f8538);
     // Already in the manager's list of people being dealt with.
     c.put32(manager + 0xa68, c.u32(manager + 0xa60));
-    while (const auto entry = invoke(c, iterator_next, 0x103f856c, {manager + 0xa5c}))
+    while (const auto entry = record_list::next_item(c, manager + 0xa5c, 0x103f856c))
         if (c.u32(person) == c.u32(entry)) return refuse(1, 0x103f859c);
     if (std::int8_t(invoke(c, has_offers, 0x103f85b4, {manager, person, 0})) != 0) {
         start_offer_walk(c, frame, manager, person, 0, 0x103f85d0);
-        while (const auto step = invoke(c, iterator_next, 0x103f868c, {iterator})) {
+        while (const auto step = record_list::next_item(c, iterator, 0x103f868c)) {
             const auto offer = offer_of_step(c, manager, step);
             const auto kind = c.i8(offer + offer_kind);
             if (kind == 10 || std::uint8_t(std::uint8_t(kind) - 0xb) <= 2 || kind == 0xe) {

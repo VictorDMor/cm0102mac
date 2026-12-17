@@ -2,6 +2,7 @@
 // Shared pieces of the "queries" block's routines (TRANSFER_MANAGER.CPP): iterator calls, the offer walk,
 // the nation rule table, dates and the original's date comparison.
 #include "guest_fpu.hpp"
+#include "compat/record_list/traversal.hpp"
 #include "transfer_manager_native_detail.hpp"
 #include <bit>
 #include <initializer_list>
@@ -9,7 +10,7 @@
 namespace cm::aot::transfer_manager_native::queries_detail {
 using guest::Cpu;
 using guest::Frame;
-constexpr std::uint32_t iterator_construct = 0x10738c00, iterator_destroy = 0x10738c20, iterator_next = 0x10738e00,
+constexpr std::uint32_t iterator_construct = 0x10738c00, iterator_destroy = 0x10738c20,
                         offers_of_person = 0x103eaea0, has_offers = 0x103f5e50, find_contract = 0x10082f20,
                         call_through_vector = 0x10781320;
 constexpr std::uint32_t iterator_slot = 0x38, iterator_cursor_from = 0x3c, iterator_cursor = 0x44;

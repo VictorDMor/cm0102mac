@@ -70,6 +70,7 @@
 #include "training_edit_session_adapter.hpp"
 #include "forward_copy_adapter.hpp"
 #include "zipdir_adapter.hpp"
+#include "record_list_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -160,6 +161,7 @@ struct RuntimeDiagnostics {
     TrainingEditSessionDiagnostics training_edit_session;
     ForwardCopyDiagnostics forward_copy;
     ZipdirDiagnostics zipdir;
+    RecordListDiagnostics record_list;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -920,6 +922,14 @@ ZipdirDiagnostics& zipdir_diagnostics(State& state) {
 const ZipdirDiagnostics& zipdir_diagnostics(const State& state) {
     static const ZipdirDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->zipdir : empty;
+}
+RecordListDiagnostics& record_list_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->record_list;
+}
+const RecordListDiagnostics& record_list_diagnostics(const State& state) {
+    static const RecordListDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->record_list : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

@@ -1,4 +1,5 @@
 """Independent controls for the production route registry."""
+from collections import Counter
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -22,7 +23,10 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["match_event_hooks"])
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
-        self.assertEqual(len(manifest["entries"]), 100)
+        self.assertEqual(Counter(manifest["entries"].values()), {
+            "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
+            "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
+        })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
             self.assertEqual({int(e, 16) for e, owner in manifest["entries"].items() if owner == name},

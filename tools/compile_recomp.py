@@ -303,6 +303,7 @@ from training_schedule_audit import require_training_schedule_index
 from training_edit_session_audit import require_training_edit_session_index
 from forward_copy_audit import require_forward_copy_index
 from zipdir_audit import require_zipdir_index
+from record_list_audit import require_record_list_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -913,6 +914,10 @@ NONSTANDARD_OWNER_MODULES = frozenset({"register_context_adapter", "cpp_object_s
                                        "runtime_lifecycle_adapter"})
 GUARDED_LIBRARIES = frozenset({"allocator", "floating_input", "formatted_output", "stream_buffer", "stream_io"})
 
+# Some checks intercept a symbolic target or a table of entries, invisible
+# to the literal PC scan. Let the dispatcher ask them before the owner.
+PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list"})
+
 
 def in_place_call(entry, family):
     if family not in GUARDED_LIBRARIES:
@@ -961,6 +966,7 @@ def owner_entries_in_place(watched=frozenset()):
 # stopping at the PC never saw these calls. Production pages keep the
 # dispatcher for them. Host code must not watch them (generation fails).
 CPP_IN_PLACE_WATCHED = frozenset({
+    0x10738d10,  # DISPUTE checks the boundary before a null-list append
     0x10082f20, 0x10082f90,  # CONTRACT_MANAGER's primary and club contract queries
     0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0,  # ZIPDIR file checks
 })
@@ -1375,6 +1381,11 @@ def render_leaves(leaves, userops):
     for target in sorted(leaves):
         body = leaves[target]
         code.append(f"case 0x{target:x}: {{")
+        if owners.get(target) == "utility_object_adapter":
+            # A dispatched constructor can abandon its caller from a
+            # memory callback. Preserve selection and the lifetime boundary.
+            code += [f"return try_utility_object_leaf(s, 0x{target:x});", "}"]
+            continue
         if target in MATCH_ENG_LEAVES:
             # Called from C++ owners as from generated pages: the C++ leaf, unless it declines.
             code += [f"if (match_eng_leaf_{target:x}(s)) {{ s.pc = std::uint32_t(s.r<4>(4128)); return true; }}"]
@@ -1388,6 +1399,8 @@ def render_leaves(leaves, userops):
             code.extend(leaf_body(body[start:min(end, len(body))], userops))
         code += ["s.pc = std::uint32_t(s.r<4>(4128));", "return true;", "}"]
     code += ["default: return false;", "}", "}", "}"]
+    if any(owners.get(target) == "utility_object_adapter" for target in leaves):
+        code.insert(1, '#include "utility_object_adapter.hpp"')
     return "\n".join(code) + "\n"
 
 
@@ -1562,7 +1575,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   stream_buffer_hooks=True, stream_io_hooks=True, file_controller_hooks=True,
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
-                  forward_copy_hooks=True, zipdir_hooks=True):
+                  forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -1723,10 +1736,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         require_record_group_contract(page, instructions, selected)
     if aggregate_object_hooks:
         require_aggregate_object_contract(page, instructions, selected)
-    if tree_mutation_hooks:
-        require_tree_mutation_contract(page, instructions, selected)
-    if utility_object_hooks:
-        require_utility_object_contract(page, instructions, selected)
+    tree_accesses = require_tree_mutation_contract(page, instructions, selected) if tree_mutation_hooks else ()
+    utility_accesses = require_utility_object_contract(page, instructions, selected) if utility_object_hooks else ()
     if native_service_hooks:
         require_native_service_contract(page, instructions, selected)
     if local_temporaries:
@@ -3162,10 +3173,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             for op in item["ops"][:2]:
                 code.append(operation(op, a, 0, transfer_page, selected, 3, userops=userops))
             code.append(f"s.pc = 0x{callee:x};")
-            # File checks can also intercept by a symbolic target or a
-            # table, invisible to the literal PC scan. Let the dispatcher
-            # consult the probe once before entering the archive hook.
-            if family == "zipdir":
+            if family in PROBED_OWNER_FAMILIES:
                 code.append("if (dispatch_probe) return true;")
             if returned >> 12 == page and returned in selected:
                 code.append(f"if ({in_place_call(callee, family)} && continues_after_owner(s, 0x{returned:x})) "
@@ -3263,6 +3271,10 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         # MacAbi publishes the address of each load/store, including computed
         # prologue PCs. Preserve that address if a storage operation faults.
         isolated.update(storage_accesses)
+        # Utility observers can restore a saved context at a link read,
+        # or exit the application on the first caller save.
+        isolated.update(utility_accesses)
+        isolated.update(tree_accesses)
         code = account_blocks(code, instructions, match_hot_page, hooked, isolated)
     code.append("}")
     if match_hot_page:
@@ -3281,7 +3293,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, f'#include "{family}_leaves.hpp"')
     if called_families:
         code.insert(1, '#include "direct_owner_call.hpp"')
-    if "zipdir" in called_families:
+    if PROBED_OWNER_FAMILIES.intersection(called_families):
         code.insert(1, '#include "routine_check.hpp"')
     if GUARDED_LIBRARIES.intersection(called_families):
         code.insert(1, '#include "compat/runtime/library_owner.hpp"')
@@ -3612,6 +3624,7 @@ INDEX_AUDITS = (
     require_training_edit_session_index,
     require_forward_copy_index,
     require_zipdir_index,
+    require_record_list_index,
 )
 
 

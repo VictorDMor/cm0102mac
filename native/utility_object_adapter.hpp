@@ -19,6 +19,7 @@ struct UtilityObjectDiagnostics {
 UtilityObjectDiagnostics& utility_object_diagnostics(State&);
 const UtilityObjectDiagnostics& utility_object_diagnostics(const State&);
 bool try_modern_utility_object(State&, std::uint32_t);
+bool try_utility_object_leaf(State&, std::uint32_t);
 void reset_utility_object_diagnostics(State&);
 std::string utility_object_call_summary(const State&);
 }

@@ -17,7 +17,7 @@ bool person_has_open_offer(Cpu& c, std::uint32_t manager, std::uint32_t person) 
         return false;
     }
     start_offer_walk(c, frame, manager, person, 0, 0x103f4c64);
-    while (const auto step = invoke(c, iterator_next, 0x103f4ce0, {iterator})) {
+    while (const auto step = record_list::next_item(c, iterator, 0x103f4ce0)) {
         const auto kind = c.i8(offer_of_step(c, manager, step) + offer_kind);
         if (kind == 0 || kind == 1 || kind == 5 || kind == 6) {
             destroy_iterator(c, iterator, 0x103f4cd0);
@@ -45,7 +45,7 @@ bool person_has_offer_from_club(Cpu& c, std::uint32_t manager, std::uint32_t per
         return false;
     }
     start_offer_walk(c, frame, manager, person, 0, 0x103f5c9c);
-    while (const auto step = invoke(c, iterator_next, 0x103f5ce8, {iterator})) {
+    while (const auto step = record_list::next_item(c, iterator, 0x103f5ce8)) {
         const auto index = c.u32(step);
         const auto list = c.u32(manager);
         const auto wanted = c.u32(club_id_at);
@@ -75,7 +75,7 @@ std::uint32_t person_offer_from_club(Cpu& c, std::uint32_t manager, std::uint32_
         return 0;
     }
     start_offer_walk(c, frame, manager, person, state_flag, 0x103f5dcc);
-    while (const auto step = invoke(c, iterator_next, 0x103f5e18, {iterator})) {
+    while (const auto step = record_list::next_item(c, iterator, 0x103f5e18)) {
         const auto index = c.u32(step);
         const auto list = c.u32(manager);
         const auto wanted = c.u32(club_id_at);
