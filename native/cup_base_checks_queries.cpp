@@ -158,10 +158,10 @@ CUP_CASES("queries") {
             cases.push_back({.entry = group_places, .registers = {{3, cup.object}, {4, club}}, .memory = {w16(cup.object + 0x3e, count)},
                              .label = label("group_places count " + hex(count), cup)});
         cases.push_back({.entry = group_places, .registers = {{3, cup.object}, {4, club}}, .memory = joined(redirected(scenario, cup.object, {{0x70, dummy_a}}), {w8(cup.object + 0x44, 0)}),
-                         .answers = {{dummy_a, 1}}, .label = label("group_places owner 0", cup)});
+                         .label = label("group_places owner 0", cup), .answers = {{dummy_a, 1}}});
         cases.push_back({.entry = group_places, .registers = {{3, cup.object}, {4, club}},
-                         .memory = redirected(scenario, cup.object, {{0x70, dummy_a}}), .answers = {{dummy_a, 5}},
-                         .label = label("group_places answered", cup)});
+                         .memory = redirected(scenario, cup.object, {{0x70, dummy_a}}), .label = label("group_places answered", cup),
+                         .answers = {{dummy_a, 5}}});
     }
 
     // ---- 0x10485ab0 (vt +0x98): the one of two fixtures with the smaller record ------------------------------------
@@ -248,8 +248,9 @@ CUP_CASES("queries") {
                         std::vector<Write> memory = {w8(w.entrant_row(cup, 1) + 5, state)};
                         if (special) memory.push_back(w16(last + 8, 0x8c));
                         cases.push_back({.entry = entrant_places, .registers = {{3, cup.object}, {4, 1}, {5, std::uint32_t(round)}},
-                                         .memory = joined(redirected(scenario, cup.object, {{0x70, dummy_a}}), memory), .answers = {{dummy_a, 0}},
-                                         .label = label(std::string("entrant_places ") + (special ? "8c-last" : "plain") + " round " + std::to_string(round) + " state " + hex(state), cup)});
+                                         .memory = joined(redirected(scenario, cup.object, {{0x70, dummy_a}}), memory),
+                                         .label = label(std::string("entrant_places ") + (special ? "8c-last" : "plain") + " round " + std::to_string(round) + " state " + hex(state), cup),
+                                         .answers = {{dummy_a, 0}}});
                     }
             // The real virtual +0x70 writes the club's three place bytes in the statistics.
             for (const std::int32_t round : {0, cup.rounds - 2, cup.rounds - 1})
@@ -261,8 +262,9 @@ CUP_CASES("queries") {
             for (const std::uint32_t count : {0u, 0xffffu, 0x7fffu, 1u, 2u})
                 for (const std::uint32_t entrant : {0u, 0xffffu, 3u})
                     cases.push_back({.entry = entrant_places, .registers = {{3, cup.object}, {4, entrant}, {5, 0}},
-                                     .memory = joined(redirected(scenario, cup.object, {{0x70, dummy_a}}), {w16(cup.object + 0x3c, count)}), .answers = {{dummy_a, 0}},
-                                     .label = label("entrant_places rounds " + hex(count) + " entrant " + hex(entrant), cup)});
+                                     .memory = joined(redirected(scenario, cup.object, {{0x70, dummy_a}}), {w16(cup.object + 0x3c, count)}),
+                                     .label = label("entrant_places rounds " + hex(count) + " entrant " + hex(entrant), cup),
+                                     .answers = {{dummy_a, 0}}});
             if (n >= 1) break;
         }
     }
@@ -447,7 +449,7 @@ CUP_CASES("queries") {
                     answers.insert(answers.end(), calm.begin(), calm.end());
                     answers.push_back({host_status, 0});
                     cases.push_back({.entry = final_places, .registers = {{3, cup.object}}, .memory = joined(joined(memory, vt), {w32(host_cell, id + 1), w32(table + id * 4, cup.object)}),
-                                     .answers = answers, .label = label(std::string("final_places ") + name + " virtual " + std::to_string(answer), cup)});
+                                     .label = label(std::string("final_places ") + name + " virtual " + std::to_string(answer), cup), .answers = answers});
                 }
                 // The real virtual +0x90 and the real calls (the descriptor rule answered).
                 cases.push_back({.entry = final_places, .registers = {{3, cup.object}}, .memory = joined(memory, {w32(host_cell, id + 1)}), .label = label(std::string("final_places real ") + name, cup)});
@@ -460,10 +462,10 @@ CUP_CASES("queries") {
                 cases.push_back({.entry = final_places, .registers = {{3, cup.object}},
                                  .memory = joined(joined(states({{0, 1}, {1, 2}, {2, 3}}), redirected(scenario, cup.object, {{0x90, dummy_b}})),
                                                   {w32(host_cell, id), w8(stats_hit + 0x76, 3), w8(stats_miss + 0x76, 1), w32(table + id * 4, cup.object)}),
-                                 .answers = answers, .nth_answers = nth, .label = label("final_places host loop hit " + hex(hit), cup)});
+                                 .label = label("final_places host loop hit " + hex(hit), cup), .answers = answers, .nth_answers = nth});
             }
             cases.push_back({.entry = final_places, .registers = {{3, cup.object}}, .memory = joined(states({{0, 1}, {1, 2}, {2, 3}}), {w32(host_cell, id)}),
-                             .answers = {{fixture_rules, 1}, {place_final, 0}}, .label = label("final_places host loop real statistics", cup)});
+                             .label = label("final_places host loop real statistics", cup), .answers = {{fixture_rules, 1}, {place_final, 0}}});
             // The host status: 0 none, 1 one row, 2 two rows (the smaller halfword +0xac, the first on a tie), 0xff.
             const auto row = [&](std::uint32_t index, std::uint32_t half) { return w16(nations + index * 0x128 + 0xac, half); };
             for (const std::uint32_t status : {0u, 1u, 2u, 3u, 0xffu, 0x102u}) {
@@ -474,9 +476,9 @@ CUP_CASES("queries") {
                     answers.insert(answers.end(), {{host_status, status}, {club_to_row, 0x4242}, {place_final, 0}, {fixture_rules, 1}});
                     cases.push_back({.entry = final_places, .registers = {{3, cup.object}},
                                      .memory = joined(joined(states({{0, 1}, {1, 2}, {2, 3}}), vt), {w32(host_cell, id + 1), w32(table + id * 4, cup.object), row(1, a), row(2, b)}),
+                                     .label = label("final_places host status " + hex(status) + " halves " + hex(a) + " " + hex(b), cup),
                                      .answers = answers,
-                                     .pokes = {{host_status, {w32(out_first, 1), w32(out_second, 2)}}},
-                                     .label = label("final_places host status " + hex(status) + " halves " + hex(a) + " " + hex(b), cup)});
+                                     .pokes = {{host_status, {w32(out_first, 1), w32(out_second, 2)}}}});
                 }
             }
             // The descriptor rule: the fixture rules refuse; the nation's descriptor names this record or not; the nation is -1.
@@ -489,8 +491,8 @@ CUP_CASES("queries") {
                         const auto at = descriptors + std::uint32_t(std::int32_t(std::int8_t(nation))) * 0x4c + 0x20;
                         cases.push_back({.entry = final_places, .registers = {{3, cup.object}},
                                          .memory = joined(joined(states({{0, 1}, {1, 2}, {2, 3}}), vt), {w32(host_cell, id + 1), w32(table + id * 4, cup.object), w32(at, names ? cup.record : 0x1234)}),
-                                         .answers = answers,
-                                         .label = label("final_places descriptor refuse " + std::to_string(refuse) + " nation " + hex(nation) + (names ? " names" : " other"), cup)});
+                                         .label = label("final_places descriptor refuse " + std::to_string(refuse) + " nation " + hex(nation) + (names ? " names" : " other"), cup),
+                                         .answers = answers});
                     }
         }
         if (taken == 0) throw std::runtime_error("queries: no usable top-level cup for final_places");
@@ -514,7 +516,7 @@ CUP_CASES("queries") {
             const auto place = [&](const std::string& what, std::uint32_t kind, std::vector<Write> memory, Answers more = {}, std::uint32_t fixture_byte = 0) {
                 cases.push_back({.entry = place_record, .registers = {{3, cup.object}, {4, club}, {5, kind}, {8, fixture_at}, {9, 0x7777}},
                                  .memory = joined(joined(ready, {w8(fixture_at + 0x3a, fixture_byte), w16(fixture_at + 0x34, 1), w16(fixture_at + 0x32, 0x2001), w16(fixture_at + 0x30, 0x96)}), memory),
-                                 .answers = answered(std::move(more)), .label = label(what + " kind " + hex(kind), cup)});
+                                 .label = label(what + " kind " + hex(kind), cup), .answers = answered(std::move(more))});
             };
             // The early returns.
             place("fixture byte 1", 1, {}, {}, 1);
@@ -534,7 +536,7 @@ CUP_CASES("queries") {
                                  .memory = joined(ready, {w16(nation_at + 0x80, 100), w16(nation_at + 0x82, 2001), w8(nation_at + 0x84, 0), w8(fixture_at + 0x3a, 0), w16(fixture_at + 0x34, 1), w16(fixture_at + 0x32, 0x2001), w16(fixture_at + 0x30, 0x96),
                                                           w32(fixture_at, cup.object), w32(fixture_at + 0x14, cup.record), w32(fixture_at + 0x1c, club), w32(fixture_at + 0x20, w.club(30)),
                                                           w32(fixture_at + 0xc, club_id), w32(fixture_at + 0x10, scenario.r32(w.club(30)))}),
-                                 .answers = {{0x10748ce0, 0}}, .label = label("real history kind " + hex(kind), cup)});
+                                 .label = label("real history kind " + hex(kind), cup), .answers = {{0x10748ce0, 0}}});
             }
             // Kind 1: the club table's entry when the club is free and the competition is its nation's champion seat.
             const auto record = cup.record;
@@ -601,7 +603,7 @@ CUP_CASES("queries") {
                 Answers answers = {{dummy_a, answer}, {fixture_rules, rules}, {item_enabled, 1}};
                 answers.insert(answers.end(), more.begin(), more.end());
                 cases.push_back({.entry = news_result, .registers = {{3, cup.object}, {4, club}, {5, kind}, {6, 0x66}, {7, fixture}, {8, 0x88}}, .memory = std::move(all),
-                                 .answers = std::move(answers), .pokes = std::move(pokes), .label = label(what + " kind " + hex(kind) + " code " + hex(code), cup)});
+                                 .label = label(what + " kind " + hex(kind) + " code " + hex(code), cup), .answers = std::move(answers), .pokes = std::move(pokes)});
             };
             // The cup's own virtual +0x4c (the base class's record_place here, history calls answered): the real answer 0.
             for (const std::uint32_t kind : {1u, 2u, 3u, 0u}) {
@@ -609,8 +611,8 @@ CUP_CASES("queries") {
                 cases.push_back({.entry = news_result, .registers = {{3, cup.object}, {4, club}, {5, kind}, {6, 0x66}, {7, fixture_at}, {8, 0x88}},
                                  .memory = {w32(fixture_at, cup.object), w16(fixture_at + 0x30, 0x96), w16(fixture_at + 0x34, 1), w32(fixture_at + 0xc, scenario.r32(club)), w32(fixture_at + 0x10, scenario.r32(away)),
                                             w32(fixture_at + 0x14, cup.record), w32(fixture_at + 0x1c, club), w32(fixture_at + 0x20, away), w32(cup.object + 0x2c, 0), w8(cup.object + 0x44, 0xff)},
-                                 .answers = {{fixture_rules, 0}, {item_enabled, 1}, {0x10383410, 0}, {0x10383b70, 0}, {0x10384020, 0}, {0x10384500, 0}, {0x103846e0, 0}},
-                                 .label = label("real virtual +0x4c kind " + hex(kind), cup)});
+                                 .label = label("real virtual +0x4c kind " + hex(kind), cup),
+                                 .answers = {{fixture_rules, 0}, {item_enabled, 1}, {0x10383410, 0}, {0x10383b70, 0}, {0x10384020, 0}, {0x10384500, 0}, {0x103846e0, 0}}});
             }
             // The refusals.
             run("rules refuse", 1, 0x96, 0, 4, 1, 0xff);
@@ -674,7 +676,7 @@ CUP_CASES("queries") {
                                              w16(w.round_row(cup, (round < 0 ? 0 : round) + 1) + 8, next_label), w16(winner + 0x1ec, 20), w16(loser + 0x1ec, 20)};
                 append(memory, more);
                 cases.push_back({.entry = pay_prizes, .registers = {{3, cup.object}, {4, winner_row}, {5, loser_row}, {6, std::uint32_t(round)}, {7, fixture_at}}, .memory = std::move(memory),
-                                 .answers = std::move(answers), .label = label(what + " round " + std::to_string(round), cup)});
+                                 .label = label(what + " round " + std::to_string(round), cup), .answers = std::move(answers)});
             };
             const std::pair<std::uint32_t, std::uint32_t> prizes[] = {{0xffffffffu, 0xffffffffu}, {0xffffffffu, 40000}, {50000, 0xffffffffu}, {50000, 7000}, {0, 0}, {0, 7000},
                                                                     {50000, 0}, {0xffffffffu, 0}, {big, big}, {negative, negative}, {1000, 100}, {0xfffffff0u, 5}};
@@ -718,7 +720,7 @@ CUP_CASES("queries") {
             if (!cup.stats || good.size() < 8 || good.back() != std::int32_t(good.size()) - 1 || cup.rounds < 3) continue;
             if (++taken > 3) break;
             const auto run = [&](const std::string& what, std::vector<Write> memory, Answers answers = {}) {
-                cases.push_back({.entry = rank_teams, .registers = {{3, cup.object}}, .memory = std::move(memory), .answers = std::move(answers), .label = label("rank_teams " + what, cup)});
+                cases.push_back({.entry = rank_teams, .registers = {{3, cup.object}}, .memory = std::move(memory), .label = label("rank_teams " + what, cup), .answers = std::move(answers)});
             };
             run("real", {});
             // The rounds and their ties: the last but one round's ties are ranked first and counted again as the first round

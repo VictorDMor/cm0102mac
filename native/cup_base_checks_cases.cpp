@@ -89,8 +89,8 @@ CUP_CASES("pilot") {
             cases.push_back({.entry = destroy, .registers = {{3, w.cups[n]}, {4, flag}},
                              .label = "pilot: destroy " + hex(w.cups[n]) + " flag " + hex(flag)});
     // The free answered on both sides: `delete` (0x107735a0) reaches the dispatcher from the generated original too.
-    cases.push_back({.entry = destroy, .registers = {{3, w.cups[1]}, {4, 1}}, .answers = {{0x107735a0, 0}},
-                     .label = "pilot: destroy " + hex(w.cups[1]) + " with delete answered"});
+    cases.push_back({.entry = destroy, .registers = {{3, w.cups[1]}, {4, 1}}, .label = "pilot: destroy " + hex(w.cups[1]) + " with delete answered",
+                     .answers = {{0x107735a0, 0}}});
     // The virtuals a derived cup must override, and the byte clear, on real cups.
     for (std::size_t n = 0; n < w.cups.size() && n < 3; ++n) {
         for (const auto entry : {unsupported_44, unsupported_94})

@@ -225,15 +225,15 @@ CUP_CASES("draws") {
         {
             auto spec = random_spec(rng, 3, 4, true, 1, !clean);
             const auto memory = joined(build(scenario, source, spec), stream_values(scenario, rng, 3));
-            cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .answers = {{0x10775130, 0}},
-                             .label = label("new[] fails"), .original_owners = {0x10775130}});
-            cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .nth_answers = {{0x10775130, 1, 0}},
-                             .label = label("first new[] fails"), .original_owners = {0x10775130}});
+            cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .label = label("new[] fails"),
+                             .answers = {{0x10775130, 0}}, .original_owners = {0x10775130}});
+            cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .label = label("first new[] fails"),
+                             .nth_answers = {{0x10775130, 1, 0}}, .original_owners = {0x10775130}});
             if (entry == check_nation) {
-                cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .answers = {{0x10775200, 0}},
-                                 .label = label("clearing new[] fails"), .original_owners = {0x10775200}});
-                cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .nth_answers = {{0x10775200, 1, 0}},
-                                 .label = label("first clearing new[] fails"), .original_owners = {0x10775200}});
+                cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .label = label("clearing new[] fails"),
+                                 .answers = {{0x10775200, 0}}, .original_owners = {0x10775200}});
+                cases.push_back({.entry = entry, .registers = {{3, kCup}, {4, 1}}, .memory = memory, .label = label("first clearing new[] fails"),
+                                 .nth_answers = {{0x10775200, 1, 0}}, .original_owners = {0x10775200}});
             }
         }
         for (unsigned n = 0; n < 480; ++n) {

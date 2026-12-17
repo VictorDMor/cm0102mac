@@ -405,8 +405,8 @@ CUP_CASES("tree") {
     add("allocation 1 fails, one round", bracket({1}), Samples::mixed, {}, {{allocate, 1, 0}});
     add("allocation 2 fails, one round", bracket({1}), Samples::mixed, {}, {{allocate, 2, 0}});
     for (unsigned nth = 1; nth <= 4; ++nth)
-        cases.push_back({.entry = map_tree, .registers = {{3, w.cups.front()}}, .nth_answers = {{allocate, nth, 0}},
-                         .label = label("career cup, allocation " + std::to_string(nth) + " fails"), .original_owners = {allocate}});
+        cases.push_back({.entry = map_tree, .registers = {{3, w.cups.front()}}, .label = label("career cup, allocation " + std::to_string(nth) + " fails"),
+                         .nth_answers = {{allocate, nth, 0}}, .original_owners = {allocate}});
 }
 }
 }

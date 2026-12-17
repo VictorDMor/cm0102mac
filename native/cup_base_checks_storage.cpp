@@ -479,8 +479,8 @@ void save_cases(const Scenario& scenario, const World& w, std::vector<Case>& cas
             std::erase_if(all, [&](const auto& item) { return item.first == entry; });
             all.emplace_back(entry, answer);
         }
-        cases.push_back({.entry = writer, .registers = {{3, cup}, {4, temporary}}, .memory = std::move(memory), .answers = std::move(all),
-                         .label = "storage: save " + label + " " + hex(cup), .original_owners = {write_file}});
+        cases.push_back({.entry = writer, .registers = {{3, cup}, {4, temporary}}, .memory = std::move(memory), .label = "storage: save " + label + " " + hex(cup),
+                         .answers = std::move(all), .original_owners = {write_file}});
     };
     // The real cups, by year and temporary, and the byte of the flag.
     const auto picks = std::min<std::size_t>(w.cups.size(), 12);

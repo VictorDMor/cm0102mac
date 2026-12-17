@@ -158,13 +158,13 @@ CUP_CASES("daily") {
             for (const auto year : {2001, 1999, 1998, 1990}) {
                 auto memory = joined(retired, joined(date_word(when_at, 100, year), {w16(today + 2, std::uint32_t(year)), w8(phase_byte, 1)}));
                 cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, phase}}, .memory = memory,
-                                 .answers = virtual_answers, .label = label("retired object, year " + std::to_string(year) + " phase " + std::to_string(phase))});
+                                 .label = label("retired object, year " + std::to_string(year) + " phase " + std::to_string(phase)), .answers = virtual_answers});
             }
         // The same date with an object of another vtable: the ordinary path.
         auto ordinary = make_cup(scenario, base, CupSpec{.rounds = {{0x8c, 100, 0}}});
         cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 0}},
                          .memory = joined(ordinary, joined(date_word(when_at, 100, 2001), {w16(today + 2, 2001), w8(phase_byte, 1)})),
-                         .answers = virtual_answers, .label = label("not the retired vtable")});
+                         .label = label("not the retired vtable"), .answers = virtual_answers});
     }
 
     // ---- the stages: finished or not, the statistics, the closing ---------------------------------------------------
@@ -181,17 +181,17 @@ CUP_CASES("daily") {
                                                  .stage_finished = finishes[pattern], .stats = stats};
                                     cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, pattern & 1}},
                                                      .memory = joined(make_cup(scenario, base, spec), joined(date_word(when_at, 100, 2001), {w8(phase_byte, 0)})),
-                                                     .answers = virtual_answers,
                                                      .label = label("stages owner " + std::to_string(owner) + " b0 " + std::to_string(b0) + " last " +
                                                                     std::to_string(last) + " total " + std::to_string(spec.total) + " closed " +
                                                                     std::to_string(closed) + " stats " + std::to_string(stats) + " pattern " +
-                                                                    std::to_string(pattern))});
+                                                                    std::to_string(pattern)),
+                                                     .answers = virtual_answers});
                                 }
         // A stage count above the table's (the loop's bound is the word +0x30, signed) and a negative total.
         for (const auto total : {0, -1, 5, 0x7fffffff})
             cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 0}},
                              .memory = joined(make_cup(scenario, base, CupSpec{.last = 1, .total = total}), joined(date_word(when_at, 100, 2001), {w8(phase_byte, 0)})),
-                             .answers = virtual_answers, .label = label("stages total " + std::to_string(total))});
+                             .label = label("stages total " + std::to_string(total)), .answers = virtual_answers});
     }
 
     // ---- the final round's day and the morning/evening loops ---------------------------------------------------------
@@ -218,9 +218,9 @@ CUP_CASES("daily") {
                                 append(memory, date_word(when_at, day, spec.year + today_spec.year_shift));
                                 memory.push_back(w8(phase_byte, flag));
                                 cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, phase}}, .memory = memory,
-                                                 .answers = virtual_answers,
                                                  .label = label("final round count " + std::to_string(count) + " label " + hex(std::uint32_t(last_label)) +
-                                                                " b0 " + std::to_string(b0) + " today " + today_spec.name + " phase " + hex(phase) + " flag " + hex(flag))});
+                                                                " b0 " + std::to_string(b0) + " today " + today_spec.name + " phase " + hex(phase) + " flag " + hex(flag)),
+                                                 .answers = virtual_answers});
                             }
                         }
                     }
@@ -244,10 +244,10 @@ CUP_CASES("daily") {
                             for (std::size_t n = 0; n < 4; ++n) spec.rounds.push_back({std::int32_t(n + 1), layout.days[n], layout.years[n], 1});
                             auto memory = joined(make_cup(scenario, base, spec), joined(date_word(when_at, today_day, today_year), {w8(phase_byte, 0)}));
                             cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 0}}, .memory = memory,
-                                             .answers = virtual_answers, .pokes = {{rounds_draw, {w8(cup_at + 0xa9, std::uint32_t(after))}}},
                                              .label = label("morning rounds from " + std::to_string(start) + " to " + std::to_string(after) +
                                                             " today " + std::to_string(today_day) + "/" + std::to_string(today_year) + " layout " +
-                                                            std::to_string(layout.days[0]) + "," + std::to_string(layout.years[0]))});
+                                                            std::to_string(layout.days[0]) + "," + std::to_string(layout.years[0])), .answers = virtual_answers,
+                                             .pokes = {{rounds_draw, {w8(cup_at + 0xa9, std::uint32_t(after))}}}});
                         }
                     }
                 }
@@ -268,10 +268,10 @@ CUP_CASES("daily") {
                                 for (std::size_t n = 0; n < 4; ++n) spec.rounds.push_back({std::int32_t(n + 1), days[n], std::int32_t(n >= 3 ? 1 : 0), played});
                                 auto memory = joined(make_cup(scenario, base, spec), joined(date_word(when_at, today_day, today_year), {w8(phase_byte, 0)}));
                                 cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 1}}, .memory = memory,
-                                                 .answers = virtual_answers, .pokes = {{rounds_advance, {w8(cup_at + 0xa8, std::uint32_t(after))}}},
                                                  .label = label("evening rounds from " + std::to_string(start) + " to " + std::to_string(after) +
                                                                 " today " + std::to_string(today_day) + "/" + std::to_string(today_year) + " played " + hex(played) +
-                                                                " layout " + std::to_string(days[0]))});
+                                                                " layout " + std::to_string(days[0])), .answers = virtual_answers,
+                                                 .pokes = {{rounds_advance, {w8(cup_at + 0xa8, std::uint32_t(after))}}}});
                             }
                         }
                     }
@@ -284,7 +284,7 @@ CUP_CASES("daily") {
                 CupSpec spec{.b0 = b0, .active = active, .last = -1, .total = 0, .stage_finished = {}, .rounds = {{0x8c, 100, 0, 1}, {0x8c, 100, 0, 1}}};
                 cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 1}},
                                  .memory = joined(make_cup(scenario, base, spec), joined(date_word(when_at, 100, 2001), {w8(phase_byte, 1)})),
-                                 .answers = virtual_answers, .label = label("evening active " + std::to_string(active) + " b0 " + std::to_string(b0))});
+                                 .label = label("evening active " + std::to_string(active) + " b0 " + std::to_string(b0)), .answers = virtual_answers});
             }
     }
 
@@ -324,9 +324,9 @@ CUP_CASES("daily") {
                             for (std::size_t pattern = 0; pattern < (last < 0 ? 1 : last == 0 ? 2 : finishes.size()); ++pattern) {
                                 CupSpec spec{.owner = owner, .b0 = b0, .last = last, .total = last + 1 + extra, .stage_finished = finishes[pattern]};
                                 cases.push_back({.entry = finished, .registers = {{3, cup_at}, {4, mode}}, .memory = make_cup(scenario, base, spec),
-                                                 .answers = virtual_answers,
                                                  .label = label("finished b0 " + std::to_string(b0) + " mode " + hex(mode) + " owner " + std::to_string(owner) +
-                                                                " last " + std::to_string(last) + " extra " + std::to_string(extra) + " pattern " + std::to_string(pattern))});
+                                                                " last " + std::to_string(last) + " extra " + std::to_string(extra) + " pattern " + std::to_string(pattern)),
+                                                 .answers = virtual_answers});
                             }
         for (const auto cup : w.cups)
             for (const auto mode : {0u, 1u})
@@ -528,8 +528,9 @@ CUP_CASES("daily") {
                     }
                     memory.push_back(w8(day_byte, start));
                     cases.push_back({.entry = screen_fixture, .registers = {{3, cup_at}, {4, round}, {5, tie}}, .memory = memory,
-                                     .answers = {{fix_man, 0}}, .nth_answers = nth,
-                                     .label = label("screen fixture round " + hex(round) + " tie " + hex(tie) + " start " + std::to_string(start) + " script " + std::to_string(script))});
+                                     .label = label("screen fixture round " + hex(round) + " tie " + hex(tie) + " start " + std::to_string(start) + " script " + std::to_string(script)),
+                                     .answers = {{fix_man, 0}},
+                                     .nth_answers = nth});
                 }
             }
 
@@ -555,8 +556,8 @@ CUP_CASES("daily") {
                 if (script == 3) add(2, 1, 365, 2000);
                 if (script == 4) { nth.pop_back(); add(1, 0, 0x7fff, 0xffff); add(2, 1, 0, 0); }
                 cases.push_back({.entry = legs, .registers = {{3, cup_at}, {4, round}, {5, seed}, {6, 0x31337u}}, .memory = memory,
-                                 .answers = {{fix_man, 0}}, .nth_answers = nth,
-                                 .label = label("legs round " + hex(round) + " seed " + hex(seed) + " script " + std::to_string(script))});
+                                 .label = label("legs round " + hex(round) + " seed " + hex(seed) + " script " + std::to_string(script)), .answers = {{fix_man, 0}},
+                                 .nth_answers = nth});
             }
         }
     }
