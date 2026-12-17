@@ -324,8 +324,8 @@ TRANSFER_MANAGER_NATIVE_CASES("queries") {
             // The first rule passes, the second refuses (or the other way round), at several days.
             for (const unsigned nth : {1u, 2u, 3u, 40u})
                 cases.push_back({.entry = 0x103f8cc0, .registers = {{3, manager}, {4, offer}, {5, out}}, .memory = {kind},
-                                 .label = label("first date nth", i, nibble, nth), .answers = {{0x10781320, 0}}, .nth_answers = {{0x10781320, nth, 1}, {0x10781320, nth + 1, 1}},
-                                 .pokes = toc_pokes(scenario, {0xb0})});
+                                 .label = label("first date nth", i, nibble, nth), .answers = {{0x10781320, 0}}, .pokes = toc_pokes(scenario, {0xb0}),
+                                 .nth_answers = {{0x10781320, nth, 1}, {0x10781320, nth + 1, 1}}});
         }
         // The person's club unknown (no profile record): the date is today at once.
         cases.push_back({.entry = 0x103f8cc0, .registers = {{3, manager}, {4, offer}, {5, out}}, .memory = {{4, person_of(scenario, offer) + 0x14, 0}, {1, offer + 0x38, 0x10}},
@@ -401,8 +401,8 @@ TRANSFER_MANAGER_NATIVE_CASES("queries") {
                 for (const auto text : {0u, sink})
                     cases.push_back({.entry = 0x103fa290, .registers = {{3, manager}, {4, scenario.club(0)}, {5, who}, {6, text}},
                                      .memory = {{1, who + 0x62, 0xb}}, .label = label("possible months", index, month_answer, nth),
-                                     .answers = {{0x10781320, 0}}, .nth_answers = {{0x10781320, 1, 1}, {0x10781320, nth, month_answer}},
-                                     .pokes = toc_pokes(scenario, {0x2f0, 0x2f0 + 0x90})});
+                                     .answers = {{0x10781320, 0}}, .pokes = toc_pokes(scenario, {0x2f0, 0x2f0 + 0x90}),
+                                     .nth_answers = {{0x10781320, 1, 1}, {0x10781320, nth, month_answer}}});
     }
 }
 
@@ -458,14 +458,14 @@ TRANSFER_MANAGER_NATIVE_CASES("queries") {
                     pokes.push_back({0x1007f7b0, {{4, base + 0x40, scenario.club(2)}}});
                     (void)toc;
                     cases.push_back({.entry = 0x103fa290, .registers = {{3, manager}, {4, other}, {5, person}, {6, text}}, .memory = memory,
-                                     .label = label("recipe possible", reason, n++, answered), .answers = answers, .nth_answers = nth, .pokes = pokes});
+                                     .label = label("recipe possible", reason, n++, answered), .answers = answers, .pokes = pokes, .nth_answers = nth});
                     if (reason == 0x21 && answered == 1) {
                         // The explanation asks the contract lookup again: this time nothing is found and the blocked flag is cleared.
                         auto second = nth;
                         for (auto& item : answers) if (item.first == 0x1007f7b0) item.second = 0;
                         second.push_back({0x1007f7b0, 1, scratch_base + 0x4200});
                         cases.push_back({.entry = 0x103fa290, .registers = {{3, manager}, {4, other}, {5, person}, {6, text}}, .memory = memory,
-                                         .label = label("recipe possible cleared", reason, n++), .answers = answers, .nth_answers = second, .pokes = pokes});
+                                         .label = label("recipe possible cleared", reason, n++), .answers = answers, .pokes = pokes, .nth_answers = second});
                     }
                     if (reason == 0 && answered == 1) {
                         // The buyer's nation rule refuses.
@@ -473,12 +473,12 @@ TRANSFER_MANAGER_NATIVE_CASES("queries") {
                         refused.push_back({0x10781320, 1, 0});
                         for (auto& item : refused) if (item.entry == 0x10781320 && item.nth == 1) item.answer = 0;
                         cases.push_back({.entry = 0x103fa290, .registers = {{3, manager}, {4, other}, {5, person}, {6, text}}, .memory = memory,
-                                         .label = label("recipe possible refused", reason, n++), .answers = answers, .nth_answers = refused, .pokes = pokes});
+                                         .label = label("recipe possible refused", reason, n++), .answers = answers, .pokes = pokes, .nth_answers = refused});
                         // A person of another type: the explanation is printed (or not) and the check ends.
                         auto other_type = memory;
                         other_type.push_back({1, person + 0x62, 5});
                         cases.push_back({.entry = 0x103fa290, .registers = {{3, manager}, {4, other}, {5, person}, {6, text}}, .memory = other_type,
-                                         .label = label("recipe possible type", reason, n++), .answers = answers, .nth_answers = nth, .pokes = pokes});
+                                         .label = label("recipe possible type", reason, n++), .answers = answers, .pokes = pokes, .nth_answers = nth});
                     }
                 }
         }
@@ -554,7 +554,7 @@ TRANSFER_MANAGER_NATIVE_CASES("queries") {
                         pokes.push_back({0x10781320, {{2, base + 0x38, code}}});
                         cases.push_back({.entry = 0x103f8cc0, .registers = {{3, manager}, {4, offer}, {5, scratch_base + 0x300}}, .memory = memory,
                                          .label = label("gap reasons", n++, code), .answers = {{0x10781320, 0}, {0x10082f20, contract}},
-                                         .nth_answers = {{0x10781320, 1, buyer_answer}, {0x10781320, 2, seller_answer}}, .pokes = pokes});
+                                         .pokes = pokes, .nth_answers = {{0x10781320, 1, buyer_answer}, {0x10781320, 2, seller_answer}}});
                     }
     }
     // 0x103fa290: the explanation of code 0x21 when the status flag was cleared in the meantime (by the person description).
