@@ -97,6 +97,77 @@ void rgb555_redraw_checks(const std::filesystem::path& program) {
     require(drawing.snapshot(s, base)->background == expected, "vImage dim, skipped byte or clip extent");
     s.memory.observer = nullptr;
 }
+// A button edge can cross several earlier clips. Use independent pixel
+// arrays to check the retained paint order and the clean backing store,
+// including a scroll that reads and overwrites the same surface.
+void overlap_checks(const std::filesystem::path& program) {
+    auto state = std::make_unique<State>();
+    setup(*state, program);
+    auto& s = *state;
+    constexpr int side = 16;
+    constexpr auto target = pixels + 2048;
+    using Layer = std::array<unsigned, side * side>;
+    Layer ink{}, raster{};
+    for (unsigned i = 0; i < raster.size(); ++i) {
+        raster[i] = 0xaabb0000 | (i << 8) | (255 - i);
+        s.memory.write<4>(pixels + i * 4, raster[i]);
+    }
+    const auto original = s.memory.copy_out(pixels, 4096);
+    NativeDrawingObserver drawing;
+    for (auto address : {pixels, target}) drawing.register_surface(s, address, side, side, 4 * side, 32);
+    const auto box = [&](int x, int y, int width, int height, unsigned colour) {
+        s.wr<4>(12, x); s.wr<4>(16, y); s.wr<4>(20, x + width); s.wr<4>(24, y + height);
+        s.wr<4>(28, 0); s.wr<4>(32, colour);
+        drawing.boundary(s, 0x1076a580); drawing.boundary(s, 0x1076a784);
+        for (int j = y; j < y + height; ++j)
+            for (int i = x; i < x + width; ++i) ink[j * side + i] = colour;
+    };
+    const auto check = [&](unsigned address, const Layer& colours, const Layer& background) {
+        const auto view = drawing.snapshot(s, address);
+        Layer actual{};
+        for (const auto& shape : view->shapes) for (auto r : shape.clips) {
+            require(!r.empty() && r.x >= 0 && r.y >= 0 && r.x + r.width <= side && r.y + r.height <= side,
+                    "Clip outside the destination");
+            for (int j = r.y; j < r.y + r.height; ++j) for (int i = r.x; i < r.x + r.width; ++i) {
+                auto& cell = actual[j * side + i];
+                require(!cell, "Stale ink underneath an opaque rectangle");
+                cell = shape.color;
+            }
+        }
+        require(actual == colours, "Lost or shifted a retained clip");
+        for (unsigned i = 0; i < background.size(); ++i)
+            require(read_be<4>(&view->background[4 * i]) == background[i], "Copy changed the backing pixels");
+    };
+    box(1, 1, 8, 9, 1);
+    box(9, 1, 4, 9, 2);
+    box(3, 3, 4, 4, 3);
+    box(4, 4, 2, 2, 4);
+    box(4, 4, 2, 2, 5);
+    check(pixels, ink, raster);
+
+    const auto previous = ink, backing = raster;
+    drawing.copy_surface(s, pixels, pixels, {0, 0, 13, 11}, 3, 2);
+    for (int y = 0; y < 11; ++y) for (int x = 0; x < 13; ++x) {
+        ink[(y + 2) * side + x + 3] = previous[y * side + x];
+        raster[(y + 2) * side + x + 3] = backing[y * side + x];
+    }
+    check(pixels, ink, raster);
+
+    // Two separate runs per row, a nonzero port origin and clipping at
+    // the left destination edge and the bottom of the source.
+    const std::array<LegacyRect, 2> runs{{{20, 9, 36, 14}, {22, 16, 35, 21}}};
+    drawing.copy_surface(s, pixels, target, {0, 3, 16, 16}, -2, 1, region_union(runs), 10, 20);
+    Layer masked{}, copied{};
+    for (int y = 1; y < 14; ++y) for (int x = 0; x < 14; ++x) {
+        if (x >= 4 && !(y >= 2 && x >= 6 && x < 11)) continue;
+        masked[y * side + x] = ink[(y + 2) * side + x + 2];
+        copied[y * side + x] = raster[(y + 2) * side + x + 2];
+    }
+    check(target, masked, copied);
+    check(pixels, ink, raster);
+    require(s.memory.copy_out(pixels, 4096) == original, "Presentation changed game memory");
+    s.memory.observer = nullptr;
+}
 void euro_checks(const std::filesystem::path& program) {
     auto state = std::make_unique<State>();
     setup(*state, program);
@@ -158,6 +229,7 @@ int main(int argc, char** argv) {
         require(argc == 2, "Usage: cm-native-drawing-checks ORIGINAL_PROGRAM");
         write_range_checks();
         rgb555_redraw_checks(argv[1]);
+        overlap_checks(argv[1]);
         euro_checks(argv[1]);
         auto original = std::make_unique<State>(); auto observed = std::make_unique<State>();
         setup(*original, argv[1]); setup(*observed, argv[1]);
@@ -290,7 +362,7 @@ int main(int argc, char** argv) {
                 euro_scene->shapes.back().bounds.width == curves->shapes.back().bounds.width,
                 "Original-font euro changed the ink box");
         observed->memory.observer = nullptr;
-        std::cout << "Native drawing: original pixels/ABI, clean text background, same-value occlusion, CopyBits, saved dialogs, fades, original outlines, euro currency prefixes, and 1x/2x/4x vector edges passed\n";
+        std::cout << "Native drawing: original pixels/ABI, clean text background, same-value occlusion, masked and overlapping CopyBits, saved dialogs, fades, original outlines, euro currency prefixes, and 1x/2x/4x vector edges passed\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

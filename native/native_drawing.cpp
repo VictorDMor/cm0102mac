@@ -48,8 +48,15 @@ void subtract(std::vector<DrawingRect>& clips, DrawingRect cut) {
     clips = std::move(out);
 }
 void erase_region(NativeDrawing& scene, DrawingRect rect) {
-    for (auto& shape : scene.shapes) subtract(shape.clips, rect);
-    std::erase_if(scene.shapes, [](const auto& shape) { return shape.clips.empty(); });
+    // Clips are subsets of the shape's bounds, including after a blit.
+    // Most bevel edges and text strokes miss every earlier shape.
+    bool removed = false;
+    for (auto& shape : scene.shapes) {
+        if (intersection(shape.bounds, rect).empty()) continue;
+        subtract(shape.clips, rect);
+        removed |= shape.clips.empty();
+    }
+    if (removed) std::erase_if(scene.shapes, [](const auto& shape) { return shape.clips.empty(); });
 }
 void expand_rgb555(const std::uint8_t* source, std::uint8_t* destination) {
     const auto pixel = read_be<2>(source);
@@ -97,41 +104,52 @@ void translate(NativeShape& shape, int x, int y) {
 }
 void blit(NativeDrawing& destination, const NativeDrawing& source, DrawingRect from,
           int x, int y, const std::vector<std::uint8_t>& mask = {}, int mask_x = 0, int mask_y = 0) {
-    // Make a source snapshot before changing a possibly overlapping destination.
-    const NativeDrawing input = source;
+    // CopyBits can move an area within one surface. Only that case needs
+    // a snapshot before the destination's pixels and clips change.
+    if (&source == &destination) {
+        const NativeDrawing snapshot = source;
+        return blit(destination, snapshot, from, x, y, mask, mask_x, mask_y);
+    }
     const int ox = x - from.x, oy = y - from.y;
-    auto clip = intersection(from, {0, 0, input.width, input.height});
+    auto clip = intersection(from, {0, 0, source.width, source.height});
     clip = intersection(clip, {-ox, -oy, destination.width, destination.height});
     if (clip.empty()) return;
+    // Use one rectangle for a normal copy. A QuickDraw mask instead
+    // describes runs in the destination port's global coordinates.
     std::vector<DrawingRect> regions;
-    for (int sy = clip.y; sy < clip.y + clip.height; ++sy) {
-        int begin = -1;
-        for (int sx = clip.x; sx <= clip.x + clip.width; ++sx) {
-            const bool covered = sx < clip.x + clip.width && (mask.empty() || region_contains(mask, sx + ox + mask_x, sy + oy + mask_y));
-            if (covered) {
-                if (begin < 0) begin = sx;
-                const auto a = (std::size_t(sy) * input.width + sx) * 4;
-                const auto b = (std::size_t(sy + oy) * destination.width + sx + ox) * 4;
-                std::copy_n(input.background.data() + a, 4, destination.background.data() + b);
-            } else if (begin >= 0) {
-                regions.push_back({begin + ox, sy + oy, sx - begin, 1}); begin = -1;
+    if (mask.empty()) {
+        regions.push_back({clip.x + ox, clip.y + oy, clip.width, clip.height});
+    } else {
+        for (int sy = clip.y; sy < clip.y + clip.height; ++sy) {
+            int begin = -1;
+            for (int sx = clip.x; sx <= clip.x + clip.width; ++sx) {
+                if (sx < clip.x + clip.width && region_contains(mask, sx + ox + mask_x, sy + oy + mask_y)) {
+                    if (begin < 0) begin = sx;
+                } else if (begin >= 0) {
+                    regions.push_back({begin + ox, sy + oy, sx - begin, 1});
+                    begin = -1;
+                }
             }
         }
     }
-    // Rectangular copies dominate real presentation and saved dialog surfaces.
-    if (mask.empty()) regions = {{clip.x + ox, clip.y + oy, clip.width, clip.height}};
-    for (auto r : regions) erase_region(destination, r);
-    for (auto shape : input.shapes) {
-        std::vector<DrawingRect> clips;
-        for (auto r : shape.clips) {
-            r = intersection(r, clip);
-            if (!r.empty()) clips.push_back(r);
+    if (regions.empty()) return;
+    for (auto r : regions) {
+        for (int dy = r.y; dy < r.y + r.height; ++dy) {
+            const auto a = (std::size_t(dy - oy) * source.width + (r.x - ox)) * 4;
+            const auto b = (std::size_t(dy) * destination.width + r.x) * 4;
+            std::copy_n(source.background.data() + a, r.width * 4, destination.background.data() + b);
         }
-        shape.clips = std::move(clips);
+        erase_region(destination, r);
+    }
+    for (const auto& original : source.shapes) {
+        if (intersection(original.bounds, clip).empty()) continue;
+        auto shape = original;
+        for (auto& r : shape.clips) r = intersection(r, clip);
+        std::erase_if(shape.clips, [](auto r) { return r.empty(); });
         if (shape.clips.empty()) continue;
         translate(shape, ox, oy);
         if (!mask.empty()) {
-            clips.clear();
+            std::vector<DrawingRect> clips;
             for (auto r : shape.clips) for (auto region : regions) {
                 auto i = intersection(r, region); if (!i.empty()) clips.push_back(i);
             }
