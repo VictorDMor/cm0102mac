@@ -1664,6 +1664,23 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_SQUAD_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/squad_manager_reference.cpp")
+    cm_adapter_reference(squad_manager "${CM_SQUAD_MANAGER_REFERENCE}")
+    add_executable(cm-squad-manager-checks ../Tests/squad_manager/component.cpp
+        ../Tests/squad_manager/storage.cpp ../Tests/squad_manager/archive.cpp ../Tests/squad_manager/numbers.cpp
+        ../Tests/squad_manager/individual.cpp ../Tests/squad_manager/team.cpp
+        ../Tests/squad_manager/season.cpp ../Tests/squad_manager/enrollment.cpp
+        ../Tests/squad_manager/notifications.cpp ../Tests/squad_manager/captions.cpp "${CM_SQUAD_MANAGER_REFERENCE}")
+    cm_adapter_checker(cm-squad-manager-checks)
+    add_test(NAME squad_manager_equivalence COMMAND cm-squad-manager-checks)
+    set_tests_properties(squad_manager_equivalence PROPERTIES TIMEOUT 120)
+    add_executable(cm-squad-manager-route-checks ../Tests/squad_manager/routes.cpp)
+    cm_adapter_routes(squad_manager cm-squad-manager-route-checks)
+    add_executable(cm-squad-manager-world-checks ../Tests/squad_manager/world.cpp)
+    cm_adapter_world(squad_manager cm-squad-manager-world-checks)
+    add_custom_target(cm-squad-manager-verification DEPENDS cm-squad-manager-checks
+        cm-squad-manager-route-checks cm-squad-manager-rule-checks cm-squad-manager-world-checks)
+
     set(CM_VIRTUAL_STAFF_REFERENCE "${CMAKE_BINARY_DIR}/virtual_staff_reference.cpp")
     cm_adapter_reference(virtual_staff "${CM_VIRTUAL_STAFF_REFERENCE}")
     add_executable(cm-virtual-staff-checks ../Tests/virtual_staff/component.cpp
@@ -1828,13 +1845,14 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
+    add_test(NAME squad_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_squad_manager_inventory.py")
     add_test(NAME record_list_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_list_inventory.py")
     add_test(NAME zipdir_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_zipdir_inventory.py")
     add_test(NAME forward_copy_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_forward_copy_inventory.py")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -3755,6 +3773,9 @@ if(CM_EURO_CHAMP_QUAL_COVERAGE)
     target_compile_definitions(cm-euro-champ-qual-checks PRIVATE CM_EURO_CHAMP_QUAL_COVERAGE=1)
     target_link_options(cm-euro-champ-qual-checks PRIVATE "-fprofile-instr-generate=${CM_EURO_CHAMP_QUAL_PROFILE}")
 endif()
+
+add_subdirectory(engine/squad_manager)
+target_link_libraries(cm_aot PRIVATE cm_squad_manager_rules)
 
 add_subdirectory(engine/virtual_staff)
 target_link_libraries(cm_aot PRIVATE cm_virtual_staff_rules)

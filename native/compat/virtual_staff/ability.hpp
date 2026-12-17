@@ -66,7 +66,7 @@ struct Ability : PlayerFrame {
         c.put16(player() + 6, c.r(18));
         for (Word i = 8; i < 14; i += 2) c.put16(player() + i, 0);
         c.set(3, c.u32(c.r(3)));
-        call.external(0x104ae570, 0x10431dc0);
+        call.check_numbers(0x10431dc0);
         call.byte(3);
         c.put8(player() + 14, c.r(0) ? c.r(31) : 0);
     }

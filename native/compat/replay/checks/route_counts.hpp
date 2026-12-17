@@ -6,6 +6,7 @@
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
+#include "squad_manager_adapter.hpp"
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -39,6 +40,7 @@ inline constexpr RouteCounts counters[] = {
     {"zipdir", write_counts<zipdir::entries, zipdir_diagnostics>},
     {"record_list", write_counts<record_list::entries, record_list_diagnostics>},
     {"virtual_staff", write_counts<virtual_staff::entries, virtual_staff_diagnostics>},
+    {"squad_manager", write_counts<squad_manager::entries, squad_manager_diagnostics>},
 };
 
 inline const RouteCounts& route_counts(std::string_view family) {

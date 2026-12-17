@@ -8,8 +8,7 @@
 #include "virtual_staff_adapter.hpp"
 #include "record_list_adapter.hpp"
 #include "compat/record_list/layout.hpp"
-#include "guest_frame_observation.hpp"
-#include "compat/runtime/scoped_owner.hpp"
+#include "squad_manager_adapter.hpp"
 
 namespace cm::aot::virtual_staff {
 namespace slot {
@@ -31,18 +30,10 @@ public:
                library_selected<0x1077b770, rng_core_entries>(s.rng_original, s.rng_original_resume,
                                                               s.rng_entry_original);
     }
-    // A child may transfer back to its own return address. A list
-    // constructor can run as a leaf before a dispatcher opens a scope.
-    // Enter the selected owner with an explicit scope for those calls.
-    template <auto Owner> void member(Word target, Word back, bool resume, bool observed) {
-        if (needs_dispatch() || resume) return linked<Owner>(target, back, false);
-        auto& s = cpu.s;
-        if (observed || native_scope_probe || s.memory.observer || s.memory.read_trace || s.memory.date_observer) {
-            cpu.link(back);
-            s.pc = target;
-            return compat::run_scoped_owner(s, back, Owner);
-        }
-        owned<Owner>(target, back);
+    void check_numbers(Word back) {
+        constexpr Word entry = 0x104ae570;
+        const auto& d = squad_manager_diagnostics(static_cast<const State&>(cpu.s));
+        member<try_modern_squad_manager>(entry, back, d.resume == entry, d.observer);
     }
     void staff(Word target, Word back) {
         const auto& d = virtual_staff_diagnostics(static_cast<const State&>(cpu.s));

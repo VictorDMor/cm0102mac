@@ -16,6 +16,7 @@
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
+#include "squad_manager_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
 
@@ -49,6 +50,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     zipdir_diagnostics(state).original = original_requested("CM_AOT_ZIPDIR_ORIGINAL");
     record_list_diagnostics(state).original = original_requested("CM_AOT_RECORD_LIST_ORIGINAL");
     virtual_staff_diagnostics(state).original = original_requested("CM_AOT_VIRTUAL_STAFF_ORIGINAL");
+    squad_manager_diagnostics(state).original = original_requested("CM_AOT_SQUAD_MANAGER_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");
     record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");

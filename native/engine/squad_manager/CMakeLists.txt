@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.28)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    project(SquadManagerRules LANGUAGES CXX)
+    enable_testing()
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
+
+add_library(cm_squad_manager_rules INTERFACE numbers.hpp preferences.hpp team.hpp
+    season.hpp selection.hpp notice.hpp)
+target_compile_features(cm_squad_manager_rules INTERFACE cxx_std_23)
+add_executable(cm-squad-manager-rule-checks "../../../Tests/squad_manager/rules.cpp")
+set_target_properties(cm-squad-manager-rule-checks PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+target_link_libraries(cm-squad-manager-rule-checks PRIVATE cm_squad_manager_rules)
+target_include_directories(cm-squad-manager-rule-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME squad_manager_rules COMMAND cm-squad-manager-rule-checks)

@@ -7,19 +7,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## VIRTUAL_STAFF.CPP (2026-12-17)
-
-- [x] Audit all 15 entries, callers, padding, live switch targets and existing replay hits.
-- [x] Compare lifecycle, reservations, matching, assessment and squad fill to the isolated reference.
-- [x] Verify player profiles, all eight template searches, rating arithmetic, publication and retries.
-- [x] Integrate native routes, direct callers and original/observer controls with shared services.
-- [x] Check isolated and integrated flows, guest state, RNG, faults and negative controls.
-- [x] Verify one-shot original resumes at every registered family entry and direct call site.
-- [x] Compare template selection, generator effects and overlapping attribute copies at their limits.
-- [x] Verify the production build, 74 focused tests and both alternating ten-pair replays.
-- [x] Audit the local workbook and scoped delivery diff.
-- [ ] Publish this block and verify installation.
-
 ## Equivalence reliability (2026-12-11)
 
 - [x] Finish the five outstanding GAME shards. All twelve cover the 29 GAME checker entries. Five focused daily cases on god84 also passed.

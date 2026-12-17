@@ -105,3 +105,14 @@ fallback = "none"
 reference = "make_virtual_staff_reference.py"
 checker = "cm-virtual-staff-checks"
 sources = ["virtual_staff_adapter.cpp"]
+
+[family.squad_manager]
+audit = "squad_manager_audit.ENTRIES"
+bindings = "compat/squad_manager/entries.inc"
+production = "cpp"
+implementation = "squad_manager"
+symbol = "try_modern_squad_manager"
+fallback = "none"
+reference = "make_squad_manager_reference.py"
+checker = "cm-squad-manager-checks"
+sources = ["squad_manager_adapter.cpp"]

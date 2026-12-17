@@ -1,6 +1,8 @@
 #pragma once
 #include "compat/runtime/library_owner.hpp"
 #include "guest_abi.hpp"
+#include "scoped_owner.hpp"
+#include "guest_frame_observation.hpp"
 #include "semantic_dependency_dispatch.hpp"
 #include "match_turbo.hpp"
 #include "routine_check.hpp"
@@ -118,6 +120,19 @@ public:
         const auto stack = cpu.sp();
         linked<Owner>(target, back, true);
         if (cpu.sp() != stack) throw std::logic_error("Native call returned on a different stack: " + hex_address(target));
+    }
+    // A child may transfer back to its own return address. A list
+    // constructor can run as a leaf before a dispatcher opens a scope.
+    // Enter the selected owner with an explicit scope for those calls.
+    template <auto Owner> void member(std::uint32_t target, std::uint32_t back, bool resume, bool observed) {
+        if (needs_dispatch() || resume) return linked<Owner>(target, back, false);
+        auto& s = cpu.s;
+        if (observed || native_scope_probe || s.memory.observer || s.memory.read_trace || s.memory.date_observer) {
+            cpu.link(back);
+            s.pc = target;
+            return compat::run_scoped_owner(s, back, Owner);
+        }
+        owned<Owner>(target, back);
     }
     // Library hooks count a declined call. A forced or resumed original
     // must reach its page once, with the same observer and return context.

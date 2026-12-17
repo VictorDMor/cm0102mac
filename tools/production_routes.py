@@ -13,6 +13,7 @@ import forward_copy_audit
 import zipdir_audit
 import record_list_audit
 import virtual_staff_audit
+import squad_manager_audit
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
 from match_event_audit import COMMENTARY_BODIES, COMMENTARY_ENTRIES, MATCH_EVENT_ROUTES, ROUTINES, match_event_hook
@@ -32,6 +33,7 @@ ADAPTERS = {
     "zipdir": zipdir_audit,
     "record_list": record_list_audit,
     "virtual_staff": virtual_staff_audit,
+    "squad_manager": squad_manager_audit,
 }
 
 

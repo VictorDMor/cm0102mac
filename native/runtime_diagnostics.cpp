@@ -72,6 +72,7 @@
 #include "zipdir_adapter.hpp"
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
+#include "squad_manager_adapter.hpp"
 #include "actor_flags_adapter.hpp"
 #include "actor_effects_adapter.hpp"
 #include "target_acceptance_adapter.hpp"
@@ -164,6 +165,7 @@ struct RuntimeDiagnostics {
     ZipdirDiagnostics zipdir;
     RecordListDiagnostics record_list;
     VirtualStaffDiagnostics virtual_staff;
+    SquadManagerDiagnostics squad_manager;
     ActorFlagsDiagnostics actor_flags;
     ActorEffectsDiagnostics actor_effects;
     TargetAcceptanceDiagnostics target_acceptance;
@@ -940,6 +942,14 @@ VirtualStaffDiagnostics& virtual_staff_diagnostics(State& state) {
 const VirtualStaffDiagnostics& virtual_staff_diagnostics(const State& state) {
     static const VirtualStaffDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->virtual_staff : empty;
+}
+SquadManagerDiagnostics& squad_manager_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->squad_manager;
+}
+const SquadManagerDiagnostics& squad_manager_diagnostics(const State& state) {
+    static const SquadManagerDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->squad_manager : empty;
 }
 ActorFlagsDiagnostics& actor_flags_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

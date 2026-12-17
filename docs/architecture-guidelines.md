@@ -27,14 +27,14 @@ using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 3,952 / 7,742 (51.0%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,790 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,171 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 71 / 104 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 97 / 390 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 3,968 / 7,742 (51.3%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,774 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,166 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 71 / 105 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 98 / 390 | Delivery status under the workbook's own module definitions |
 
 The graph reports six generated routines below `MATCH_ENG`, none below `MATCH_PL`,
-36 below `MANAGER_MANAGER` and 73 below `DISCIPLINE`. These sets can overlap.
+32 below `MANAGER_MANAGER` and 73 below `DISCIPLINE`. These sets can overlap.
 Typed calls can bypass old edges, and unresolved indirect calls can hide others.
 Do not sum the counts or infer the fraction of a match spent in generated code.
 Record the export, generation inputs and build used for each new measurement.
@@ -218,6 +218,7 @@ and the inventory reject stale pilot metadata or incompatible emitted entries.
 | `ZIPDIR.CPP` | 14 entries and 1,634 direct calls, including 18 within the family. Portable directory, name, transfer and run-length rules live in `engine/archive`. | All 14 dispatch to `zipdir`. Use `CM_AOT_ZIPDIR_ORIGINAL=1` to select the original family. |
 | Record lists | Seven operations and 739 direct calls. Portable removal and assignment rules live in `engine/records`. | `record_list` owns the cursor, append, removal and assignment. Select `CM_AOT_RECORD_LIST_ORIGINAL=1` for these seven and `CM_AOT_UTILITY_OBJECT_ORIGINAL=1` for the node and list lifetimes. |
 | `VIRTUAL_STAFF.CPP` | 15 entries and 46 direct calls, including 28 within the family. The standalone rules in `engine/virtual_staff` cover reservations, eligibility, squad quotas and player generation. | `virtual_staff` owns all 15. The match-day and simulated-statistics callers use `MatchSquads`. Select the original family with `CM_AOT_VIRTUAL_STAFF_ORIGINAL=1`. |
+| `SQUAD_MANAGER.CPP` | 16 entries, 136 direct caller sites and two league calls through descriptors. `engine/squad_manager` separates number assignment, registration and notice rules from club and contract storage. | `squad_manager` owns all 16. Temporary player creation calls the numbering query directly. `CM_AOT_SQUAD_MANAGER_ORIGINAL=1` selects the original family independently of ZIPDIR. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
 For [family dispatch](../native/compat/runtime/family_dispatch.hpp) the
@@ -293,6 +294,16 @@ on attempt 1,000 and a complete miss.
 Attribute assignment copies 70 of 72 bytes. A higher overlapping destination
 can feed a later load, so it keeps the scalar field order. An observed or
 partly mapped record also needs individual accesses.
+
+Build `cm-squad-manager-verification` and run `squad_manager_.*`. The
+[season rules](../native/engine/squad_manager/season.hpp) force profile
+seeding in 1998 and otherwise follow the caller’s request. The [archive tests](../Tests/squad_manager/archive.cpp)
+check the whole compressed member. Save the year as a zero-extended
+four-byte word and restore only the low halfword. A failed transfer
+reports the error without closing the member. The
+[numbering query](../native/compat/squad_manager/numbers.hpp) keeps all
+stack stores. It reuses the saved registers only when no calls or stores
+can intervene and no observer can see the omitted reads.
 
 Build `tools/dev.sh build cm-match-event-verification` after changing event
 routes. The diagnostics arrays are sized by the route list, so every checker
