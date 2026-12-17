@@ -149,3 +149,14 @@ fallback = "none"
 reference = "make_ruling_body_reference.py"
 checker = "cm-ruling-body-checks"
 sources = ["ruling_body_adapter.cpp"]
+
+[family.record_utils]
+audit = "record_utils_audit.ENTRIES"
+bindings = "compat/record_utils/entries.inc"
+production = "cpp"
+implementation = "record_utils"
+symbol = "try_modern_record_utils"
+fallback = "none"
+reference = "make_record_utils_reference.py"
+checker = "cm-record-utils-checks"
+sources = ["record_utils_adapter.cpp"]

@@ -254,6 +254,9 @@ class CountedRouteTests(unittest.TestCase):
         import ruling_body_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_RULING_BODY_ORIGINAL"),
                          ("ruling_body", set(ruling_body_audit.ENTRIES)))
+        import record_utils_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_RECORD_UTILS_ORIGINAL"),
+                         ("record_utils", set(record_utils_audit.ENTRIES)))
         import key_nation_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_KEY_NATION_ORIGINAL"),
                          ("key_nation", set(key_nation_audit.ENTRIES)))

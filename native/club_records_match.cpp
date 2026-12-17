@@ -1,4 +1,5 @@
 #include "club_records_detail.hpp"
+#include "compat/record_utils/query.hpp"
 #include "guest_fpu.hpp"
 #include <algorithm>
 #include <array>
@@ -60,10 +61,15 @@ struct MatchUpdate {
             if(s.competition && !flag(0x104646d0,s.competition,{c.u32(match)}))continue;
             const auto own=c.i8(result()+28),other=c.i8(result()+29);
             if(s.kind<=8 ? compare(c,own,other)<=0 : s.kind==9 ? compare(c,own,other)>=0 : compare(c,own+other)<=0)continue;
-            const auto comparator=s.kind<=8?0x1030d860u:s.kind==9?0x1030d960u:0x1030da60u;
-            if(compare(c,c.i32(season()+s.offset+8),-1)!=0 && !flag(comparator,s.first,{result(),season()+s.offset}))continue;
+            using record_utils::Comparison;
+            const auto rule = s.kind <= 8 ? Comparison::win : s.kind == 9 ? Comparison::defeat : Comparison::goals;
+            const auto beats = [&](std::uint32_t held, std::uint32_t back) {
+                return compare(c, c.i32(held + 8), -1) == 0 ||
+                       nonzero_byte(c, record_utils::compare(c, rule, {result()}, {held}, back));
+            };
+            if(!beats(season()+s.offset,s.first))continue;
             result_copy(c,season()+s.offset,result());
-            if(compare(c,c.i32(modern()+s.offset+8),-1)!=0 && !flag(comparator,s.second,{result(),modern()+s.offset}))continue;
+            if(!beats(modern()+s.offset,s.second))continue;
             const bool noteworthy=compare(c,s.kind<=8?own-other:s.kind==9?other-own:own+other,s.kind<=9?5:7)>0;
             if(noteworthy && (!s.prior || !pending(s.kind-1,s.prior)))queue(s.kind,s.check,s.append);
             result_copy(c,modern()+s.offset,result());
@@ -85,7 +91,7 @@ struct MatchUpdate {
     }
     void team_records() const {
         c.set(18,p.call(0x10192610,0x1000edfc,{club()}));c.put8(index()+16,c.u8(index()+16)+1);
-        p.call(0x1030d4a0,0x1000ee1c,{match,club(),result()});
+        record_utils::summarize(c, match, club(), {result()}, 0x1000ee1c);
         if(compare(c,c.i8(result()+16),1)==0) {
             c.put8(index()+17,c.u8(index()+17)+1);c.put16(index()+18,c.u16(index()+18)+1);c.put32(index()+20,c.u32(index()+20)+c.u32(statistics+0x34));
             c.put32(season()+0x90,std::uint32_t(divide_signed<4>(c.u32(index()+20),std::uint32_t(std::int32_t(c.i8(index()+17))))));c.put16(season()+0x94,0);
@@ -105,7 +111,9 @@ void MatchUpdate::player_records() const {
     const auto number=[&](std::int32_t value,unsigned at){c.put32(frame.at(at),0x43300000);c.put32(frame.at(at+4),std::uint32_t(value)^0x80000000);return fp.fsub(c.f64(frame.at(at)),c.f64(c.r(26)+0x38));};
     const auto power=[&](unsigned value,unsigned exponent,std::uint32_t back,unsigned at){c.set(3,value^0x80000000);c.set_f(1,number(std::int32_t(value),at));c.set_f(2,c.f64(c.r(26)+exponent));p.call(0x10780fc0,back);c.set(2,c.u32(frame.at(0x14)));return integer(c.f(1),back==0x10010788?0x184:0x18c);};
     const auto total=[&](unsigned category,std::uint32_t back,unsigned at){c.set_f(1,c.f32(c.toc(slot::floats)));p.call(0x10303980,back,{c.u32(c.r(13)),c.r(15),category});return integer(c.f(1),at);};
-    const auto player_stats=[&](std::uint32_t to,std::uint32_t back){p.call(0x1030d6e0,back,{c.r(16),to});};
+    const auto player_stats = [&](std::uint32_t to, std::uint32_t back) {
+        record_utils::identify(c, c.r(16), {to}, back);
+    };
     const auto new_player_year=[&](unsigned offset,unsigned year){return compare(c,c.i32(modern()+offset),c.i32(c.r(16)))!=0 || compare_logical(c,c.u16(modern()+year),c.r(18)&0xffff)!=0;};
     const auto byte_improves=[&](std::uint32_t address,unsigned value){c.set(3,std::uint32_t(std::int32_t(c.i8(address))));return compare(c,c.r(3),-1)==0 || compare(c,value&0xff,c.r(3))>0;};
     // Each shape keeps the separate season/modern copy and notification sites.

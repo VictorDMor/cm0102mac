@@ -19,6 +19,7 @@
 #include "squad_manager_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "ruling_body_adapter.hpp"
+#include "record_utils_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
@@ -56,6 +57,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     squad_manager_diagnostics(state).original = original_requested("CM_AOT_SQUAD_MANAGER_ORIGINAL");
     fixture_filter_diagnostics(state).original = original_requested("CM_AOT_FIXTURE_FILTER_ORIGINAL");
     ruling_body_diagnostics(state).original = original_requested("CM_AOT_RULING_BODY_ORIGINAL");
+    record_utils_diagnostics(state).original = original_requested("CM_AOT_RECORD_UTILS_ORIGINAL");
     key_nation_diagnostics(state).original = original_requested("CM_AOT_KEY_NATION_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");

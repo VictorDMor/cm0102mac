@@ -1,6 +1,7 @@
 #pragma once
 #include "dates.hpp"
 #include "date_adapter.hpp"
+#include "record_utils_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "engine/ruling_body/description.hpp"
 
@@ -113,7 +114,7 @@ struct Output {
         const auto days = c.i16(ban.days());
         const auto text = Description::days(days, day, years);
         c.set({{0, Word(days)}, {6, 0}, {3, Word(text.remaining)}});
-        call.external(0x1030e880, future ? 0x105bccf4 : 0x105bcdc4);
+        call.external(record_utils::entry::duration_text, future ? 0x105bccf4 : 0x105bcdc4);
         if (future) {
             c.set({{0, reason()}, {3, destination}});
             c.put32(local(0x38), reason());

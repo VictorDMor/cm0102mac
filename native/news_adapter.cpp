@@ -1,5 +1,6 @@
 #include "news_adapter.hpp"
 #include "news.hpp"
+#include "compat/news/word.hpp"
 #include "routine_check.hpp"
 #include <algorithm>
 #include <array>
@@ -35,7 +36,7 @@ constexpr auto sorted_routines() {
 constexpr auto routines = sorted_routines();
 static_assert(std::ranges::adjacent_find(routines, {}, &Routine::entry) == routines.end(), "a routine is listed twice");
 
-const Routine* listed(std::uint32_t entry) {
+constexpr const Routine* listed(std::uint32_t entry) {
     const auto found = std::ranges::lower_bound(routines, entry, {}, &Routine::entry);
     return found != routines.end() && found->entry == entry ? &*found : nullptr;
 }
@@ -45,6 +46,9 @@ void run_rewrite(State& s, std::uint32_t entry) {
     c.finish();
 }
 void run_original(State& s, std::uint32_t entry) { run_original_body(s, entry, declining); }
+bool selected(std::uint32_t entry) {
+    return !declining && (!routine_checker || routine_checker->wants(entry));
+}
 bool run(State& s, const Routine& routine) {
     if (routine_checker) routine_checker->check(s, routine.entry, run_original, run_rewrite, routine.results);
     Cpu c(s);
@@ -52,6 +56,16 @@ bool run(State& s, const Routine& routine) {
     c.finish();
     return true;
 }
+}
+
+bool news::PayloadWord::enter(State& s, std::uint32_t entry) {
+    if (!selected(entry)) return false;
+    // Bind both hooks from the registry once, outside the field loop.
+    constexpr auto put = listed(writer), get = listed(reader);
+    static_assert(put && get);
+    if (entry == writer) return run(s, *put);
+    if (entry == reader) return run(s, *get);
+    return false;
 }
 
 bool news_lists(std::uint32_t entry) { return listed(entry) != nullptr; }
@@ -65,7 +79,7 @@ bool news_dispatch_probe(State& s) {
 bool try_modern_news(State& s, std::uint32_t entry) {
     // A check run with --only runs the other routines' originals, so each
     // routine is checked at every call from the original's own callers.
-    if (declining || (routine_checker && !routine_checker->wants(entry))) return false;
+    if (!selected(entry)) return false;
     const auto* routine = listed(entry);
     if (!routine) throw std::runtime_error("Unknown NEWS.CPP routine " + hex_address(entry));
     return run(s, *routine);

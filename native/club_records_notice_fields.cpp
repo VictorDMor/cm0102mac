@@ -1,12 +1,16 @@
 #include "club_records_detail.hpp"
+#include "compat/record_utils/query.hpp"
 #include "guest_fpu.hpp"
 
 namespace cm::aot::club_records {
 using namespace detail;
 namespace {
+using record_utils::MatchRecord;
+using record_utils::PersonRecord;
+using record_utils::DatedTotal;
 // A notice serializes a selected domain record into the news integer fields.
-// Aggregate player/match/date layouts belong to PLAYER_STATS and remain calls
-// to its existing codecs. The cursor is an original byte in the caller frame.
+// The byte in this caller's frame advances across both scalar and
+// aggregate fields. Keep each branch's own return address.
 template<bool Writing> struct Notice {
     Cpu& c;const Frame& frame;std::uint32_t record,message;Program p{c};
     unsigned advance() const {const auto index=c.u8(frame.at(0x38));c.put8(frame.at(0x38),index+1);return index;}
@@ -28,18 +32,12 @@ template<bool Writing> struct Notice {
             if(width==1)c.put8(record+offset,value);else if(width==2)c.put16(record+offset,value);else c.put32(record+offset,value);
         }
     }
-    void stats(unsigned offset,std::uint32_t write_back,std::uint32_t read_back) const {
-        aggregate(offset,0x1030e110,0x1030e2a0,write_back,read_back);
-    }
-    void match(unsigned offset,std::uint32_t write_back,std::uint32_t read_back) const {
-        aggregate(offset,0x1030dcd0,0x1030dee0,write_back,read_back);
-    }
-    void dated_total(unsigned offset,std::uint32_t write_back,std::uint32_t read_back) const {
-        aggregate(offset,0x1030e450,0x1030e5d0,write_back,read_back);
-    }
-    void aggregate(unsigned offset,std::uint32_t encode,std::uint32_t decode,std::uint32_t write_back,std::uint32_t read_back) const {
-        if constexpr(Writing)p.call(encode,write_back,{record+offset,message,frame.at(0x38)});
-        else p.call(decode,read_back,{message,frame.at(0x38),record+offset});
+    template<class Row>
+    void aggregate(unsigned offset, std::uint32_t write_back, std::uint32_t read_back) const {
+        const record_utils::NewsFields fields{message,frame.at(0x38)};
+        const Row row{record+offset};
+        if constexpr(Writing)fields.write(c,row,write_back);
+        else fields.read(c,row,read_back);
     }
     void date(unsigned offset,std::uint32_t write_day,std::uint32_t write_year,
               std::uint32_t read_day,std::uint32_t read_year,std::uint32_t date_back,unsigned temporary) const {
@@ -70,36 +68,36 @@ template<bool Writing> struct Notice {
         switch(kind) {
         case 1:scalar(0,1,false,0x1001c3e8,0x1001cc84);scalar(4,4,false,0x1001c400,0x1001cc9c);scalar(8,2,false,0x1001c418,0x1001ccb4);break;
         case 2:scalar(12,1,false,0x1001c438,0x1001ccd4);scalar(16,4,false,0x1001c450,0x1001ccec);scalar(20,2,false,0x1001c468,0x1001cd04);break;
-        case 3:scalar(0x18,4,false,0x1001c488,0x1001cd24);match(0x1c,0x1001c498,0x1001cd38);break;
-        case 4:scalar(0x40,4,false,0x1001c4b8,0x1001cd54);match(0x44,0x1001c4c8,0x1001cd68);break;
-        case 5:scalar(0x68,4,false,0x1001c4e8,0x1001cd84);match(0x6c,0x1001c4f8,0x1001cd98);break;
+        case 3:scalar(0x18,4,false,0x1001c488,0x1001cd24);aggregate<MatchRecord>(0x1c,0x1001c498,0x1001cd38);break;
+        case 4:scalar(0x40,4,false,0x1001c4b8,0x1001cd54);aggregate<MatchRecord>(0x44,0x1001c4c8,0x1001cd68);break;
+        case 5:scalar(0x68,4,false,0x1001c4e8,0x1001cd84);aggregate<MatchRecord>(0x6c,0x1001c4f8,0x1001cd98);break;
         case 6:scalar(0x90,4,false,0x1001c518,0x1001cdb4);scalar(0x94,2,false,0x1001c530,0x1001cdcc);break;
-        case 7:match(0x98,0x1001c548,0x1001cde8);break;
-        case 8:match(0xbc,0x1001c560,0x1001ce00);break;
-        case 9:match(0xe0,0x1001c578,0x1001ce18);break;
-        case 10:match(0x104,0x1001c590,0x1001ce30);break;
-        case 11:match(0x128,0x1001c5a8,0x1001ce48);break;
-        case 12:dated_total(0x14c,0x1001c5c0,0x1001ce60);break;
-        case 13:dated_total(0x160,0x1001c5d8,0x1001ce78);break;
-        case 14:dated_total(0x174,0x1001c5f0,0x1001ce90);break;
-        case 15:dated_total(0x188,0x1001c608,0x1001cea8);break;
-        case 16:scalar(0x19c,1,true,0x1001c62c,0x1001cec4);stats(0x1a0,0x1001c63c,0x1001ced8);scalar(0x1b8,2,false,0x1001c654,0x1001ceec);break;
-        case 17:scalar(0x1bc,1,true,0x1001c678,0x1001cf0c);stats(0x1c0,0x1001c688,0x1001cf20);scalar(0x1d8,2,false,0x1001c6a0,0x1001cf34);break;
-        case 18:scalar(0x1dc,1,true,0x1001c6c4,0x1001cf54);stats(0x1e0,0x1001c6d4,0x1001cf68);match(0x1f8,0x1001c6e4,0x1001cf78);break;
-        case 19:scalar(0x21c,1,true,0x1001c708,0x1001cf94);stats(0x220,0x1001c718,0x1001cfa8);scalar(0x238,2,false,0x1001c730,0x1001cfbc);break;
-        case 20:average();stats(0x240,0x1001c778,0x1001d01c);scalar(0x258,1,true,0x1001c794,0x1001d030);scalar(0x25a,2,false,0x1001c7ac,0x1001d048);break;
-        case 21:scalar(0x25c,1,true,0x1001c7d0,0x1001d068);stats(0x260,0x1001c7e0,0x1001d07c);scalar(0x278,2,false,0x1001c7f8,0x1001d090);break;
-        case 22:scalar(0x27c,1,true,0x1001c81c,0x1001d0b0);scalar(0x27d,1,true,0x1001c838,0x1001d0c8);stats(0x280,0x1001c848,0x1001d0dc);scalar(0x298,2,false,0x1001c860,0x1001d0f0);break;
-        case 23:scalar(0x29c,2,true,0x1001c880,0x1001d110);stats(0x2a0,0x1001c890,0x1001d124);break;
-        case 24:scalar(0x2b8,2,true,0x1001c8b0,0x1001d140);stats(0x2bc,0x1001c8c0,0x1001d154);break;
-        case 25:date(0x2d4,0x1001c8e0,0x1001c8f8,0x1001d170,0x1001d188,0x1001d198,0x44);stats(0x2dc,0x1001c908,0x1001d1c0);match(0x2f4,0x1001c918,0x1001d1d0);break;
-        case 26:date(0x318,0x1001c938,0x1001c950,0x1001d1ec,0x1001d204,0x1001d214,0x3c);stats(0x320,0x1001c960,0x1001d23c);match(0x338,0x1001c970,0x1001d24c);break;
-        case 27:scalar(0x35c,2,true,0x1001c990,0x1001d268);stats(0x360,0x1001c9a0,0x1001d27c);break;
-        case 28:scalar(0x378,4,false,0x1001c9c0,0x1001d298);stats(0x37c,0x1001c9d0,0x1001d2ac);scalar(0x394,4,false,0x1001c9e8,0x1001d2c0);scalar(0x3a0,1,true,0x1001ca04,0x1001d2d8);break;
-        case 29:scalar(0x3a4,4,false,0x1001ca24,0x1001d2f8);stats(0x3a8,0x1001ca34,0x1001d30c);scalar(0x3c0,4,false,0x1001ca4c,0x1001d320);scalar(0x3cc,1,true,0x1001ca68,0x1001d338);break;
+        case 7:aggregate<MatchRecord>(0x98,0x1001c548,0x1001cde8);break;
+        case 8:aggregate<MatchRecord>(0xbc,0x1001c560,0x1001ce00);break;
+        case 9:aggregate<MatchRecord>(0xe0,0x1001c578,0x1001ce18);break;
+        case 10:aggregate<MatchRecord>(0x104,0x1001c590,0x1001ce30);break;
+        case 11:aggregate<MatchRecord>(0x128,0x1001c5a8,0x1001ce48);break;
+        case 12:aggregate<DatedTotal>(0x14c,0x1001c5c0,0x1001ce60);break;
+        case 13:aggregate<DatedTotal>(0x160,0x1001c5d8,0x1001ce78);break;
+        case 14:aggregate<DatedTotal>(0x174,0x1001c5f0,0x1001ce90);break;
+        case 15:aggregate<DatedTotal>(0x188,0x1001c608,0x1001cea8);break;
+        case 16:scalar(0x19c,1,true,0x1001c62c,0x1001cec4);aggregate<PersonRecord>(0x1a0,0x1001c63c,0x1001ced8);scalar(0x1b8,2,false,0x1001c654,0x1001ceec);break;
+        case 17:scalar(0x1bc,1,true,0x1001c678,0x1001cf0c);aggregate<PersonRecord>(0x1c0,0x1001c688,0x1001cf20);scalar(0x1d8,2,false,0x1001c6a0,0x1001cf34);break;
+        case 18:scalar(0x1dc,1,true,0x1001c6c4,0x1001cf54);aggregate<PersonRecord>(0x1e0,0x1001c6d4,0x1001cf68);aggregate<MatchRecord>(0x1f8,0x1001c6e4,0x1001cf78);break;
+        case 19:scalar(0x21c,1,true,0x1001c708,0x1001cf94);aggregate<PersonRecord>(0x220,0x1001c718,0x1001cfa8);scalar(0x238,2,false,0x1001c730,0x1001cfbc);break;
+        case 20:average();aggregate<PersonRecord>(0x240,0x1001c778,0x1001d01c);scalar(0x258,1,true,0x1001c794,0x1001d030);scalar(0x25a,2,false,0x1001c7ac,0x1001d048);break;
+        case 21:scalar(0x25c,1,true,0x1001c7d0,0x1001d068);aggregate<PersonRecord>(0x260,0x1001c7e0,0x1001d07c);scalar(0x278,2,false,0x1001c7f8,0x1001d090);break;
+        case 22:scalar(0x27c,1,true,0x1001c81c,0x1001d0b0);scalar(0x27d,1,true,0x1001c838,0x1001d0c8);aggregate<PersonRecord>(0x280,0x1001c848,0x1001d0dc);scalar(0x298,2,false,0x1001c860,0x1001d0f0);break;
+        case 23:scalar(0x29c,2,true,0x1001c880,0x1001d110);aggregate<PersonRecord>(0x2a0,0x1001c890,0x1001d124);break;
+        case 24:scalar(0x2b8,2,true,0x1001c8b0,0x1001d140);aggregate<PersonRecord>(0x2bc,0x1001c8c0,0x1001d154);break;
+        case 25:date(0x2d4,0x1001c8e0,0x1001c8f8,0x1001d170,0x1001d188,0x1001d198,0x44);aggregate<PersonRecord>(0x2dc,0x1001c908,0x1001d1c0);aggregate<MatchRecord>(0x2f4,0x1001c918,0x1001d1d0);break;
+        case 26:date(0x318,0x1001c938,0x1001c950,0x1001d1ec,0x1001d204,0x1001d214,0x3c);aggregate<PersonRecord>(0x320,0x1001c960,0x1001d23c);aggregate<MatchRecord>(0x338,0x1001c970,0x1001d24c);break;
+        case 27:scalar(0x35c,2,true,0x1001c990,0x1001d268);aggregate<PersonRecord>(0x360,0x1001c9a0,0x1001d27c);break;
+        case 28:scalar(0x378,4,false,0x1001c9c0,0x1001d298);aggregate<PersonRecord>(0x37c,0x1001c9d0,0x1001d2ac);scalar(0x394,4,false,0x1001c9e8,0x1001d2c0);scalar(0x3a0,1,true,0x1001ca04,0x1001d2d8);break;
+        case 29:scalar(0x3a4,4,false,0x1001ca24,0x1001d2f8);aggregate<PersonRecord>(0x3a8,0x1001ca34,0x1001d30c);scalar(0x3c0,4,false,0x1001ca4c,0x1001d320);scalar(0x3cc,1,true,0x1001ca68,0x1001d338);break;
         case 30:scalar(0x3d0,4,false,0x1001ca88,0x1001d358);break;
         case 31:scalar(0x3d8,4,false,0x1001caa8,0x1001d378);break;
-        case 32:stats(0x3e0,0x1001cac0,0x1001d394);break;
+        case 32:aggregate<PersonRecord>(0x3e0,0x1001cac0,0x1001d394);break;
         }
     }
 };

@@ -6,7 +6,7 @@
 //  - the four reads of tools/stack_contract.py (0x10455cf8, 0x10455e0c, 0x10455fa8, 0x104560bc) take a word of the frame
 //    at the date that DATE 0x10717dd0 has just written, five bytes of its eight: the rest is what earlier calls left at
 //    that depth, so the dates stay at their original offsets in the frame and the copies read them there;
-//  - the summary of the match (0x24 bytes at 0x118, filled by 0x1030d4a0) and the other buffers a callee gets are frame
+//  - the summary of the match (0x24 bytes at 0x118, filled by RECORD_UTILS) and the other buffers a callee gets are frame
 //    locals at their original offsets;
 //  - every callee runs at the original stack pointer with the non-volatile registers the original holds there (the
 //    registers are mirrored where the original assigns them: r15-r22, r31 change meaning between the club part and the
@@ -16,6 +16,7 @@
 // biggest win and the most goals (inferred names); 0xb..0xe the runs of wins, defeats, games unbeaten and without a
 // win; 0xf..0x14 the players' records; 0x15, 0x16 the dates of players.
 #include "comp_stats.hpp"
+#include "compat/record_utils/query.hpp"
 #include "comp_stats_detail.hpp"
 #include "comp_util.hpp"
 
@@ -28,11 +29,6 @@ using u32 = std::uint32_t;
 using i32 = std::int32_t;
 
 // Callees outside the module (the module's own routines are called directly).
-constexpr u32 fill_summary = 0x1030d4a0;        // RECORD_UTILS.CPP (inferred): the club's summary of the fixture, into a buffer
-constexpr u32 result_letter = 0x1030e790;       // the summary's result as a letter
-constexpr u32 summary_beats_far = 0x1030d860;   // whether the summary beats a stored one (the records of kinds 9, 0xb..)
-constexpr u32 summary_beats_near = 0x1030da60;  // the same, for the most goals (kind 10)
-constexpr u32 copy_name = 0x1030d6e0;           // a person's name into a record
 constexpr u32 date_shift = 0x10717dd0;          // DATE.CPP: a date moved by a record's two words
 constexpr u32 reseed = 0x1077b770;              // the pooled generator's refill
 constexpr u32 news_event = 0x106891b0;          // (the event object, club, code, person, fixture, value, -1)
@@ -163,7 +159,7 @@ private:
         c.put8(to + 0x1d, c.u8(from + 0x1d));
         c.put32(to + 0x20, c.u32(from + 0x20));
     }
-    // A name (0x15 bytes: four words, two halfwords, a byte), as copy_name leaves it in a record.
+    // A name (0x15 bytes: four words, two halfwords, a byte), as the person summary leaves it in a record.
     void move_name(u32 to, u32 from) {
         for (u32 word = 0; word < 16; word += 4) c.put32(to + word, c.u32(from + word));
         c.put16(to + 0x12, c.u16(from + 0x12));
@@ -303,8 +299,7 @@ private:
     void side_part() {
         club = c.u32(fixture + (side == 0 ? fixture_record::home : fixture_record::away));
         c.set(22, club);
-        c.set({{3, fixture}, {4, club}, {5, summary_at()}});
-        c.call(fill_summary, 0x104538f4);
+        record_utils::summarize(c, fixture, club, {summary_at()}, 0x104538f4);
         base = extra + c.u32(frame.at(local::side_offset));
         c.set(20, base);
         c.set({{3, stats}, {4, club}});
@@ -318,14 +313,12 @@ private:
             c.set(15, row);
         }
         c.put8(row + cr::games, c.u8(row + cr::games) + 1);
-        c.set(3, summary_at());
-        c.call(result_letter, 0x10453934);
-        const auto letter = c.r(3) & 0xff;
-        c.set(17, c.r(3));
+        const auto result = record_utils::outcome(c, {summary_at()}, 0x10453934);
+        c.set(17, result);
 
         const auto shift_form = [&](u32 first) {  // five results, the newest first
             for (u32 n = 4; n > 0; --n) c.put8(row + first + n, c.u8(row + first + n - 1));
-            c.put8(row + first, letter);
+            c.put8(row + first, result & 0xff);
         };
         if (venue() == 1) {
             c.put8(row + cr::home_games, c.u8(row + cr::home_games) + 1);
@@ -372,9 +365,9 @@ private:
         if (!records(9, 0x10453f48)) return;
         const auto candidate = stats + best::biggest_win + twin, record = stats + best::biggest_win;
         const auto beats = [&](u32 against, u32 back) {
-            c.set({{3, summary_at()}, {4, against}});
-            c.call(summary_beats_far, back);
-            return std::int8_t(c.r(3)) != 0;
+            const auto improved = record_utils::compare(c, record_utils::Comparison::win,
+                                                        {summary_at()}, {against}, back);
+            return std::int8_t(improved) != 0;
         };
         // The summary's third word (+8) is -1 while the record is empty.
         if (!(c.i32(candidate + 8) == -1 || beats(candidate, 0x10453f68))) return;
@@ -390,9 +383,9 @@ private:
         if (!(goals_for() + goals_against() > 0)) return;
         const auto candidate = stats + best::most_goals + twin, record = stats + best::most_goals;
         const auto beats = [&](u32 against, u32 back) {
-            c.set({{3, summary_at()}, {4, against}});
-            c.call(summary_beats_near, back);
-            return std::int8_t(c.r(3)) != 0;
+            const auto improved = record_utils::compare(c, record_utils::Comparison::goals,
+                                                        {summary_at()}, {against}, back);
+            return std::int8_t(improved) != 0;
         };
         if (!(c.i32(candidate + 8) == -1 || beats(candidate, 0x10455240))) return;
         copy_summary(candidate, summary_at());
@@ -500,7 +493,7 @@ private:
     }
 
     // ---- the players of a side ----------------------------------------------------------------------------------
-    // A record that keeps a player's name (copy_name of the person), the club's id and the season: the candidate's byte
+    // A record that keeps a player's name (the person summary), the club's id and the season: the candidate's byte
     // `value` (an unsigned byte), then the best's.
     struct Named {
         std::int8_t kind;
@@ -516,8 +509,7 @@ private:
         };
         if (!weaker(candidate)) return;
         c.put8(candidate, value);
-        c.set({{3, person}, {4, candidate + 4}});
-        c.call(copy_name, r.name_back);
+        record_utils::identify(c, person, {candidate + 4}, r.name_back);
         c.put32(candidate + 0x1c, c.u32(club));
         c.put16(candidate + 0x20, 0);
         if (!weaker(record)) return;
@@ -547,8 +539,7 @@ private:
         };
         if (!weaker(candidate)) return;
         c.put8(candidate, goals);
-        c.set({{3, person}, {4, candidate + 4}});
-        c.call(copy_name, 0x1045559c);
+        record_utils::identify(c, person, {candidate + 4}, 0x1045559c);
         copy_summary(candidate + 0x1c, summary_at());
         if (!weaker(record)) return;
         if (goals >= 5) flag(0x10);
@@ -568,8 +559,7 @@ private:
         if (!weaker(candidate)) return;
         c.put8(candidate, c.u8(player_row + 0x17));
         c.put8(candidate + 1, c.u8(player_row + 0x18));
-        c.set({{3, person}, {4, candidate + 4}});
-        c.call(copy_name, 0x1045593c);
+        record_utils::identify(c, person, {candidate + 4}, 0x1045593c);
         c.put32(candidate + 0x1c, c.u32(club));
         c.put16(candidate + 0x20, 0);
         if (!weaker(record)) return;
@@ -626,8 +616,7 @@ private:
         const auto candidate = stats + k.record + twin, record = stats + k.record;
         if (c.i32(candidate + 0x28) != -1 && !date_check(k.scratch_check, person)) return;
         copy_date(c, person + person_record::birth, candidate);
-        c.set({{3, person}, {4, candidate + 8}});
-        c.call(copy_name, k.name_back);
+        record_utils::identify(c, person, {candidate + 8}, k.name_back);
         copy_summary(candidate + 0x20, summary_at());
         if (c.i32(record + 0x28) != -1 && !date_check(k.record_check, person)) return;
         if (results_counted() >= 3) {

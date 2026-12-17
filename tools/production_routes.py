@@ -17,6 +17,7 @@ import squad_manager_audit
 import key_nation_audit
 import fixture_filter_audit
 import ruling_body_audit
+import record_utils_audit
 from adapter_contract import ranges
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
@@ -41,6 +42,7 @@ ADAPTERS = {
     "key_nation": key_nation_audit.Production,
     "fixture_filter": fixture_filter_audit,
     "ruling_body": ruling_body_audit,
+    "record_utils": record_utils_audit,
 }
 
 

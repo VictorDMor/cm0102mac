@@ -50,6 +50,7 @@ class InPlaceOwnerCalls(unittest.TestCase):
         import squad_manager_audit
         import fixture_filter_audit
         import ruling_body_audit
+        import record_utils_audit
         import key_nation_audit
         import zipdir_audit
         self.check_probes("zipdir", zipdir_audit.ENTRIES,
@@ -59,6 +60,7 @@ class InPlaceOwnerCalls(unittest.TestCase):
         self.check_probes("squad_manager", squad_manager_audit.ENTRIES, set())
         self.check_probes("fixture_filter", fixture_filter_audit.ENTRIES, set())
         self.check_probes("ruling_body", ruling_body_audit.ENTRIES, set())
+        self.check_probes("record_utils", record_utils_audit.ENTRIES, set())
         self.check_probes("key_nation", key_nation_audit.Production.ENTRIES, {0x10191cd0})
 
     def check_probes(self, family, entries, watched):

@@ -648,6 +648,24 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## RECORD_UTILS.CPP
+
+The club's signed extra-time score alone selects the pair of scores to
+copy. A negative value selects the regular scores. The most-goals test
+first adds the candidate's goals for to the current holder's goals
+against. A zero sum ends the comparison before reading the other fields.
+
+A [record notice](../native/compat/record_utils/notice.hpp) uses 11 words
+for a match, six for a person or five for a dated total. Advance the
+caller's byte cursor before each field access. NEWS validates the old
+index. DATE rebuilds the leap flag from the day and year. Store the year
+before the day and leave the padding untouched, even on overlapping rows.
+
+The [duration labels](../native/engine/records/duration.hpp) have two
+rounding rules. At 60 days the numeric form gives two months and the
+approximate form gives three. Only days 14 through 42 reach the numeric
+weeks calculation, so the singular label is unreachable.
+
 ## CASH.CPP: monetary values, currencies and presentation
 
 `CASH.CPP` owns 12 entries / 2,847 indexed instructions between

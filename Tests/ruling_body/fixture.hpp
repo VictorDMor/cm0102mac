@@ -1,5 +1,5 @@
 #pragma once
-#include "support/isolated_oracle.hpp"
+#include "support/isolated_calls.hpp"
 #include "compat/ruling_body/call.hpp"
 namespace cm::aot {
 bool ruling_body_reference(State&, std::uint32_t, bool);
@@ -88,16 +88,8 @@ inline Change replace_at(Word trigger, Word destination, Word value) {
     };
 }
 
-// Interrupted children expose the caller's live arguments, stack and
-// writes up to that boundary. Reuse the same deterministic reply plan.
 inline auto exercise(const State& s, Rewrite rewrite, const Reply& reply, bool interrupt = true) {
-    const auto& record = suite.totals[s.pc];
-    const auto before = record.calls;
-    auto result = suite.compare(s, rewrite, {.reply = reply, .mutation = true, .repeat_unobserved = true});
-    if (interrupt) {
-        for (unsigned i = 1; i <= record.calls - before; ++i) suite.compare(s, rewrite, {.reply = reply, .stop_at = i});
-    }
-    return result;
+    return check_calls(suite, s, rewrite, reply, interrupt);
 }
 
 void check_defaults();

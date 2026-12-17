@@ -1,37 +1,19 @@
 #include "fixture.hpp"
 #include "compat/ruling_body/query.hpp"
-#include "support/adapter_routes.hpp"
+#include "support/consumer_routes.hpp"
 namespace cm::checks::rulebooks {
 namespace {
-struct Invocation {
-    Word entry, back;
-    std::vector<Word> args;
-};
+using routes::Invocation;
 void check_consumer(const Invocation& site, bool profile) {
-    const auto index = owner::Index::find(site.entry);
-    for (unsigned mode = 0; mode < 4; mode++) {
-        auto state = input(site.back - 4);
-        auto& s = *state;
-        auto& d = ruling_body_diagnostics(s);
-        routes::Arrival arrival;
-        Scope<compat::RoutineObserver> listener(d.observer, &arrival);
-        d.entry_original.at(index) = mode == 1;
-        if (mode == 2) d.resume = site.entry;
-        s.budget = 0;
-        const auto probe = +[](State& target) {
-            guest::Cpu c(target);
-            c.finish();
-            return true;
-        };
-        Scope<bool(State&)> intercept(dispatch_probe, mode == 3 ? probe : nullptr);
-        guest::Cpu c(s);
-        const rulebook::Body body{book};
-        bool prepared = false;
-        const auto prepare = [&] {
-            require(c.r(3) == book && c.r(4) == 7, "Premature caller preparation");
-            prepared = true;
-        };
-        try {
+    unsigned preparations = 0;
+    routes::check_consumer<owner::Index>(
+        site, profile, input, [](State& s) -> auto& { return ruling_body_diagnostics(s); },
+        [&](guest::Cpu& c) {
+            const rulebook::Body body{book};
+            const auto prepare = [&] {
+                require(c.r(3) == book && c.r(4) == 7, "Premature caller preparation");
+                ++preparations;
+            };
             switch (site.entry) {
             case 0x105bc2b0:
                 body.find(c, {7}, site.back == 0x100e8934 ? rulebook::Lookup::create : rulebook::Lookup::existing,
@@ -63,25 +45,8 @@ void check_consumer(const Invocation& site, bool profile) {
             default:
                 throw std::logic_error("Unknown rulebook consumer");
             }
-            require(mode == 3 && s.pc == site.back && !s.executed, "Missed discipline probe");
-        } catch (const routes::Arrival::Stop&) {
-            require(mode < 2 && arrival.target == site.entry && arrival.generated == (mode == 1 || profile) &&
-                        s.pc == site.entry && !s.executed,
-                    "Direct rulebook query");
-        } catch (const std::runtime_error& e) {
-            if (mode != 2 || std::string_view(e.what()) != "Native instruction budget exhausted") throw;
-            require(!d.resume && s.executed == 1 && s.pc == site.entry, "Resumed rulebook query");
-        }
-        require(prepared == (site.entry == 0x105bc2b0 || site.entry == 0x105bc5c0), "Caller preparation");
-        unsigned n = 3;
-        for (auto expected : site.args)
-            require(c.r(n++) == expected, "Discipline argument at " + hex_address(site.back));
-        require(c.lr() == site.back && c.sp() == stack && !s.dispatch_scope && !s.native_scope,
-                "Discipline continuation");
-        require(d.calls[index] == (!mode && !profile) && d.original_calls[index] == (mode == 1) &&
-                    d.profile_original_calls[index] == (!mode && profile),
-                "Discipline attribution");
-    }
+        });
+    require(preparations == (site.entry == 0x105bc2b0 || site.entry == 0x105bc5c0 ? 4u : 0u), "Caller preparation");
 }
 } // namespace
 void verify(bool profile) {
