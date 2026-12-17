@@ -94,8 +94,6 @@ first), 4 the match object as native data (measured in pairs).
   - [ ] Top-10 tier, approved 2026-12-05 ("proceed"), in blocks of 2-3 routines timed in pairs, by host inclusive time.
     - [x] Block 1 (2026-12-05): the role lookups (0x10289560/0x102895a0/0x102895e0, 0x101e3d50/0x101e3de0/0x101e3e70)
       and the engine draw 0x101d3c90. Match ticks -6.8%, event simulation -6.7%, replay wall -2.9% (6 pairs).
-      Known failure seen in the suite, not caused by it: `competition_retirement_audit` (Python export audit,
-      "Fixture successful-read boundary changed" at 0x1048aa94).
       Found: the draw's LR word and back chain have a reader `--stack-audit` does not list (a mixed run faulted at
       0xffff without them; the frame is kept). Find that reader: every native-first block needs a mixed run per entry
       (`--check-routines 0 0 --only X`) until the audit's gap is understood.

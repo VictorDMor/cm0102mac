@@ -2983,7 +2983,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             if any(by_address.get(address, {}).get("assembly") != assembly
                    for address, assembly in sequence.items()):
                 raise ValueError("Annual competition loop no longer matches the audited release")
-            code.extend(["if (inter_amer_cup_retired_object(s, std::uint32_t(s.r<4>(64))) || croatia_super_cup::owns(s, s.r<4>(64))) {",
+            code.extend(["if (inter_amer_cup_skip_rollover(s, std::uint32_t(s.r<4>(64))) || croatia_super_cup::owns(s, s.r<4>(64))) {",
                          transfer(0x101313a4, transfer_page, selected), "}"])
             isolated.add(a)
         if competition_retirement_hooks and a == 0x102a9e74:

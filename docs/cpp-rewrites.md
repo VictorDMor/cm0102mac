@@ -1314,17 +1314,22 @@ canary and requires it to remain set. As in the Polish Cup checker, real FSRef
 outputs are validated against common native identities before supplying equal
 host inputs to both children; every guest comparison byte remains checked.
 
-The default game deliberately retires this competition after its final 1998
-edition (Victor's gameplay change, 2026-10-28). This policy lives separately in
-`inter_amer_cup_retirement.cpp`; the six reconstructed entries retain their
-original semantics. The new-world builder calls the ruling-body initializer at
-`0x10345bb0` and scopes the factory's existing absent-competition branches. The
-save loader calls the same initializer at `0x1034a8e4` and restores legacy
-objects and statistics. The Competitions sidebar skips the retired object when
-building menu items and keeps it registered for historical lookups. Daily and
-annual processing skip the retired object.
-FIX_MAN's validated row reader omits only post-1998 fixtures whose home score
-is -1.
+Victor's retirement rule (2026-10-28, clarified 2026-12-17) uses the year
+of the matches. The Mac calendar draws the tie in October of the object's
+start year and sets both legs in the following January. The [season
+rule](../native/engine/inter_amer_cup/season.hpp) therefore admits 1996/97
+and 1997/98. A 1998/99 draw would create two 1999 fixtures.
+
+The [binding](../native/inter_amer_cup_retirement.cpp) resolves the career's
+last edition through the shared timeline. In a new world, `0x10345bb0`
+scopes both of the factory's absent-competition decisions. The save loader
+at `0x1034a8e4` restores legacy objects and statistics. The annual loop tests
+the next edition before resetting the competition. Daily processing and the
+sidebar use both the stored season and calendar row 2's changeover day, so
+a dormant object cannot reopen the competition. The six reconstructed
+entries retain their original behavior.
+FIX_MAN's validated reader omits only pending games (home score -1) after
+the last edition.
 The object at cup+8 owns club/player statistics; it is not the pending-game
 manager and must not be destroyed to cancel games.
 The separate host-announcement iterator also skips future rows for this cup;

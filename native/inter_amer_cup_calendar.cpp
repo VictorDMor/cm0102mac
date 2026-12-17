@@ -1,4 +1,5 @@
 #include "inter_amer_cup_detail.hpp"
+#include "engine/inter_amer_cup/season.hpp"
 
 namespace cm::aot::inter_amer_cup {
 using namespace detail;
@@ -18,7 +19,8 @@ std::uint32_t calendar(Cpu& c, std::uint32_t address, std::uint32_t stage,
     }
     p.call(0x104854f0, 0x106ec27c, {schedule, 0, 10, 9, 0, 5, extended(Cup{c, object}.year())});
     c.put32(f.at(0x38), 0);
-    p.call(0x10485570, 0x106ec2a8, {schedule, 0, 26, 0, 1, 2, 2, extended(Cup{c, object}.year())});
+    p.call(0x10485570, 0x106ec2a8,
+        {schedule, 0, 26, 0, cm::engine::inter_amer_cup::Season::match_year_offset, 2, 2, extended(Cup{c, object}.year())});
     const auto round = std::uint32_t(schedule);
     c.put16(round + 8, 0); c.put16(round + 10, 0);
     c.put16(round + 12, 0); c.put16(round + 14, 0);

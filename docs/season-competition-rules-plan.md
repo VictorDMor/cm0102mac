@@ -89,6 +89,13 @@ reserves, the Conference league's kickoff slots, playoff calendar and club
 payment, FA Trophy qualification, the Conference Cup, Série B as a single
 table, the Inter-American Cup's last edition, and unavailable countries.
 
+The Inter-American Cup ends with the 1998 edition under either setting
+(Victor, 2026-12-17). In the original calendar the October draw precedes
+the two January legs. A season starts in the draw year. A fixture or host
+announcement carries the edition year. Historical databases for 1996/97
+and 1997/98 should retain the competition definition and its ID. The same
+rule then admits those two draws and prevents the 1998/99 draw.
+
 `CM_ENGLISH_RULES_ORIGINAL` and `CM_BRA_NAT_SECOND_RULES_ORIGINAL` restore the
 shipped game's values for the equivalence checks, applied after the edition.
 

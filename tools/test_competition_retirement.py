@@ -59,7 +59,7 @@ class CompetitionRetirementTests(unittest.TestCase):
     def test_update_and_reader_hooks_are_optional_and_targeted(self):
         for page, expression in (
                 (0x10482, "inter_amer_cup_skip_daily(s)"),
-                (0x10131, "inter_amer_cup_retired_object(s,"),
+                (0x10131, "inter_amer_cup_skip_rollover(s, std::uint32_t(s.r<4>(64)))"),
                 (0x1048a, "inter_amer_cup_cancel_pending(s,"),
                 (0x1049d, "inter_amer_cup_skip_host_announcement(s,")):
             with self.subTest(page=hex(page)):

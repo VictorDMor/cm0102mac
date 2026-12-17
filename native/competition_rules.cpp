@@ -94,6 +94,7 @@ constexpr std::array timeline{
 // english_rules::new_season does) and list it here.
 constexpr std::array wired{RuleCompetition::english_leagues, RuleCompetition::croatian_second,
                            RuleCompetition::croatian_cup, RuleCompetition::croatian_super_cup,
+                           RuleCompetition::inter_american_cup,
                            // The league engine's Italian series read their Rules at each season setup
                            // (league_engine::season_rules). No timeline entry yet.
                            RuleCompetition::italian_serie_a, RuleCompetition::italian_serie_b,

@@ -183,6 +183,8 @@ int inter_amer_cup_native_checks(const char* snapshot, const char* game_director
         std::filesystem::create_directories(evidence / "working/Files");
         prepare_native_references();
         auto state = std::make_unique<State>(); load_match_snapshot(*state, snapshot); Cpu c(*state);
+        if (!c.r(2)) c.set(2, c.u32(c.sp() + 0x14));
+        require(c.r(2) == 0x108bba90, "Not a native or event-boundary game snapshot");
         require(dispatch_probe == nullptr && routine_checker == nullptr, "Native constructor must not use boundary fixtures");
         const auto vtable = c.toc(inter_amer_cup::detail::slot::vtable);
         const auto table = c.u32(c.toc(-0x7b5c)), count = c.u32(c.toc(-0x7b60));

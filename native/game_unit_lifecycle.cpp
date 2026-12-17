@@ -298,9 +298,9 @@ void run_daily_schedule(Cpu& c) {
             croatia_super_cup::before_rollover(c.s, k[21]);
             for (k[17] = 0; std::int32_t(k[17]) < c.i32(row + 0xc); ++k[17]) {
                 k[16] = c.u32(c.u32(row + 0x10) + k[17] * 4);
-                // The generated reference's two retirements (0x101312b8): the Inter-American Cup and the Croatian Super Cup are passed over.
+                // At 0x101312b8 test the edition about to start, before resetting its calendar.
                 k.sync();
-                if (inter_amer_cup_retired_object(c.s, k[16]) || croatia_super_cup::owns(c.s, k[16])) continue;
+                if (inter_amer_cup_skip_rollover(c.s, k[16]) || croatia_super_cup::owns(c.s, k[16])) continue;
                 if (k[16] == 0) continue;
                 if (std::int8_t(virtual_call(k[16], 0x14, 0x101312d0)) == 0) continue;
                 if (std::int8_t(virtual_call(k[16], 0x34, 0x101312ec)) != 0) continue;

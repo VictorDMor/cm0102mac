@@ -5,6 +5,7 @@
 // dummy routines of other modules that a case answers, so the derived cups' code is not what is compared. The career's
 // own cups run too, with the real virtuals. Labels start with "daily:" (CM_CUP_BLOCK=daily).
 #include "cup_base_checks.hpp"
+#include "compat/key_nation/calendar.hpp"
 #include <cstdio>
 #include <set>
 #include <string>
@@ -152,14 +153,27 @@ CUP_CASES("daily") {
     // ---- the retirement hook: a retired Inter-American Cup returns 0 and touches nothing ----------------------------
     {
         const auto vtable = scenario.toc(-0x5cc0);
-        auto retired = make_cup(scenario, base, CupSpec{.owner = 0, .active = 0, .rounds = {{0x8c, 100, 0}}});
-        retired.push_back(w32(cup_at, vtable));
-        for (const auto phase : {0u, 1u})
-            for (const auto year : {2001, 1999, 1998, 1990}) {
-                auto memory = joined(retired, joined(date_word(when_at, 100, year), {w16(today + 2, std::uint32_t(year)), w8(phase_byte, 1)}));
-                cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, phase}}, .memory = memory,
-                                 .label = label("retired object, year " + std::to_string(year) + " phase " + std::to_string(phase)), .answers = virtual_answers});
-            }
+        using key_nation::Calendar;
+        const auto row = scenario.toc(key_nation::slot::table) + 2 * Calendar::bytes;
+        const auto boundary = int(scenario.s.memory.read<2>(row + Calendar::changeover));
+        // A fixed 2001 object would make the historical dates exercise only
+        // retired seasons. Reproduce both sides of the changeover with the
+        // same stored season, including the last 1997/98 draw.
+        for (const auto year : {2001, 1999, 1998, 1990}) {
+            const CupSpec spec{.owner = 0, .active = 0, .year = year - 1, .rounds = {{0x8c, 100, 0}}};
+            auto cup = make_cup(scenario, base, spec);
+            cup.push_back(w32(cup_at, vtable));
+            for (const int day : {100, boundary - 1, boundary})
+                for (const auto phase : {0u, 1u}) {
+                    auto memory = joined(cup, joined(date_word(when_at, day, year),
+                        {w16(today, day), w16(today + 2, year), w8(phase_byte, 1)}));
+                    cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, phase}},
+                                     .memory = std::move(memory),
+                                     .label = label("Inter-American Cup " + std::to_string(year) + " day " +
+                                                    std::to_string(day) + " phase " + std::to_string(phase)),
+                                     .answers = virtual_answers});
+                }
+        }
         // The same date with an object of another vtable: the ordinary path.
         auto ordinary = make_cup(scenario, base, CupSpec{.rounds = {{0x8c, 100, 0}}});
         cases.push_back({.entry = daily_update, .registers = {{3, cup_at}, {4, when_at}, {5, 0}},

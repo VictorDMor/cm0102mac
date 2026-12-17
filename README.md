@@ -10,9 +10,11 @@ career, managing a club, advancing dates, completing matches, returning to
 management, saving and reloading. Multiplayer and some less-used services remain
 unfinished. There is no public binary release yet.
 
-The Inter-American Cup is retired after its final 1998 edition. New careers
-omit it. Existing careers retain its history, hide it from the Competitions
-sidebar menu and remove future unplayed games on load.
+The Inter-American Cup ends after the 1997/98 season. The October 1997 draw
+schedules both legs for January 1998. All currently available starts omit
+the cup, with either setting for realistic rules. Existing careers keep
+played results and history. From 1998/99 the cup disappears from the
+Competitions sidebar and loading drops unplayed games dated after 1998.
 
 New English seasons use the original's rules between the Premier League and the
 First Division (two automatic promotion places, a four-club playoff, three clubs

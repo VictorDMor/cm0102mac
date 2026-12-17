@@ -3701,7 +3701,11 @@ endif()
 file(GLOB CM_INTER_AMER_CUP_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/inter_amer_cup*.cpp")
 list(FILTER CM_INTER_AMER_CUP_SOURCES EXCLUDE REGEX "_checks\\.cpp$")
 target_sources(cm_aot PRIVATE ${CM_INTER_AMER_CUP_SOURCES})
-add_executable(cm-inter-amer-cup-checks inter_amer_cup_checks.cpp inter_amer_cup_native_checks.cpp inter_amer_cup_retirement_checks.cpp)
+add_subdirectory(engine/inter_amer_cup)
+target_link_libraries(cm_aot PRIVATE cm_inter_amer_cup_rules)
+add_executable(cm-inter-amer-cup-checks inter_amer_cup_checks.cpp inter_amer_cup_native_checks.cpp
+    inter_amer_cup_retirement_checks.cpp ../Tests/inter_amer_cup/fixtures.cpp ../Tests/inter_amer_cup/seasons.cpp)
+target_include_directories(cm-inter-amer-cup-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_link_libraries(cm-inter-amer-cup-checks PRIVATE cm_aot)
 target_compile_options(cm-inter-amer-cup-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
@@ -3729,18 +3733,34 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME inter_amer_cup_equivalence COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}")
     add_test(NAME inter_amer_cup_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_inter_amer_cup_audit.py")
     add_test(NAME competition_retirement_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_competition_retirement.py")
-    if(EXISTS "${CM_BENCHMARK_DIR}/ui/game-save/initial.snapshot")
-        add_test(NAME inter_amer_cup_sidebar COMMAND cm-inter-amer-cup-checks
-            --sidebar "${CM_BENCHMARK_DIR}/ui/game-save/initial.snapshot")
+    # Both older captures and ref-week include the legacy registration.
+    # The latter can resume on an event import with the caller's TOC on the stack.
+    set(inter_amer_menu "${CM_BENCHMARK_DIR}/ui/game-save/initial.snapshot")
+    set(inter_amer_legacy "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
+    foreach(snapshot IN ITEMS inter_amer_menu inter_amer_legacy)
+        if(NOT EXISTS "${${snapshot}}")
+            set(${snapshot} "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        endif()
+    endforeach()
+    if(EXISTS "${inter_amer_menu}")
+        add_test(NAME inter_amer_cup_sidebar COMMAND cm-inter-amer-cup-checks --sidebar "${inter_amer_menu}")
     endif()
-    if(IS_DIRECTORY "${CM_MATCH_DEBUGGER_GAME_DIR}" AND
-       EXISTS "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
-        add_test(NAME inter_amer_cup_native_constructor COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}"
-            "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot"
-            "${CM_MATCH_DEBUGGER_GAME_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/inter-amer-cup-native")
-        add_test(NAME inter_amer_cup_retirement COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}"
-            --retirement "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot"
-            "${CM_MATCH_DEBUGGER_GAME_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/inter-amer-cup-retirement")
+    if(IS_DIRECTORY "${CM_MATCH_DEBUGGER_GAME_DIR}")
+        if(EXISTS "${inter_amer_legacy}")
+            add_test(NAME inter_amer_cup_native_constructor COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}"
+                "${inter_amer_legacy}" "${CM_MATCH_DEBUGGER_GAME_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/inter-amer-cup-native")
+            add_test(NAME inter_amer_cup_retirement COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}"
+                --retirement "${inter_amer_legacy}" "${CM_MATCH_DEBUGGER_GAME_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/inter-amer-cup-retirement")
+        endif()
+        # Unregistered cups in 2000 and 2001. Their database IDs differ.
+        foreach(capture IN ITEMS awards-alert multi-week)
+            set(current_career "${CM_BENCHMARK_DIR}/world/${capture}/initial.snapshot")
+            if(EXISTS "${current_career}")
+                add_test(NAME inter_amer_cup_without_archive_${capture} COMMAND cm-inter-amer-cup-checks "${CM_ORACLE_DIR}"
+                    --without-archive "${current_career}" "${CM_MATCH_DEBUGGER_GAME_DIR}"
+                    "${CMAKE_CURRENT_BINARY_DIR}/inter-amer-cup-${capture}")
+            endif()
+        endforeach()
     endif()
 endif()
 option(CM_INTER_AMER_CUP_COVERAGE "Instrument INTER_AMER_CUP.CPP checker only" OFF)
