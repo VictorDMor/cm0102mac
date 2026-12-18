@@ -125,6 +125,37 @@ void check_counters() {
     throw std::runtime_error("Unknown route accepted");
 }
 
+// These two adapters currently have the same diagnostics type. Their
+// defaults, selected routes and counters must stay separate in worker states.
+void check_worker_storage() {
+    auto source = std::make_unique<State>();
+    auto worker = std::make_unique<State>();
+    const State& original = *source;
+    const State& copy = *worker;
+    const void* schedule_default = &training_schedule_diagnostics(original);
+    const void* staff_default = &virtual_staff_diagnostics(original);
+    if (schedule_default == staff_default || schedule_default != &training_schedule_diagnostics(copy) ||
+        staff_default != &virtual_staff_diagnostics(copy) || original.runtime_diagnostics || copy.runtime_diagnostics)
+        throw std::runtime_error("Const route lookup allocated storage or mixed family defaults");
+
+    training_schedule_diagnostics(*source).calls[0] = 3;
+    virtual_staff_diagnostics(*source).calls[0] = 5;
+    copy_configuration(*worker, original);
+    if (training_schedule_diagnostics(copy).calls[0] != 3 || virtual_staff_diagnostics(copy).calls[0] != 5)
+        throw std::runtime_error("Worker lost independent diagnostic counters");
+
+    ++training_schedule_diagnostics(*worker).calls[0];
+    if (training_schedule_diagnostics(copy).calls[0] != 4 || training_schedule_diagnostics(original).calls[0] != 3 ||
+        virtual_staff_diagnostics(copy).calls[0] != 5)
+        throw std::runtime_error("Worker counter update was lost or reached another state or family");
+
+    auto empty = std::make_unique<State>();
+    copy_configuration(*worker, *empty);
+    if (copy.runtime_diagnostics || &training_schedule_diagnostics(copy) != schedule_default ||
+        &virtual_staff_diagnostics(copy) != staff_default)
+        throw std::runtime_error("Worker retained diagnostic storage after an empty configuration");
+}
+
 void check(const State& state, std::string_view only, bool recording = false) {
     for (const auto& route : routes) {
         const std::string_view name = route.name;
@@ -136,6 +167,7 @@ void check(const State& state, std::string_view only, bool recording = false) {
 }
 
 int main() try {
+    check_worker_storage();
     check_counters();
     auto state = std::make_unique<State>();
     auto worker = std::make_unique<State>();
