@@ -1197,6 +1197,9 @@ OBSERVED_INSTRUCTION_TABLES = {0x101355d4, 0x10135614, 0x1024773c, 0x10247768, 0
     0x101d3b50, 0x101d5680, 0x101d5690, 0x101d56c0, 0x101d5730, 0x101d5744, 0x101d7db0,
     0x101e3dc4, 0x101e3e54, 0x101e3ee4, 0x101e3f00, 0x101f189c, 0x101f1930, 0x101f1940,
     0x101f196c, 0x101f1dcc, 0x101f1df4, 0x101f1e2c, 0x101f21c0, 0x10289550, 0x10289570, 0x102895b0, 0x102895f0,
+    # STAFF_CONTRACTS indexed_writes checks cut each option and bonus update
+    # after extending its selector. Keep that stop independent of UI probes.
+    0x10374af0, 0x10374b40, 0x10374b60, 0x10374b80,
     # Table-driven background getter faults and adapter memory accesses.
     0x100d4ea0, 0x100d53d8, 0x100d5084} | BACKGROUND_SELECTION_ACCESS_INSTRUCTIONS | MEMORY_PRIMITIVES_ACCESS_INSTRUCTIONS
 

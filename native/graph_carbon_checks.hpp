@@ -5,6 +5,8 @@
 // mutated inputs (values the original actually read), and compares all the game can observe.
 // Pointers and states come from the real game, never fabricated.
 #include "aot_runtime.hpp"
+#include "guest_scratch.hpp"
+#include "support/world_scratch.hpp"
 #include "guest_abi.hpp"
 #include <cstdio>
 #include <filesystem>
@@ -21,7 +23,7 @@ inline constexpr std::uint32_t module_start = 0x10768810, module_end = 0x1076eaa
 inline constexpr std::size_t module_routines = 54;
 inline bool in_module(std::uint32_t address) { return address >= module_start && address < module_end; }
 // A mapped area outside the game's memory for rows a case builds.
-inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0x100000;
+inline constexpr std::uint32_t scratch_base = cm::checks::world_scratch, scratch_size = 0x100000;
 struct Write { unsigned size; std::uint32_t address, value; };
 struct Case {
     std::uint32_t entry = 0;
@@ -85,7 +87,7 @@ struct Scenario {
     std::uint32_t r32(std::uint32_t at) const { return std::uint32_t(s.memory.read<4>(at)); }
     std::uint32_t u16(std::uint32_t at) const { return std::uint32_t(s.memory.read<2>(at)); }
     std::uint32_t u8(std::uint32_t at) const { return std::uint32_t(s.memory.read<1>(at)); }
-    std::uint32_t toc(int slot) const { return r32(0x108bba90 + std::uint32_t(slot)); }
+    std::uint32_t toc(int slot) const { return r32(GuestScratch::game_toc + std::uint32_t(slot)); }
     std::uint32_t global(int slot) const { return r32(toc(slot)); }
     // The stack pointer a case starts from (a frame's locals sit at fixed addresses below it).
     std::uint32_t sp() const { return std::uint32_t(s.r<4>(guest::reg::gpr(1))); }

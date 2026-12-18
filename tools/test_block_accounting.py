@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import tempfile
 import unittest
 from compile_recomp import (HOST_OBSERVED_INSTRUCTIONS, SEMANTIC_REPLACEMENTS, INLINE_OWNER_MODULES, Inlining, account_blocks,
                             ends_run, generate_page, inline_leaves, observed_instructions)
@@ -30,6 +31,14 @@ def charges(code):
 
 
 class SyntheticPage(unittest.TestCase):
+    def test_staff_contract_stops_survive_without_screen_checker_literals(self):
+        # The contract checker stops immediately after reading the signed
+        # selector, before any option or bonus in the draft has changed.
+        with tempfile.TemporaryDirectory() as root:
+            entries = {0x10374af0, 0x10374b40, 0x10374b60, 0x10374b80}
+            self.assertLessEqual(entries, observed_instructions(Path(root)))
+            self.assertTrue(entries.isdisjoint(observed_instructions(Path(root), checks=False)))
+
     def page(self):
         def item(address, flow='FALL_THROUGH', flows=(), ops=()):
             return {'address': address, 'size': 4, 'flow': flow, 'flows': list(flows), 'ops': list(ops)}

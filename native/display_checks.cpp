@@ -661,6 +661,9 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
     for (const auto& item : cases) {
         if (!options.only.empty() && !options.only.count(item.entry)) continue;
         s.registers = saved;
+        // ref-week starts at an import with r2 cleared. A synthetic call
+        // enters game code directly, without the transition vector.
+        if (!c.r(2)) c.set(2, GuestScratch::game_toc);
         // The callers' non-volatile registers, distinct and nonzero, as in a real call: a
         // rewrite that clobbers one before the original would shows at its first call or return.
         for (unsigned n = 13; n < 32; ++n) c.set(n, 0x5a000000u + n * 0x10101u);
@@ -836,7 +839,7 @@ int main(int argc, char** argv) {
         if (!options.world.empty()) {
             auto state = std::make_unique<State>();
             load_match_snapshot(*state, options.world);
-            state->memory.map(scratch_base, scratch_size);  // for a case's own rows; nothing of the game's lives here
+            cm::checks::map_world_scratch(*state, scratch_base, scratch_size);
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;
             if (options.production) status |= production_proof(*state);
@@ -853,7 +856,7 @@ int main(int argc, char** argv) {
             load_match_snapshot(*state, options.match / "initial.snapshot");
             if (state->memory.read<4>(match_address + 0x311c + 0x1a4) != match_address)
                 throw std::runtime_error("Captured match lacks its actual player records");
-            state->memory.map(scratch_base, scratch_size);
+            cm::checks::map_world_scratch(*state, scratch_base, scratch_size);
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;
             in_match_state = true;

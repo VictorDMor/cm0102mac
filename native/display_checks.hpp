@@ -7,6 +7,8 @@
 // never fabricated. A case list sees both states in turn and adds the cases that apply
 // (scenario.match is 0 on the career).
 #include "aot_runtime.hpp"
+#include "guest_scratch.hpp"
+#include "support/world_scratch.hpp"
 #include <functional>
 #include <optional>
 #include <string>
@@ -17,7 +19,7 @@ namespace cm::aot::display_checks {
 inline constexpr std::uint32_t module_start = 0x10718b40, module_end = 0x10725a00;
 inline constexpr std::size_t module_routines = 32;
 // A mapped area outside the game's memory for rows a case builds.
-inline constexpr std::uint32_t scratch_base = 0x60000000, scratch_size = 0x100000;
+inline constexpr std::uint32_t scratch_base = cm::checks::world_scratch, scratch_size = 0x100000;
 struct Write { unsigned size; std::uint32_t address, value; };
 struct Case {
     std::uint32_t entry = 0;
@@ -46,7 +48,7 @@ struct Scenario {
     State& s;
     std::uint32_t match;  // the match object on a match snapshot, 0 on the career
     std::uint32_t r32(std::uint32_t at) const { return std::uint32_t(s.memory.read<4>(at)); }
-    std::uint32_t toc(int slot) const { return r32(0x108bba90 + std::uint32_t(slot)); }
+    std::uint32_t toc(int slot) const { return r32(GuestScratch::game_toc + std::uint32_t(slot)); }
     std::uint32_t global(int slot) const { return r32(toc(slot)); }
     // The world's records: club (0x248) and competition (0x6c) tables, and the people
     // (0x70 each, `people()` of them; database_init_detail.hpp's person).

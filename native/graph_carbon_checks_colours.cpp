@@ -155,7 +155,7 @@ GRAPH_CARBON_CASES("colours") {
     const auto clone_case = [&](const std::string& label, std::uint32_t width, std::uint32_t height, std::uint32_t bytes, std::uint32_t reuse,
                                 std::uint32_t reuse_width, std::uint32_t reuse_height) {
         auto memory = record(source_at, width, height, bytes, 0x5eed0000, 0x1111);
-        if (reuse) add(memory, record(reuse, reuse_width, reuse_height, 0x20, 0x600d0000, 0x77));
+        if (reuse) add(memory, record(reuse, reuse_width, reuse_height, 0x20, scratch_base + 0xd0000, 0x77));
         return Case{.entry = clone_entry, .registers = others({{3, source_at}, {4, reuse}}), .memory = memory, .label = "colours: clone " + label,
                     .original_owners = {allocate, release}};
     };

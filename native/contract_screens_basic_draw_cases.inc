@@ -263,7 +263,7 @@ constexpr std::array basic_draw_inputs{
     BasicDrawInput{.status = 6},
     BasicDrawInput{.status = 0, .secondary = true},
     BasicDrawInput{.status = 0},
-    BasicDrawInput{.status = 8, .first = 2, .current_kind = 5},
+    BasicDrawInput{.status = 8, .current_kind = 5, .first = 2},
     BasicDrawInput{.status = 4, .country = 3, .first = 2, .reason = true, .valuation = 10000},
     BasicDrawInput{.status = 4, .flags = 9, .score = 8, .valuation = 10000},
     BasicDrawInput{.status = 4, .score = 8, .valuation = 10000},

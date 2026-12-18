@@ -5188,6 +5188,7 @@ target_sources(cm_aot PRIVATE ${CM_COMP_UTIL_SOURCES})
 file(GLOB CM_COMP_UTIL_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/comp_util_checks*.cpp")
 add_executable(cm-comp-util-checks ${CM_COMP_UTIL_CHECK_SOURCES})
 target_link_libraries(cm-comp-util-checks PRIVATE cm_aot)
+target_include_directories(cm-comp-util-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_compile_options(cm-comp-util-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json" AND EXISTS "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
     set(CM_COMP_UTIL_INPUTS --world "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
@@ -5559,6 +5560,7 @@ target_sources(cm_aot PRIVATE ${CM_GRAPH_CARBON_SOURCES})
 file(GLOB CM_GRAPH_CARBON_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph_carbon_checks*.cpp")
 add_executable(cm-graph-carbon-checks ${CM_GRAPH_CARBON_CHECK_SOURCES})
 target_link_libraries(cm-graph-carbon-checks PRIVATE cm_aot)
+target_include_directories(cm-graph-carbon-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_compile_options(cm-graph-carbon-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME graph_carbon_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_graph_carbon_audit.py")
@@ -5632,6 +5634,7 @@ target_sources(cm_aot PRIVATE ${CM_DISPLAY_SOURCES})
 file(GLOB CM_DISPLAY_CHECK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/display_checks*.cpp")
 add_executable(cm-display-checks ${CM_DISPLAY_CHECK_SOURCES})
 target_link_libraries(cm-display-checks PRIVATE cm_aot)
+target_include_directories(cm-display-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_compile_options(cm-display-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME display_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_display_audit.py")
@@ -5640,6 +5643,26 @@ if(EXISTS "${CM_ORACLE_DIR}/program.json")
         add_test(NAME display_equivalence COMMAND cm-display-checks ${CM_DISPLAY_INPUTS} --mutate 4 --call-trace --require-all)
         add_test(NAME display_production COMMAND cm-display-checks ${CM_DISPLAY_INPUTS} --production --require-all)
     endif()
+endif()
+# A captured import has no game TOC in r2. These direct calls need both
+# a valid transition into game code and memory clear of captured data.
+if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    set(call_snapshot "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+    add_test(NAME comp_util_round_news_world COMMAND cm-comp-util-checks
+        --world "${call_snapshot}" --only 0x10469710 --call-trace)
+    add_test(NAME comp_util_round_news_corruption COMMAND cm-comp-util-checks
+        --world "${call_snapshot}" --only 0x10469710 --corrupt)
+    set_tests_properties(comp_util_round_news_world comp_util_round_news_corruption PROPERTIES
+        ENVIRONMENT "CM_COMP_UTIL_BLOCK=round_text;CM_COMP_UTIL_LABEL=competition news row 0 kind 2 club 0")
+
+    add_test(NAME display_control_world COMMAND cm-display-checks
+        --world "${call_snapshot}" --only 0x10719740 --call-trace)
+    add_test(NAME display_control_corruption COMMAND cm-display-checks
+        --world "${call_snapshot}" --only 0x10719740 --corrupt)
+    set_tests_properties(display_control_world display_control_corruption PROPERTIES
+        ENVIRONMENT "CM_DISPLAY_BLOCK=table")
+    set_tests_properties(comp_util_round_news_world display_control_world PROPERTIES
+        FAIL_REGULAR_EXPRESSION "case_returned=0 ;case_faults=[1-9];entries_compared=0;call_trace_pairs=0 ;truncated_traces=[1-9]")
 endif()
 option(CM_DISPLAY_COVERAGE "Instrument DISPLAY.CPP checker only" OFF)
 if(CM_DISPLAY_COVERAGE)

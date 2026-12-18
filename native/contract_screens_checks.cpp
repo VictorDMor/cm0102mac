@@ -2,8 +2,9 @@
 // entries enabled together on the production side.
 #include "application_exit.hpp"
 #include "contract_screens_adapter.hpp"
-#include "contract_display_adapter.hpp"
-#include "contract_draft_adapter.hpp"
+#include "contract_display.hpp"
+#include "contract_draft.hpp"
+#include "contract_terms.hpp"
 #include "guest_abi.hpp"
 #include "localization_format_adapter.hpp"
 #include "player_stats_detail.hpp"
@@ -121,19 +122,11 @@ const Call& trace_expected_call(State& s) {
     return call;
 }
 
-// These external owners can be called directly by an excluded Basic page.
-struct BasicDependencyTrace : ContractDisplayBoundaryObserver, ContractDraftBoundaryObserver {
-    bool active = false;
-    void enter(const State& state, std::uint32_t, bool) override {
-        auto& observed = const_cast<State&>(state);
-        if (basic_draw_boundary(Cpu(observed))) trace_basic_draw(observed);
-        active = true;
-    }
-    void leave(State&, std::uint32_t, bool, ContractDisplayOutcome) override { active = false; }
-    void leave(State&, std::uint32_t, bool, ContractDraftOutcome) override { active = false; }
-};
-BasicDependencyTrace basic_dependencies;
+// The original Basic page may call STAFF_CONTRACTS through a generated
+// hook. Capture the boundary once, then allow the whole call to dispatch.
 bool real_basic_dependencies = false;
+bool in_basic_dependency = false;
+bool initialized_basic_draft = false;
 
 // Excluded original pages can call localization directly, without dispatching
 // through the fixture. Observe the real service at the same boundary on both
@@ -142,7 +135,7 @@ struct LocalizationTrace : LocalizationFormatBoundaryObserver {
     bool active = false;
 
     void enter(const State& state, std::uint32_t, bool) override {
-        if (basic_dependencies.active) return;
+        if (in_basic_dependency) return;
         auto& observed = const_cast<State&>(state);
         if (basic_draw_boundary(Cpu(observed))) trace_basic_draw(observed);
         else trace_expected_call(observed);
@@ -156,11 +149,20 @@ LocalizationTrace localization_trace;
 bool real_localization = false;
 
 bool service(State& s) {
-    if (real_basic_dependencies && (basic_dependencies.active ||
-        (basic_draw_boundary(Cpu(s)) &&
-         (std::ranges::find(contract_draft::entries, s.pc) != contract_draft::entries.end() ||
-          std::ranges::find(contract_display::entries, s.pc) != contract_display::entries.end()))))
-        return false;
+    if (in_basic_dependency) return false;
+    if (real_basic_dependencies && basic_draw_boundary(Cpu(s)) &&
+        (std::ranges::find(contract_draft::entries, s.pc) != contract_draft::entries.end() ||
+         std::ranges::find(contract_display::entries, s.pc) != contract_display::entries.end())) {
+        trace_basic_draw(s);
+        const bool initializing = s.pc == contract_draft::initialize_draft_entry;
+        struct Dependency {
+            Dependency() { in_basic_dependency = true; }
+            ~Dependency() { in_basic_dependency = false; }
+        } dependency;
+        run_until(s, Cpu(s).lr());
+        initialized_basic_draft |= initializing;
+        return true;
+    }
     if (real_localization && (localization_trace.active ||
         std::ranges::find(localization_format::entries, s.pc) != localization_format::entries.end())) return false;
     if (sorting) {
@@ -175,10 +177,13 @@ bool service(State& s) {
         if (reference_mode) return contract_screens_reference(s);
         return false;
     }
-    const bool actual_leaf = s.pc == 0x10775540 || s.pc == 0x10768810 ||
-                             s.pc == 0x10374b40 || s.pc == 0x10374b60 || s.pc == 0x10374b80;
-    if (reference_mode && (contract_screens_reference(s) || (actual_leaf && run_leaf(s)))) return true;
-    if (s.pc == 0x10374af0) return false;  // Execute the contract's mutually exclusive clause update.
+    if (reference_mode && contract_screens_reference(s)) return true;
+    // abs, the version getter and draft edits now have registered owners.
+    // Dispatch them normally on both sides. validate_return checks the draft.
+    if (s.pc == 0x10775540 || s.pc == 0x10768810 ||
+        s.pc == contract_terms::enable_option_entry || s.pc == contract_terms::clear_option_entry ||
+        s.pc == contract_terms::set_bonus_entry || s.pc == contract_terms::clear_bonus_entry)
+        return false;
     if (expect_nested_dispatch && ((s.pc >= new_negotiation && s.pc < 0x10096c58) ||
                                     (s.pc >= offer_choice && s.pc < offer_choice_end) ||
                                     (s.pc >= open_details && s.pc < open_details_end) ||
@@ -357,6 +362,8 @@ void validate_return(State& s) {
     if (s.pc != back || c.sp() != stack || calls != expected.size() ||
         (expected_result && c.r(3) != *expected_result))
         throw std::runtime_error("contract screen call did not complete its expected effects");
+    if (real_basic_dependencies && !initialized_basic_draft)
+        throw std::runtime_error("Basic tab skipped the draft constructor");
     if (expected_record_word && c.u32(expected_record_word->first) != expected_record_word->second)
         throw std::runtime_error("contract screen left the wrong record word");
     if (expected_record_byte && c.u8(expected_record_byte->first) != expected_record_byte->second)
@@ -448,6 +455,7 @@ Cpu initialize(State& s, std::mt19937& random, std::uint32_t target) {
     call_site = 0;
     fixture_instruction_budget = 0;
     basic_draw_calls = 0;
+    initialized_basic_draft = false;
     Cpu c(s);
     const std::vector<std::uint8_t> stack_residue(0x3000, std::uint8_t(random()));
     s.memory.copy_in(stack - stack_residue.size(), stack_residue);
@@ -1530,16 +1538,8 @@ int main(int argc, char** argv) {
                 real_localization = draw;
                 if (draw) localization_format_diagnostics(*state).observer = &localization_trace;
                 real_basic_dependencies = draw && tab == 1;
-                if (real_basic_dependencies) {
-                    contract_display_diagnostics(*state).observer = &basic_dependencies;
-                    contract_draft_diagnostics(*state).observer = &basic_dependencies;
-                }
                 const auto differences = compare_routine_call(*state, target, original, rewrite_with_original_children, results);
-                if (real_basic_dependencies) {
-                    contract_display_diagnostics(*state).observer = nullptr;
-                    contract_draft_diagnostics(*state).observer = nullptr;
-                    real_basic_dependencies = false;
-                }
+                real_basic_dependencies = false;
                 if (draw) localization_format_diagnostics(*state).observer = nullptr;
                 real_localization = false;
                 if (!differences.empty()) {
@@ -1600,6 +1600,18 @@ int main(int argc, char** argv) {
         if (trace_control.size() != 1 || !trace_control.front().starts_with("byte ") ||
             result_control.size() != 1 || !result_control.front().starts_with("r3 "))
             throw std::runtime_error("contract screen comparison missed a deliberate corruption");
+        auto bonus_cpu = initialize(*state, random, bonuses_command);
+        bonuses_command_case(bonus_cpu, {.action = 0xd, .bonus = 1, .offer = 90});
+        production_mode = true;
+        constexpr auto bonus_word = BonusFixture::draft + 0x14;
+        const auto bonus_control = compare_routine_call(*state, entry, original, [](State& s, std::uint32_t target) {
+            rewrite(s, target);
+            Cpu c(s);
+            c.put32(bonus_word, c.u32(bonus_word) ^ 1);
+        }, results);
+        if (bonus_control.size() != 1 ||
+            !bonus_control.front().starts_with("byte " + hex_address(bonus_word + 3).substr(2)))
+            throw std::runtime_error("contract screen comparison missed a changed bonus");
         auto rng_cpu = initialize(*state, random, transfer_sample);
         sample_transfer_case(rng_cpu, 65536, 2, 31, 1);
         production_mode = true;
@@ -1619,7 +1631,7 @@ int main(int argc, char** argv) {
             }
         }
         std::cout << passed << " completed comparisons over " << compared.size() << " entries, seed " << seed
-                  << ", result, argument-trace and RNG cursor controls detected, negotiation replay and three guest qsort pairs matched\n";
+                  << ", result, argument-trace, bonus and RNG cursor controls detected, negotiation replay and three guest qsort pairs matched\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

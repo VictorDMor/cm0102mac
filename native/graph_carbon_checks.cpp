@@ -164,7 +164,7 @@ void flush_child() {
 // Mutated inputs can loop for a very long time on both sides.
 // For the entries above (all but the exempt), r4-r10 at return are copied into guest memory (a scratch page both sides map), where the
 // comparison of memory sees them: the native contract leaves the registers themselves out.
-constexpr std::uint32_t volatile_image = scratch_base + 0xff000, game_toc = 0x108bba90;
+constexpr std::uint32_t volatile_image = scratch_base + 0xff000, game_toc = GuestScratch::game_toc;
 void save_volatile(State& s, std::uint32_t entry) {
     const auto mask = graph_carbon_volatile_mask(entry);
     for (unsigned n = 4; n <= 10; ++n)
@@ -1053,7 +1053,7 @@ int main(int argc, char** argv) {
         if (!options.world.empty()) {
             auto state = std::make_unique<State>();
             load_match_snapshot(*state, options.world);
-            state->memory.map(scratch_base, scratch_size);  // for a case's own rows; nothing of the game's lives here
+            cm::checks::map_world_scratch(*state, scratch_base, scratch_size);
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;
             if (options.production) status |= production_proof(*state);
