@@ -145,27 +145,36 @@ void descriptor_compare(State& s) {
     frame(s, 0x1074de18); call(s, 0x107393f0, 0x1074de20);
     restore_link(s, 0x1074de20); finish(s);
 }
+// Borrow a fully readable short string for one call-free operation. Size
+// includes NUL, which costs one iteration too. A miss leaves every byte,
+// cursor and instruction for the scalar loop, including partial faults.
+struct ShortString {
+    const std::uint8_t* data{};
+    std::uint32_t size{};
+};
+ShortString scan(const Memory& memory, std::uint32_t start, std::uint64_t remaining) {
+    // Keep the first window small near a mapping boundary. On longer
+    // descriptions certify the whole prefix, but only scan new bytes.
+    const auto limit = unsigned(std::min<std::uint64_t>(1024, remaining));
+    for (unsigned offset = 0; offset < limit; offset += 256) {
+        const auto count = std::min(256u, limit - offset);
+        const auto* bytes = GuestRegisterFrame::readable_span(memory, start, offset + count);
+        if (!bytes) return {};
+        if (const auto* end = static_cast<const std::uint8_t*>(std::memchr(bytes + offset, 0, count)))
+            return {bytes, std::uint32_t(end - bytes + 1)};
+    }
+    return {};
+}
 void length(State& s) {
-    // One step was charged at entry, then one per byte including NUL.
-    // Repeated commentary scans usually fit in a single mapped span.
-    // Leave every cursor, fault and budget stop to the scalar loop unless
-    // we can complete this call without a read observer or an interruption.
     const auto start = reg(s, 3);
-    constexpr unsigned window = 256;
-    const auto limit = unsigned(std::min<std::uint64_t>(window, s.budget - s.executed));
-    if (limit) {
-        if (const auto* bytes = GuestRegisterFrame::readable_span(s.memory, start, limit)) {
-            if (const auto* end = static_cast<const std::uint8_t*>(std::memchr(bytes, 0, limit))) {
-                const auto count = std::uint32_t(end - bytes);
-                s.executed += count + 1;
-                set(s, 0, 0);
-                set(s, 3, count);
-                set(s, 4, start + count);
-                compare(s, 0);
-                finish(s);
-                return;
-            }
-        }
+    if (const auto text = scan(s.memory, start, s.budget - s.executed); text.size) {
+        s.executed += text.size;
+        set(s, 0, 0);
+        set(s, 3, text.size - 1);
+        set(s, 4, start + text.size - 1);
+        compare(s, 0);
+        finish(s);
+        return;
     }
     set(s, 4, reg(s, 3) - 1); set(s, 3, UINT32_MAX);
     do {
@@ -174,7 +183,35 @@ void length(State& s) {
     } while (reg(s, 0));
     finish(s);
 }
+bool copy_short_string(State& s, bool concatenate) {
+    const auto source = reg(s, 4);
+    auto destination = reg(s, 3);
+    const auto remaining = s.budget - s.executed;
+    std::uint32_t scanned = 0;
+    if (concatenate) {
+        scanned = scan(s.memory, destination, remaining).size;
+        if (!scanned) return false;
+        destination += scanned - 1;
+    }
+    const auto text = scan(s.memory, source, remaining - scanned);
+    if (!text.size) return false;
+    // Overlap must keep the original forward load/store order, even if
+    // copying destroys the terminator that the loop would next read.
+    const auto distance = source < destination ? destination - source : source - destination;
+    if (distance < text.size) return false;
+    auto* output = GuestRegisterFrame::writable_span(s.memory, destination, text.size);
+    if (!output) return false;
+    std::memcpy(output, text.data, text.size);
+    s.executed += scanned + text.size;
+    set(s, 0, 0);
+    set(s, 4, source + text.size - 1);
+    set(s, 5, destination + text.size - 1);
+    compare(s, 0);
+    finish(s);
+    return true;
+}
 void copy_bytes(State& s, bool concatenate) {
+    if (copy_short_string(s, concatenate)) return;
     set(s, 4, reg(s, 4) - 1); set(s, 5, reg(s, 3) - 1);
     if (concatenate) {
         do {

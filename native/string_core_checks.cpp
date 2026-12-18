@@ -1,4 +1,5 @@
 #include "string_core_adapter.hpp"
+#include "guest_register_frame.hpp"
 #include "collection_lookup_adapter.hpp"
 #include "background_selection_adapter.hpp"
 #include "callbacks.hpp"
@@ -174,6 +175,12 @@ std::unique_ptr<State> accessed_mapping(const State& initial) {
     for(const auto& [address,size]:result->memory.mapped_ranges())result->memory.copy_in(address,initial.memory.copy_out(address,size));
     return result;
 }
+std::string run_string(State& s) {
+    try { run(s); }
+    catch (const std::runtime_error& e) { return e.what(); }
+    return {};
+}
+
 // The ordinary equivalence fixture logs every memory read. It exercises
 // the scalar path. Compare against both that path and the unhooked body
 // with logging disabled, including the last usable instruction budget.
@@ -194,11 +201,6 @@ void length_boundaries() {
         s->budget = UINT64_MAX;
         return s;
     };
-    const auto execute = [](State& s) -> std::string {
-        try { run(s); }
-        catch (const std::runtime_error& e) { return e.what(); }
-        return {};
-    };
     const auto check = [&](State& source, unsigned size, bool fault = false) {
         const auto address = std::uint32_t(source.r<4>(12));
         const auto label = "Length " + hex_address(address) + " n=" + std::to_string(size);
@@ -210,7 +212,7 @@ void length_boundaries() {
         page->budget = UINT64_MAX;
         std::vector<std::pair<std::uint32_t, unsigned>> reads;
         scalar->memory.read_trace = &reads;
-        const auto raw = execute(*page), expected = execute(*scalar), actual = execute(*normal);
+        const auto raw = run_string(*page), expected = run_string(*scalar), actual = run_string(*normal);
         scalar->memory.read_trace = nullptr;
         require(normal->string_calls[index] == 1 && !normal->string_original_calls[index] &&
                 page->string_original_calls[index] == 1 && !page->string_calls[index], label + " wrong route");
@@ -242,7 +244,7 @@ void length_boundaries() {
         s->memory.write<1>(base + n, 0);
         check(*s, n);
     }
-    for (auto n : {0u, 1u, 15u, 255u, 256u, 511u}) {
+    for (auto n : {0u, 1u, 15u, 255u, 256u, 511u, 512u, 544u, 1023u, 1024u, 1025u}) {
         auto s = seed(fixture + 0xfff7, n + 1, 'x');
         s->memory.write<1>(fixture + 0xfff7 + n, 0);
         for (auto budget : {0u, 1u, n + 1, n + 2, n + 3}) {
@@ -253,7 +255,7 @@ void length_boundaries() {
         s->executed = UINT64_MAX - n - 2;
         check(*s, n);
     }
-    for (auto n : {1u, 23u, 255u, 256u, 257u, 512u})
+    for (auto n : {1u, 23u, 255u, 256u, 257u, 512u, 768u, 1023u, 1024u, 1025u})
         check(*seed(fixture + 19, n, 'x'), n, true);
     auto high = seed(0xffffff00u, 256, 'x');
     high->memory.write<1>(0xffffffffu, 0);
@@ -279,6 +281,182 @@ void length_boundaries() {
     std::cout << "String length returns=" << returns << " budget=" << stops << " faults=" << faults << '\n';
 }
 
+// Compare normal copies with a read-traced run (always scalar) at the
+// exact same budget. The original counts individual PPC instructions,
+// so use it as the independent oracle for returns and partial faults.
+void copy_boundaries() {
+    constexpr unsigned copy = 6, concatenate = 8;
+    static_assert(string_core_entries[copy] == 0x1077dbf0 && string_core_entries[concatenate] == 0x1077dc60);
+    // Separate the partial mappings. The fast range index remembers
+    // a single partial start per 64 KiB page.
+    constexpr auto src = fixture + 0xfff1, dst = fixture + 0x20203;
+    unsigned returns = 0, stops = 0, failed = 0;
+    const auto input = [](unsigned index, unsigned n, unsigned prefix) {
+        auto s = std::make_unique<State>();
+        s->registers.fill(0x39);
+        s->unique.fill(0xb7);
+        s->pc = string_core_entries[index];
+        s->wr<4>(12, dst);
+        s->wr<4>(16, src);
+        s->wr<4>(4128, return_sentinel);
+        s->wr<1>(1024, n & 1);
+        s->memory.map(src, 1536);
+        s->memory.map(dst, 2048);
+        std::vector<std::uint8_t> bytes(1536);
+        for (unsigned i = 0; i < bytes.size(); ++i) bytes[i] = 1 + (n + 43 * i) % 255;
+        s->memory.copy_in(src, bytes);
+        s->memory.copy_in(dst, std::vector<std::uint8_t>(2048, 0xa6));
+        s->memory.write<1>(src + n, 0);
+        if (index == concatenate) s->memory.write<1>(dst + prefix, 0);
+        s->executed = 17;
+        s->budget = UINT64_MAX;
+        return s;
+    };
+    enum class End { returned, fault, budget };
+    const auto check_copy = [&](State& source, End end = End::returned) {
+        const auto label = "String " + hex_address(source.pc) + " from " + hex_address(source.r<4>(16)) +
+                           " to " + hex_address(source.r<4>(12)) + " budget " + std::to_string(source.budget);
+        auto scalar = clone(source), normal = clone(source);
+        std::vector<std::pair<std::uint32_t, unsigned>> reads;
+        scalar->memory.read_trace = &reads;
+        const auto expected = run_string(*scalar), actual = run_string(*normal);
+        scalar->memory.read_trace = nullptr;
+        require(expected == actual && scalar->executed == normal->executed, label + " scalar accounting");
+        Image(*scalar).compare(*normal, label + " scalar");
+        const unsigned index = source.pc == string_core_entries[copy] ? copy : concatenate;
+        require(normal->string_calls[index] == 1 && !normal->string_original_calls[index], label + " route");
+        if (end == End::budget) {
+            require(actual == "Native instruction budget exhausted" && normal->executed == source.budget + 1,
+                    label + " wrong stop");
+            ++stops;
+            return;
+        }
+
+        auto page = clone(source);
+        page->string_original = true;
+        page->executed = 0;
+        page->budget = UINT64_MAX;
+        cm::checks::FaultReference reference(end == End::fault);
+        const auto original = run_string(*page);
+        require(actual == original && (end == End::fault ? actual.starts_with("Unmapped data access at ") :
+                                        actual.empty()), label + " original outcome " + original);
+        Image(*page).compare(*normal, label + " original");
+        if (end == End::fault) { ++failed; return; }
+        require(page->string_original_calls[index] == 1 && !page->string_calls[index] &&
+                normal->executed - source.executed == 1 + reads.size(), label + " final accounting");
+        ++returns;
+    };
+
+    for (auto index : {copy, concatenate}) {
+        for (unsigned n = 0; n <= 257; ++n) {
+            auto s = input(index, n, 257 - n);
+            check_copy(*s);
+        }
+        for (auto n : {0u, 1u, 15u, 255u, 256u, 511u, 512u, 544u, 1023u, 1024u, 1025u}) {
+            auto s = input(index, n, 3);
+            const auto total = 1 + (index == concatenate ? 4 : 0) + n + 1;
+            for (auto budget : {0u, 1u, 2u, 4u, 5u, total - 1, total, total + 1}) {
+                s->budget = s->executed + budget;
+                check_copy(*s, budget < total ? End::budget : End::returned);
+            }
+            s->budget = UINT64_MAX;
+            s->executed = UINT64_MAX - total;
+            check_copy(*s);
+        }
+
+        if (index == concatenate) {
+            for (auto prefix : {511u, 512u, 544u, 1023u, 1024u}) {
+                constexpr auto suffix = 544u;
+                auto s = input(index, suffix, prefix);
+                const auto total = 1 + (prefix + 1) + (suffix + 1);
+                for (auto budget : {prefix + 1, prefix + 2, total - 1, total, total + 1}) {
+                    s->budget = s->executed + budget;
+                    check_copy(*s, budget < total ? End::budget : End::returned);
+                }
+            }
+        }
+        auto edge = input(index, 12, 2);
+        edge->memory.map(unmapped, 4);
+        edge->memory.copy_in(unmapped, {'a', 'b', 'c', 'd'});
+        edge->wr<4>(16, unmapped);
+        check_copy(*edge, End::fault);  // source is unterminated
+        edge->wr<4>(16, src);
+        edge->wr<4>(12, unmapped);
+        check_copy(*edge, End::fault);  // prefix scan or destination write
+        if (index == concatenate) {
+            edge->memory.write<1>(unmapped + 1, 0);
+            check_copy(*edge, End::fault);  // prefix fits, suffix does not
+            // Now both scans succeed, but only the first two stores fit.
+            edge->memory.map(unmapped, 256);
+            edge->memory.copy_in(unmapped, std::vector<std::uint8_t>(256, 'a'));
+            edge->memory.write<1>(unmapped + 254, 0);
+            check_copy(*edge, End::fault);
+        }
+        auto wrap = input(index, 16, 2);
+        wrap->memory.map(0xfffffff8, 8);
+        wrap->memory.map(0, 16);
+        wrap->wr<4>(12, 0xfffffff8);
+        check_copy(*wrap);
+        wrap->wr<4>(12, dst);
+        wrap->wr<4>(16, 0xfffffff8);
+        for (unsigned i = 0; i < 12; ++i) wrap->memory.write<1>(0xfffffff8u + i, 0x90 + i);
+        wrap->memory.write<1>(4, 0);
+        check_copy(*wrap);
+        auto overlap = input(index, 15, 0);
+        overlap->wr<4>(12, src + 1);
+        check_copy(*overlap, End::fault);  // overwrites the only terminator
+        // The first window is disjoint. Concatenation moves the first
+        // store all the way to the source NUL, leaving a one-byte overlap.
+        auto late = input(index, 544, 0);
+        late->wr<4>(12, src + 257);
+        check_copy(*late, End::fault);
+    }
+    for (int offset : {-16, -1, 0, 16}) {
+        auto s = input(copy, 15, 0);
+        s->memory.map(src - 16, 16);
+        s->wr<4>(12, src + offset);
+        check_copy(*s);
+    }
+    // A write observer can cover only an interior byte. Its
+    // callback can change a source byte that the loop has yet to read.
+    struct WatchByte final : MemoryObserver {
+        State& state;
+        std::uint32_t offset;
+        bool hit = false;
+        WatchByte(State& s, std::uint32_t out, unsigned i) : state(s), offset(i) {
+            const auto watched = out + offset;
+            restrict_write_notifications(watched, watched + 1);
+        }
+        void mapped(std::uint32_t, std::uint64_t) override {}
+        void cleared(std::uint32_t, std::uint64_t) override {}
+        void written(std::uint32_t, const std::uint8_t*, std::size_t count) override {
+            require(!hit && count == 1, "Observer got a bulk write");
+            hit = true;
+            state.memory.write<1>(src + offset + 2, 0);
+        }
+    };
+    for (auto index : {copy, concatenate}) {
+        for (auto offset : {1u, 257u, 513u, 769u}) {
+            const auto size = offset + 12;
+            auto s = input(index, size, 2);
+            const auto out = dst + (index == concatenate ? 2 : 0);
+            const auto span = (offset / 256 + 1) * 256;
+            require(GuestRegisterFrame::readable_span(s->memory, src, span) &&
+                    GuestRegisterFrame::readable_span(s->memory, dst, 256) &&
+                    GuestRegisterFrame::writable_span(s->memory, out, size + 1), "Copy fixture must permit a plain span");
+            WatchByte watch(*s, out, offset);
+            s->memory.observer = &watch;
+            run(*s);
+            s->memory.observer = nullptr;
+            const auto end = offset + 2;
+            require(watch.hit && s->r<4>(16) == src + end && s->r<4>(20) == out + end &&
+                    s->memory.read<1>(out + end) == 0 && s->memory.read<1>(out + end + 1) == 0xa6,
+                    "String copy skipped a live change");
+        }
+    }
+    std::cout << "String copy and concatenate returns=" << returns << " budget=" << stops << " faults=" << failed << '\n';
+}
+
 struct Boundaries final:StringBoundaryObserver {
     struct Boundary { std::uint32_t entry;Image image;Boundary(std::uint32_t e,const State& s):entry(e),image(s){} };
     std::vector<Boundary> expected;
@@ -296,6 +474,7 @@ int main(int argc,char** argv) {
     if(argc!=2)return 2;
     try {
         length_boundaries();
+        copy_boundaries();
         const std::vector<std::vector<std::uint8_t>> texts{
             {0},{'a',0},{'a','b',0},{'a','b','c',0},{'A','B','c',0},
             {'a','b','d',0},{255,0},{128,0},{129,0},{'x',255,0}};
