@@ -1667,6 +1667,20 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_LINKED_TEXT_REFERENCE "${CMAKE_BINARY_DIR}/linked_text_reference.cpp")
+    cm_adapter_reference(linked_text "${CM_LINKED_TEXT_REFERENCE}")
+    add_executable(cm-linked-text-checks ../Tests/linked_text/component.cpp
+        ../Tests/linked_text/lifetime.cpp ../Tests/linked_text/content.cpp ../Tests/linked_text/layout.cpp
+        "${CM_LINKED_TEXT_REFERENCE}")
+    cm_adapter_checker(cm-linked-text-checks)
+    add_test(NAME linked_text_equivalence COMMAND cm-linked-text-checks)
+    add_executable(cm-linked-text-route-checks ../Tests/linked_text/routes.cpp)
+    cm_adapter_routes(linked_text cm-linked-text-route-checks)
+    add_executable(cm-linked-text-world-checks ../Tests/linked_text/world.cpp)
+    cm_adapter_world(linked_text cm-linked-text-world-checks)
+    add_custom_target(cm-linked-text-verification DEPENDS cm-linked-text-checks
+        cm-linked-text-route-checks cm-linked-text-rule-checks cm-linked-text-world-checks)
+
     set(CM_RECORD_UTILS_REFERENCE "${CMAKE_BINARY_DIR}/record_utils_reference.cpp")
     cm_adapter_reference(record_utils "${CM_RECORD_UTILS_REFERENCE}")
     add_executable(cm-record-utils-checks ../Tests/record_utils/component.cpp
@@ -1911,6 +1925,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
+    add_test(NAME linked_text_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_linked_text_inventory.py")
     add_test(NAME record_utils_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_utils_inventory.py")
     add_test(NAME ruling_body_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ruling_body_inventory.py")
     add_test(NAME fixture_filter_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_fixture_filter_inventory.py")
@@ -1922,7 +1937,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(record_utils_inventory ruling_body_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(linked_text_inventory record_utils_inventory ruling_body_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -3879,6 +3894,8 @@ target_link_libraries(cm_aot PRIVATE cm_virtual_staff_rules)
 
 add_subdirectory(engine/records)
 target_link_libraries(cm_aot PRIVATE cm_record_list_rules cm_record_utils_rules)
+add_subdirectory(engine/linked_text)
+target_link_libraries(cm_aot PRIVATE cm_linked_text_rules)
 add_subdirectory(engine/archive)
 target_link_libraries(cm_aot PRIVATE cm_archive_rules)
 add_subdirectory(engine/training)

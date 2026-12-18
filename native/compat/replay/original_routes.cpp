@@ -20,6 +20,7 @@
 #include "fixture_filter_adapter.hpp"
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
+#include "linked_text_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
@@ -58,6 +59,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     fixture_filter_diagnostics(state).original = original_requested("CM_AOT_FIXTURE_FILTER_ORIGINAL");
     ruling_body_diagnostics(state).original = original_requested("CM_AOT_RULING_BODY_ORIGINAL");
     record_utils_diagnostics(state).original = original_requested("CM_AOT_RECORD_UTILS_ORIGINAL");
+    linked_text_diagnostics(state).original = original_requested("CM_AOT_LINKED_TEXT_ORIGINAL");
     key_nation_diagnostics(state).original = original_requested("CM_AOT_KEY_NATION_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");

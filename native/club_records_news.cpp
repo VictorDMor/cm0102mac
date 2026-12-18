@@ -1,4 +1,5 @@
 #include "club_records_detail.hpp"
+#include "compat/linked_text/writer.hpp"
 #include "guest_fpu.hpp"
 #include <array>
 
@@ -24,9 +25,11 @@ struct NewsPresentation {
     void opponent(unsigned index,unsigned offset,unsigned buffer) const {
         c.set(5,c.u32(c.r(25)));call(index,0x1077dbf0,{local(buffer),c.r(5)+c.u32(record+offset)*0x248+0x221});
     }
-    void append(unsigned index) const {call(index,0x1074b830,{output,local(0x820)});}
+    void assign_notice(unsigned index) const {
+        linked_text::Writer(c, {output}).assign(local(0x820), notice_sites[kind][index]);
+    }
     void link(unsigned index,unsigned buffer,unsigned type,std::uint32_t identity) const {
-        call(index,0x1074bab0,{output,local(buffer),type,identity});
+        linked_text::Writer(c, {output}).link(local(buffer), {type, identity}, notice_sites[kind][index]);
     }
     void player(unsigned index,unsigned offset,unsigned buffer,bool include_id=true) const {
         if(include_id)call(index,0x100cb590,{c.u32(record+offset),c.u32(record+offset+4),c.u32(record+offset+8),local(buffer),200,1,c.u32(record+offset+12)});
@@ -51,7 +54,7 @@ struct NewsPresentation {
         c.set(5,c.u32(c.r(26)));call(3,0x1077dbf0,{local(competition),c.r(5)+c.u32(record+offset+4)*index_size+0x4d});
         const auto agreement=gender(c.u8(competition_at(offset+4)+0x67));c.put32(frame.at(0x38),local(competition));
         call(4,0x10727890,{local(0x820),pool(kind==1?0xcd2:0xd62),gender(c.r(21)),gender(c.r(21)),agreement,agreement,local(name),local(ordinal)});
-        append(5);link(6,name,2005,club);link(7,competition,2000,competition_at(offset+4));
+        assign_notice(5);link(6,name,2005,club);link(7,competition,2000,competition_at(offset+4));
     }
     void attendance() const {
         const auto offset=kind==3?0x18u:kind==4?0x40u:0x68u;
@@ -64,7 +67,7 @@ struct NewsPresentation {
         const auto agreement=stage(first+2,first+3,offset+4,stage_buffer,offset+28);
         c.put32(frame.at(0x38),local(name));c.put32(frame.at(0x3c),amount);c.put32(frame.at(0x40),local(other));c.put32(frame.at(0x44),local(stage_buffer));
         call(first+4,0x10727890,{local(0x820),pool(kind==3?0xdf1:kind==4?0xe95:0xf4c),gender(c.r(21)),gender(c.r(21)),gender(c.r(22)),gender(c.r(22)),agreement,agreement});
-        append(first+5);link(first+6,name,2005,club);link(first+7,other,2005,club_at(offset+28));link(first+8,stage_buffer,2000,competition_at(offset+12));
+        assign_notice(first+5);link(first+6,name,2005,club);link(first+7,other,2005,club_at(offset+28));link(first+8,stage_buffer,2000,competition_at(offset+12));
     }
     void match_record() const {
         const auto n=kind-7,offset=0x98+n*0x24,name=0x1568+n*600,other=name+200,stage_buffer=other+200,score=0x4c04+n*12;
@@ -84,7 +87,7 @@ struct NewsPresentation {
         constexpr unsigned formats[5][3]={{0x1058,0x10eb,0x117b},{0x120b,0x12a7,0x1340},{0x13d9,0x1472,0x1508},{0x159e,0x163c,0x16dd},{0x1779,0x1820,0x18ca}};
         c.put32(frame.at(0x38),local(name));c.put32(frame.at(0x3c),local(score));c.put32(frame.at(0x40),local(other));c.put32(frame.at(0x44),local(stage_buffer));
         call(next+3+choice,0x10727890,{local(0x820),pool(formats[n][choice]),gender(c.r(21)),gender(c.r(21)),gender(c.r(22)),gender(c.r(22)),agreement,agreement});
-        append(next+6);link(next+7,name,2005,club);link(next+8,other,2005,club_at(offset+24));link(next+9,stage_buffer,2000,competition_at(offset+8));
+        assign_notice(next+6);link(next+7,name,2005,club);link(next+8,other,2005,club_at(offset+24));link(next+9,stage_buffer,2000,competition_at(offset+8));
         if(nonzero_byte(c,call(next+10,0x1029eb20,{c.u32(c.r(24)),c.u32(record+offset+32),c.u32(record+offset+20),c.u32(record+offset+24),c.u16(record+offset),c.u16(record+offset+2)})))link(next+11,score,2003,c.u32(record+offset+32));
     }
     void streak() const {
@@ -94,8 +97,8 @@ struct NewsPresentation {
         const auto n=kind-12;subject(0,names[n]);c.set(21,c.u8(club+0x23b));
         call(1,0x10717270,{record+offset+4,local(dates[n]),200,255});
         if(kind<14){call(2,0x10717270,{record+offset+12,local(dates[n]+200),200,255});c.put32(frame.at(0x38),local(dates[n]));c.put32(frame.at(0x3c),local(dates[n]+200));
-            call(3,0x10727890,{local(0x820),pool(formats[n]),gender(c.r(21)),gender(c.r(21)),100,100,local(names[n]),c.u32(record+offset)});append(4);link(5,names[n],2005,club);
-        }else {call(2,0x10727890,{local(0x820),pool(formats[n]),gender(c.r(21)),gender(c.r(21)),100,local(names[n]),c.u32(record+offset),local(dates[n])});append(3);link(4,names[n],2005,club);}
+            call(3,0x10727890,{local(0x820),pool(formats[n]),gender(c.r(21)),gender(c.r(21)),100,100,local(names[n]),c.u32(record+offset)});assign_notice(4);link(5,names[n],2005,club);
+        }else {call(2,0x10727890,{local(0x820),pool(formats[n]),gender(c.r(21)),gender(c.r(21)),100,local(names[n]),c.u32(record+offset),local(dates[n])});assign_notice(3);link(4,names[n],2005,club);}
     }
     void player_total() const {
         struct Shape{unsigned offset,person,name,format;};
@@ -111,7 +114,7 @@ struct NewsPresentation {
         else if(kind==22){c.put32(frame.at(0x38),local(s.name));call(2,0x10727890,{local(0x820),pool(s.format),100,agreement,agreement,local(s.person),byte(s.offset),byte(s.offset+1)});}
         else if(kind<=17)call(2,0x10727890,{local(0x820),pool(s.format),100,agreement,agreement,local(s.person),byte(s.offset),local(s.name)});
         else call(2,0x10727890,{local(0x820),pool(s.format),100,agreement,agreement,kind>=23?half(s.offset):byte(s.offset),local(s.person),local(s.name)});
-        append(3);link(4,s.name,2005,club);player_link(5,6,s.offset+4,s.person);
+        assign_notice(3);link(4,s.name,2005,club);player_link(5,6,s.offset+4,s.person);
     }
     void player_match() const {
         const bool age=kind!=18;const auto offset=age?(kind==25?0x2d4u:0x318u):0x1dcu,match=offset+(age?32:28),
@@ -125,7 +128,7 @@ struct NewsPresentation {
         c.put32(frame.at(0x38),agreement);c.put32(frame.at(0x3c),age?local(person):byte(offset));c.put32(frame.at(0x40),age?local(age_buffer):local(person));
         c.put32(frame.at(0x44),local(name));c.put32(frame.at(0x48),local(other));c.put32(frame.at(0x4c),local(stage_buffer));
         call(next+4+choice,0x10727890,{local(0x820),pool(age?age_formats[choice]:goal_formats[choice]),100,gender(c.r(21)),gender(c.r(21)),gender(c.r(22)),gender(c.r(22)),agreement});
-        append(next+7);link(next+8,name,2005,club);link(next+9,other,2005,club_at(match+24));link(next+10,stage_buffer,2000,competition_at(match+8));player_link(next+11,next+12,offset+(age?8:4),person);
+        assign_notice(next+7);link(next+8,name,2005,club);link(next+9,other,2005,club_at(match+24));link(next+10,stage_buffer,2000,competition_at(match+8));player_link(next+11,next+12,offset+(age?8:4),person);
     }
     void transfer() const {
         const auto offset=kind==28?0x378u:0x3a4u,person=kind==28?0x4060u:0x4380u,name=kind==28?0x4128u:0x4510u,
@@ -137,23 +140,23 @@ struct NewsPresentation {
         c.put32(frame.at(0x38),local(person));c.put32(frame.at(0x3c),local(kind==28?other:name));c.put32(frame.at(0x40),local(kind==28?name:other));
         const auto first=gender(c.r(kind==28?22:21)),second=gender(c.r(kind==28?21:22));
         call(conditional?5:6,0x10727890,{local(0x820),pool(kind==28?(conditional?0x23ed:0x247d):(conditional?0x24ff:0x258b)),100,first,first,second,second,local(money)});
-        append(7);link(8,name,2005,club);link(9,other,2005,club_at(offset+28));player_link(10,11,offset+4,person);
+        assign_notice(7);link(8,name,2005,club);link(9,other,2005,club_at(offset+28));player_link(10,11,offset+4,person);
     }
     void transfer_total() const {
         const auto offset=kind==30?0x3d0u:0x3d8u,name=kind==30?0x46a0u:0x4830u,money=name+200,temporary=kind==30?0x4c78u:0x4c7cu;
         if(compare(c,c.i32(record+offset),-1)<=0)return;
         subject(0,name);c.set(21,c.u8(club+0x23b));c.put32(local(temporary),c.u32(record+offset));call(1,0x10009f20,{local(temporary),6});call(2,0x1000b410,{local(money),200,c.r(3),c.r(4),6});
-        call(3,0x10727890,{local(0x820),pool(kind==30?0x2609:0x2660),gender(c.r(21)),gender(c.r(21)),local(money),local(name)});append(4);link(5,name,2005,club);
+        call(3,0x10727890,{local(0x820),pool(kind==30?0x2609:0x2660),gender(c.r(21)),gender(c.r(21)),local(money),local(name)});assign_notice(4);link(5,name,2005,club);
     }
     void player_of_year() const {
         c.set(9,c.u32(record+0x3ec));if(compare(c,c.r(9),-1)<=0)return;
         player(0,0x3e0,0x49c0,false);call(1,0x1077dbf0,{local(0x4a88),club+0x1ee});c.set(21,c.u8(club+0x242));
         call(2,0x10727890,{local(0x4b50),pool(0x26ba)});call(3,0x10727890,{local(0x820),pool(0x26cd),gender(c.r(21)),gender(c.r(21)),100,local(0x49c0),local(0x4a88),local(0x4b50)});
-        append(4);link(5,0x4a88,2005,club);link(6,0x4b50,2022,club);player_link(7,8,0x3e0,0x49c0);
+        assign_notice(4);link(5,0x4a88,2005,club);link(6,0x4b50,2022,club);player_link(7,8,0x3e0,0x49c0);
     }
     void render() const {
         if(kind<=2)rank();else if(kind<=5)attendance();
-        else if(kind==6){if(compare(c,c.i32(record+0x90),-1)>0){subject(0,0x14a0);const auto g=gender(c.u8(club+0x23b));call(1,0x10727890,{local(0x820),pool(0xfef),g,g,local(0x14a0),c.u32(record+0x90)});append(2);link(3,0x14a0,2005,club);}}
+        else if(kind==6){if(compare(c,c.i32(record+0x90),-1)>0){subject(0,0x14a0);const auto g=gender(c.u8(club+0x23b));call(1,0x10727890,{local(0x820),pool(0xfef),g,g,local(0x14a0),c.u32(record+0x90)});assign_notice(2);link(3,0x14a0,2005,club);}}
         else if(kind<=11)match_record();else if(kind<=15)streak();else if(kind==18||kind==25||kind==26)player_match();
         else if(kind<=27)player_total();else if(kind<=29)transfer();else if(kind<=31)transfer_total();else player_of_year();
     }
@@ -171,7 +174,9 @@ std::uint32_t format_notice(Cpu& c,std::uint32_t message,std::uint32_t details,s
     auto back=0x10016434u;for(const auto& [offset,entry]:constructors){p.call(entry,back,{frame.at(offset)});back+=8;}
     const auto output_missing=compare_logical(c,output)==0;c.set(27,frame.at(0x4898));
     if(output_missing){assertion(c,frame,0x10016524,0x160,0x94,0xee7);c.set(3,0);return 0;}
-    p.call(0x1074c570,0x10016570,{output});p.call(0x1074b830,0x1001657c,{output,c.toc(slot::pool)+0xc1f});
+    const linked_text::Writer sentence(c, {output});
+    sentence.clear(0x10016570);
+    sentence.assign(c.toc(slot::pool) + 0xc1f, 0x1001657c);
     if(compare_logical(c,message)==0){assertion(c,frame,0x10016598,0x140,0x8c,0xef3);c.set(3,0);return 0;}
     p.call(0x1001cb30,0x100165f0,{message,frame.at(0x68),c.r(27),frame.at(0x50)});
     c.set(4,c.u32(frame.at(0x68)));bool valid=compare(c,c.r(4))>=0;
@@ -187,9 +192,9 @@ std::uint32_t format_notice(Cpu& c,std::uint32_t message,std::uint32_t details,s
         const auto g=NewsPresentation::gender(c.u8(club+0x23b));
         if(award)p.call(0x10727890,0x100166b4,{c.r(21),c.toc(slot::pool)+form,g,g,club+0x221,frame.at(0x43e8)});
         else p.call(0x10727890,form==0xc8d?0x1001671c:0x1001673c,{c.r(21),c.toc(slot::pool)+form,g,g,club+0x221});
-        p.call(0x1074b830,award?0x100166c0:0x10016748,{output,c.r(21)});
-        p.call(0x1074bab0,award?0x100166d4:0x1001675c,{output,club+0x221,2005,club});
-        if(award)p.call(0x1074bab0,0x100166e8,{output,frame.at(0x43e8),2022,club});
+        sentence.assign(c.r(21), award ? 0x100166c0 : 0x10016748);
+        sentence.link(club + 0x221, {2005, club}, award ? 0x100166d4 : 0x1001675c);
+        if (award) sentence.link(frame.at(0x43e8), {2022, club}, 0x100166e8);
     }else {
         const auto which=std::uint32_t(std::int32_t(std::int8_t(kind)));
         if(compare_logical(c,which,32)>0 || which==0){assertion(c,frame,0x1001905c,0xd8,0x6c,0x14a7);c.set(3,0);return 0;}

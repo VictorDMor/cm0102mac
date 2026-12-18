@@ -75,6 +75,7 @@
 #include "squad_manager_adapter.hpp"
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
+#include "linked_text_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "actor_flags_adapter.hpp"
@@ -172,6 +173,7 @@ struct RuntimeDiagnostics {
     SquadManagerDiagnostics squad_manager;
     RulingBodyDiagnostics ruling_body;
     RecordUtilsDiagnostics record_utils;
+    LinkedTextDiagnostics linked_text;
     FixtureFilterDiagnostics fixture_filter;
     KeyNationDiagnostics key_nation;
     ActorFlagsDiagnostics actor_flags;
@@ -974,6 +976,14 @@ RecordUtilsDiagnostics& record_utils_diagnostics(State& state) {
 const RecordUtilsDiagnostics& record_utils_diagnostics(const State& state) {
     static const RecordUtilsDiagnostics empty;
     return state.runtime_diagnostics ? state.runtime_diagnostics->record_utils : empty;
+}
+LinkedTextDiagnostics& linked_text_diagnostics(State& state) {
+    if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();
+    return state.runtime_diagnostics->linked_text;
+}
+const LinkedTextDiagnostics& linked_text_diagnostics(const State& state) {
+    static const LinkedTextDiagnostics empty;
+    return state.runtime_diagnostics ? state.runtime_diagnostics->linked_text : empty;
 }
 FixtureFilterDiagnostics& fixture_filter_diagnostics(State& state) {
     if (!state.runtime_diagnostics) state.runtime_diagnostics = std::make_unique<RuntimeDiagnostics>();

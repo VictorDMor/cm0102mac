@@ -160,3 +160,14 @@ fallback = "none"
 reference = "make_record_utils_reference.py"
 checker = "cm-record-utils-checks"
 sources = ["record_utils_adapter.cpp"]
+
+[family.linked_text]
+audit = "linked_text_audit.ENTRIES"
+bindings = "compat/linked_text/entries.inc"
+production = "cpp"
+implementation = "linked_text"
+symbol = "try_modern_linked_text"
+fallback = "none"
+reference = "make_linked_text_reference.py"
+checker = "cm-linked-text-checks"
+sources = ["linked_text_adapter.cpp"]

@@ -1,0 +1,108 @@
+#pragma once
+#include "family_trace.hpp"
+#include "guest_abi.hpp"
+#include "rng_core_adapter.hpp"
+
+namespace cm::checks::isolated {
+// For families that never draw random numbers, exercise a sequence on
+// three independent copies of a captured world. Check the generated
+// route, the observed rewrite and the production path without probes.
+template <const auto& Entries, compat::FamilyDiagnostics<Entries.size()>& (*Diagnostics)(State&)>
+class DeterministicWorld {
+    struct Run {
+        std::unique_ptr<State> state;
+        FamilyTrace trace;
+        const bool observed;
+        Run(const State& s, bool original, bool watched)
+            : state(clone(s)), trace(original || match_pc_profile_enabled()), observed(watched) {
+            auto& d = Diagnostics(*state);
+            d.original = original;
+            if (watched) d.observer = &trace;
+            state->rng_original = original;
+            state->rng_trace = watched;
+
+            state->budget = state->executed + 50000000;
+        }
+        Word invoke(Word root, std::initializer_list<Word> args) {
+            auto& s = *state;
+            guest::Cpu c(s);
+            const auto top = c.sp();
+            unsigned arg = 3;
+            for (auto value : args) c.set(arg++, value);
+            c.set_lr(return_sentinel);
+            s.pc = root;
+            if (observed)
+                run_until(s, return_sentinel);
+            else
+                run_owner_until(s, return_sentinel);
+            require(s.pc == return_sentinel && c.sp() == top && c.r(2) == toc && !s.dispatch_scope && !s.native_scope,
+                    "Family return");
+            return c.r(3);
+        }
+        std::uint64_t count(Word entry) const {
+            const auto& d = Diagnostics(*state);
+            return (d.original                   ? d.original_calls
+                    : match_pc_profile_enabled() ? d.profile_original_calls
+                                                 : d.returns)
+                .at(compat::EntryIndex<Entries>::find(entry));
+        }
+        void compare(const Run& other, const std::string& label) const {
+            compare_family(Diagnostics(*state), Diagnostics(*other.state), label + " routes");
+            if (observed && other.observed) {
+                require(!trace.events.empty() && trace.events == other.trace.events, label + " call and return registers");
+                require(state->rng_ordered_digest == other.state->rng_ordered_digest, label + " RNG order");
+            }
+            require(!other.state->rng_original_resume, label + " unexpected RNG resume");
+            constexpr decltype(State::rng_calls) zero{};
+            require(state->rng_calls == zero && state->rng_original_calls == zero && other.state->rng_calls == zero &&
+                        other.state->rng_original_calls == zero,
+                    label + " unexpected RNG draw");
+        }
+    };
+
+    Run reference, modern, plain;
+
+public:
+    explicit DeterministicWorld(const State& initial)
+        : reference(initial, true, true), modern(initial, false, true), plain(initial, false, false) {}
+
+    State& state() { return *modern.state; }
+    Word invoke(Word root, std::initializer_list<Word> args) {
+        const auto name = hex_address(root);
+        const auto prior = reference.count(root);
+        const auto result = reference.invoke(root, args);
+        for (auto run : {&modern, &plain}) {
+            require(run->invoke(root, args) == result, name + " result");
+            reference.compare(*run, name);
+            require(run->state->registers == reference.state->registers &&
+                        run->state->unique == reference.state->unique,
+                    name + " return state");
+        }
+        require(reference.count(root) == prior + 1, name + " entry");
+        return result;
+    }
+    void compare(const std::string& phase) const {
+        const Image expected(*reference.state);
+        expected.compare(*modern.state, phase + " observed");
+        expected.compare(*plain.state, phase + " unobserved");
+    }
+
+    std::size_t checked_calls() const {
+        for (auto entry : Entries) require(reference.count(entry) > 0, "Missed " + hex_address(entry));
+        return modern.trace.events.size() / 2;
+    }
+
+    // A changed result byte must fail the actual full-memory comparison.
+    void check_corruption(Word address) {
+        guest::Cpu c(state());
+        c.put8(address, c.u8(address) ^ 1);
+        try {
+            compare("Corrupt");
+        } catch (const std::runtime_error& e) {
+            if (std::string(e.what()) == "Corrupt observed memory mismatch at " + hex_address(address)) return;
+            throw;
+        }
+        throw std::runtime_error("Undetected change at " + hex_address(address));
+    }
+};
+} // namespace cm::checks::isolated

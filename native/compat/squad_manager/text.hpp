@@ -1,5 +1,6 @@
 #pragma once
 #include "call.hpp"
+#include "compat/linked_text/writer.hpp"
 #include "engine/squad_manager/notice.hpp"
 #include "localization_format_adapter.hpp"
 #include "news_adapter.hpp"
@@ -19,15 +20,13 @@ template <unsigned Item, unsigned Buffer, unsigned Output, unsigned Pool> struct
     }
     void format(Word back) { call.owned<try_modern_localization_format>(0x10727890, back); }
     void emit(Word back, bool append = false) {
-        c.set({{3, c.r(Output)}, {4, c.r(Buffer)}});
-        call.external(append ? 0x1074b960 : 0x1074b830, back);
+        const linked_text::Writer output(call, {c.r(Output)});
+        if (append) output.append(c.r(Buffer), back);
+        else output.assign(c.r(Buffer), back);
     }
     void link(unsigned reg, Word back, bool competition = false) {
-        c.set({{3, c.r(Output)},
-               {6, c.r(reg)},
-               {4, c.r(reg) + (competition ? competition_name : club_name)},
-               {5, competition ? 2000u : 2005u}});
-        call.external(0x1074bab0, back);
+        const Word name = c.r(reg) + (competition ? competition_name : club_name);
+        linked_text::Writer(call, {c.r(Output)}).link(name, {competition ? 2000u : 2005u, c.r(reg)}, back);
     }
     void club(unsigned reg, Template text) {
         c.set(5, c.u8(c.r(reg) + club_form));

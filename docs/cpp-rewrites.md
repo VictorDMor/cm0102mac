@@ -648,6 +648,26 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## comp_text.CPP
+
+The source pool spells the name with a lowercase stem and uppercase
+extension. The [document](../native/compat/linked_text/layout.hpp) owns
+a string and a list of destinations. Replacing the string keeps the
+destinations. Appending formats both strings before releasing the old
+one. Clearing releases both fields and nulls them in order. Destruction
+leaves the pointers in place.
+
+The first equal label decides whether the destination agrees. Each new
+row copies all 208 bytes, including bytes after the label terminator
+left by the caller and the text helpers. Zeroing that tail changes news
+records. A duplicate builds its own rows through the same insertion path.
+
+Wrapping changes spaces immediately before a question mark to `|` in
+the document itself. A second pass for a scrollbar keeps this change
+and reduces the inclusive right edge by 22 pixels. Each occurrence of a
+label can yield several controls. Read the current table and row again
+for each part.
+
 ## RECORD_UTILS.CPP
 
 The club's signed extra-time score alone selects the pair of scores to
