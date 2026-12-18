@@ -299,19 +299,6 @@ from match_selection_support_audit import (require_match_selection_support_contr
     require_match_selection_support_hooks, match_selection_support_hook, MATCH_SELECTION_SUPPORT_ENTRIES)
 from actor_encounter_audit import (require_actor_encounter_contract, require_actor_encounter_index,
     require_actor_encounter_hooks, actor_encounter_hook, ACTOR_ENCOUNTER_ENTRIES)
-from training_manager_audit import require_training_manager_index
-from training_schedule_audit import require_training_schedule_index
-from training_edit_session_audit import require_training_edit_session_index
-from forward_copy_audit import require_forward_copy_index
-from zipdir_audit import require_zipdir_index
-from record_list_audit import require_record_list_index
-from virtual_staff_audit import require_virtual_staff_index
-from squad_manager_audit import require_squad_manager_index
-from key_nation_audit import require_key_nation_index
-from fixture_filter_audit import require_fixture_filter_index
-from ruling_body_audit import require_ruling_body_index
-from record_utils_audit import require_record_utils_index
-from linked_text_audit import require_linked_text_index
 from match_event_audit import (require_event_inventory, require_match_event_contract, require_match_event_index,
     require_match_event_hooks, match_event_hook, MATCH_EVENT_ROUTES)
 from actor_flags_audit import (require_actor_flags_contract, require_actor_flags_index,
@@ -924,7 +911,7 @@ GUARDED_LIBRARIES = frozenset({"allocator", "floating_input", "formatted_output"
 
 # Some checks intercept a symbolic target or a table of entries, invisible
 # to the literal PC scan. Let the dispatcher ask them before the owner.
-PROBED_OWNER_FAMILIES = frozenset({"zipdir", "record_list", "virtual_staff", "squad_manager", "key_nation", "fixture_filter", "ruling_body", "record_utils", "linked_text"})
+PROBED_OWNER_FAMILIES = production_routes.PROBED_ADAPTERS
 
 
 def in_place_call(entry, family):
@@ -3653,15 +3640,7 @@ INDEX_AUDITS = (
     require_weather_index,
     require_comp_stats_index,
     require_fix_man_index,
-    require_training_manager_index,
-    require_training_schedule_index,
-    require_training_edit_session_index,
-    require_forward_copy_index,
-    require_zipdir_index,
-    require_record_list_index,
-    require_virtual_staff_index,
-    require_squad_manager_index, require_key_nation_index, require_fixture_filter_index, require_ruling_body_index,
-    require_record_utils_index, require_linked_text_index,
+    *production_routes.ADAPTER_INDEX_AUDITS,
 )
 
 

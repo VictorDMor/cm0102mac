@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import sys
 import tomllib
+from types import ModuleType
+from typing import NamedTuple
 
 import croatian_cup_audit as cup
 import training_manager_audit
@@ -28,24 +30,35 @@ REGISTRY = Path(__file__).with_suffix(".toml")
 NATIVE = REGISTRY.parent.parent / "native"
 
 
-# Complete adapters have no takeovers or profile markers. Check-only
-# observation points still keep their C++ dispatcher table entries.
-# The same audit drives owner registration, hooks and emission checks.
-ADAPTERS = {
-    "training_manager": training_manager_audit,
-    "training_schedule": training_schedule_audit,
-    "training_edit_session": training_edit_session_audit,
-    "forward_copy": forward_copy_audit,
-    "zipdir": zipdir_audit,
-    "record_list": record_list_audit,
-    "virtual_staff": virtual_staff_audit,
-    "squad_manager": squad_manager_audit,
-    "key_nation": key_nation_audit.Production,
-    "fixture_filter": fixture_filter_audit,
-    "ruling_body": ruling_body_audit,
-    "record_utils": record_utils_audit,
-    "linked_text": linked_text_audit,
+class _Adapter(NamedTuple):
+    audit: ModuleType
+    probes: bool
+    production: type | None = None
+
+
+# Standard adapters have no takeovers or profile markers. Check the
+# whole source unit but hook only its production entries (KEY_NATION
+# shares one startup routine). Probes run before direct calls for
+# symbolic check points that a literal PC scan cannot see.
+_ADAPTERS = {
+    "training_manager": _Adapter(training_manager_audit, probes=False),
+    "training_schedule": _Adapter(training_schedule_audit, probes=False),
+    "training_edit_session": _Adapter(training_edit_session_audit, probes=False),
+    "forward_copy": _Adapter(forward_copy_audit, probes=False),
+    "zipdir": _Adapter(zipdir_audit, probes=True),
+    "record_list": _Adapter(record_list_audit, probes=True),
+    "virtual_staff": _Adapter(virtual_staff_audit, probes=True),
+    "squad_manager": _Adapter(squad_manager_audit, probes=True),
+    "key_nation": _Adapter(key_nation_audit, probes=True, production=key_nation_audit.Production),
+    "fixture_filter": _Adapter(fixture_filter_audit, probes=True),
+    "ruling_body": _Adapter(ruling_body_audit, probes=True),
+    "record_utils": _Adapter(record_utils_audit, probes=True),
+    "linked_text": _Adapter(linked_text_audit, probes=True),
 }
+ADAPTERS = {name: spec.production or spec.audit for name, spec in _ADAPTERS.items()}
+ADAPTER_INDEX_AUDITS = tuple(getattr(spec.audit, f"require_{name}_index")
+                             for name, spec in _ADAPTERS.items())
+PROBED_ADAPTERS = frozenset(name for name, spec in _ADAPTERS.items() if spec.probes)
 
 
 def adapter_owners():

@@ -1,6 +1,7 @@
 """Independent controls for the production route registry."""
 from collections import Counter
 from copy import deepcopy
+import inspect
 import json
 from pathlib import Path
 import sys
@@ -36,6 +37,21 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual({tuple(int(v, 16) for v in edge) for edge in manifest["directCalls"]}, DIRECT_CALLS)
         self.assertEqual([(int(row["slot"], 16), int(row["vector"], 16), int(row["entry"], 16))
                           for row in manifest["vtable"]], list(SLOTS))
+
+    def test_adapter_index_and_hook_coverage(self):
+        params = inspect.signature(compiler.generate_page).parameters
+        manifest = routes.resolve(routes.declarations(), compiler.OWNER_REPLACEMENTS)
+        partial = compiler.production_hook_options(manifest, complete=False)
+        indexes = []
+        for name in routes.ADAPTERS:
+            with self.subTest(adapter=name):
+                audit = sys.modules[f"{name}_audit"]
+                check = getattr(audit, f"require_{name}_index")
+                self.assertEqual(compiler.INDEX_AUDITS.count(check), 1)
+                indexes.append(check)
+                self.assertIs(params[f"{name}_hooks"].default, True)
+                self.assertIs(partial[f"{name}_hooks"], False)
+        self.assertEqual(tuple(compiler.INDEX_AUDITS[-len(indexes):]), tuple(indexes))
 
     def test_key_nation_keeps_the_owned_engine_constructor(self):
         startup = 0x101935b0

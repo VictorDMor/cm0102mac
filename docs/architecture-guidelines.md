@@ -216,6 +216,14 @@ checker, fallback and caller metadata under `productionRoutes` in
 Run `tools/dev.sh generate` after a registry edit. Both CMake configuration
 and the inventory reject stale pilot metadata or incompatible emitted entries.
 
+For a standard adapter, register its imported audit and probe policy in
+[`production_routes.py`](../tools/production_routes.py). The generator checks
+the whole source unit with `require_<family>_index`. Select a production
+subset only when another owner retains a shared entry. Keep the explicit
+`<family>_hooks` option for reference generators. Partial generation disables
+these adapters. Check index coverage with `production_route_registry` and the
+emitted guards with `generated_direct_owner_calls`.
+
 | Family | C++ implementation | Default production route |
 | --- | --- | --- |
 | `MATCH_EVENTS.CPP` | Independent references cover all 21 source entries. Two additional emission helpers belong to `MATCH_ENG`. | Seven emission, nine commentary, two history and two initialization routines dispatch to `match_event`. Catalog cleanup keeps its `MATCH_ENG` hook. The component builders are test-only. |

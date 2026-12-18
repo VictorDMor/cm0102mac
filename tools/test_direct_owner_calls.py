@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from unittest import mock
 from pathlib import Path
+
+import production_routes as routes
 from compile_recomp import (DirectOwnerCalls, direct_owner_entries, generate_page, owners_counting_declines,
                             plain_direct_call, render_direct_owners, direct_owner_table, require_watched_in_place,
                             CPP_IN_PLACE_WATCHED, GUARDED_LIBRARIES)
@@ -27,9 +29,9 @@ class InPlaceOwnerCalls(unittest.TestCase):
     def setUp(self):
         self.callee, self.family = min(direct_owner_entries().items())
 
-    def generate(self, instructions, calls):
+    def generate(self, instructions, calls, **hooks):
         return generate_page(PAGE, instructions, {i['address'] for i in instructions}, block_accounting=True,
-                             direct_owner_calls=calls)
+                             direct_owner_calls=calls, **hooks)
 
     def test_turbo_page_owners_keep_their_counter_boundary(self):
         from turbo_pages import TURBO_PAGES
@@ -45,27 +47,23 @@ class InPlaceOwnerCalls(unittest.TestCase):
         self.assertEqual(calls.called, {self.callee: self.family})
 
     def test_probes_before_direct_entry(self):
-        import record_list_audit
-        import virtual_staff_audit
-        import squad_manager_audit
-        import fixture_filter_audit
-        import ruling_body_audit
-        import record_utils_audit
-        import linked_text_audit
-        import key_nation_audit
-        import zipdir_audit
-        self.check_probes("zipdir", zipdir_audit.ENTRIES,
-                          {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0})
-        self.check_probes("record_list", record_list_audit.ENTRIES, {0x10738d10})
-        self.check_probes("virtual_staff", virtual_staff_audit.ENTRIES, set())
-        self.check_probes("squad_manager", squad_manager_audit.ENTRIES, set())
-        self.check_probes("fixture_filter", fixture_filter_audit.ENTRIES, set())
-        self.check_probes("ruling_body", ruling_body_audit.ENTRIES, set())
-        self.check_probes("record_utils", record_utils_audit.ENTRIES, set())
-        self.check_probes("linked_text", linked_text_audit.ENTRIES, set())
-        self.check_probes("key_nation", key_nation_audit.Production.ENTRIES, {0x10191cd0})
+        from compile_recomp import PROBED_OWNER_FAMILIES
+        # New standard adapters must route symbolic probes unless a
+        # direct-only contract is independently justified here.
+        direct_only = {"training_manager", "training_schedule", "training_edit_session", "forward_copy"}
+        self.assertLessEqual(direct_only, routes.ADAPTERS.keys())
+        expected = routes.ADAPTERS.keys() - direct_only
+        self.assertSetEqual(PROBED_OWNER_FAMILIES, expected)
+        watched = {
+            "zipdir": {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0},
+            "record_list": {0x10738d10},
+            "key_nation": {0x10191cd0},
+        }
+        self.assertLessEqual(watched.keys(), expected)
+        for name, audit in routes.ADAPTERS.items():
+            self.check_probes(name, audit.ENTRIES, watched.get(name, set()), name in expected)
 
-    def check_probes(self, family, entries, watched):
+    def check_probes(self, family, entries, watched, probed):
         self.assertEqual(CPP_IN_PLACE_WATCHED.intersection(entries), watched)
         for target in entries:
             for site in (0x10001000, 0x10001ffc):
@@ -80,9 +78,17 @@ class InPlaceOwnerCalls(unittest.TestCase):
                         self.assertNotIn(owner, code)
                         self.assertEqual(calls.called, {})
                     else:
-                        guard = f's.pc = 0x{target:x};\nif (dispatch_probe) return true;\n'
+                        guard = f's.pc = 0x{target:x};\n'
+                        if probed:
+                            guard += 'if (dispatch_probe) return true;\n'
+                        self.assertEqual('#include "routine_check.hpp"' in code, probed)
                         self.assertIn(guard + ('if (' if len(body) == 2 else '') + owner, code)
                         self.assertEqual(calls.called, {target: family})
+
+                    disabled = DirectOwnerCalls()
+                    reference = self.generate(body, disabled, **{f"{family}_hooks": False})
+                    self.assertNotIn(owner, reference)
+                    self.assertEqual(disabled.called, {})
 
     def test_a_return_address_off_the_page_goes_back_through_the_dispatcher(self):
         calls = DirectOwnerCalls()
