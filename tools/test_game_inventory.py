@@ -98,6 +98,11 @@ class CaseRoots(unittest.TestCase):
 
 
 class Attribution(unittest.TestCase):
+    def test_source_names_preserve_stems_and_extensions(self):
+        code = b"comp_text.CPP\0\x07CourierSIPRINT.CPP\0xNEWS.CPP\0test_2.cpp\0alpha.C\0BAD.CPPx\0"
+        self.assertEqual(gi.SOURCE_NAME.findall(code),
+                         [b"comp_text.CPP\0", b"SIPRINT.CPP\0", b"NEWS.CPP\0", b"test_2.cpp\0", b"alpha.C\0"])
+
     def test_methods(self):
         routines = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80]
         evidence = {0x10: {"A.CPP"}, 0x30: {"A.CPP"}, 0x50: {"B.CPP"}, 0x80: {"C.CPP", "D.CPP"}}
@@ -112,6 +117,18 @@ class Attribution(unittest.TestCase):
         self.assertEqual(result[0x60], (None, "boundary"))
         self.assertEqual(result[0x70], ("E.CPP", "audited"))
         self.assertEqual(result[0x80], ("C.CPP+D.CPP", "conflict"))
+
+    def test_audited_intervals_stay_closed(self):
+        routines = list(range(1, 9))
+        audited = [(1, 2, "A.CPP"), (3, 4, "A.CPP")]
+        evidence = {7: {"B.CPP"}, 8: {"A.CPP"}}
+        neighbours = {4: {3}, 5: {4, 7}, 6: {7}}
+        result = gi.attribute(routines, evidence, audited, neighbours)
+        self.assertEqual([k for k in routines if result[k][0] == "A.CPP"], [1, 3])
+        for entry in (2, 4, 5):
+            self.assertEqual(result[entry], (None, "boundary"))
+        self.assertEqual(result[6], ("B.CPP", "graph"))
+        self.assertEqual(result[8], (None, "conflict"))
 
     def test_graph_vote_propagates(self):
         routines = [0x10, 0x20, 0x30, 0x40]
@@ -143,6 +160,20 @@ class Layers(unittest.TestCase):
 
 
 class AuditedModules(unittest.TestCase):
+    def test_literal_inventory_bounds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory)
+            (tools / "record_utils_audit.py").write_text('MODULE=0x100, 0x200\n')
+            units = tools / "rulebook_audit.py"
+            units.write_text('"""RULING_BODY.CPP"""\nRANGES = ((0x200, 0x210),\n          (0x300, 0x310))\n')
+            (tools / "filter_audit.py").write_text('RANGES = ((0x230, 0x240),)\n')
+            self.assertEqual(gi.audited_modules(tools),
+                             [(0x100, 0x200, "RECORD_UTILS.CPP"), (0x200, 0x210, "RULING_BODY.CPP"),
+                              (0x300, 0x310, "RULING_BODY.CPP")])
+            units.write_text('MODULE = (0x210, 0x210)\n')
+            with self.assertRaisesRegex(ValueError, "Invalid audited interval"):
+                gi.audited_modules(tools)
+
     def test_parse(self):
         with tempfile.TemporaryDirectory() as directory:
             tools = Path(directory)

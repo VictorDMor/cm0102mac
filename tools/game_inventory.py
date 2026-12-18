@@ -26,11 +26,12 @@ calls. A routine outside that closure is referenced only from unreachable
 code: a dead-code candidate, not proof (a pointer built at run time would be
 missed).
 
-Modules. A routine inside an audited module's range (MODULE or MODULES in
-`tools/*_audit.py`) belongs to it. Otherwise the module comes from the
-source-name strings the compiler leaves in each unit's literal pool: a
-routine that loads the TOC slot of a pool holding exactly one source name
-belongs to that unit ("evidence"). A routine without evidence between two
+Modules. An audit can provide a MODULE interval, named MODULES or disjoint
+RANGES for one named source file. Call edges and adjacent routines cannot
+extend an audited unit. For the remaining entries, the compiler leaves
+source names in each unit's literal pool. A routine that loads the TOC
+slot of a pool holding exactly one source name belongs to that unit
+("evidence"). A routine without evidence between two
 routines of the same unit, in address order, belongs to that unit too
 ("filled"); between different units it is "boundary" and between none
 "unnamed". The audited ranges calibrate the heuristic: the report shows how
@@ -54,6 +55,7 @@ stays put while C++ runs, so self samples measure generated code only; the
 glue's samples are C++ time and are left out.
 """
 import argparse
+import ast
 import bisect
 import collections
 from contextlib import closing
@@ -72,10 +74,12 @@ from production_routes import verified_routes  # noqa: E402
 CODE_START = 0x10000000
 CODE_END = 0x10781330      # first byte after the last instruction the export holds
 POINTER_GLUE = 0x10781320  # indirect calls: lwz r0,0(r12) / ... / bctr
-SOURCE_NAME = re.compile(rb'(?:[A-Z][A-Z0-9_]*\.(?:CPP|C)|[a-z][a-z0-9_]*\.(?:cpp|c))\x00')
+# A preceding Pascal string can end immediately before the filename
+# (Courier followed by SIPRINT.CPP). Keep the stem in one case but let
+# its extension differ, as in comp_text.CPP.
+SOURCE_NAME = re.compile(rb'(?:[A-Z][A-Z0-9_]*|[a-z][a-z0-9_]*)\.(?:CPP|cpp|C|c)\x00')
 TOC_LOAD = re.compile(r'lwz r\d+,(-?0x[0-9a-f]+|-?\d+)\(r2\)$')
 AUDIT_NAME = re.compile(r'\b([A-Za-z][A-Za-z0-9_]*\.(?:CPP|cpp))\b')
-AUDIT_MODULE = re.compile(r'^MODULE = \((0x[0-9a-fA-F]+), (0x[0-9a-fA-F]+)\)', re.M)
 AUDIT_MODULES = re.compile(r'^MODULES = \{(.*?)\}', re.M | re.S)
 AUDIT_PAIR = re.compile(r'"(\w+)": \((0x[0-9a-fA-F]+), (0x[0-9a-fA-F]+)\)')
 
@@ -254,6 +258,25 @@ def source_pools(export):
     return dict(pools)
 
 
+def audit_intervals(text, named):
+    """Read literal bounds without importing or evaluating an audit module."""
+    # Some adapters cover just a few leaves of a larger unit. Accept a
+    # disjoint inventory only when the audit identifies its source file.
+    if not re.search(r'^(?:MODULE|RANGES)\s*=', text, re.M):
+        return ()
+    for node in ast.parse(text).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+            continue
+        target = node.targets[0]
+        if not isinstance(target, ast.Name):
+            continue
+        if target.id == "MODULE":
+            return (ast.literal_eval(node.value),)
+        if target.id == "RANGES" and named:
+            return ast.literal_eval(node.value)
+    return ()
+
+
 def audited_modules(tools=ROOT / "tools", known_names=()):
     """[(start, end, name)] of the modules with an audit's exact range."""
     lower = {name.lower(): name for name in known_names}
@@ -266,14 +289,14 @@ def audited_modules(tools=ROOT / "tools", known_names=()):
             for name, start, end in AUDIT_PAIR.findall(match.group(1)):
                 found.append((int(start, 16), int(end, 16), lower.get(name.lower() + ".cpp", name + ".CPP")))
             continue
-        match = AUDIT_MODULE.search(text)
-        if not match:
-            continue
         head = "\n".join(text.splitlines()[:8])
         named = AUDIT_NAME.search(head)
         name = (special.get(stem) or lower.get(stem + ".cpp")
                 or (lower.get(named.group(1).lower(), named.group(1)) if named else None) or stem.upper() + ".CPP")
-        found.append((int(match.group(1), 16), int(match.group(2), 16), name))
+        for start, end in audit_intervals(text, named):
+            if start >= end:
+                raise ValueError(f"Invalid audited interval for {name}")
+            found.append((start, end, name))
     found.sort()
     for (_, end, a), (start, _, b) in zip(found, found[1:]):
         if start < end:
@@ -332,6 +355,13 @@ def attribute(routines, evidence, audited, neighbours=None):
             if len(votes) == 1:
                 result[entry] = (votes.pop(), "graph")
                 changed = True
+
+    # Preserve competing votes through the whole traversal. Dropping one
+    # early can make a shared helper appear to belong to the other side.
+    closed = {name for _, _, name in audited}
+    for entry, (name, how) in result.items():
+        if name in closed and how != "audited":
+            result[entry] = (None, "conflict" if how == "evidence" else "boundary")
     return result
 
 

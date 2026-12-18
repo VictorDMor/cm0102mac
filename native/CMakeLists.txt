@@ -494,6 +494,7 @@ add_test(NAME croatian_cup_profile_authoring COMMAND "${Python3_EXECUTABLE}"
 
 add_test(NAME main_program_volatile_audit
          COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_main_program_audit.py")
+add_test(NAME game_inventory_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_game_inventory.py")
 add_test(NAME ctest_inventory_controls COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ctest_inventory.py")
 add_test(NAME generator_workers COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_generator_workers.py")
 set_tests_properties(generator_workers PROPERTIES TIMEOUT 120)

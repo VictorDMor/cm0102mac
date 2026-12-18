@@ -32,8 +32,13 @@ using the local export and generated metadata reproduced these counts.
 | How many routine starts have a registered C++ owner? | 4,034 / 7,742 (52.1%) | Metadata coverage across all C++ styles |
 | How many starts lack that registration? | 3,708 | Entries to classify, including special dispatch paths |
 | How many are at layer zero? | 2,210 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 66 / 108 | Potential dependencies along the original call graph |
+| How many fully owned modules still reach generated routines? | 70 / 112 | Potential dependencies along the original call graph |
 | How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 101 / 390 | Delivery status under the workbook's own module definitions |
+
+The inventory treats the intervals of a named, audited unit as closed.
+A call to a shared helper beyond those intervals still counts as a
+dependency. It cannot add a routine to that unit. Run
+`game_inventory_controls` to check the bounds and source-name handling.
 
 The graph reports four generated routines below `MATCH_ENG`, none below `MATCH_PL`,
 25 below `MANAGER_MANAGER` and 50 below `DISCIPLINE`. These sets can overlap.
