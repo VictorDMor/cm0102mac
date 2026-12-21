@@ -2188,7 +2188,8 @@ the classifier, the arranger or the pick run under `--only 0x10206ea0,0x102104d0
 The game's random draws (halfword + seed word) are divided signed (mulhw), so remainders are taken on the int32 value.
 
 Quirks kept: 0x10209d10's second and third levels and its self-call are unreachable (the second bound is 10n/65535 of a
-32-bit n); 0x102102d0 rolls the staff pointer itself as a number; 0x10210c50 doesn't reset the best score between places (no
+32-bit n). In reference mode 0x102102d0 rolls the staff pointer. In play it uses the manager and player IDs
+([B3](original-logic-quirks.md#b3-captain-selection)). 0x10210c50 doesn't reset the best score between places (no
 effect: it is consulted only once the person or place has a pick) and rates the occupant with the candidate's side record
 (inert in practice: both are 0 there); 0x1020d7d0 copies the lineup record piecewise around padding bytes.
 

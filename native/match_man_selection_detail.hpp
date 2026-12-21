@@ -7,6 +7,7 @@ namespace cm::aot::match_man {
 // A match side beyond the player table (match_side): offsets the selection
 // routines read.
 namespace selection_side {
+constexpr std::uint32_t manager = 0x20;        // person choosing the lineup (0x102065f0)
 constexpr std::uint32_t manager_staff = 0x24;  // inferred: the manager's staff data (judging byte at +0x37)
 constexpr std::uint32_t players = 0x28;        // its 20 player records
 constexpr std::uint32_t club = 0x34;           // the club record

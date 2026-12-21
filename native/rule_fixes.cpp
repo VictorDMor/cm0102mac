@@ -29,7 +29,7 @@ bool reproducing_original() {
     }
     return false;
 }
-// Read by every development pass (the game thread); set once at the app's start, before the game runs. The override
+// Set once at the app's start, before the game runs. The override
 // also applies where initialize_rule_fixes never runs (replays, checkers), so a comparison can run either way.
 std::atomic<bool> enabled{override_from_environment().value_or(false)};
 }
@@ -38,6 +38,7 @@ bool rule_fixes_enabled() { return enabled.load(std::memory_order_relaxed); }
 void initialize_rule_fixes() {
     const bool on = override_from_environment().value_or(!reproducing_original());
     enabled.store(on);
-    std::fprintf(stderr, "Rule fixes: %s\n", on ? "on (corrected peak age, stats-less competition)" : "off (the original's rules)");
+    std::fprintf(stderr, "Rule fixes: %s\n", on ? "on (captain selection, peak age, stats-less competition, slot offer)"
+                                               : "off (the original's rules)");
 }
 }

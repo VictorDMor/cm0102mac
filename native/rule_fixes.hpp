@@ -6,6 +6,8 @@
 // CM_RULE_FIXES=1/on or 0/off overrides all of it, for comparisons.
 //
 // Current fixes:
+// - B3, captain selection (0x102102d0, 2026-12-20): the manager and player IDs determine the assessment
+//   adjustment independently of the staff record's address.
 // - B4, peak age (0x10131e10, 2026-12-02): a defender rating of 15 or more, not any nonzero one, gives the peak of 31.
 // - B14, stats-less competition (0x100d5de0, 2026-12-04): a player's scaled rating skips the competition table when the
 //   competition has no statistics object (HK in SI's 2002/03 data), where the original reads page zero.

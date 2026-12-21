@@ -1,10 +1,8 @@
 # The original's logic quirks: a catalogue (2026-12-02)
 
-Behaviour of CM 01/02 that looks like a bug in the game's own terms, not the port's. The port reproduces all of it,
-because the original order must stay identical (CLAUDE.md). This list is for choosing which quirks, if any, a later
-option could correct, as "Regras realistas" does for competition rules. The original order stays the reference
-for every check. Every fix is Victor's call. Fixed in play so far (`native/rule_fixes.hpp`): B4's peak age
-(2026-12-02), B14's stats-less competition (2026-12-04) and B15's unscored slot offer (2026-12-11).
+The original rules remain the reference for comparisons. Victor approves each correction for normal play
+(`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
+B15's unscored slot offer (2026-12-11) and B3's captain selection (2026-12-20).
 
 Two sources:
 
@@ -15,8 +13,7 @@ Two sources:
 - **B. Logic quirks the rewrites kept on purpose**, from `docs/cpp-rewrites.md`; only those that can reach
   simulation, money, contracts or what the player knows.
 
-The effect of a B quirk is not measured yet: that needs a fix variant of each, run against the original over the
-same captures.
+Measurements below compare both versions on the same inputs where available.
 
 ## A. Decisions on stale stack
 
@@ -63,7 +60,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | --- | --- | --- | --- | --- |
 | 1 | MATCH_MAN 0x10210c50, computer lineups (`PlaceSelection::fill_by_rating`) | The best score is not reset for each person. **No effect** (checked 2026-12-02): it is only consulted once the person has a place (`r26 != -1`), and then it is the person's own; the same holds per place in `assign_best_per_place`. | - | None. |
 | 2 | Same routine | The occupant of a place is rated with the candidate's side record (match condition, minutes, match rating). **No effect in practice** (measured 2026-12-02 with a count variant): the comparison ran 256-511 times in the reference week and 2,048-4,095 times in the driven multi-league holiday to day 250, never with two different records: this phase runs without a side (pre-match), where both are 0. | Rate each player with his own record. | None seen. |
-| 3 | MATCH_MAN 0x102102d0 (`best_person`) | Uses the staff pointer itself as a number. | Not clear; read the listing. | Lineup choice. |
+| 3 | MATCH_MAN 0x102102d0 (`best_person`) | The staff address changes the score of some candidates. [Fixed in play](#b3-captain-selection) on 2026-12-20. | Keep an imperfect assessment stable for each manager and player. | Captain choice, also used during lineup preparation. |
 | 4 | GAME 0x10131e10, development of a person (3 passes a year, 120 days apart) | **Peak age** (fixed in play 2026-12-02) (measured 2026-12-02, see below): after the position tests (attacker or attacking midfielder 15+: 28, midfielder: 29, defensive midfielder: 30), a separate `if` sets 31 for a sweeper of 15+ **or any defender rating other than 0** (0x10132128: `extsb.; beq`). In the 33-34 band the anticipation and positioning gain (+0x1e, +0x39) is open to any nonzero goalkeeper rating, where the 30-32 band asks for 20, and has no cap at 15. The band's strength (+0x3d) loses a point on a sample that is *not* a multiple of three. Pace (+0x36) falls twice above 15 in the 35-37 band, acceleration (+0x1b) once. Age is the signed low byte of +0x5c, and 0x100c2800 reads r9/r10. | Defender 15+, like the sweeper; goalkeeper 20, like the 30-32 band. | Peak age: 57% of attackers and midfielders. The rest are small or none (below). |
 | 5 | GAME 0x1013d7a0, squad dislikes | The first pass leaves r22 at 10, and the third uses it as a squad slot: the contract tested and flagged is squad slot 10's, not the person's. **Dead in practice** (measured 2026-12-02): the dislike is recorded, and the contract flagged unhappy with the captain, the vice-captain or a team-mate (0x1037fa80 ORs 0x2000/0x1000/0x800 into contract +0x50), only when the person's id plus the day modulo 14 is 0 (0x1013eb74: `add.; bne`), so only for person 0. 0x1013edd0 has the same test. In 246 days of the driven holiday, 192 people reached the test and none passed it. With `(id + day) % 14` 15 would have, all against a team-mate. | The person's own contract, each person once a fortnight. | None now. Fixed, about 20 flags a year across the world. |
 | 6 | GAME 0x1013b040, competition money chain | The block that spreads a row's money exists twice and the copies differ: one multiplies by the competition factor, the other does not. Then the club's floor wins over its ceiling. | One rule for both. | No capture reaches it (end-of-season money). |
@@ -80,6 +77,25 @@ reference week none of them changed a draw: the effect stays in records and may 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
 0x10209d10, EUROPEAN_CUP's first draw, DISPUTE's wide-range sampler).
+
+## B3 captain selection
+
+When the judging rating is below the player ID modulo 20, the original uses the signed staff address
+modulo 20 to adjust the score. In play, [the rule](../native/engine/match/captain.hpp) combines the
+person IDs of the manager and player.
+If only the staff record is available, its own ID identifies the evaluator. No staff means no adjustment.
+The five observed steps (+10%, +6%, +2%, −2%, −6%), truncation and first-on-tie rule stay intact.
+This calculation consumes no random draws and adds no saved state.
+
+With 16 candidates per club and eight placements of the same records, the original changed its choice
+for 169 of 1,276 lists across three captured worlds. The correction changed none on relocation.
+This measures the selector in isolation. It does not estimate how often captains change over a season.
+
+In a separate comparison on `ref-week`, both rules rated the same candidates while the game kept
+the original choice. The new rule would have changed 12 of 808 preliminary picks and 8 of 808
+captain picks among the starters. The preliminary pick at side +0x40 can add 100 to the placement
+modifier (`Placement::side_and_nation`). Letting just the first changed pick through replaced one
+starter. Replays therefore keep the original decisions so later events can follow the recording.
 
 ## B4 measured (2026-12-02)
 

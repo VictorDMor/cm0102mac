@@ -34,6 +34,11 @@ Automatic substitutions compare each player's own position with consistent
 weights and ties. This intentionally fixes the original's inconsistent sorting
 and can change which players the AI substitutes.
 
+The AI uses the manager and player IDs to vary the manager's assessment
+of each captain candidate. Moving the same records in memory leaves the
+choice unchanged. The AI also considers its preferred captain when picking
+the starting eleven, so this fix can change who starts.
+
 The opening sequence skips the Feral publisher splash and its wait.
 
 ## How it works

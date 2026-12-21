@@ -2,8 +2,10 @@
 #include "match_man_selection.hpp"
 #include "match_man_selection_detail.hpp"
 #include "match_man_adapter.hpp"
+#include "engine/match/captain.hpp"
 #include "guest_values.hpp"
 #include "guest_fpu.hpp"
+#include "rule_fixes.hpp"
 #include <bit>
 
 namespace cm::aot::match_man {
@@ -37,14 +39,26 @@ std::uint32_t truncated_into(Cpu& c, Fpu& fpu, unsigned n, std::uint32_t at, dou
 }
 // The original's mulhw by 0x66666667, srawi 3 and the sign added back, then
 // mulli 20 and subf: the remainder of x over 20, truncating (the quotient is
-// x / 20 for every int32, checked). Also the sign bit the original leaves in r3.
+// x / 20 for every int32, checked). Keep srawi's carry and the sign left in r3.
 struct Twenty { std::int32_t remainder; std::uint32_t sign; };
-Twenty over_twenty(std::int32_t x) {
-    const std::int32_t high = std::int32_t((std::int64_t(0x66666667) * x) >> 32) >> 3;
+Twenty over_twenty(Cpu& c, std::int32_t x) {
+    const auto product_high = std::int32_t((std::int64_t(0x66666667) * x) >> 32);
+    c.s.wr<1>(guest::reg::xer_ca, product_high < 0 && (reg(product_high) & 7));
+    const auto high = product_high >> 3;
     const std::uint32_t sign = std::uint32_t(high) >> 31;
     const std::int32_t quotient = high + std::int32_t(sign);
     return {x - quotient * 20, sign};
 }
+
+// B3. The original rolls the signed address at side+0x24. In play use
+// the evaluator's person ID, or the staff row's own ID if supplied alone.
+std::int32_t assessment_seed(Cpu& c, std::uint32_t side, std::uint32_t staff, std::uint32_t player_id) {
+    if (!rule_fixes_enabled()) return c.i32(side + selection_side::manager_staff);
+    const auto manager = c.u32(side + selection_side::manager);
+    const auto manager_id = manager ? c.u32(manager + person::id) : c.u32(staff);
+    return engine::match::captain_assessment_roll(manager_id, player_id);
+}
+
 // 0x100ca010 and 0x100c7d00 (DATABASE.CPP), 0x10082f90 (CONTRACT_MANAGER.CPP), 0x10718130 (DATE.CPP).
 constexpr std::uint32_t first_rating = 0x100ca010, club_flag = 0x100c7d00, contract_entry = 0x10082f90, date_difference = 0x10718130;
 constexpr std::uint32_t selection_rating_entry = 0x10210800;
@@ -253,12 +267,11 @@ std::uint32_t best_person(Cpu& c, std::uint32_t side, std::uint32_t people, std:
                 c.call(selection_calls::attribute_rating, 0x10210344);
                 const std::int32_t rating = s8(c.r(3));
                 const std::int32_t id = c.i32(candidate + selection_person::id);
-                const auto by_id = over_twenty(id);
+                const auto by_id = over_twenty(c, id);
                 c.set({{4, reg(rating)}, {5, reg(id)}, {6, 0x66666667}, {3, by_id.sign}});
                 if (compare(c, rating, by_id.remainder) < 0) {
-                    // The staff pointer itself, as a signed number, is rolled the same way (the original's choice).
-                    const std::int32_t seed = c.i32(side + selection_side::manager_staff);
-                    const auto by_seed = over_twenty(seed);
+                    const auto seed = assessment_seed(c, side, staff, reg(id));
+                    const auto by_seed = over_twenty(c, seed);
                     c.set({{4, reg(seed)}, {3, by_seed.sign}, {5, score ^ 0x80000000u}, {6, 0x66666667}});
                     const double conversion = k(0x90);
                     const double exact = fpu.fsub(stored_double(c, frame.at(0x48), score ^ 0x80000000u), conversion);
