@@ -41,6 +41,8 @@ public:
     // True between the saved-career loader's entry and its single exit.
     bool career_loading() const;
     bool has_career_member(std::string_view name) const;
+    // Read-only access to the live staff history, including events since the last save.
+    std::optional<std::filesystem::path> staff_history_file() const;
     // A career has been started or loaded in this session (a New Game that
     // was abandoned on its setup screens counts until the next one).
     bool career_present() const;

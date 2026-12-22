@@ -37,7 +37,7 @@ void post_move_news(guest::Cpu& c, std::uint32_t person, std::uint32_t kind, std
                     std::uint32_t mode);
 // 0x101b0f90: whether `person` would take `club`'s job, from ranks, status, the club's reputation and,
 // last, the tactics object's rating (0x10366470, compared with `bar`); r3 = 0 or 1.
-bool candidate_willing(guest::Cpu& c, double bar, std::uint32_t person, std::uint32_t club);
+bool candidate_willing(guest::Cpu& c, double bar, std::uint32_t person, std::uint32_t club, bool club_search = false);
 // 0x101aaa90: plans `club`'s next manager (`leaving` is the person who goes, or 0): resets the club's row
 // (counters, flags, ratings 5000), picks the person with the best assessment (0x101ad080, job 5) among the
 // people who may take the job, falls back to the club's own slots and then to a walk back from the end of the

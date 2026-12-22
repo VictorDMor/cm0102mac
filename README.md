@@ -39,6 +39,13 @@ of each captain candidate. Moving the same records in memory leaves the
 choice unchanged. The AI also considers its preferred captain when picking
 the starting eleven, so this fix can change who starts.
 
+Clubs in every country now rate human and AI managers on the same terms.
+The initial 10% penalty for unfamiliarity falls to zero over three years
+of local management. Winning leagues and cups with clubs there speeds this
+up, including continental and world titles. Clubs can approach a human
+manager after 60 days in a new job. You can apply from day one.
+See [club job offers](docs/original-logic-quirks.md#b16-club-job-offers).
+
 The opening sequence skips the Feral publisher splash and its wait.
 
 ## How it works

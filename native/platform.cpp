@@ -2288,6 +2288,9 @@ bool NativePlatform::has_career_member(std::string_view name) const {
     std::error_code error;
     return file && fs::is_regular_file(*file, error);
 }
+std::optional<fs::path> NativePlatform::staff_history_file() const {
+    return impl_->career_member_file("staff history.tmp");
+}
 bool NativePlatform::career_present() const { return impl_->career_present; }
 void NativePlatform::edit_career_historical_rules(bool on) {
     impl_->career_rules.set_historical_rules(on);

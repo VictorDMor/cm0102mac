@@ -7,6 +7,7 @@
 #include "guest_fpu.hpp"
 #include "guest_values.hpp"
 #include "manager_manager_assessment_detail.hpp"
+#include "manager_manager_club_jobs.hpp"
 #include "manager_manager_detail.hpp"
 #include <array>
 #include <cmath>
@@ -103,8 +104,8 @@ constexpr Weight weights_e[] = {
 class Assessment {
 public:
     Assessment(Cpu& cpu, guest::Frame& f, std::uint32_t p, std::uint32_t club_record, std::uint32_t second_person,
-               std::uint32_t job_code)
-        : c(cpu), fpu(cpu), frame(f), person(p), club(club_record), job(job_code),
+               std::uint32_t job_code, ClubHiring* hiring)
+        : c(cpu), fpu(cpu), frame(f), person(p), club(club_record), job(job_code), hiring(hiring),
           second(cpu, second_person), role(cpu, cpu.r(27)), score(cpu, cpu.r(28)), shared_region(cpu, cpu.r(26)) {
         pool_base = c.toc(toc::pool);
         count_ptr = c.toc(toc::people_count);
@@ -118,6 +119,7 @@ private:
     Fpu fpu;
     guest::Frame& frame;
     std::uint32_t person, club, job;
+    ClubHiring* hiring;
     guest::Kept<24> second;  // the second person, or none
     guest::Kept<27> role;    // the person's role byte (not sign-extended)
     guest::Kept<28> score;
@@ -428,7 +430,7 @@ void Assessment::attribute_rules() {
 }
 
 bool Assessment::manager_rules() {
-    if (among_last_sixteen()) return true;
+    if (!hiring && among_last_sixteen()) return true;
     if (!role_rules()) return false;
     age_rules();
     compare(c, age, 0x2d);
@@ -552,6 +554,7 @@ bool Assessment::unflagged_rules() {
         }
     }
     if (!special) {
+        if (hiring) return true;
         const auto club_region = c.u32(club + club::region);
         c.set(4, club_region);
         if (in_region(0x101afde8, club_region)) {
@@ -582,7 +585,7 @@ bool Assessment::unflagged_rules() {
     const auto bonus16 = std::int32_t(std::int16_t(bonus));  // extsh r0,r0 at 0x101afc10
     c.set(0, std::uint32_t(bonus16));
     score = std::uint32_t(value()) + std::uint32_t(bonus16);
-    if (club_reputation > 0x203a) {
+    if (!hiring && club_reputation > 0x203a) {
         const auto staff_record = c.u32(person + person::staff);
         c.set(3, staff_record);
         if (compare_logical(c, staff_record) != 0) {
@@ -610,6 +613,11 @@ bool Assessment::unflagged_rules() {
     c.set(0, std::uint32_t(job_code));
     compare(c, job_code, 9);
     if (job_code == 9) return true;
+    if (hiring) {
+        // Retain a big club's world reputation weighting for all candidates.
+        level_ratio(0x10, 0x288);
+        return true;
+    }
     if (manager_role()) {
         const auto club_region = c.u32(club + club::region);
         c.set(4, club_region);
@@ -771,6 +779,13 @@ void Assessment::closing_rules() {
 }
 
 bool Assessment::tail() {
+    if (hiring) {
+        // A single local experience adjustment replaces the tier gap,
+        // foreigner ratio and national affinity multipliers.
+        if (!unflagged_rules()) return false;
+        score = std::uint32_t(hiring->adjust(person, value()));
+        return true;
+    }
     // The region shared with the person's club or previous club, else the person's reference.
     {
         bool found = false;
@@ -839,8 +854,12 @@ std::uint32_t Assessment::run() {
         c.set(0, std::uint32_t(std::int32_t(std::int8_t(secondary))));
         role = compare(c, std::int32_t(std::int8_t(secondary))) != 0 ? secondary : 0xb;
     }
-    // The age gap between the person and the second person (or an empty request).
-    if (compare_logical(c, std::uint32_t(second)) != 0) {  // cmplwi r24,0 (cr0 reaches the calls)
+    // A club vacancy uses the country of the job. The original selects
+    // the reputation by comparison with a second staff member.
+    if (hiring) {
+        if (primary == 0 && among_last_sixteen()) role = 5;
+        score = std::uint32_t(hiring->reputation(person));
+    } else if (compare_logical(c, std::uint32_t(second)) != 0) {  // cmplwi r24,0 (cr0 reaches the calls)
         score = std::uint32_t(std::int32_t(std::int16_t(call(callee::gap, 0x101ad13c, {person, std::uint32_t(second), 1}))));
     } else {
         struct Date { std::uint32_t slot, back; };
@@ -941,10 +960,10 @@ std::uint32_t Assessment::run() {
 }
 }  // namespace
 
-std::uint32_t assess(Cpu& c, std::uint32_t person, std::uint32_t club, std::uint32_t second, std::uint32_t job) {
+std::uint32_t assess(Cpu& c, std::uint32_t person, std::uint32_t club, std::uint32_t second, std::uint32_t job, ClubHiring* hiring) {
     c.set(0, c.lr());
     guest::Frame frame(c, 0x101ad080, 0x1f0, {.first_gpr = 21});
-    Assessment assessment(c, frame, person, club, second, job);
+    Assessment assessment(c, frame, person, club, second, job, hiring);
     return assessment.run();
 }
 }  // namespace cm::aot::manager_manager

@@ -13,6 +13,8 @@
 //   competition has no statistics object (HK in SI's 2002/03 data), where the original reads page zero.
 // - B15, unscored slot offer (0x101aaa90, 2026-12-11): an offer filed for a club's own slot person, when the first
 //   walk found nobody, gets score 0 instead of the stack word the original never wrote.
+// - B16, club vacancies (0x101aaa90, 2026-12-21): store the actual leader's score. A club counts local
+//   experience and titles for all coaches. Only unsolicited human approaches wait 60 days.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.

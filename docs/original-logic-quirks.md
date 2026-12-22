@@ -2,7 +2,8 @@
 
 The original rules remain the reference for comparisons. Victor approves each correction for normal play
 (`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
-B15's unscored slot offer (2026-12-11) and B3's captain selection (2026-12-20).
+B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20)
+and B16's club job offers (2026-12-21).
 
 Two sources:
 
@@ -73,10 +74,46 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 13 | AWOL | `training_event` reads the staff id again after its calls. `fitness_event` retries forever when no reporter exists. | Read once; give up. | Staff absences. |
 | 14 | DATABASE 0x100d5de0, a player's scaled rating (daily long-service review, 0x1011c330 s5) | Its big path (club reputation times 500 above the rating) asks COMP_STATS 0x10459b50 for the statistics object (+8) of the club's competition without testing it. SI's 2002/03 data puts HK (Iceland, club 4731) in competition 87, "Reserve", which has no statistics object, so the original reads page zero (0x10459bb4: `lwz r3,0x5cc(r27)`) and the port faults (Victor's careers on that data, 2026-12-03/04). **Fixed in play** (2026-12-04): such a competition takes the plain path, the rating with the contract's +-500 and no table; the original's null-answer path (an assertion box and a rating of 0, so 50 morale lost) was not chosen. 0x10122b68 calls 0x10459b50 the same way and has had a guard since 2026-11-26. | A guard. | HK's players, about one review in fifty a day each. 0x10459b50 has 163 call sites; HK's competition screens may fault the same way. |
 | 15 | MANAGER_MANAGER 0x101aaa90, a club's next manager (the rematch block) | When the first walk of the people finds nobody and the club's first or second slot names the person, the offer is filed with its score word (sp+0x54) never written; 0x101ac280 then replaces the offer only for a candidate scoring above that leftover. **Fixed in play 2026-12-11** (score 0, Victor's choice; the backward walk, the other fallback, writes 100). No capture reaches 0x101aaa90, so the leftover's values are unknown. | A defined score. | Who replaces a vacancy's planned manager. |
+| 16 | MANAGER_MANAGER 0x101aaa90, 0x101ac280, 0x101ad080, 0x101b0f90 and 0x10196390 | The search saves the previous leader's score, filters by nationality and decides whether a human would move. The daily check vetoes even a successful application in the first 90 days. | [Club hiring rules for play](#b16-club-job-offers), approved 2026-12-21. | Invitations and applications for club jobs worldwide. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
 0x10209d10, EUROPEAN_CUP's first draw, DISPUTE's wide-range sampler).
+
+## B16 club job offers
+
+The original club search can discard foreign candidates below 3,750 current reputation.
+Across continents it can also require 4,250 world reputation and a club rated at least 4,750.
+In play, new club vacancies use a common assessment for human and AI managers. Local jobs
+use current reputation. Abroad, clubs use world reputation, or the higher of home and world
+when the destination matches either nationality. The club still considers the role, age,
+attributes and the size of the job. A new leader sets the score to beat. Ties keep the leader.
+
+Either nationality gives full familiarity. Otherwise the [country adjustment](../native/engine/management/club_jobs.hpp)
+starts at 10% of a positive score and falls linearly to zero over 1,095 days managing clubs
+in that country. The club's country gets the credit for league and cup wins, including
+continental and world cups. Credits add up and stop at full familiarity.
+
+| Competition reputation | Months credited |
+| --- | ---: |
+| 0–5 | 3 |
+| 6–9 | 6 |
+| 10–13 | 12 |
+| 14–17 | 18 |
+| 18–20 | 36 |
+
+The current appointment supplies the live days. Earlier spells and honours come from the
+manager's existing staff history. A win must fall in a confirmed managerial spell with that
+club. Runners-up, promotions and national teams add nothing. Missing or broken history
+leaves only the live appointment. The reader makes no changes to the save format.
+
+An unsolicited approach to a human manager requires 60 elapsed days in the current job.
+The search allows moves at the same division level or higher, comparing club reputation
+for moves between countries. Unemployed managers are available immediately. You can
+apply from the first day, including to smaller clubs, with the usual risk to board trust.
+The wait is checked when the club searches, so a successful application can reach the
+inbox immediately when the decision falls due. AI managers retain their own willingness
+to move. National team jobs and the board's review of its incumbent keep their old rules.
 
 ## B3 captain selection
 

@@ -8,6 +8,7 @@
 #include "rule_fixes.hpp"
 #include "manager_manager_adapter.hpp"
 #include "manager_manager_assessment.hpp"
+#include "manager_manager_club_jobs.hpp"
 #include "manager_manager_daily.hpp"
 #include "manager_manager_lists.hpp"
 #include "manager_manager_rematch.hpp"
@@ -47,6 +48,7 @@ public:
         c.put32(rec + offer::chosen, 0xffffffff);
         reset_row();
         c.put32(rec + offer::leaving, leaving ? c.u32(leaving) : 0xffffffff);
+        if (corrected_club_job(c, club)) hiring.emplace(c, club);
         first_search();
         if (!second_pass()) return;  // the assertion of the backward walk
         second_search_if_due();
@@ -59,6 +61,17 @@ private:
     Cpu& c;
     Draw draw;
     std::uint32_t object, club, leaving, rec, pool_at, pool_str, today;
+    std::optional<ClubHiring> hiring;
+
+    bool interested(std::uint32_t candidate, double bar) {
+        if (hiring && c.i32(candidate) >= people_count(c) - 16)
+            return hiring->can_invite(candidate);
+        return candidate_willing(c, bar, candidate, club, hiring.has_value());
+    }
+
+    std::int32_t rating(std::uint32_t candidate) {
+        return std::int32_t(assess(c, candidate, club, 0, 5, hiring ? &*hiring : nullptr));
+    }
 
     std::uint32_t row() const { return c.u32(object) + c.u32(club) * row::size; }
     std::int32_t chosen() const { return c.i32(rec + offer::chosen); }
@@ -100,7 +113,7 @@ private:
 
     // ---- the first walk of the people (0x101aadd0..0x101aafec): the best assessment ----
     void first_search() {
-        std::int32_t best = -1000000;
+        std::int32_t best = hiring ? -10000 : -1000000;
         auto candidate = person_at(c, 0);
         std::uint32_t row_offset = 0;
         for (std::int32_t index = 0; index < people_count(c); ++index, candidate += person::size, row_offset += 100) {
@@ -123,13 +136,15 @@ private:
             guest::enter(c, 0x101aae98, {object, candidate});
             if (i8(list_contains(c, object, candidate)) != 0) continue;
             const auto region = c.u32(club + club::region), home = c.u32(candidate + person::home);
-            if (region == 0 || home == 0) continue;
-            if (region != home && c.i16(c.u32(candidate + person::staff) + staff::b) < 0xea6) continue;
-            if (c.i8(region + 0x117) != c.i8(home + 0x117) &&
-                (c.i16(c.u32(candidate + person::staff) + staff::c) < 0x109a || c.i16(club + club::reputation) < 0x128e))
-                continue;
+            if (!hiring) {
+                if (region == 0 || home == 0) continue;
+                if (region != home && c.i16(c.u32(candidate + person::staff) + staff::b) < 0xea6) continue;
+                if (c.i8(region + 0x117) != c.i8(home + 0x117) &&
+                    (c.i16(c.u32(candidate + person::staff) + staff::c) < 0x109a || c.i16(club + club::reputation) < 0x128e))
+                    continue;
+            }
             c.link(0x101aaf18);
-            if (!candidate_willing(c, c.f64(pool_at + pool::bar), candidate, club)) continue;
+            if (!interested(candidate, c.f64(pool_at + pool::bar))) continue;
             if (c.u32(candidate + person::post_a) != 0 && c.u32(candidate + person::job_club) != 0 &&
                 moving_status(c.u8(candidate + person::status))) {
                 const auto deal = out(c, 0x10082f20, 0x101aaf6c, {c.u32(c.toc(cell::object)), candidate});
@@ -137,10 +152,11 @@ private:
             }
             if (i8(out(c, 0x100c7d00, 0x101aaf94, {club})) != 0 && c.u8(candidate + person::status) != 5) continue;
             guest::enter(c, 0x101aafc0, {object, candidate, club, 0, 5});
-            const auto score = std::int32_t(assess(c, candidate, club, 0, 5));
+            const auto score = rating(candidate);
             guest::keep(c, {{22, std::uint32_t(score)}});
             if (score > best) {
-                c.put32(rec + offer::score, std::uint32_t(best));
+                // The saved threshold must belong to the same person as the ID.
+                c.put32(rec + offer::score, std::uint32_t(hiring ? score : best));
                 best = score;
                 choose(index);
             }
@@ -260,7 +276,7 @@ private:
             }
         }
         if (!due) return;
-        std::int32_t best = -1000000;
+        std::int32_t best = hiring ? -10000 : -1000000;
         std::uint32_t row_offset = 0;
         for (std::int32_t index = 0; index < people_count(c); ++index, row_offset += 100) {
             const auto n = people_count(c);
@@ -277,15 +293,15 @@ private:
             if (leaving == candidate) continue;
             if (((c.u8(c.u32(c.toc(cell::rows)) + row_offset + 0xc) >> 2) & 3) != 0) continue;
             c.link(0x101ab4e0);
-            if (!candidate_willing(c, c.f64(pool_at + pool::bar_random), candidate, club)) continue;
+            if (!interested(candidate, c.f64(pool_at + pool::bar_random))) continue;
             if (!(c.i32(candidate) < people_count(c) - 0x10) && c.i8(candidate + person::flag) == 0) continue;
             const auto days = std::int32_t(out(c, 0x10718130, 0x101ab518,
                                                 {today, c.u32(candidate + person::since_a), c.u32(candidate + person::since_b)}));
-            if (days < 0x96) continue;
+            if (days < 0x96 && (!hiring || c.i32(candidate) < people_count(c) - 16)) continue;
             guest::enter(c, 0x101ab52c, {object, candidate});
             if (i8(list_contains(c, object, candidate)) != 0) continue;
             guest::enter(c, 0x101ab54c, {object, candidate, club, 0, 5});
-            const auto score = std::int32_t(assess(c, candidate, club, 0, 5));
+            const auto score = rating(candidate);
             if (score > best) {
                 best = score;
                 c.put8(rec + offer::flag, 1);
@@ -383,6 +399,7 @@ private:
         for (std::int32_t index = people_count(c) - 0x10; index < people_count(c); ++index) {
             const auto peer = person_at(c, index);
             if (c.i8(peer + person::flag) == 0) continue;
+            if (hiring && (peer == leaving || !hiring->can_invite(peer))) continue;
             if (i8(out(c, 0x10147e70, 0x101abd2c, {dispatcher(), peer})) == 0) continue;
             if (i8(out(c, 0x10149df0, 0x101abd44, {dispatcher(), 1, peer})) == 0) continue;
             if (const auto owner = c.u32(peer + person::job_club); owner != 0 && !(c.i16(owner + club::reputation) < c.i16(club + club::reputation)))
@@ -425,9 +442,11 @@ public:
         }
         if (c.i32(person) >= people_count(c) - 0x10) raise_minimums();
         std::int32_t score = -250000;
+        std::optional<ClubHiring> hiring;
+        if (corrected_club_job(c, club)) hiring.emplace(c, club);
         if (c.u32(person + person::staff) != 0) {
             guest::enter(c, 0x101acb3c, {object, person, club, 0, 5});
-            score = std::int32_t(assess(c, person, club, 0, 5));
+            score = std::int32_t(assess(c, person, club, 0, 5, hiring ? &*hiring : nullptr));
         }
         switch (locate(0x101acb64, 0x101acb80, 0x101acbe4, 0x94, 0x4c, 0x306d)) {
             case Found: break;
@@ -467,7 +486,7 @@ public:
         // A better score than the queued offer's replaces it (unless it is the same side of the person's id).
         if (score > c.i32(record + offer::score)) {
             const auto id = c.u32(person);
-            if ((id == 0 ? 1u : 0u) != c.u32(node + 8)) {
+            if (hiring || (id == 0 ? 1u : 0u) != c.u32(node + 8)) {
                 c.put32(record + offer::chosen, id);
                 c.put32(record + offer::score, std::uint32_t(score));
                 out(c, 0x10738e60, 0x101aced8, {list(), node});

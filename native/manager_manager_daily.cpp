@@ -9,6 +9,7 @@
 #include "manager_manager_daily.hpp"
 #include "guest_values.hpp"
 #include "manager_manager_blocks.hpp"
+#include "manager_manager_club_jobs.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_daily_detail.hpp"
 
@@ -362,7 +363,9 @@ private:
             return;
         }
         const auto posted = c.u32(std::uint32_t(r17) + person::club_post);
-        if (nonzero_logical(c, posted)) {
+        // Regular clubs check the invitation wait at the source of the
+        // approach. Checking every queued winner here also vetoes applications.
+        if (nonzero_logical(c, posted) && !corrected_club_job(c, r16)) {
             c.set({{3, date}, {4, c.u32(std::uint32_t(r17) + person::club_since)},
                    {5, c.u32(std::uint32_t(r17) + person::club_since + 4)}});
             c.call(callee::days_between, 0x101966f0);

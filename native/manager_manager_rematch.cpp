@@ -304,7 +304,7 @@ void post_move_news(Cpu& c, std::uint32_t person, std::uint32_t kind, std::uint3
 }
 
 // ---- 0x101b0f90 ----
-bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t club) {
+bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t club, bool club_search) {
     guest::Frame frame(c, 0x101b0f90, 0x90, {.first_gpr = 27, .gpr_offset = -0x24, .first_fpr = 31});
     guest::Fpu fpu(c);
     const auto pool_at = c.toc(cell::pool);
@@ -314,10 +314,12 @@ bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t c
     const auto staff_at = c.u32(person + person::staff);
     if (staff_at == 0 || club == 0) return false;
     const auto region_of = [&](std::uint32_t who) { return c.u32(who + club::region); };
-    if (c.i16(staff_at + staff::c) > 0x109a && c.u32(person + person::home) != 0 && region_of(club) != 0 &&
+    // AI managers retain their own job preferences, without the vetoes
+    // based on citizenship. The board review still makes the original call.
+    if (!club_search && c.i16(staff_at + staff::c) > 0x109a && c.u32(person + person::home) != 0 && region_of(club) != 0 &&
         c.u32(person + person::home) != region_of(club) && c.i8(region_of(club) + 0x11f) < 10)
         return false;
-    if (c.i16(staff_at + staff::a) > 0x186a && c.u32(person + person::home) != region_of(club) &&
+    if (!club_search && c.i16(staff_at + staff::a) > 0x186a && c.u32(person + person::home) != region_of(club) &&
         c.u8(person + person::status) == 5 && c.i16(club + club::reputation) < 0x1676)
         return false;
     if (i8(out(c, 0x100c7d00, 0x101b105c, {club})) != 0) {
@@ -338,7 +340,7 @@ bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t c
                 if (c.i8(deal + 0x46) > 1) return false;
                 if (c.i8(deal + 0x45) == 0) return false;
                 if (std::int8_t(c.u16(person + person::outlook)) < 0x23 && c.i8(deal + 0x44) > 0) return false;
-                if (c.u32(person + person::home) != region_of(club) && c.i16(club + club::reputation) < 0x1c52 &&
+                if (!club_search && c.u32(person + person::home) != region_of(club) && c.i16(club + club::reputation) < 0x1c52 &&
                     c.u32(person + person::job_club) != club)
                     return false;
             }
@@ -370,7 +372,7 @@ bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t c
     if (c.u32(person + person::post_a) == 0 &&
         i8(out(c, 0x102eb610, 0x101b12f4, {c.u32(c.toc(cell::clubs_extra)), person})) != 0)
         return false;
-    if (c.i16(club + club::reputation) < 0x9c4 && c.u32(person + person::home) == region_of(club) &&
+    if (c.i16(club + club::reputation) < 0x9c4 && (club_search || c.u32(person + person::home) == region_of(club)) &&
         c.i16(c.u32(person + person::staff) + staff::a) < 0x5dc && c.u32(person + person::job_club) == 0 &&
         c.u32(person + person::side_club) == 0)
         return true;

@@ -38,7 +38,7 @@ bool rule_fixes_enabled() { return enabled.load(std::memory_order_relaxed); }
 void initialize_rule_fixes() {
     const bool on = override_from_environment().value_or(!reproducing_original());
     enabled.store(on);
-    std::fprintf(stderr, "Rule fixes: %s\n", on ? "on (captain selection, peak age, stats-less competition, slot offer)"
+    std::fprintf(stderr, "Rule fixes: %s\n", on ? "on (captain selection, peak age, stats-less competition, slot offer, club hiring)"
                                                : "off (the original's rules)");
 }
 }
