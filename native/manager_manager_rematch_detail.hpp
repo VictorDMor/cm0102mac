@@ -13,6 +13,9 @@
 namespace cm::aot::manager_manager::rematch {
 using guest::Cpu;
 
+// The ranked search only. No fallback picks, draws, offers or club row reset.
+std::int32_t replacement_score(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving);
+
 // TOC cells (`lwz rX,slot(r2)`). A "word" cell holds a pointer to the value; a "record" cell holds the
 // record's own address.
 namespace cell {

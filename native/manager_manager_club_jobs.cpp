@@ -32,8 +32,8 @@ bool corrected_club_job(const Cpu& c, std::uint32_t club) {
            c.u32(club + club::region) != 0;
 }
 
-ClubHiring::ClubHiring(const Cpu& c, std::uint32_t club)
-    : c(c), club(club), country(c.u32(club + club::region)),
+ClubHiring::ClubHiring(const Cpu& c, std::uint32_t club, std::uint32_t incumbent)
+    : c(c), club(club), country(c.u32(club + club::region)), incumbent(incumbent),
       today(calendar::absolute_days(date_at(c, c.toc(cell::today)))) {}
 
 bool ClubHiring::can_invite(std::uint32_t person) const {
@@ -58,13 +58,13 @@ bool ClubHiring::native_to_country(std::uint32_t person) const {
 int ClubHiring::reputation(std::uint32_t person) const {
     const auto staff = c.u32(person + person::staff);
     const auto owner = c.u32(person + person::job_club);
-    if (owner && c.u32(owner + club::region) == country) return c.i16(staff + staff::b);
+    if (person == incumbent || (owner && c.u32(owner + club::region) == country)) return c.i16(staff + staff::b);
     const auto world = c.i16(staff + staff::c);
     return native_to_country(person) ? std::max(world, c.i16(staff + staff::a)) : world;
 }
 
 int ClubHiring::adjust(std::uint32_t person, int score) {
-    if (score <= 0 || native_to_country(person)) return score;
+    if (score <= 0 || person == incumbent || native_to_country(person)) return score;
     Appointment current;
     const auto owner = c.u32(person + person::job_club);
     if (owner && c.u32(owner + club::manager) == person) {

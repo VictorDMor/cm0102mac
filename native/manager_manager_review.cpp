@@ -11,6 +11,7 @@
 #include "guest_values.hpp"
 #include "manager_manager_blocks.hpp"
 #include "manager_manager_assessment.hpp"
+#include "manager_manager_club_jobs.hpp"
 #include "manager_manager_detail.hpp"
 #include "manager_manager_review_detail.hpp"
 #include <bit>
@@ -813,6 +814,7 @@ private:
     // and, 30 days past the row's dates, outcome 1 runs. True when above (the review ends).
     bool sentence(std::uint32_t back_assess, std::uint32_t back_offer, std::uint32_t back_days, std::uint32_t back_outcome) {
         const auto manager = manager_of();
+        const bool club_review = corrected_club_job(c, club);
         c.set(4, manager);
         compare_logical(c, manager);
         bool assessed = false;
@@ -824,7 +826,14 @@ private:
         if (assessed) {
             c.set({{3, object}, {5, club}, {6, 0}, {7, 5}});
             c.link(back_assess);
-            assess(c, manager, club, 0, 5);
+            if (club_review) {
+                // Use the same scale as the replacements, with no hiring penalty
+                // for the manager who already holds this job.
+                ClubHiring current(c, club, manager);
+                assess(c, manager, club, 0, 5, &current);
+            } else {
+                assess(c, manager, club, 0, 5);
+            }
             threshold = c.r(3);
         } else {
             threshold = 0;
@@ -834,7 +843,10 @@ private:
         c.link(back_offer); c.set(3, std::uint32_t(manager_manager::best_candidate_score(c, c.r(3), c.r(4), c.r(5))));  // offer_value: rewritten, called directly
         const auto limit = std::int32_t(c.r(3) + 0x1c2u);
         compare(c, std::int32_t(std::uint32_t(threshold)), limit);
-        if (std::int32_t(std::uint32_t(threshold)) <= limit) return false;
+        // A rejected assessment can itself be -10000. With no replacement
+        // even that score must not cause a dismissal through this comparison.
+        if (std::int32_t(std::uint32_t(threshold)) <= limit && !(club_review && std::int32_t(c.r(3)) == -10000))
+            return false;
         scale_row_value();
         const auto days = days_since_row_date(back_days);
         compare(c, days, 0x1e);

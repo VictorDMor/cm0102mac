@@ -2,6 +2,7 @@
 // large ones (0x101aaa90, 0x101ac280) are in manager_manager_rematch_search.cpp.
 #include "manager_manager_rematch.hpp"
 #include "manager_manager_assessment.hpp"
+#include "manager_manager_club_jobs.hpp"
 #include "manager_manager_daily.hpp"
 #include "manager_manager_lists.hpp"
 #include "manager_manager_rematch_detail.hpp"
@@ -71,6 +72,7 @@ void post_approach_news(Cpu& c, std::uint32_t person, std::uint32_t club) {
 // ---- 0x101abda0 ----
 std::int32_t best_candidate_score(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t exclude) {
     guest::Frame frame(c, 0x101abda0, 0x70, {.first_gpr = 21});
+    if (corrected_club_job(c, club)) return replacement_score(c, object, club, exclude);
     // The TOC cells in the original's order (0x101abda8..0x101abdc8), so that a bad TOC faults on the same load.
     const auto people_cell = c.toc(cell::people);
     const auto pool_at = c.toc(cell::pool);
@@ -315,7 +317,7 @@ bool candidate_willing(Cpu& c, double bar, std::uint32_t person, std::uint32_t c
     if (staff_at == 0 || club == 0) return false;
     const auto region_of = [&](std::uint32_t who) { return c.u32(who + club::region); };
     // AI managers retain their own job preferences, without the vetoes
-    // based on citizenship. The board review still makes the original call.
+    // based on citizenship, for both vacancies and potential replacements.
     if (!club_search && c.i16(staff_at + staff::c) > 0x109a && c.u32(person + person::home) != 0 && region_of(club) != 0 &&
         c.u32(person + person::home) != region_of(club) && c.i8(region_of(club) + 0x11f) < 10)
         return false;

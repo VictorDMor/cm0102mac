@@ -25,85 +25,21 @@ std::uint32_t person_at(const Cpu& c, std::int32_t index) {
 // A date's halfword sums: the original stores 16 bits.
 std::uint16_t h(std::int32_t v) { return std::uint16_t(v); }
 
-// ---- 0x101aaa90 ----
-class Vacancy {
-public:
-    Vacancy(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving, std::uint32_t frame)
-        : c(c), draw(c), object(object), club(club), leaving(leaving), rec(frame + 0x40),
-          pool_at(c.toc(cell::pool)), pool_str(c.toc(slots::pool)), today(c.toc(cell::today)) {}
-
-    void run() {
-        out(c, 0x10715880, 0x101aaae0, {rec + offer::date_a});
-        out(c, 0x10715880, 0x101aaae8, {rec + offer::date_b});
-        if (i8(out(c, 0x100c7d00, 0x101aaaf8, {club})) == 0 && c.u32(club + club::league) == 0 &&
-            c.i16(club + club::reputation) < 0x1388)
-            return;
-        if (i8(out(c, 0x100c7d00, 0x101aab20, {club})) != 0) {
-            if (i8(out(c, 0x100ce250, 0x101aab30, {club})) != 0 && c.i32(c.u32(club + club::region) + 0x6c) <= 0x3e8) return;
-            if (i8(out(c, 0x100ce250, 0x101aab50, {club})) == 0 && c.i32(c.u32(club + club::region) + 0x6c) <= 0x64) return;
-        }
-        // The club id (offer+0x10), the chosen person (-1) first, the club's row reset after them, then the
-        // id of the person who leaves (-1 without one).
-        c.put32(rec + offer::club, c.u32(club));
-        c.put32(rec + offer::chosen, 0xffffffff);
-        reset_row();
-        c.put32(rec + offer::leaving, leaving ? c.u32(leaving) : 0xffffffff);
-        if (corrected_club_job(c, club)) hiring.emplace(c, club);
-        first_search();
-        if (!second_pass()) return;  // the assertion of the backward walk
-        second_search_if_due();
-        notify_leaving();
-        date_and_file();
-        scout_peers();
-    }
-
-private:
+// B17 uses the same ranked candidates before and after the job opens.
+// With no offer record the board gets just the score of the best candidate.
+struct CandidateSearch {
     Cpu& c;
-    Draw draw;
-    std::uint32_t object, club, leaving, rec, pool_at, pool_str, today;
-    std::optional<ClubHiring> hiring;
+    std::uint32_t object, club, leaving, pool_at;
+    ClubHiring* hiring;
 
     bool interested(std::uint32_t candidate, double bar) {
         if (hiring && c.i32(candidate) >= people_count(c) - 16)
             return hiring->can_invite(candidate);
-        return candidate_willing(c, bar, candidate, club, hiring.has_value());
+        return candidate_willing(c, bar, candidate, club, hiring != nullptr);
     }
 
     std::int32_t rating(std::uint32_t candidate) {
-        return std::int32_t(assess(c, candidate, club, 0, 5, hiring ? &*hiring : nullptr));
-    }
-
-    std::uint32_t row() const { return c.u32(object) + c.u32(club) * row::size; }
-    std::int32_t chosen() const { return c.i32(rec + offer::chosen); }
-    void choose(std::int32_t index) { c.put32(rec + offer::chosen, std::uint32_t(index)); }
-    std::uint32_t chosen_person() const { return person_at(c, chosen()); }
-    void put_day(std::uint32_t at, std::int32_t v) { c.put16(rec + at, h(v)); }
-    std::int32_t day(std::uint32_t at) const { return c.i16(rec + at); }
-    std::uint32_t year(std::uint32_t at) const { return c.u16(rec + at + 2); }
-    void put_year(std::uint32_t at, std::uint32_t v) { c.put16(rec + at + 2, v); }
-
-    // The club's row: counters and ratings back to their start (0x101aab6c..0x101aadb8).
-    void reset_row() {
-        const auto at = [&](std::uint32_t offset) { return row() + offset; };
-        for (const std::uint32_t offset : {6u, 8u, 0xau, 0xcu}) c.put16(at(offset), 5000);
-        c.put8(at(0), 0);
-        c.put16(at(0xe), 0x10);
-        for (const std::uint32_t offset : {0x10u, 0x12u, 0x14u, 0x16u}) c.put16(at(offset), 0);
-        const auto clear = [&](std::uint32_t offset, std::uint32_t mask) { c.put8(at(offset), c.u8(at(offset)) & ~mask); };
-        clear(2, 0x80);
-        clear(2, 0x40);
-        clear(2, 0x20);
-        clear(2, 0x10);
-        clear(2, 0x08);
-        c.put8(at(4), 0);
-        clear(3, 0x78);
-        clear(2, 0x04);
-        clear(2, 0x02);
-        clear(2, 0x01);
-        c.put32(at(0x28), 0);
-        c.put8(at(5), 0);
-        clear(3, 0x80);
-        clear(0x40, 0x1f);
+        return std::int32_t(assess(c, candidate, club, 0, 5, hiring));
     }
 
     // The three-way status test that lets a person be offered the post (0xb, 0xc, 0xd, 0xf).
@@ -112,7 +48,7 @@ private:
     }
 
     // ---- the first walk of the people (0x101aadd0..0x101aafec): the best assessment ----
-    void first_search() {
+    std::int32_t first_search(std::uint32_t rec) {
         std::int32_t best = hiring ? -10000 : -1000000;
         auto candidate = person_at(c, 0);
         std::uint32_t row_offset = 0;
@@ -120,7 +56,8 @@ private:
             // The walk's registers where the original holds them (r20 the index, r21 the person, r23 the row offset;
             // r22 the last score): 0x101ad080 and its callees save them into stack that later readers read
             // (tools/stack_contract.py: 0x103750e4, 0x107769a4 read what 0x100d9580 and 0x103092f0 leave there).
-            guest::keep(c, {{20, std::uint32_t(index)}, {21, candidate}, {23, row_offset}});
+            // Only the vacancy frame saves r20 and files the offer's padding.
+            if (rec) guest::keep(c, {{20, std::uint32_t(index)}, {21, candidate}, {23, row_offset}});
             if (c.u32(candidate + person::staff) == 0) continue;
             if (!(index < people_count(c) - 0x10) && c.i8(candidate + person::flag) == 0) continue;
             if (leaving == candidate) continue;
@@ -153,14 +90,89 @@ private:
             if (i8(out(c, 0x100c7d00, 0x101aaf94, {club})) != 0 && c.u8(candidate + person::status) != 5) continue;
             guest::enter(c, 0x101aafc0, {object, candidate, club, 0, 5});
             const auto score = rating(candidate);
-            guest::keep(c, {{22, std::uint32_t(score)}});
+            if (rec) guest::keep(c, {{22, std::uint32_t(score)}});
             if (score > best) {
-                // The saved threshold must belong to the same person as the ID.
-                c.put32(rec + offer::score, std::uint32_t(hiring ? score : best));
+                if (rec) {
+                    c.put32(rec + offer::score, std::uint32_t(hiring ? score : best));
+                    c.put32(rec + offer::chosen, std::uint32_t(index));
+                }
                 best = score;
-                choose(index);
             }
         }
+        return best;
+    }
+};
+
+// ---- 0x101aaa90 ----
+class Vacancy {
+public:
+    Vacancy(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving, std::uint32_t frame)
+        : c(c), draw(c), object(object), club(club), leaving(leaving), rec(frame + 0x40),
+          pool_at(c.toc(cell::pool)), pool_str(c.toc(slots::pool)), today(c.toc(cell::today)) {}
+
+    void run() {
+        out(c, 0x10715880, 0x101aaae0, {rec + offer::date_a});
+        out(c, 0x10715880, 0x101aaae8, {rec + offer::date_b});
+        if (i8(out(c, 0x100c7d00, 0x101aaaf8, {club})) == 0 && c.u32(club + club::league) == 0 &&
+            c.i16(club + club::reputation) < 0x1388)
+            return;
+        if (i8(out(c, 0x100c7d00, 0x101aab20, {club})) != 0) {
+            if (i8(out(c, 0x100ce250, 0x101aab30, {club})) != 0 && c.i32(c.u32(club + club::region) + 0x6c) <= 0x3e8) return;
+            if (i8(out(c, 0x100ce250, 0x101aab50, {club})) == 0 && c.i32(c.u32(club + club::region) + 0x6c) <= 0x64) return;
+        }
+        // The club id (offer+0x10), the chosen person (-1) first, the club's row reset after them, then the
+        // id of the person who leaves (-1 without one).
+        c.put32(rec + offer::club, c.u32(club));
+        c.put32(rec + offer::chosen, 0xffffffff);
+        reset_row();
+        c.put32(rec + offer::leaving, leaving ? c.u32(leaving) : 0xffffffff);
+        if (corrected_club_job(c, club)) hiring.emplace(c, club);
+        CandidateSearch search{c, object, club, leaving, pool_at, hiring ? &*hiring : nullptr};
+        search.first_search(rec);
+        if (!second_pass()) return;  // the assertion of the backward walk
+        second_search_if_due(search);
+        notify_leaving();
+        date_and_file();
+        scout_peers();
+    }
+
+private:
+    Cpu& c;
+    Draw draw;
+    std::uint32_t object, club, leaving, rec, pool_at, pool_str, today;
+    std::optional<ClubHiring> hiring;
+
+    std::uint32_t row() const { return c.u32(object) + c.u32(club) * row::size; }
+    std::int32_t chosen() const { return c.i32(rec + offer::chosen); }
+    void choose(std::int32_t index) { c.put32(rec + offer::chosen, std::uint32_t(index)); }
+    std::uint32_t chosen_person() const { return person_at(c, chosen()); }
+    void put_day(std::uint32_t at, std::int32_t v) { c.put16(rec + at, h(v)); }
+    std::int32_t day(std::uint32_t at) const { return c.i16(rec + at); }
+    std::uint32_t year(std::uint32_t at) const { return c.u16(rec + at + 2); }
+    void put_year(std::uint32_t at, std::uint32_t v) { c.put16(rec + at + 2, v); }
+
+    // The club's row: counters and ratings back to their start (0x101aab6c..0x101aadb8).
+    void reset_row() {
+        const auto at = [&](std::uint32_t offset) { return row() + offset; };
+        for (const std::uint32_t offset : {6u, 8u, 0xau, 0xcu}) c.put16(at(offset), 5000);
+        c.put8(at(0), 0);
+        c.put16(at(0xe), 0x10);
+        for (const std::uint32_t offset : {0x10u, 0x12u, 0x14u, 0x16u}) c.put16(at(offset), 0);
+        const auto clear = [&](std::uint32_t offset, std::uint32_t mask) { c.put8(at(offset), c.u8(at(offset)) & ~mask); };
+        clear(2, 0x80);
+        clear(2, 0x40);
+        clear(2, 0x20);
+        clear(2, 0x10);
+        clear(2, 0x08);
+        c.put8(at(4), 0);
+        clear(3, 0x78);
+        clear(2, 0x04);
+        clear(2, 0x02);
+        clear(2, 0x01);
+        c.put32(at(0x28), 0);
+        c.put8(at(5), 0);
+        clear(3, 0x80);
+        clear(0x40, 0x1f);
     }
 
     // B15 (docs/original-logic-quirks.md; Victor, 2026-12-11): when the first walk found nobody and a club slot
@@ -262,7 +274,7 @@ private:
     }
 
     // ---- the second walk (0x101ab294..0x101ab57c): a free agent by chance ----
-    void second_search_if_due() {
+    void second_search_if_due(CandidateSearch& search) {
         c.put8(rec + offer::flag2, 0);
         c.put8(rec + offer::flag, 0);
         c.put32(rec + offer::second, 0xffffffff);
@@ -293,7 +305,7 @@ private:
             if (leaving == candidate) continue;
             if (((c.u8(c.u32(c.toc(cell::rows)) + row_offset + 0xc) >> 2) & 3) != 0) continue;
             c.link(0x101ab4e0);
-            if (!interested(candidate, c.f64(pool_at + pool::bar_random))) continue;
+            if (!search.interested(candidate, c.f64(pool_at + pool::bar_random))) continue;
             if (!(c.i32(candidate) < people_count(c) - 0x10) && c.i8(candidate + person::flag) == 0) continue;
             const auto days = std::int32_t(out(c, 0x10718130, 0x101ab518,
                                                 {today, c.u32(candidate + person::since_a), c.u32(candidate + person::since_b)}));
@@ -301,7 +313,7 @@ private:
             guest::enter(c, 0x101ab52c, {object, candidate});
             if (i8(list_contains(c, object, candidate)) != 0) continue;
             guest::enter(c, 0x101ab54c, {object, candidate, club, 0, 5});
-            const auto score = rating(candidate);
+            const auto score = search.rating(candidate);
             if (score > best) {
                 best = score;
                 c.put8(rec + offer::flag, 1);
@@ -409,6 +421,13 @@ private:
         }
     }
 };
+}
+
+std::int32_t rematch::replacement_score(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving) {
+    // A club outside the leagues and below this reputation opens no search.
+    if (!c.u32(club + club::league) && c.i16(club + club::reputation) < 0x1388) return -10000;
+    ClubHiring hiring(c, club);
+    return CandidateSearch{c, object, club, leaving, c.toc(cell::pool), &hiring}.first_search(0);
 }
 
 void plan_vacancy(Cpu& c, std::uint32_t object, std::uint32_t club, std::uint32_t leaving) {

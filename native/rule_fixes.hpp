@@ -15,6 +15,8 @@
 //   walk found nobody, gets score 0 instead of the stack word the original never wrote.
 // - B16, club vacancies (0x101aaa90, 2026-12-21): store the actual leader's score. A club counts local
 //   experience and titles for all coaches. Only unsolicited human approaches wait 60 days.
+// - B17, board reviews (0x101a8ad0, 2026-12-24): rate the incumbent by current reputation without
+//   a nationality penalty and compare against the same ranked candidates as an open club job.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.

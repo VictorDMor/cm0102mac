@@ -1,8 +1,9 @@
-// Club vacancies, with the original code left available as a separate control.
+// Club vacancies and board reviews, with the original rules as a separate control.
 #include "calendar.hpp"
 #include "manager_manager_assessment.hpp"
 #include "manager_manager_club_jobs.hpp"
 #include "manager_manager_rematch_detail.hpp"
+#include "manager_manager_review_detail.hpp"
 #include "match_replay.hpp"
 #include "news_detail.hpp"
 #include "platform.hpp"
@@ -170,34 +171,67 @@ void history_checks() {
 
 // The multi-week starting snapshot supplies the production dispatcher and
 // a real news queue. A fresh world per call keeps every test independent.
-void vacancy(const char* path, bool corrected, int days, bool apply, bool compete) {
-    constexpr U stack = 0x71010000;
-    auto state = std::make_unique<State>();
-    auto& s = *state;
-    load_match_snapshot(s, path);
-    s.memory.map(stack - 0x10000, 0x20000);
-    guest::Cpu c(s);
-    c.set(2, 0x108bba90);
-    const auto saved = s.registers;
-    const auto global = [&](int slot) { return c.u32(c.toc(slot)); };
-    const auto people = global(cell::people), count = global(cell::people_count);
-    const auto clubs = global(cell::clubs), object = global(-0x79f0);
-    require(count > 16 && club_count(c) > 5630, "Unexpected world fixture");
-    const auto human = people + (count - 1) * person::size;
-    const auto staff = c.u32(human + person::staff), old = c.u32(human + person::job_club);
-    require(staff && old && c.u8(human + person::flag), "No active manager");
+struct JobWorld {
+    static constexpr U stack = 0x71010000;
+    std::unique_ptr<State> state = std::make_unique<State>();
+    State& s = *state;
+    guest::Cpu c{s};
+    decltype(s.registers) saved;
+    U people, count, clubs, object, human, staff, old, today;
+
+    explicit JobWorld(const char* path) {
+        load_match_snapshot(s, path);
+        s.memory.map(stack - 0x10000, 0x20000);
+        c.set(2, 0x108bba90);
+        saved = s.registers;
+        people = global(cell::people);
+        count = global(cell::people_count);
+        clubs = global(cell::clubs);
+        object = global(-0x79f0);
+        today = c.toc(cell::today);
+        require(count > 16 && club_count(c) > 5630, "Unexpected world fixture");
+        human = people + (count - 1) * person::size;
+        staff = c.u32(human + person::staff);
+        old = c.u32(human + person::job_club);
+        require(staff && old && c.u8(human + person::flag), "No active manager");
+    }
+
+    U global(int slot) const { return c.u32(c.toc(slot)); }
+    void prepare(U pc, std::initializer_list<U> args) {
+        s.registers = saved;
+        c.set(1, stack);
+        c.set_lr(return_sentinel);
+        s.pc = pc;
+        s.budget = s.executed + 3000000000ull;
+        unsigned reg = 3;
+        for (const auto arg : args) c.set(reg++, arg);
+    }
+    int invoke(U pc, std::initializer_list<U> args) {
+        prepare(pc, args);
+        run_until(s, return_sentinel);
+        require(c.sp() == stack && c.r(2) == 0x108bba90, "Guest ABI after job call");
+        return std::int32_t(c.r(3));
+    }
+    U appoint(U owner) {
+        const auto manager = c.u32(owner + club::manager);
+        require(manager && c.u32(manager + person::job_club) == owner, "Unexpected original manager");
+        c.put32(old + club::manager, manager);
+        c.put32(manager + person::job_club, old);
+        c.put32(human + person::job_club, owner);
+        c.put32(owner + club::manager, human);
+        c.put32(human + person::since_a, c.u32(today));
+        c.put32(human + person::since_b, c.u32(today + 4));
+        return manager;
+    }
+    void vacancy(bool corrected, int days, bool apply, bool compete);
+    bool dismissed(U team, U nationality, int current, int days = -1);
+};
+
+void JobWorld::vacancy(bool corrected, int days, bool apply, bool compete) {
     const auto owner = clubs + 4352 * club::size;
     const auto club = clubs + (compete ? 3550 : 5630) * club::size;
-    const auto manager = c.u32(owner + club::manager);
-    require(manager && c.u32(manager + person::job_club) == owner, "Unexpected original manager");
-    c.put32(old + club::manager, manager);
-    c.put32(manager + person::job_club, old);
-    c.put32(human + person::job_club, owner);
-    c.put32(owner + club::manager, human);
-    c.put32(club + club::manager, 0);
-    const auto today = c.toc(cell::today);
-    c.put32(human + person::since_a, c.u32(today));
-    c.put32(human + person::since_b, c.u32(today + 4));
+    const auto manager = appoint(owner);
+    const auto leaving = c.u32(club + club::manager);
     require(c.i16(today) >= days, "Date outside fixture year");
     c.put16(human + person::since_a, c.i16(today) - days);
     c.put16(staff + staff::a, 4000);
@@ -207,20 +241,6 @@ void vacancy(const char* path, bool corrected, int days, bool apply, bool compet
         const auto rows = global(cell::rows);
         for (U i = 0; i + 1 < count; ++i) c.put8(rows + i * 100 + 12, 4);
     }
-    const auto prepare = [&](U pc, std::initializer_list<U> args) {
-        s.registers = saved;
-        c.set(1, stack);
-        c.set_lr(return_sentinel);
-        s.pc = pc;
-        s.budget = s.executed + 3000000000ull;
-        unsigned reg = 3;
-        for (const auto arg : args) c.set(reg++, arg);
-    };
-    const auto invoke = [&](U pc, std::initializer_list<U> args) {
-        prepare(pc, args);
-        run_until(s, return_sentinel);
-        require(c.sp() == stack && c.r(2) == 0x108bba90, "Guest ABI after job call");
-    };
     const auto pending = [&]() -> U {
         const auto jobs = c.u32(object + 8);
         auto node = c.u32(jobs + list::head);
@@ -248,6 +268,14 @@ void vacancy(const char* path, bool corrected, int days, bool apply, bool compet
         ClubHiring hiring(c, club);
         return assess(c, candidate, club, 0, 5, corrected ? &hiring : nullptr);
     };
+    if (corrected && !compete && !apply) {
+        const auto rng = draw_table::cells(c);
+        const auto cursor = c.u32(rng.cursor_cell);
+        const auto rival = invoke(0x101abda0, {object, club, leaving});
+        require(c.u32(rng.cursor_cell) == cursor, "The board search consumed a draw");
+        require(rival == (days < 60 ? -10000 : int(rate(human))), "Board and vacancy invitation rules disagree");
+    }
+    c.put32(club + club::manager, 0);
     if (corrected && compete) {
         const auto human_score = rate(human);
         const auto nationality = c.u32(human + person::home);
@@ -314,6 +342,109 @@ void vacancy(const char* path, bool corrected, int days, bool apply, bool compet
     invoke(0x10196390, {object});
     require(offers() - before == int(corrected || days >= 90), "Actual news item at the offer deadline");
 }
+
+constexpr U birmingham = 981, plymouth = 4149, wigan = 5630, cruzeiro = 1615;
+
+// The AI manager starts a local job today. A new applicant in the same
+// position would still be subject to the full adjustment for experience.
+void ai_incumbent(const char* path) {
+    JobWorld world(path);
+    auto& c = world.c;
+    const auto club = world.clubs + plymouth * club::size;
+    const auto manager = c.u32(club + club::manager);
+    require(manager && c.u32(manager) < world.count - 16, "Missing AI manager");
+    const auto local = c.u32(club + club::region);
+    const auto foreign = c.u32(world.clubs + cruzeiro * club::size + club::region);
+    require(local && foreign && local != foreign, "Expected different countries");
+    c.put32(manager + person::since_a, c.u32(world.today));
+    c.put32(manager + person::since_b, c.u32(world.today + 4));
+    const auto score = [&](U home, U second, bool incumbent) {
+        c.put32(manager + person::home, home);
+        c.put32(manager + 0x10, second);
+        world.prepare(0x101ad080, {world.object, manager, club, 0, 5});
+        ClubHiring rules(c, club, incumbent ? manager : 0);
+        return std::int32_t(assess(c, manager, club, 0, 5, &rules));
+    };
+    const auto base = score(local, 0, true);
+    require(base > 0 && score(foreign, 0, true) == base && score(foreign, local, true) == base,
+            "The AI incumbent's nationality changed the board score");
+    require(score(foreign, 0, false) == cm::engine::management::LocalExperience{}.adjust(base),
+            "Exempting the incumbent changed the assessment for applicants");
+}
+
+// Each nationality comes from a club in the fixture. Use the whole market
+// and drive the actual review, stopping at the decision to queue a dismissal.
+bool JobWorld::dismissed(U team, U nationality, int current, int days) {
+    namespace rd = review_detail;
+    const auto club = clubs + team * club::size;
+    appoint(club);
+    c.put32(human + person::home, c.u32(clubs + nationality * club::size + club::region));
+    c.put32(human + 0x10, 0);
+    c.put16(staff + staff::a, 4884);
+    c.put16(staff + staff::b, current);
+    c.put16(staff + staff::c, 4591);
+    if (days < 0) c.put16(human + person::since_a + 2, c.u16(today + 2) - 3);
+    else c.put16(human + person::since_a, c.i16(today) - days);
+
+    const auto row = c.u32(object) + team * rd::row::size;
+    c.put16(row + rd::row::value, 2500);
+    c.put8(row + rd::row::flags, c.u8(row + rd::row::flags) & ~rd::row::posted);
+    for (const auto date : {row + rd::row::date_a, c.toc(cell::event_date)}) {
+        c.put32(date, c.u32(today));
+        c.put32(date + 4, c.u32(today + 4));
+    }
+    const auto rng = draw_table::cells(c);
+    c.put32(rng.base_cell, 0);
+    c.put32(rng.cursor_cell, rng.first);
+    for (U i = 1; i <= 16; ++i) c.put16(rng.first + 2 * i, 1);
+
+    const auto departures = c.u32(object + rd::object::departures);
+    const auto jobs = c.u32(object + 8);
+    const auto offers = c.i16(jobs + list::count);
+    require(c.i16(departures + list::count) == 0, "Unexpected pending dismissal");
+    invoke(0x101a8ad0, {object, club, 0});
+    require(c.i16(jobs + list::count) == offers && c.u32(club + club::manager) == human,
+            "The comparison filled a vacancy or removed the incumbent");
+    const bool posted = (c.u8(row + rd::row::flags) & rd::row::posted) != 0;
+    require(c.i16(departures + list::count) == int(posted), "Dismissal flag disagrees with queue");
+    if (posted) {
+        const auto event = c.u32(c.u32(departures + list::head) + list_node::data);
+        require(c.u8(event) == 1 && c.u32(event + 4) == team, "Wrong departure record");
+    }
+    return posted;
+}
+
+void no_replacement(const char* path) {
+    JobWorld world(path);
+    auto& c = world.c;
+    const auto rows = world.global(cell::rows);
+    for (U i = 0; i + 1 < world.count; ++i) c.put8(rows + i * 100 + 12, 4);
+    // The club's size rules out role 9. Both the rejected incumbent and
+    // an empty search score -10000. That is not a real offer to compare.
+    c.put8(world.human + person::status, 9);
+    require(!world.dismissed(birmingham, cruzeiro, 5767), "An empty shortlist displaced the incumbent");
+    const auto row = c.u32(world.object) + birmingham * review_detail::row::size;
+    require(c.i16(row + review_detail::row::value) == 2250, "Empty shortlist missed the comparison");
+}
+
+void board_checks(const char* path, bool corrected) {
+    require(!JobWorld(path).dismissed(plymouth, plymouth, 5767), "Local Plymouth manager dismissed");
+    require(JobWorld(path).dismissed(plymouth, cruzeiro, 5767) == !corrected,
+            "Plymouth must split by nationality only under the original rules");
+    if (!corrected) return;
+    ai_incumbent(path);
+    no_replacement(path);
+    // These Wigan reputations put the incumbent 449, 450 and 451 above the best alternative.
+    require(JobWorld(path).dismissed(wigan, cruzeiro, 5445), "Below the margin");
+    require(JobWorld(path).dismissed(wigan, cruzeiro, 5446), "Exactly on the margin");
+    require(!JobWorld(path).dismissed(wigan, cruzeiro, 5448), "Above the margin");
+    for (const auto home : {plymouth, cruzeiro}) {
+        require(JobWorld(path).dismissed(cruzeiro, home, 5767), "Brazilian club protected an underperforming manager");
+        require(!JobWorld(path).dismissed(plymouth, home, 2180, 149), "Review ran too early");
+        require(JobWorld(path).dismissed(plymouth, home, 2180, 150), "Review skipped day 150");
+        require(!JobWorld(path).dismissed(plymouth, home, 2214, 150), "Hiring penalty applied to the incumbent");
+    }
+}
 }  // namespace
 
 int main(int argc, char** argv) try {
@@ -324,12 +455,13 @@ int main(int argc, char** argv) try {
         require(argc == 3, "Expected a snapshot and mode");
         const bool corrected = std::string_view(argv[2]) == "corrected";
         require(rule_fixes_enabled() == corrected, "Unexpected rule mode");
-        vacancy(argv[1], corrected, 59, false, false);
-        vacancy(argv[1], corrected, 60, false, false);
-        vacancy(argv[1], corrected, 0, true, false);
-        vacancy(argv[1], corrected, 89, true, false);
-        vacancy(argv[1], corrected, 90, true, false);
-        vacancy(argv[1], corrected, 0, false, true);
+        JobWorld(argv[1]).vacancy(corrected, 59, false, false);
+        JobWorld(argv[1]).vacancy(corrected, 60, false, false);
+        JobWorld(argv[1]).vacancy(corrected, 0, true, false);
+        JobWorld(argv[1]).vacancy(corrected, 89, true, false);
+        JobWorld(argv[1]).vacancy(corrected, 90, true, false);
+        JobWorld(argv[1]).vacancy(corrected, 0, false, true);
+        board_checks(argv[1], corrected);
     }
     std::cout << "Club hiring checks passed\n";
 } catch (const std::exception& e) {

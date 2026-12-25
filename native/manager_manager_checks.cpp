@@ -95,8 +95,10 @@ void bounded_rewrite(State& s, std::uint32_t entry) {
     if (options.corrupt) {
         guest::Cpu c(s);
         c.set(3, c.r(3) ^ 1);
-        // A native-first routine without a result is not compared on r3: spoil a byte of memory.
-        if (manager_manager_native(entry)) s.memory.write<1>(scratch_base, std::uint8_t(s.memory.read<1>(scratch_base) ^ 1));
+        // A review has no r3 result even under the full register contract.
+        // Flip an observed byte for every routine that leaves r3 unspecified.
+        if (manager_manager_native(entry) || !(manager_manager_results(entry) & RoutineChecker::result_r3))
+            s.memory.write<1>(scratch_base, std::uint8_t(s.memory.read<1>(scratch_base) ^ 1));
     }
 }
 

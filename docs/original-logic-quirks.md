@@ -2,8 +2,8 @@
 
 The original rules remain the reference for comparisons. Victor approves each correction for normal play
 (`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
-B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20)
-and B16's club job offers (2026-12-21).
+B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20),
+B16's club job offers (2026-12-21) and B17's board reviews (2026-12-24).
 
 Two sources:
 
@@ -75,7 +75,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 14 | DATABASE 0x100d5de0, a player's scaled rating (daily long-service review, 0x1011c330 s5) | Its big path (club reputation times 500 above the rating) asks COMP_STATS 0x10459b50 for the statistics object (+8) of the club's competition without testing it. SI's 2002/03 data puts HK (Iceland, club 4731) in competition 87, "Reserve", which has no statistics object, so the original reads page zero (0x10459bb4: `lwz r3,0x5cc(r27)`) and the port faults (Victor's careers on that data, 2026-12-03/04). **Fixed in play** (2026-12-04): such a competition takes the plain path, the rating with the contract's +-500 and no table; the original's null-answer path (an assertion box and a rating of 0, so 50 morale lost) was not chosen. 0x10122b68 calls 0x10459b50 the same way and has had a guard since 2026-11-26. | A guard. | HK's players, about one review in fifty a day each. 0x10459b50 has 163 call sites; HK's competition screens may fault the same way. |
 | 15 | MANAGER_MANAGER 0x101aaa90, a club's next manager (the rematch block) | When the first walk of the people finds nobody and the club's first or second slot names the person, the offer is filed with its score word (sp+0x54) never written; 0x101ac280 then replaces the offer only for a candidate scoring above that leftover. **Fixed in play 2026-12-11** (score 0, Victor's choice; the backward walk, the other fallback, writes 100). No capture reaches 0x101aaa90, so the leftover's values are unknown. | A defined score. | Who replaces a vacancy's planned manager. |
 | 16 | MANAGER_MANAGER 0x101aaa90, 0x101ac280, 0x101ad080, 0x101b0f90 and 0x10196390 | The search saves the previous leader's score, filters by nationality and decides whether a human would move. The daily check vetoes even a successful application in the first 90 days. | [Club hiring rules for play](#b16-club-job-offers), approved 2026-12-21. | Invitations and applications for club jobs worldwide. |
-| 17 | MANAGER_MANAGER 0x101a8ad0, 0x101ad080 and 0x101abda0 | Changing only the incumbent's nationality can change a [board dismissal decision](#b17-board-reviews) after three years in the job. | Unknown. | Club boards still use the original assessment in play. |
+| 17 | MANAGER_MANAGER 0x101a8ad0, 0x101ad080 and 0x101abda0 | Changing only the incumbent's nationality can change a dismissal decision after three years in the job. | [Board reviews in play](#b17-board-reviews), approved 2026-12-24. | Club managers under review, both human and AI. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -114,25 +114,39 @@ for moves between countries. Unemployed managers are available immediately. You 
 apply from the first day, including to smaller clubs, with the usual risk to board trust.
 The wait is checked when the club searches, so a successful application can reach the
 inbox immediately when the decision falls due. AI managers retain their own willingness
-to move. National team jobs and the board's review of its incumbent keep their old rules.
+to move. National team jobs keep their original rules.
 
 ## B17 board reviews
 
 When a [board review](../native/manager_manager_review.cpp) reaches the replacement comparison,
 the incumbent must beat the [best alternative](../native/manager_manager_rematch.cpp) by more
-than 450 points to avoid dismissal. Both scores use the original assessment. The board also
-applies nationality filters that B16 removed from the search for an open club job.
+than 450 points to avoid dismissal. Earlier decisions about performance, board confidence
+and the timing of a review still apply. Other paths can dismiss a manager without this comparison.
+
+In play the board rates its current manager on the same scale as prospective replacements.
+It uses current reputation and skips the new hire's country adjustment from day one. It
+excludes the incumbent from the [ranked search](../native/manager_manager_rematch_search.cpp)
+and applies B16's invitation and contract checks to the alternatives. If none qualifies,
+this comparison keeps the incumbent. The search issues no offers and skips the fallback
+picks and random second choice used to fill an actual vacancy.
 
 In paired runs on fresh copies of the `multi-week` starting snapshot, only the human manager's
-nationality changed. Each pair used three years in the job, a board rating of 2,500, identical
-reputations and the same initial draws. Of 92 clubs in the English league system, 58 dismissed
-both managers, 24 kept both and 10 kept the English manager but dismissed the Brazilian.
-At Plymouth the best alternative scored 4,382. The English manager scored 5,867 and the
-Brazilian 3,638, on opposite sides of the 4,832 threshold.
+nationality changed. Each pair used three years in the job, a board rating of 2,500, current
+reputation of 5,767 and the same initial draws. The generated original reproduced all ten
+split decisions. At Plymouth the alternative scored 4,382. The incumbent scored 5,867
+as English and 3,638 as Brazilian under the original rules, and 9,342 in both cases in play.
 
-The generated original reproduced all ten split decisions. The test observed the dismissal
-queue before stubbing history file calls to check employment and the resulting vacancy.
-These controlled reviews do not estimate dismissal rates over a season.
+| Decision across 92 clubs in the English league system | Original | In play |
+| --- | ---: | ---: |
+| Dismissed both | 58 | 36 |
+| Kept both | 24 | 56 |
+| Kept only the English manager | 10 | 0 |
+| Kept only the Brazilian manager | 0 | 0 |
+
+The new scoring also kept the manager at 22 clubs that previously dismissed both.
+Using the old candidate pool with the new scores gave the same decisions in this sample.
+The test observed the dismissal queue before stubbing history file calls to check employment
+and the resulting vacancy. These controlled reviews do not estimate dismissal rates over a season.
 
 ## B3 captain selection
 

@@ -44,7 +44,10 @@ The initial 10% penalty for unfamiliarity falls to zero over three years
 of local management. Winning leagues and cups with clubs there speeds this
 up, including continental and world titles. Clubs can approach a human
 manager after 60 days in a new job. You can apply from day one.
-See [club job offers](docs/original-logic-quirks.md#b16-club-job-offers).
+When a board considers replacing its manager, it uses the same shortlist
+criteria as a new vacancy. The incumbent's nationality carries no penalty
+from the first day in charge. See [club job offers](docs/original-logic-quirks.md#b16-club-job-offers)
+and [board reviews](docs/original-logic-quirks.md#b17-board-reviews).
 
 The opening sequence skips the Feral publisher splash and its wait.
 
