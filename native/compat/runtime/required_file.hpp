@@ -6,7 +6,7 @@ namespace cm::aot::compat {
 // The native lookup consumes a length-prefixed name. Each attempt starts
 // with two fresh local copies and interleaves until the first strand ends.
 // In particular the terminator and the loop test are not length checks.
-template <unsigned Partner> bool required_file(NativeCall& call, std::uint32_t back) {
+template <unsigned Partner, unsigned Found = 28> bool required_file(NativeCall& call, std::uint32_t back) {
     using Word = std::uint32_t;
     auto& c = call.cpu;
     const auto local = c.sp(), name = local + 0xa4;
@@ -17,7 +17,7 @@ template <unsigned Partner> bool required_file(NativeCall& call, std::uint32_t b
     c.set(8, c.u32(c.r(31) + 8));
     c.set(Partner, local + 0x39);
     c.set(7, c.u32(c.r(31) + 12));
-    c.set(28, 0);
+    c.set(Found, 0);
     c.set(6, c.u8(c.r(31) + 16));
     constexpr unsigned second[]{5, 4, 3, 0};
     for (unsigned i = 0; i < 4; ++i) c.set(second[i], c.u32(c.r(30) + 4 * i));
@@ -53,9 +53,9 @@ template <unsigned Partner> bool required_file(NativeCall& call, std::uint32_t b
     call.record(c.r(0));
     // A failed lookup leaves the live flag alone. A returning
     // dialog handler can update it before the final retry test.
-    if (!c.r(0)) c.set(28, 1);
-    c.compare(0, std::int32_t(c.r(28)), 0);
-    if (!c.r(28)) {
+    if (!c.r(0)) c.set(Found, 1);
+    c.compare(0, std::int32_t(c.r(Found)), 0);
+    if (!c.r(Found)) {
         c.set({{4, c.r(29)}, {3, c.sp() + 0x26c}});
         call.owned<try_modern_localization_format>(0x10727890, back + 0x24);
         c.set({{3, c.sp() + 0x1a4}, {4, c.r(29) + 0xa}});
@@ -63,7 +63,7 @@ template <unsigned Partner> bool required_file(NativeCall& call, std::uint32_t b
         c.set({{3, c.sp() + 0x26c}, {4, c.sp() + 0x1a4}, {5, 1}});
         call.external(0x10769b60, back + 0x40);
     }
-    c.compare(0, std::int32_t(c.r(28)), 0);
-    return c.r(28) != 0;
+    c.compare(0, std::int32_t(c.r(Found)), 0);
+    return c.r(Found) != 0;
 }
 } // namespace cm::aot::compat

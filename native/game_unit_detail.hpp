@@ -2,6 +2,7 @@
 // GAME.CPP: the records, globals and shared pieces its routines read (game_unit.hpp has the routines). Field meanings come
 // from how this module and its callers use them; "(inferred)" marks a name no reader has confirmed. The person record is the
 // game database's (database_detail.hpp).
+#include "compat/officials_manager/access.hpp"
 #include "database_detail.hpp"
 #include "fix_man.hpp"
 #include "game_unit.hpp"
@@ -134,6 +135,13 @@ inline std::uint32_t invoke(Cpu& c, std::uint32_t target, std::uint32_t back, st
     c.call(target, back);
     c.set_lr(link);
     return c.r(3);
+}
+inline void clear_official_duties(Cpu& c, Kept& registers, std::uint32_t back) {
+    const auto manager = officials_manager::current(c);
+    registers.sync();
+    const auto link = c.lr();
+    officials_manager::begin_day(c, manager, back);
+    c.set_lr(link);
 }
 // The arguments of a `bl` to a routine rewritten in C++ that this one calls directly (typed): r3... set as the original
 // sets them, and the link register as the call leaves it.

@@ -1667,6 +1667,24 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         endif()
     endfunction()
 
+    set(CM_OFFICIALS_MANAGER_REFERENCE "${CMAKE_BINARY_DIR}/officials_manager_reference.cpp")
+    cm_adapter_reference(officials_manager "${CM_OFFICIALS_MANAGER_REFERENCE}")
+    add_executable(cm-officials-manager-checks ../Tests/officials_manager/component.cpp
+        ../Tests/officials_manager/duties.cpp ../Tests/officials_manager/grades.cpp ../Tests/officials_manager/sort.cpp
+        ../Tests/officials_manager/draw.cpp ../Tests/officials_manager/groups.cpp ../Tests/officials_manager/construct.cpp
+        ../Tests/officials_manager/archive.cpp ../Tests/officials_manager/expand.cpp ../Tests/officials_manager/profile.cpp
+        ../Tests/officials_manager/appointments.cpp ../Tests/officials_manager/season.cpp ../Tests/officials_manager/pools.cpp
+        "${CM_OFFICIALS_MANAGER_REFERENCE}")
+    cm_adapter_checker(cm-officials-manager-checks)
+    add_test(NAME officials_manager_equivalence COMMAND cm-officials-manager-checks)
+    add_executable(cm-officials-manager-route-checks ../Tests/officials_manager/routes.cpp
+        ../Tests/officials_manager/persistence.cpp)
+    cm_adapter_routes(officials_manager cm-officials-manager-route-checks)
+    add_executable(cm-officials-manager-world-checks ../Tests/officials_manager/world.cpp)
+    cm_adapter_world(officials_manager cm-officials-manager-world-checks)
+    add_custom_target(cm-officials-manager-verification DEPENDS cm-officials-manager-checks
+        cm-officials-manager-route-checks cm-officials-manager-rule-checks cm-officials-manager-world-checks)
+
     set(CM_LINKED_TEXT_REFERENCE "${CMAKE_BINARY_DIR}/linked_text_reference.cpp")
     cm_adapter_reference(linked_text "${CM_LINKED_TEXT_REFERENCE}")
     add_executable(cm-linked-text-checks ../Tests/linked_text/component.cpp
@@ -1944,6 +1962,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         "${CMAKE_BINARY_DIR}/match_event_coverage.txt")
     set_tests_properties(match_event_component_equivalence PROPERTIES TIMEOUT 180)
     add_test(NAME virtual_staff_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_virtual_staff_inventory.py")
+    add_test(NAME officials_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_officials_manager_inventory.py")
     add_test(NAME linked_text_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_linked_text_inventory.py")
     add_test(NAME record_utils_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_record_utils_inventory.py")
     add_test(NAME ruling_body_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_ruling_body_inventory.py")
@@ -1957,7 +1976,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(linked_text_inventory record_utils_inventory ruling_body_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(officials_manager_inventory linked_text_inventory record_utils_inventory ruling_body_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")
@@ -3916,6 +3935,8 @@ add_subdirectory(engine/records)
 target_link_libraries(cm_aot PRIVATE cm_record_list_rules cm_record_utils_rules)
 add_subdirectory(engine/linked_text)
 target_link_libraries(cm_aot PRIVATE cm_linked_text_rules)
+add_subdirectory(engine/officials_manager)
+target_link_libraries(cm_aot PRIVATE cm_officials_manager_rules)
 add_subdirectory(engine/archive)
 target_link_libraries(cm_aot PRIVATE cm_archive_rules)
 add_subdirectory(engine/training)

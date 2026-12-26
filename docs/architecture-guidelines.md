@@ -15,8 +15,9 @@ verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
 forward byte copy, 14 archive starts, seven record-list starts, 15
 virtual staff starts, 16 squad manager starts, 26 key nation starts,
-three fixture filters, 23 shared rulebook starts, 14 record utilities
-and eight linked text starts.
+three fixture filters, three attendance routines, 23 shared rulebook starts,
+14 record utilities, eight linked text starts and 22 match official
+manager starts.
 The 27th key nation entry retains its engine initialization owner.
 The other families still rely on registration as an estimate. Use
 `tools/dev.sh equivalence` to check test availability before selecting work.
@@ -25,24 +26,25 @@ The other families still rely on registration as an estimate. Use
 
 The 11 December 2026 review found that an entry can have a C++ implementation
 while production still executes generated instructions. The reverse also occurs.
-A fresh run of [game_inventory.py](../tools/game_inventory.py) on 17 December
+A fresh run of [game_inventory.py](../tools/game_inventory.py) on 26 December
 using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 4,042 / 7,742 (52.2%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,700 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,294 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 66 / 113 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 102 / 391 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 4,067 / 7,742 (52.5%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,675 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,277 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 61 / 114 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 103 / 391 | Delivery status under the workbook's own module definitions |
 
 The inventory treats the intervals of a named, audited unit as closed.
 A call to a shared helper beyond those intervals still counts as a
 dependency. It cannot add a routine to that unit. Run
 `game_inventory_controls` to check the bounds and source-name handling.
 
-The graph reports four generated routines below `MATCH_ENG`, none below `MATCH_PL`,
-23 below `MANAGER_MANAGER` and 47 below `DISCIPLINE`. These sets can overlap.
+The static graph shows no generated routines below `MATCH_ENG`, `MATCH_PL`
+or `OFFICIALS_MANAGER`. It shows 20 below `MANAGER_MANAGER` and 47 below
+`DISCIPLINE`. These sets can overlap.
 Typed calls can bypass old edges, and unresolved indirect calls can hide others.
 Do not sum the counts or infer the fraction of a match spent in generated code.
 Record the export, generation inputs and build used for each new measurement.
@@ -209,7 +211,7 @@ Keep it separate from time measured in the running application.
 
 ### Extend the production route registry
 
-The version 1 registry selects hooks and supplies the CMake sources for fifteen
+The version 1 registry selects hooks and supplies the CMake sources for seventeen
 families. Full generation writes the resolved entries and their reference,
 checker, fallback and caller metadata under `productionRoutes` in
 `compilation.json`. The legacy `semanticReplacements` list stays unchanged.
@@ -240,6 +242,8 @@ emitted guards with `generated_direct_owner_calls`.
 | `RULING_BODY.CPP` | 20 base methods and three shared virtual defaults, with 145 direct call sites. The [rules](../native/engine/ruling_body) cover cards, referrals, hearings and eligibility. | `ruling_body` owns all 23. Eight methods have only indirect callers. `CM_AOT_RULING_BODY_ORIGINAL=1` selects the originals without changing country rules. |
 | `RECORD_UTILS.CPP` | 14 entries and 260 direct call sites. The [record rules](../native/engine/records) cover scores, venues and durations. | `record_utils` owns all 14. Club and competition records share [summary and news calls](../native/compat/record_utils/query.hpp). `CM_AOT_RECORD_UTILS_ORIGINAL=1` selects the originals. |
 | `comp_text.CPP` | 8 entries and 2,879 direct calls. The [layout rules](../native/engine/linked_text) cover line breaks, centering and the scrollbar retry. | `linked_text` owns all eight. Club and squad notices use the same [writer](../native/compat/linked_text/writer.hpp). `CM_AOT_LINKED_TEXT_ORIGINAL=1` selects the originals. |
+| Match attendance | Three routines and eight direct calls. [Match rules](../native/engine/match/attendance.hpp) cover demand, travel and capacity. | `match_attendance` runs during setup. `CM_AOT_MATCH_ATTENDANCE_ORIGINAL=1` selects the originals in replay. The remaining stadium routines have a separate scope. |
+| `OFFICIALS_MANAGER.CPP` | 22 entries, 118 direct calls and three sort callbacks. Standalone [rules](../native/engine/officials_manager) cover ratings, appointment ranges and retirement. | `officials_manager` handles all 22, including the daily fixture and staff vacancy callers. `CM_AOT_OFFICIALS_MANAGER_ORIGINAL=1` selects the originals. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
 For [family dispatch](../native/compat/runtime/family_dispatch.hpp) the
@@ -277,12 +281,18 @@ Build `cm-linked-text-verification` and run `linked_text_.*`. The
 with the captured fonts. It checks the line and destination of each
 control before releasing the original and its independent copy.
 
+Build `cm-officials-manager-verification` and run `officials_manager_.*`.
+The [world check](../Tests/officials_manager/world.cpp) rebuilds the
+officials list and exercises the three sort callbacks. The [archive
+check](../Tests/officials_manager/persistence.cpp) writes and reads
+grade records and national groups through ZIPDIR.
+
 The graph reports eleven generated dependencies below `ZIPDIR`, one
 below `TRAINING_MANAGER`, three below `TRAINING_SCHEDULE` and none below
 `TRAINING_EDIT_SESSION`, `SQUAD_MANAGER`, `VIRTUAL_STAFF`, `KEY_NATION`,
-`RECORD_UTILS`, `comp_text`, `RULING_BODY` or `TACTICS`. Keep inferred
-module membership separate from audited totals. For families outside
-the registry `production` remains `unknown`.
+`RECORD_UTILS`, `comp_text`, `OFFICIALS_MANAGER`, `RULING_BODY` or
+`TACTICS`. Keep inferred module membership separate from audited totals.
+For families outside the registry, `production` remains `unknown`.
 
 Build `cm-training-manager-verification`, `cm-training-schedule-verification`
 and `cm-training-edit-session-verification`

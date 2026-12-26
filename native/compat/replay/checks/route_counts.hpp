@@ -12,6 +12,7 @@
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
 #include "linked_text_adapter.hpp"
+#include "officials_manager_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "engine_initialization_adapter.hpp"
 #include <ostream>
@@ -59,6 +60,7 @@ inline constexpr RouteCounts counters[] = {
     {"ruling_body", write_counts<ruling_body::entries, ruling_body_diagnostics>},
     {"record_utils", write_counts<record_utils::entries, record_utils_diagnostics>},
     {"linked_text", write_counts<linked_text::entries, linked_text_diagnostics>},
+    {"officials_manager", write_counts<officials_manager::entries, officials_manager_diagnostics>},
     {"key_nation", write_calendar_counts},
     {"training_manager", write_counts<training_manager::entries, training_manager_diagnostics>},
     {"training_schedule", write_counts<training_schedule::entries, training_schedule_diagnostics>},

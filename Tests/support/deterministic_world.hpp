@@ -4,10 +4,11 @@
 #include "rng_core_adapter.hpp"
 
 namespace cm::checks::isolated {
-// For families that never draw random numbers, exercise a sequence on
-// three independent copies of a captured world. Check the generated
-// route, the observed rewrite and the production path without probes.
-template <const auto& Entries, compat::FamilyDiagnostics<Entries.size()>& (*Diagnostics)(State&)>
+// Exercise the generated route, the observed rewrite and an unobserved
+// production path on three independent copies of a captured world.
+enum class RandomDraws { forbidden, compare };
+template <const auto& Entries, compat::FamilyDiagnostics<Entries.size()>& (*Diagnostics)(State&),
+          RandomDraws Draws = RandomDraws::forbidden>
 class DeterministicWorld {
     struct Run {
         std::unique_ptr<State> state;
@@ -54,9 +55,10 @@ class DeterministicWorld {
             }
             require(!other.state->rng_original_resume, label + " unexpected RNG resume");
             constexpr decltype(State::rng_calls) zero{};
-            require(state->rng_calls == zero && state->rng_original_calls == zero && other.state->rng_calls == zero &&
-                        other.state->rng_original_calls == zero,
-                    label + " unexpected RNG draw");
+            require(state->rng_calls == zero && other.state->rng_original_calls == zero &&
+                        state->rng_original_calls == other.state->rng_calls, label + " RNG routes");
+            if constexpr (Draws == RandomDraws::forbidden)
+                require(state->rng_original_calls == zero, label + " unexpected RNG draw");
         }
     };
 

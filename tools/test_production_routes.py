@@ -28,7 +28,7 @@ class RegistryTests(unittest.TestCase):
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
             "virtual_staff": 15, "squad_manager": 16, "key_nation": 26, "fixture_filter": 3, "match_attendance": 3, "ruling_body": 23,
-            "record_utils": 14, "linked_text": 8,
+            "record_utils": 14, "linked_text": 8, "officials_manager": 22,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])

@@ -151,7 +151,7 @@ void run_game_loop(Cpu& c) {
                 direct(0x1011990c, {std::uint32_t(sext16(c.u16(date + date_layout::day)))});
                 if (is_marker_value(c, std::int16_t(c.u16(date + date_layout::day)))) call(0x102d86c0, 0x10119920, {cell(c, -0x7b28)});
                 call(0x100cae30, 0x10119928, {0});
-                call(0x102d15d0, 0x10119934, {cell(c, -0x7428)});
+                clear_official_duties(c, k, 0x10119934);
                 call(0x10370e10, 0x10119940, {cell(c, -0x7444)});
                 call(0x10196390, 0x1011994c, {cell(c, -0x79f0)});
                 call(0x104af1d0, 0x1011995c, {cell(c, -0x742c), date});

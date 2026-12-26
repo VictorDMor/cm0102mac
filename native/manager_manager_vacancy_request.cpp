@@ -5,6 +5,7 @@
 #include "manager_manager_review.hpp"
 #include "manager_manager_vacancy.hpp"
 #include "manager_manager_vacancy_detail.hpp"
+#include "compat/officials_manager/access.hpp"
 #include "fix_man.hpp"
 
 namespace cm::aot::manager_manager {
@@ -13,15 +14,15 @@ using namespace vacancy;
 namespace {
 namespace cell {
 constexpr std::int32_t clubs_rows = -0x7ab4, searcher = -0x7a64, quarter = -0x7ba0, people_index = -0x7b7c, search = -0x7a60,
-                       interest = -0x7428, events = -0x7b94, scout = -0x7ab8, board = -0x7984, standing = -0x79f0,
+                       events = -0x7b94, scout = -0x7ab8, board = -0x7984, standing = -0x79f0,
                        limits = -0x7b44, constants = -0x536c, array_ctor = -0x7acc;
 }
 namespace call {
 constexpr std::uint32_t array_new = 0x10773320, list_init = 0x10738c00, date_init = 0x10715880, list_free = 0x10738c20,
                         injured = 0x100c7d00, event = 0x106a15f0, club_state = 0x1014c2e0, scout_note = 0x10103510,
                         scout_flag = 0x100f70a0, copy_a = 0x10717cb0, copy_b = 0x10717a10,
-                        next_a = 0x10738e30, next_b = 0x10738e00, interest = 0x102d58c0, interest_byte = 0x102d5880,
-                        club_field_a = 0x100c4400, club_field_b = 0x100c4cf0, interest_update = 0x102d51a0,
+                        next_a = 0x10738e30, next_b = 0x10738e00,
+                        club_field_a = 0x100c4400, club_field_b = 0x100c4cf0,
                         move_slot = 0x10191fd0, date_make = 0x107156b0, job_check = 0x102b7c70, person_find = 0x10082f20,
                         role_check = 0x10187680, copy_move = 0x10739ef0, move_remove = 0x1048a140, move_add = 0x10489900,
                         move_apply = 0x104888f0;
@@ -180,25 +181,19 @@ private:
         if (!found) return release(0x101bec60);
         // The original reads the table's base (cell::clubs_rows) again after every call: the record's address too.
         const auto rec = [&] { return interest_record(slot); };
-        c.set({{3, c.u32(c.toc(cell::interest))}, {4, rec()}});
-        c.call(call::interest, 0x101be4b4);
-        fpu.fcmp(0, c.f(1), c.f64(c.toc(cell::constants) + 0x2d0));
+        const auto grades = [&] {
+            return officials_manager::Grades{c, officials_manager::current(c), {rec()}};
+        };
+        const double average = grades().average(0x101be4b4);
+        fpu.fcmp(0, average, c.f64(c.toc(cell::constants) + 0x2d0));
         bool refuse = (c.cr(0) & 8) == 0;  // bge: taken unless less than (an unordered compare takes it)
-        if (!refuse) {
-            c.set({{3, c.u32(c.toc(cell::interest))}, {4, rec()}});
-            c.call(call::interest_byte, 0x101be4d8);
-            refuse = std::int8_t(c.r(3)) >= 7;
-        }
+        if (!refuse) refuse = grades().last(0x101be4d8) >= 7;
         if (refuse) {
-            c.set({{3, c.u32(c.toc(cell::interest))}, {4, rec()}});
-            c.call(call::interest_byte, 0x101be844);
-            answer(1, std::int8_t(c.r(3)));
+            answer(1, grades().last(0x101be844));
             return release(0x101bec60);
         }
         if (remainder(draws.draw(0x101be504), 200) != 0) {
-            c.set({{3, c.u32(c.toc(cell::interest))}, {4, rec()}});
-            c.call(call::interest_byte, 0x101be554);
-            answer(1, std::int8_t(c.r(3)));
+            answer(1, grades().last(0x101be554));
             return release(0x101bec60);
         }
         const auto before = c.u32(c.u32(rec() + 8) + 0x20);
@@ -222,8 +217,7 @@ private:
         c.put16(rec() + 0x1e, std::uint16_t(c.u16(date + 2) + year_offset - 0x1b));
         const auto stamp = std::uint16_t(remainder(draws.draw(0x101be7ac), 0x154));
         c.put16(rec() + 0x1c, stamp);
-        c.set({{3, c.u32(c.toc(cell::interest))}, {4, rec()}});
-        c.call(call::interest_update, 0x101be808);
+        grades().reset(0x101be808);
         file_offer_news(c, c.u32(person + 0x90), c.u32(person + 0x2c), before, c.u32(c.u32(rec() + 8) + 0x20));
         release(0x101bec60);
     }

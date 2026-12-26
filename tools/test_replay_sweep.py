@@ -263,6 +263,9 @@ class CountedRouteTests(unittest.TestCase):
         import linked_text_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_LINKED_TEXT_ORIGINAL"),
                          ("linked_text", set(linked_text_audit.ENTRIES)))
+        import officials_manager_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_OFFICIALS_MANAGER_ORIGINAL"),
+                         ("officials_manager", set(officials_manager_audit.ENTRIES)))
         import key_nation_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_KEY_NATION_ORIGINAL"),
                          ("key_nation", set(key_nation_audit.ENTRIES)))

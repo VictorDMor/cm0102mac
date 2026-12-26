@@ -19,6 +19,7 @@
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
 #include "linked_text_adapter.hpp"
+#include "officials_manager_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "record_group_adapter.hpp"
 #include "record_history_adapter.hpp"
@@ -79,6 +80,7 @@ constexpr Route routes[] = {
     {"CM_AOT_RULING_BODY_ORIGINAL", [](const State& s) { return ruling_body_diagnostics(s).original; }},
     {"CM_AOT_RECORD_UTILS_ORIGINAL", [](const State& s) { return record_utils_diagnostics(s).original; }},
     {"CM_AOT_LINKED_TEXT_ORIGINAL", [](const State& s) { return linked_text_diagnostics(s).original; }},
+    {"CM_AOT_OFFICIALS_MANAGER_ORIGINAL", [](const State& s) { return officials_manager_diagnostics(s).original; }},
     {"CM_AOT_KEY_NATION_ORIGINAL", [](const State& s) { return key_nation_diagnostics(s).original; }},
     {"CM_AOT_TREE_MUTATION_ORIGINAL", [](const State& s) { return tree_mutation_diagnostics(s).original; }},
     {"CM_AOT_UTILITY_OBJECT_ORIGINAL", [](const State& s) { return utility_object_diagnostics(s).original; }},

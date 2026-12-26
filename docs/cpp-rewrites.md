@@ -648,6 +648,25 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## OFFICIALS_MANAGER.CPP
+
+A competition may appear more than once in the same national group.
+[Appointments](../native/compat/officials_manager/appointments.hpp) keep
+the last matching row. Grade queries keep the first and continue to
+check the group length. A range of one skips the final draw. An empty
+range still consumes a draw and checks the duty at its start.
+
+The initial draw uses the group size minus one as its exclusive bound.
+With two officials, the first always gets the first availability check.
+The second gets the fixture only if the first is busy and the second is
+free. When the walk exhausts the group it keeps the original pick.
+
+The [reader](../native/compat/officials_manager/reader.hpp) compares the
+archive version as a signed integer. Below 254019, expand each 16-byte
+grade record to 20 bytes and set the last grade to 0xff. A short legacy
+read or a failed second allocation leaves the temporary block live.
+ZIPDIR returns an element count. Reload the expected count after the call.
+
 ## comp_text.CPP
 
 The source pool spells the name with a lowercase stem and uppercase

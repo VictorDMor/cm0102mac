@@ -22,6 +22,7 @@ import fixture_filter_audit
 import ruling_body_audit
 import record_utils_audit
 import linked_text_audit
+import officials_manager_audit
 from adapter_contract import ranges
 from tactics_audit import digest
 from match_eng_audit import MATCH_ENG_ENTRIES
@@ -56,6 +57,7 @@ _ADAPTERS = {
     "ruling_body": _Adapter(ruling_body_audit, probes=True),
     "record_utils": _Adapter(record_utils_audit, probes=True),
     "linked_text": _Adapter(linked_text_audit, probes=True),
+    "officials_manager": _Adapter(officials_manager_audit, probes=True),
 }
 ADAPTERS = {name: spec.production or spec.audit for name, spec in _ADAPTERS.items()}
 ADAPTER_INDEX_AUDITS = tuple(getattr(spec.audit, f"require_{name}_index")

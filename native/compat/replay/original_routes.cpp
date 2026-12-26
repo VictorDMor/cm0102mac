@@ -22,6 +22,7 @@
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
 #include "linked_text_adapter.hpp"
+#include "officials_manager_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include <cstdlib>
 #include <ostream>
@@ -62,6 +63,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     ruling_body_diagnostics(state).original = original_requested("CM_AOT_RULING_BODY_ORIGINAL");
     record_utils_diagnostics(state).original = original_requested("CM_AOT_RECORD_UTILS_ORIGINAL");
     linked_text_diagnostics(state).original = original_requested("CM_AOT_LINKED_TEXT_ORIGINAL");
+    officials_manager_diagnostics(state).original = original_requested("CM_AOT_OFFICIALS_MANAGER_ORIGINAL");
     key_nation_diagnostics(state).original = original_requested("CM_AOT_KEY_NATION_ORIGINAL");
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");

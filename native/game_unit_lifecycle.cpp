@@ -165,7 +165,7 @@ void play_days(Cpu& c) {
             update_ranking_history(c);
             call(0x102abbc0, 0x101192a4, {cell(c, -0x7a64), date});
             call(0x100fa6e0, 0x101192b4, {cell(c, -0x7ab8), date});
-            call(0x102d15d0, 0x101192c0, {cell(c, -0x7428)});
+            clear_official_duties(c, k, 0x101192c0);
             call(0x10196390, 0x101192cc, {cell(c, -0x79f0)});
             call(0x104af1d0, 0x101192d8, {c.u32(k[13]), date});
         }

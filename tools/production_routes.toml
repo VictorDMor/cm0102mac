@@ -182,3 +182,14 @@ fallback = "none"
 reference = "make_linked_text_reference.py"
 checker = "cm-linked-text-checks"
 sources = ["linked_text_adapter.cpp"]
+
+[family.officials_manager]
+audit = "officials_manager_audit.ENTRIES"
+bindings = "compat/officials_manager/entries.inc"
+production = "cpp"
+implementation = "officials_manager"
+symbol = "try_modern_officials_manager"
+fallback = "none"
+reference = "make_officials_manager_reference.py"
+checker = "cm-officials-manager-checks"
+sources = ["officials_manager_adapter.cpp"]

@@ -2,6 +2,7 @@
 // application. Values live in native locals; the decision record (0x20 bytes, copied into list[5] at the end) lives in
 // the frame at the original's offsets, because the copy takes its padding bytes from the stack too.
 #include "manager_manager_tail.hpp"
+#include "compat/officials_manager/access.hpp"
 #include "guest_fpu.hpp"
 #include "manager_manager_assess_detail.hpp"
 #include "manager_manager_detail.hpp"
@@ -11,11 +12,11 @@ namespace cm::aot::manager_manager {
 using guest::Cpu;
 namespace {
 namespace toc_cell {
-constexpr std::int32_t date = -0x7b80, slots = -0x7ab4, gate = -0x7428, tiers = -0x7984, reaction = -0x7b94,
+constexpr std::int32_t date = -0x7b80, slots = -0x7ab4, tiers = -0x7984, reaction = -0x7b94,
                        constants = -0x536c, league_a = -0x7598, league_b = -0x7650, league_c = -0x7a00;
 }
 namespace callee {
-constexpr std::uint32_t init_date = 0x10715880, date_of = 0x10717890, append_record = 0x10738d10, gate_level = 0x102d5880,
+constexpr std::uint32_t init_date = 0x10715880, date_of = 0x10717890, append_record = 0x10738d10,
                         is_young = 0x100dbb60, is_veteran = 0x100dbb20, react = 0x106a15f0;
 }
 constexpr std::uint32_t frame_size = 0xf0;
@@ -51,10 +52,9 @@ public:
         if (!person || !c.u32(person + person_at::profile)) return 0;
         std::uint32_t slot_record = 0;
         if (a.slot > -1) slot_record = c.u32(c.toc(toc_cell::slots)) + std::uint32_t(a.slot) * 0x2c;
-        if (const auto gate = c.u32(c.toc(toc_cell::gate)); gate) {
-            c.set({{3, gate}, {4, slot_record}});
-            c.call(callee::gate_level, 0x101c02e8);
-            if (std::int8_t(c.r(3)) > 6 && flag != 0) return refuse(0x58, 0x101c0320, 0x101c0370);
+        if (const auto manager = officials_manager::current(c); manager.at) {
+            const officials_manager::Grades grades{c, manager, {slot_record}};
+            if (grades.last(0x101c02e8) > 6 && flag != 0) return refuse(0x58, 0x101c0320, 0x101c0370);
         }
         if (flag != 0) put8(record::outcome, 0);
         club = c.u32(person + person_at::club);

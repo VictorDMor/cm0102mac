@@ -962,6 +962,7 @@ def owner_entries_in_place(watched=frozenset()):
 # dispatcher for them. Host code must not watch them (generation fails).
 CPP_IN_PLACE_WATCHED = frozenset({
     0x10191cd0,  # database season and Inter-American Cup checks stop before the competition constructors
+    0x102d46c0,  # database season checks intercept the Croatian officials rollover
     0x10738d10,  # DISPUTE checks the boundary before a null-list append
     0x10082f20, 0x10082f90,  # CONTRACT_MANAGER's primary and club contract queries
     0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0,  # ZIPDIR file checks
@@ -1591,7 +1592,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
                   squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, ruling_body_hooks=True,
-                  record_utils_hooks=True, linked_text_hooks=True):
+                  record_utils_hooks=True, linked_text_hooks=True, officials_manager_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can

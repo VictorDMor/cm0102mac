@@ -3,12 +3,13 @@
 #include "guest_abi.hpp"
 
 namespace cm::checks::isolated {
-// A handler can cancel a retry on either return. Exercise both callers
+// A handler can cancel a retry on either return. Exercise the flag
 // with the sign bit alone, so narrowing the success flag loses the change.
+template <unsigned Found = 28>
 inline void check_handled_lookup(Word lookup, Word dialog, auto reply, auto compare) {
     for (Word interrupt : {lookup, dialog}) {
         compare([&](State& state, Word service, unsigned n) {
-            if (service == interrupt) guest::Cpu(state).set(28, 0x80000000);
+            if (service == interrupt) guest::Cpu(state).set(Found, 0x80000000);
             return reply(state, service, n);
         });
     }
@@ -24,18 +25,18 @@ inline void redirect_manager(State& state, Word address) {
     c.put32(other + 0x368, address);
 }
 
-// Both destructors test equality after writing the new back chain.
+// The destructors test equality after writing the new back chain.
 inline void mark_empty(State& state, Effects& effects, Word at, unsigned) {
     if (effects.mutated || at != stack - 0x40) return;
     effects.mutated = true;
     guest::Cpu(state).set_cr(0, 2);
 }
 
-// Both constructors interleave two 16-byte strands in a 0x350-byte
-// frame. Without a terminator the destination feeds both cursors.
+// Without a terminator the interleaved name feeds both cursors.
 // Cross the budget checkpoint and compare the first unmapped write.
+template <Word Frame = 0x350>
 inline void check_unterminated_lookup(State& input, auto compare) {
-    constexpr Word start = stack - 0x350 + 0x59, end = stack + 0x22000;
+    constexpr Word start = stack - Frame + 0x59, end = stack + 0x22000;
     input.budget = 2'000'000;
     input.memory.map(stack + 0x1000, end - (stack + 0x1000));
     input.memory.copy_in(start, std::vector<std::uint8_t>(end - start, 0x55));
