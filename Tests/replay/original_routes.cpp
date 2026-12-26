@@ -14,6 +14,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "match_attendance_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
@@ -73,6 +74,7 @@ constexpr Route routes[] = {
     {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
     {"CM_AOT_VIRTUAL_STAFF_ORIGINAL", [](const State& s) { return virtual_staff_diagnostics(s).original; }},
     {"CM_AOT_SQUAD_MANAGER_ORIGINAL", [](const State& s) { return squad_manager_diagnostics(s).original; }},
+    {"CM_AOT_MATCH_ATTENDANCE_ORIGINAL", [](const State& s) { return match_attendance_diagnostics(s).original; }},
     {"CM_AOT_FIXTURE_FILTER_ORIGINAL", [](const State& s) { return fixture_filter_diagnostics(s).original; }},
     {"CM_AOT_RULING_BODY_ORIGINAL", [](const State& s) { return ruling_body_diagnostics(s).original; }},
     {"CM_AOT_RECORD_UTILS_ORIGINAL", [](const State& s) { return record_utils_diagnostics(s).original; }},

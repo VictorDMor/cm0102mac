@@ -17,6 +17,7 @@ import record_list_audit
 import virtual_staff_audit
 import squad_manager_audit
 import key_nation_audit
+import match_attendance_audit
 import fixture_filter_audit
 import ruling_body_audit
 import record_utils_audit
@@ -50,6 +51,7 @@ _ADAPTERS = {
     "virtual_staff": _Adapter(virtual_staff_audit, probes=True),
     "squad_manager": _Adapter(squad_manager_audit, probes=True),
     "key_nation": _Adapter(key_nation_audit, probes=True, production=key_nation_audit.Production),
+    "match_attendance": _Adapter(match_attendance_audit, probes=True),
     "fixture_filter": _Adapter(fixture_filter_audit, probes=True),
     "ruling_body": _Adapter(ruling_body_audit, probes=True),
     "record_utils": _Adapter(record_utils_audit, probes=True),

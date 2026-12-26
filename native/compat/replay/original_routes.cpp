@@ -17,6 +17,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "match_attendance_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
@@ -56,6 +57,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     record_list_diagnostics(state).original = original_requested("CM_AOT_RECORD_LIST_ORIGINAL");
     virtual_staff_diagnostics(state).original = original_requested("CM_AOT_VIRTUAL_STAFF_ORIGINAL");
     squad_manager_diagnostics(state).original = original_requested("CM_AOT_SQUAD_MANAGER_ORIGINAL");
+    match_attendance_diagnostics(state).original = original_requested("CM_AOT_MATCH_ATTENDANCE_ORIGINAL");
     fixture_filter_diagnostics(state).original = original_requested("CM_AOT_FIXTURE_FILTER_ORIGINAL");
     ruling_body_diagnostics(state).original = original_requested("CM_AOT_RULING_BODY_ORIGINAL");
     record_utils_diagnostics(state).original = original_requested("CM_AOT_RECORD_UTILS_ORIGINAL");

@@ -21,7 +21,7 @@ template <std::size_t N> void original_family_body(State& s, std::uint32_t entry
 // The live path uses the index it already resolved. The checker runs
 // each side on its own copy, with that state's diagnostics and entry.
 template <const auto& Entries, const auto& Owners, FamilyDiagnostics<Entries.size()>& (*Diagnostics)(State&)>
-bool dispatch_family(State& s, std::uint32_t entry) {
+bool dispatch_family(State& s, std::uint32_t entry, unsigned results = RoutineChecker::result_r3) {
     static_assert(Owners.size() == Entries.size());
     using Index = EntryIndex<Entries>;
     const auto index = Index::find(entry);
@@ -57,7 +57,7 @@ bool dispatch_family(State& s, std::uint32_t entry) {
                 constexpr auto rewrite = [](State& state, std::uint32_t pc) {
                     Owners.at(Index::find(pc))(state, nullptr);
                 };
-                routine_checker->check(s, entry, reference, rewrite, RoutineChecker::result_r3);
+                routine_checker->check(s, entry, reference, rewrite, results);
             }
             Owners[index](s, nullptr);
         }

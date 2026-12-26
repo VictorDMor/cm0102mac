@@ -1590,7 +1590,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, ruling_body_hooks=True,
+                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, ruling_body_hooks=True,
                   record_utils_hooks=True, linked_text_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are

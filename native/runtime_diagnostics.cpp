@@ -76,6 +76,7 @@
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
 #include "linked_text_adapter.hpp"
+#include "match_attendance_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "actor_flags_adapter.hpp"

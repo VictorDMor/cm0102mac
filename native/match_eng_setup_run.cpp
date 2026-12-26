@@ -1,5 +1,6 @@
 // MATCH_ENG.CPP, match setup: preparing a fixture's match object (0x101d1760).
 #include "match_eng_setup.hpp"
+#include "compat/match_attendance/query.hpp"
 #include "match_man_rating_c_cache.hpp"
 #include "match_phase_timing.hpp"
 #include "debug_underdogs.hpp"
@@ -431,8 +432,7 @@ void SetUp::attach_world() {
         attach(0, 0x101d25d8);
     }
     if (cmp(s32(c.u32(fixture())), -2) != 0 && cmp(s32(c.u32(c.u32(fixture() + 0x14))), s32(c.u32(c.toc(-0x7aa8)))) != 0) {
-        c.set({{3, c.u32(c.toc(-0x742c))}, {4, fixture()}, {5, match + 0x7c5c}});
-        c.call(0x104b0b90, 0x101d2618);
+        match_attendance::Request{fixture(), match + 0x7c5c}.run(c, 0x101d2618);
         c.put32(hi - 0x1f4c, c.r(3));
     } else {
         c.put32(hi - 0x1f4c, 0);

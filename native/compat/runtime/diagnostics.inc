@@ -78,6 +78,7 @@ CM_DIAGNOSTICS(SquadManagerDiagnostics, squad_manager, squad_manager_diagnostics
 CM_DIAGNOSTICS(RulingBodyDiagnostics, ruling_body, ruling_body_diagnostics)
 CM_DIAGNOSTICS(RecordUtilsDiagnostics, record_utils, record_utils_diagnostics)
 CM_DIAGNOSTICS(LinkedTextDiagnostics, linked_text, linked_text_diagnostics)
+CM_DIAGNOSTICS(MatchAttendanceDiagnostics, match_attendance, match_attendance_diagnostics)
 CM_DIAGNOSTICS(FixtureFilterDiagnostics, fixture_filter, fixture_filter_diagnostics)
 CM_DIAGNOSTICS(KeyNationDiagnostics, key_nation, key_nation_diagnostics)
 CM_DIAGNOSTICS(ActorFlagsDiagnostics, actor_flags, actor_flags_diagnostics)

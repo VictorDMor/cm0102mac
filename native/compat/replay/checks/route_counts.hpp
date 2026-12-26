@@ -7,6 +7,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "match_attendance_adapter.hpp"
 #include "fixture_filter_adapter.hpp"
 #include "ruling_body_adapter.hpp"
 #include "record_utils_adapter.hpp"
@@ -53,6 +54,7 @@ inline void write_calendar_counts(const State& s, std::string_view family, std::
 }
 
 inline constexpr RouteCounts counters[] = {
+    {"match_attendance", write_counts<match_attendance::entries, match_attendance_diagnostics>},
     {"fixture_filter", write_counts<fixture_filter::entries, fixture_filter_diagnostics>},
     {"ruling_body", write_counts<ruling_body::entries, ruling_body_diagnostics>},
     {"record_utils", write_counts<record_utils::entries, record_utils_diagnostics>},

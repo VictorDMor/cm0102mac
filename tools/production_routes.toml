@@ -139,6 +139,17 @@ reference = "make_fixture_filter_reference.py"
 checker = "cm-fixture-filter-checks"
 sources = ["fixture_filter_adapter.cpp"]
 
+[family.match_attendance]
+audit = "match_attendance_audit.ENTRIES"
+bindings = "compat/match_attendance/entries.inc"
+production = "cpp"
+implementation = "match_attendance"
+symbol = "try_modern_match_attendance"
+fallback = "none"
+reference = "make_match_attendance_reference.py"
+checker = "cm-match-attendance-checks"
+sources = ["match_attendance_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"
