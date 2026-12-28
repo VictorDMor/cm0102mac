@@ -56,7 +56,41 @@ bool services(State& s) {
 
 using City = cm::engine::match::CityCoordinates;
 constexpr City belo_horizonte{-19.917, -43.938}, rio{-22.848, -43.29}, manaus{-3.102, -60.022};
-enum class Scenario { normal, neutral, rivalry, missing_city };
+enum class Scenario { normal, neutral, rivalry, missing_city, cali, maringa, matosinhos };
+
+constexpr Word nations = fixture + 0x10000;
+void identify(guest::Cpu& c, Word city, Word country, std::string_view name, Word england = 60) {
+    c.put32(toc - 0x7b98, cells + 24);
+    c.put32(toc - 0x7b04, cells + 28);
+    c.put32(toc - 0x7a10, cells + 32);
+    c.put32(cells + 24, nations);
+    c.put32(cells + 28, 213);
+    c.put32(cells + 32, england);
+    c.put32(city + 24, nations + country * 0x128);
+    for (Word i = 0; i < 26; ++i) c.put8(city + 28 + i, i < name.size() ? name[i] : 0);
+}
+
+void location_identity(bool corrected) {
+    auto state = input(calculate_entry);
+    guest::Cpu c(*state);
+    populate(c);
+    const owner::Fixture match{c, game};
+    // A blank venue, with a displaced host. Changing editions shifts Colombia.
+    c.put32(home_ground + 0x10, locations + 56);
+    for (Word england : {60, 61}) {
+        identify(c, locations, england - 17, "CALI", england);
+        require(match.travel_km(true).has_value() == corrected, "Venue and host use the same geography");
+        identify(c, locations, england - 18, "Cali", england);
+        require(!match.travel_km(true), "A different country cannot supply Cali");
+    }
+    identify(c, locations, 43, "Cali", 59);
+    require(!match.travel_km(true), "Unknown nation layout");
+    identify(c, locations, 43, "Cali");
+    c.put32(locations + 24, nations + 1);
+    require(!match.travel_km(true), "Misaligned nation pointer");
+    c.put32(home_ground + 0x10, locations);
+    require(match.travel_km(true) == 0., "Same city remains local");
+}
 
 void check(City ground, City visitors, int adjustment, Word expected, bool reference, Scenario scenario) {
     auto state = input(calculate_entry);
@@ -75,6 +109,9 @@ void check(City ground, City visitors, int adjustment, Word expected, bool refer
     c.put_f64(locations + 8, ground.longitude);
     c.put_f64(locations + 56, visitors.latitude);
     c.put_f64(locations + 64, visitors.longitude);
+    if (scenario == Scenario::cali) identify(c, locations + 56, 43, "Cali");
+    if (scenario == Scenario::maringa) identify(c, locations + 56, 27, "Maring\xe1 (PR)");
+    if (scenario == Scenario::matosinhos) identify(c, locations + 56, 149, "Matosinhos");
     Word hosts = 12000, draws = 1;
     if (scenario == Scenario::neutral) {
         c.put32(home_ground + 0x10, locations + 112);
@@ -95,6 +132,7 @@ void check(City ground, City visitors, int adjustment, Word expected, bool refer
     c.put32(salt, 0);
     c.put16(samples + 2 * draws, 27);
 
+    const auto records = state->memory.copy_out(locations, 3 * 56);
     auto& routes = match_attendance_diagnostics(*state);
     routes.original = reference;
     run_until(*state, return_sentinel);
@@ -105,6 +143,7 @@ void check(City ground, City visitors, int adjustment, Word expected, bool refer
     require(c.u32(result + 4) == hosts && c.r(3) == hosts + expected - 27 && c.u32(result) == c.r(3),
             "Home allocation or total changed");
     require(c.u32(cursor) == samples + 2 * draws && c.u32(salt) == 0, "Unexpected attendance draws");
+    require(state->memory.copy_out(locations, 3 * 56) == records, "Attendance changed serialized city fields");
 }
 } // namespace cm::checks::attendance
 
@@ -115,6 +154,7 @@ int main(int argc, char** argv) try {
     require(corrected || std::string_view(argv[1]) == "original", "Unknown rule mode");
     require(rule_fixes_enabled() == corrected, "Unexpected rule mode");
     fixture_distances();
+    location_identity(corrected);
     dispatch_probe = services;
     const auto trip = [corrected](City ground, City visitors, int adjustment, Word original, Word fixed,
                                   Scenario scenario = Scenario::normal) {
@@ -139,6 +179,9 @@ int main(int argc, char** argv) try {
     trip(belo_horizonte, manaus, 2, 2455, 205, Scenario::neutral);
     trip(belo_horizonte, rio, 2, 1012, 3420, Scenario::rivalry);
     trip(belo_horizonte, manaus, 2, 2455, 750, Scenario::missing_city);
+    trip({-25.713, -49.482}, {}, 2, 6000, 80, Scenario::cali);
+    trip({-23.305, -51.173}, {-25.422, -51.937}, 2, 750, 4251, Scenario::maringa);
+    trip({41.154, -8.621}, {41.184, 8.701}, 2, 952, 4935, Scenario::matosinhos);
     dispatch_probe = nullptr;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

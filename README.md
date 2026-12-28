@@ -51,7 +51,9 @@ and [board reviews](docs/original-logic-quirks.md#b17-board-reviews).
 
 In every country, [attendance](docs/original-logic-quirks.md#b19-trips-in-kilometres)
 now depends on how far each club's supporters travel to the venue. Known
-trips use kilometres. Unknown trips keep the previous distance rule.
+trips use kilometres. A [local place list](docs/original-logic-quirks.md#b20-reviewed-city-positions)
+fills verified gaps and corrects misplaced cities for attendance only.
+Unknown trips keep the previous distance rule.
 Rivalries, important matches and ticket allocations still affect turnout.
 
 The opening sequence skips the Feral publisher splash and its wait.

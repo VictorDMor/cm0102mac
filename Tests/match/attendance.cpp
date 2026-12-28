@@ -1,5 +1,5 @@
 #include "attendance.hpp"
-#include "city.hpp"
+#include "attendance_places.hpp"
 #include <limits>
 #include <stdexcept>
 
@@ -38,8 +38,35 @@ static void city_distances() {
     }
 }
 
+static void reviewed_places() {
+    using namespace places;
+    using cm::engine::match::CityCoordinates;
+    for (auto list : {std::span<const Place>{missing}, std::span<const Place>{misplaced}}) {
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const auto& p = list[i];
+            if ((i && list[i - 1].key() >= p.key()) || !p.coordinates.known() || p.country.empty() ||
+                p.name.empty() || p.name.size() > 25 || p.name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789")
+                != std::string_view::npos)
+                throw std::logic_error("Invalid or ambiguous attendance place");
+            const CityCoordinates old = list.data() == missing ? CityCoordinates{} : CityCoordinates{-80., 0.};
+            const auto hit = resolve(p.country, p.name, old);
+            if (hit.latitude != p.coordinates.latitude || hit.longitude != p.coordinates.longitude)
+                throw std::logic_error("Attendance place not reachable");
+        }
+    }
+    if (resolve("BO", "santacruz", {}).latitude != -17.78629 ||
+        resolve("CL", "santacruz", {}).latitude != -34.63881 ||
+        resolve("AR", "santacruz", {}).known() || resolve("BR", "maringasp", {}).known() ||
+        resolve("CO", "cali", {0., 1.}).longitude != 1. ||
+        resolve("CO", "cali", {91., 0.}).known() ||
+        resolve("PT", "matosinhos", {41.18, -8.7}).longitude != -8.7 ||
+        resolve("PT", "matosinhos", {41.184, 8.701}).longitude != -8.68908)
+        throw std::logic_error("Attendance place country, homonym or stored coordinate");
+}
+
 int main() {
     city_distances();
+    reviewed_places();
     const Travel travel{.5, 7.5, 14., 20., .15, .2, .05, .03, Travel::Curve::original};
     const auto foreign = [] { return false; };
     const auto domestic = [] { return true; };

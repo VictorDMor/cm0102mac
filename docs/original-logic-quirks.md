@@ -4,8 +4,8 @@ The original rules remain the reference for comparisons. Victor approves each co
 (`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
 B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20),
 B16's club job offers (2026-12-21), B17's board reviews (2026-12-24),
-B18's travel factor for match attendance (2026-12-27) and B19's kilometre
-curve for known trips (2026-12-28).
+B18's travel factor for match attendance (2026-12-27), B19's kilometre
+curve for known trips and B20's city positions (2026-12-28).
 
 Two sources:
 
@@ -188,10 +188,36 @@ It computes the [great-circle distance](../native/engine/match/city.hpp) on
 demand from decimal degrees, using a spherical Earth with radius 6,371 km.
 The same city record gives zero even when the coordinates are unknown.
 Missing stadium or city records, invalid coordinates and the database's
-empty pair `(0, 0)` give no estimate for a trip between cities. This query
+empty pair `(0, 0)` left unresolved by B20 give no estimate between cities. This query
 never samples substitute cities or writes a save field. For an unknown trip
 the game keeps B18, including the original substitute draw if a city record
 is missing. A sampled city cannot establish a kilometre distance.
+
+## B20 reviewed city positions
+
+For real grounds in play, the [attendance lookup](../native/compat/match_attendance/geography.hpp)
+matches each city's own federation and name, including Brazilian state suffixes.
+The list is compiled into the app. The original travel calls, database, RNG and
+save fields stay untouched. A missing stadium or city never enters this lookup.
+
+The [place list](../native/engine/match/attendance_places.inc) separates two cases.
+The first set fills only `(0, 0)`. The second covers individually reviewed errors
+and replaces a valid position only when at least 100 km away. For example, the
+longitude of Matosinhos has the wrong sign. Keeping Porto's position fixed gives
+a 6.5 km trip instead of 1,447.5 km. The same controlled 5,000 away supporters
+then yield 4,935 visitors instead of 514. Unmatched cities retain their data.
+
+Coordinates and folded place names are adapted from [GeoNames cities500](https://www.geonames.org/export/)
+(2026-12-28, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Comments give
+GeoNames IDs and cross-checks. For blanks, require a unique place in the federation
+and corroboration within 10 km by [UN/LOCODE 2025-1](https://unlocode.unece.org/publications/)
+or another edition. Exclude ambiguous names and conflicting positions.
+For [Cali](https://cdn.conmebol.com/wp-content/uploads/2022/09/ESPANOL-Revista-Medica-CA-FEM-2022.pdf#page=14)
+the CONMEBOL venue list supplies the second identification. It also confirms
+the short name of [Santa Cruz de la Sierra](https://cdn.conmebol.com/wp-content/uploads/2026/05/Hospitales-de-referencia-competencias-CONMEBOL-2026.pdf#page=32).
+Additional checks for misplaced cities include [Guará](https://www.codeplan.df.gov.br/documents/d/codeplan/guara#page=30),
+[Port Louis](https://ungegn.un.org/dashboard/cities/details?id=36) and
+[Sestao](https://www.geonames.org/11994733/sestao.html).
 
 ## B3 captain selection
 

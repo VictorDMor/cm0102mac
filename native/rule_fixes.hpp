@@ -21,6 +21,8 @@
 //   trips cannot increase demand. This remains the fallback for unknown trips.
 // - B19, attendance (0x104b0b90, 2026-12-28): use kilometres to the venue for either club when
 //   coordinates are available. Retain event interest and rivalry bonuses.
+// - B20, attendance (0x104b0b90, 2026-12-28): supplement verified city positions for
+//   supporter trips without rewriting the database or save records.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.

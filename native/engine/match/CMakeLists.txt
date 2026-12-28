@@ -5,7 +5,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
-add_library(cm_match_rules INTERFACE attendance.hpp captain.hpp city.hpp condition.hpp ../random/draw.hpp space.hpp tendencies.hpp
+add_library(cm_match_rules INTERFACE attendance.hpp attendance_places.hpp attendance_places.inc
+    captain.hpp city.hpp condition.hpp ../random/draw.hpp space.hpp tendencies.hpp
     events.hpp qualification.hpp transitions.hpp emission.hpp archive.hpp catalog.hpp catalog_import.hpp
     commentary.hpp expansion.hpp mentions.hpp)
 target_compile_features(cm_match_rules INTERFACE cxx_std_23)

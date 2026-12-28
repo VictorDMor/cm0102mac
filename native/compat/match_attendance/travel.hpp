@@ -1,6 +1,6 @@
 #pragma once
 #include "call.hpp"
-#include "engine/match/city.hpp"
+#include "geography.hpp"
 #include "rule_fixes.hpp"
 
 namespace cm::aot::match_attendance {
@@ -14,11 +14,15 @@ struct City {
     double latitude() const { return c.f64(address); }
     double longitude() const { return c.f64(address + 8); }
 
+    [[nodiscard]] engine::match::CityCoordinates position() const {
+        const engine::match::CityCoordinates raw{latitude(), longitude()};
+        return rule_fixes_enabled() ? geography::position(c, address, raw) : raw;
+    }
+
     [[nodiscard]] std::optional<double> distance_km_to(City other) const {
         if (!address || !other.address) return std::nullopt;
         if (address == other.address) return 0.;
-        const engine::match::CityCoordinates here{latitude(), longitude()};
-        return here.distance_km_to({other.latitude(), other.longitude()});
+        return position().distance_km_to(other.position());
     }
 };
 
