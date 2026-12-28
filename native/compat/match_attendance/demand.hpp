@@ -32,6 +32,16 @@ struct Fixture {
     int round() const { return c.i16(address + 0x30); }
     int secondary() const { return c.i16(address + 0x32); }
     bool shared() const { return c.i8(address + 0x3c) != 0; }
+
+    // Look up the actual grounds. The original attendance routine may draw
+    // substitute cities, which cannot establish a real trip length.
+    [[nodiscard]] std::optional<double> travel_km(bool home) const {
+        if (!address) return std::nullopt;
+        const auto team = club(home);
+        if (!team.address) return std::nullopt;
+        const auto origin = City::at_stadium(c, team.stadium());
+        return origin.distance_km_to(City::at_stadium(c, venue()));
+    }
 };
 
 // 0x104b0b90. r3 manager, r4 fixture, r5 optional three-word result.
@@ -109,7 +119,7 @@ class Demand : public Call {
     // A missing city consumes a draw only if the city table has a nonzero
     // count. The game samples the stadium, home and away in that order.
     Word city(Word stadium, unsigned slot, unsigned temporary, Word refill, Word correction) {
-        const auto known = stadium ? c.u32(stadium + 0x10) : 0;
+        const auto known = City::at_stadium(c, stadium).address;
         if (known) return known;
         const Int count = c.i32(city_count);
         c.set(slot, Word(count));
@@ -205,7 +215,7 @@ class Demand : public Call {
         const auto home = game.club(true), away = game.club(false);
         if (home.rival(away.address)) crowd.home = scaled(crowd.home, 0xb0);
         else if (home.stadium() && away.stadium() &&
-                 c.u32(home.stadium() + 0x10) == c.u32(away.stadium() + 0x10))
+                 City::at_stadium(c, home.stadium()).address == City::at_stadium(c, away.stadium()).address)
             crowd.home = scaled(crowd.home, 0xb8);
         if (away.rival(home.address)) crowd.away = scaled(crowd.away, 0xb8);
         if (!game.shared() && c.i8(game.address + 0x3b) != -1) {

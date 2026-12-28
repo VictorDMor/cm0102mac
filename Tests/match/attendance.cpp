@@ -1,4 +1,6 @@
 #include "attendance.hpp"
+#include "city.hpp"
+#include <limits>
 #include <stdexcept>
 
 using namespace cm::engine::match::attendance;
@@ -13,7 +15,31 @@ static_assert(Form{7, 2, 0, 0}.multiplier(11) == 50 && Form{1, 0, 3, 0}.multipli
 static_assert(Position{2, 2, 1}.shift() == 2 && Position{3, 4, 1}.discounted());
 static_assert(club_bounds(500, 300, 400) == 400 && club_bounds(10, 300, 400) == 300);
 
+static void city_distances() {
+    using cm::engine::match::CityCoordinates;
+    const auto check = [](CityCoordinates a, CityCoordinates b, double expected) {
+        const auto distance = a.distance_km_to(b);
+        if (!distance || !std::isfinite(*distance) || std::abs(*distance - expected) > .01 ||
+            distance != b.distance_km_to(a))
+            throw std::logic_error("Great-circle distance in kilometres");
+    };
+    check({10., 30.}, {10., 30.}, 0.);
+    check({0., 179.}, {0., -179.}, 222.39);
+    check({0., -180.}, {0., 180.}, 0.);
+    check({60., 0.}, {60., 1.}, 55.60);
+    check({0., -90.}, {0., 90.}, 20015.09);
+    check({-19.917, -43.938}, {-22.848, -43.290}, 332.74);
+    check({-19.917, -43.938}, {-3.102, -60.022}, 2557.63);
+    for (CityCoordinates missing : {CityCoordinates{0., 0.}, {91., 1.}, {1., -181.},
+                                    {std::numeric_limits<double>::quiet_NaN(), 1.},
+                                    {1., std::numeric_limits<double>::infinity()}}) {
+        if (missing.distance_km_to({1., 2.}) || CityCoordinates{1., 2.}.distance_km_to(missing))
+            throw std::logic_error("Invalid coordinates produced a distance");
+    }
+}
+
 int main() {
+    city_distances();
     const Travel travel{.5, 7.5, 14., 20., .15, .2, .05, .03, Travel::Curve::original};
     const auto foreign = [] { return false; };
     const auto domestic = [] { return true; };

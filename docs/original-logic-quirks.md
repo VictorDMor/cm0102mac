@@ -167,6 +167,16 @@ the visiting country's adjustment is 2. Changing only the visitors' city gives
 Manaus from 2,455 to 750. In all three cases the home allocation stays at
 12,000 and the final draw subtracts 27. Other fixtures can have different floors.
 
+The [fixture](../native/compat/match_attendance/demand.hpp) also exposes
+`travel_km(home)` for the trip from each club's stadium to the match venue.
+It computes the [great-circle distance](../native/engine/match/city.hpp) on
+demand from decimal degrees, using a spherical Earth with radius 6,371 km.
+The same city record gives zero even when the coordinates are unknown.
+Missing stadium or city records, invalid coordinates and the database's
+empty pair `(0, 0)` give no estimate for a trip between cities. This query
+never samples substitute cities or writes a save field. B18 still uses
+the original coordinate units.
+
 ## B3 captain selection
 
 When the judging rating is below the player ID modulo 20, the original uses the signed staff address

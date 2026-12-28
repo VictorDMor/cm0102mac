@@ -1,8 +1,27 @@
 #pragma once
 #include "call.hpp"
+#include "engine/match/city.hpp"
 #include "rule_fixes.hpp"
 
 namespace cm::aot::match_attendance {
+struct City {
+    const guest::Cpu& c;
+    Word address;
+
+    static City at_stadium(const guest::Cpu& c, Word stadium) {
+        return {c, stadium ? c.u32(stadium + 0x10) : 0};
+    }
+    double latitude() const { return c.f64(address); }
+    double longitude() const { return c.f64(address + 8); }
+
+    [[nodiscard]] std::optional<double> distance_km_to(City other) const {
+        if (!address || !other.address) return std::nullopt;
+        if (address == other.address) return 0.;
+        const engine::match::CityCoordinates here{latitude(), longitude()};
+        return here.distance_km_to({other.latitude(), other.longitude()});
+    }
+};
+
 // 0x104b2730. r4 fixture, r5/r6 cities, f1 interest -> f1 factor.
 // No draws. The sqrt import saves r2 in the 0x60 frame. Restore it only
 // on return. The coordinate products round once at the multiply-add.
@@ -10,15 +29,16 @@ inline void travel(State& s, SemanticDependencyDispatch* services) {
     Call call(s, services);
     auto& c = call.c;
     guest::Frame frame(c, travel_entry, 0x60, {.first_gpr = 30, .first_fpr = 30});
-    const Word fixture = c.r(4), origin = c.r(5), destination = c.r(6), pool = c.toc(-0x46f0);
+    const Word fixture = c.r(4), pool = c.toc(-0x46f0);
+    const City origin{c, c.r(5)}, destination{c, c.r(6)};
     const double interest = c.f(1);
     const auto away = c.u32(fixture + 0x20);
-    const double x = c.f64(origin);
+    const double x = origin.latitude();
     const Word nation = c.u32(away + 0x2c);
-    const double dx = x - c.f64(destination);
+    const double dx = x - destination.latitude();
     const Int penalty = c.i8(nation + 0x11c);
-    const double y = c.f64(origin + 8);
-    const double other_y = c.f64(destination + 8);
+    const double y = origin.longitude();
+    const double other_y = destination.longitude();
     call.integer(0x38, Word(penalty));
     c.set({{30, fixture}, {31, pool}, {3, Word(penalty) ^ 0x80000000u}});
     c.set_f(30, penalty);
