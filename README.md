@@ -49,6 +49,10 @@ criteria as a new vacancy. The incumbent's nationality carries no penalty
 from the first day in charge. See [club job offers](docs/original-logic-quirks.md#b16-club-job-offers)
 and [board reviews](docs/original-logic-quirks.md#b17-board-reviews).
 
+The [attendance calculation](docs/original-logic-quirks.md#b18-travel-and-attendance)
+now stops rewarding very long trips. Both clubs in every country keep their
+existing minimum turnout and ticket allocation rules.
+
 The opening sequence skips the Feral publisher splash and its wait.
 
 ## How it works

@@ -1,5 +1,6 @@
 #pragma once
 #include "call.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::match_attendance {
 // 0x104b2730. r4 fixture, r5/r6 cities, f1 interest -> f1 factor.
@@ -26,9 +27,11 @@ inline void travel(State& s, SemanticDependencyDispatch* services) {
     call.invoke(0x10780fd8, 0x104b27a8); // sqrt
     c.set(2, c.u32(frame.at(0x14)));
 
+    using Curve = rules::Travel::Curve;
     const rules::Travel factors{c.f64(pool + 0xa0), c.f64(pool + 0xe0), c.f64(pool + 0xe8),
                                 c.f64(pool + 0x38), c.f64(pool + 0x98), c.f64(pool + 0xc8),
-                                c.f64(pool + 0xd0), c.f64(pool + 0xf0)};
+                                c.f64(pool + 0xd0), c.f64(pool + 0xf0),
+                                rule_fixes_enabled() ? Curve::stop_at_range : Curve::original};
     const auto round = c.i16(fixture + 0x30);
     const auto kind = c.u8(fixture + 0x3a);
     const auto shared = c.i8(fixture + 0x3c) != 0;

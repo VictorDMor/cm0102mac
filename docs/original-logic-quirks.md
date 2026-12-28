@@ -3,7 +3,8 @@
 The original rules remain the reference for comparisons. Victor approves each correction for normal play
 (`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
 B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20),
-B16's club job offers (2026-12-21) and B17's board reviews (2026-12-24).
+B16's club job offers (2026-12-21), B17's board reviews (2026-12-24) and
+B18's travel factor for match attendance (2026-12-27).
 
 Two sources:
 
@@ -76,6 +77,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 15 | MANAGER_MANAGER 0x101aaa90, a club's next manager (the rematch block) | When the first walk of the people finds nobody and the club's first or second slot names the person, the offer is filed with its score word (sp+0x54) never written; 0x101ac280 then replaces the offer only for a candidate scoring above that leftover. **Fixed in play 2026-12-11** (score 0, Victor's choice; the backward walk, the other fallback, writes 100). No capture reaches 0x101aaa90, so the leftover's values are unknown. | A defined score. | Who replaces a vacancy's planned manager. |
 | 16 | MANAGER_MANAGER 0x101aaa90, 0x101ac280, 0x101ad080, 0x101b0f90 and 0x10196390 | The search saves the previous leader's score, filters by nationality and decides whether a human would move. The daily check vetoes even a successful application in the first 90 days. | [Club hiring rules for play](#b16-club-job-offers), approved 2026-12-21. | Invitations and applications for club jobs worldwide. |
 | 17 | MANAGER_MANAGER 0x101a8ad0, 0x101ad080 and 0x101abda0 | Changing only the incumbent's nationality can change a dismissal decision after three years in the job. | [Board reviews in play](#b17-board-reviews), approved 2026-12-24. | Club managers under review, both human and AI. |
+| 18 | STADIUM 0x104b2730, called twice by 0x104b0b90 | Squaring a negative travel factor increases turnout on long trips. | [Stop at zero before squaring](#b18-travel-and-attendance), approved 2026-12-27. | Both clubs when the venue uses distance-based demand. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -147,6 +149,23 @@ The new scoring also kept the manager at 22 clubs that previously dismissed both
 Using the old candidate pool with the new scores gave the same decisions in this sample.
 The test observed the dismissal queue before stubbing history file calls to check employment
 and the resulting vacancy. These controlled reviews do not estimate dismissal rates over a season.
+
+## B18 travel and attendance
+
+The original [travel calculation](../native/engine/match/attendance.hpp) squares
+`1 - distance / range`. At twice the range, the factor returns to 100% before
+country adjustments. In play the squared curve stops at zero once the effective
+distance reaches the range (7.5 in the game's coordinate units). Special round
+scaling still runs first. The existing interest, competition and country floors,
+the 15% minimum used by the attendance calculation and the stadium limits still apply.
+Shared gates and fixtures without a venue bypass distance. Reference runs retain
+the original curve.
+
+In a controlled fixture in Belo Horizonte, visitor demand starts at 5,000 and
+the visiting country's adjustment is 2. Changing only the visitors' city gives
+750 from Rio de Janeiro in both modes. Fortaleza falls from 891 to 750 and
+Manaus from 2,455 to 750. In all three cases the home allocation stays at
+12,000 and the final draw subtracts 27. Other fixtures can have different floors.
 
 ## B3 captain selection
 

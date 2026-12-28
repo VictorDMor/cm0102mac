@@ -21,8 +21,10 @@ struct Crowd {
 // Distances use the two coordinates supplied by the stadium manager.
 // The caller provides the square root service and the live coefficients.
 struct Travel {
+    enum class Curve { original, stop_at_range };
     double special_scale, range, high_interest, max_interest, slope;
     double special_floor, domestic_floor, minimum;
+    Curve curve;
 
     [[nodiscard]] static double squared(double dx, double dy) {
         return std::fma(dy, dy, dx * dx);
@@ -36,7 +38,12 @@ struct Travel {
                                 int round, int kind, const auto& same_country) const {
         if (round == 160 && kind == 5) distance *= special_scale;
         auto value = 1.0 - distance / range;
-        if (!shared) value *= value;
+        if (!shared) {
+            // B18. Beyond the range the original squares a negative number,
+            // increasing demand again. Let the existing floors take over.
+            if (curve == Curve::stop_at_range && value < 0.) value = 0.;
+            value *= value;
+        }
         if (distance > 0 && nation_adjustment > 0) {
             const double n = nation_adjustment + 1;
             value /= n * n;

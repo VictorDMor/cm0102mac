@@ -14,7 +14,7 @@ static_assert(Position{2, 2, 1}.shift() == 2 && Position{3, 4, 1}.discounted());
 static_assert(club_bounds(500, 300, 400) == 400 && club_bounds(10, 300, 400) == 300);
 
 int main() {
-    const Travel travel{.5, 7.5, 14., 20., .15, .2, .05, .03};
+    const Travel travel{.5, 7.5, 14., 20., .15, .2, .05, .03, Travel::Curve::original};
     const auto foreign = [] { return false; };
     const auto domestic = [] { return true; };
     if (travel.squared(3, 4) != 25 || travel.factor(7.5, 4, 1, false, 150, 0, domestic).factor != .05 ||
@@ -23,6 +23,28 @@ int main() {
         travel.factor(7.5, 20, 1, false, 150, 10, foreign).factor != 1 ||
         travel.factor(7.5, 4, 0, false, 160, 5, domestic).factor != .25)
         throw std::logic_error("Travel floors or squared distance");
+    auto fixed = travel;
+    fixed.curve = Travel::Curve::stop_at_range;
+    for (int adjustment : {-1, 0, 1, 2, 127}) {
+        double previous = 1.;
+        for (int step = 0; step <= 2400; ++step) {
+            const double distance = step / 8.;
+            const auto before = travel.factor(distance, 4, adjustment, false, 150, 0, foreign);
+            const auto after = fixed.factor(distance, 4, adjustment, false, 150, 0, foreign);
+            if (after.factor > previous || (distance <= travel.range && after.factor != before.factor) ||
+                (distance >= travel.range && (after.raw != 0. || after.factor != travel.minimum)))
+                throw std::logic_error("Travel demand increased or changed inside the original range");
+            previous = after.factor;
+        }
+    }
+    if (travel.factor(15, 4, 0, false, 150, 0, foreign).raw != 1. ||
+        fixed.factor(15, 4, 0, true, 150, 0, foreign).raw != -1. ||
+        fixed.factor(22.5, 4, 0, false, 150, 0, domestic).factor != .05 ||
+        fixed.factor(22.5, 4, 0, false, 150, 10, foreign).factor != .2 ||
+        fixed.factor(22.5, 20, 0, false, 150, 10, foreign).factor != 1. ||
+        fixed.factor(9, 4, 0, false, 160, 5, domestic).raw != travel.factor(9, 4, 0, false, 160, 5, domestic).raw ||
+        fixed.factor(22.5, 4, 0, false, 160, 5, domestic).raw != 0.)
+        throw std::logic_error("Travel curve, special distance scaling or attendance floors");
     const Interest interest{1., 2., -6., 5., 1.1, 1.25, 20., 3.5, 2.75, 2.5, 3., 2.25, 1.75, 1.05, 3.25, .8, .1};
     if (interest.initial(0, 6) != 3 || interest.change(130, 1) != -6 || interest.change(30, 1) != 5 ||
         interest.apply_floors(.01, 8, 150, 0, 5749, true) != 3.5 ||
