@@ -63,6 +63,22 @@ whole season. Today the pack publisher and native catalog only accept
 2000–2002, and the rules registry uses three compiled-in editions. The existing
 TOML competition-value overrides do not yet define a full tournament.
 
+### Localities and stadiums in authored seasons
+
+Map each pack's federations, localities and grounds to stable IDs before
+listing it in New Game. The [legacy attendance lookup](../native/compat/match_attendance/geography.hpp)
+expects 213 nations and uses England's position to recognize the ordering.
+In a synthetic table with England still at index 60, moving Bolivia to Chile's
+slot gave Bolivia's Santa Cruz the Chilean coordinates. With 214 nations the
+lookup skipped all supplemental coordinates. Test both cases and flag any
+unresolved grounds used by playable clubs.
+
+Date each club's use of a ground and check the ground's locality separately.
+In 2001/02 the same city record covers two grounds in different cities,
+[Kashima Soccer Stadium in Kashima](https://www.antlers.co.jp/en/pages/mercari-stadium)
+and [Gofuku Park in Toyama](https://www.pref.toyama.jp/sportslink/facility/00048.html).
+Changing that record's coordinates alone would still misplace a ground.
+
 ## The registry (2026-11-17)
 
 `native/season_competition_rules.hpp` declares `CompetitionRules`: one struct
