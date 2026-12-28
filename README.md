@@ -49,9 +49,10 @@ criteria as a new vacancy. The incumbent's nationality carries no penalty
 from the first day in charge. See [club job offers](docs/original-logic-quirks.md#b16-club-job-offers)
 and [board reviews](docs/original-logic-quirks.md#b17-board-reviews).
 
-The [attendance calculation](docs/original-logic-quirks.md#b18-travel-and-attendance)
-now stops rewarding very long trips. Both clubs in every country keep their
-existing minimum turnout and ticket allocation rules.
+In every country, [attendance](docs/original-logic-quirks.md#b19-trips-in-kilometres)
+now depends on how far each club's supporters travel to the venue. Known
+trips use kilometres. Unknown trips keep the previous distance rule.
+Rivalries, important matches and ticket allocations still affect turnout.
 
 The opening sequence skips the Feral publisher splash and its wait.
 

@@ -51,6 +51,17 @@ int main() {
         throw std::logic_error("Travel floors or squared distance");
     auto fixed = travel;
     fixed.curve = Travel::Curve::stop_at_range;
+    if (fixed.factor_km(0., 4, 0, 0) != 1. ||
+        fixed.factor_km(2000., 4, 160, 5) != fixed.factor_km(1000., 4, 0, 0) ||
+        fixed.factor_km(3000., 4, 0, 10) != .2 ||
+        fixed.factor_km(3000., 20, 0, 10) != 1.)
+        throw std::logic_error("Kilometre curve lost local, round or event rules");
+    double last = 1.;
+    for (int km = 1; km <= 20016; ++km) {
+        const auto next = fixed.factor_km(km, 4, 0, 0);
+        if (!(next > 0. && next < last)) throw std::logic_error("Travel demand must decrease with kilometres");
+        last = next;
+    }
     for (int adjustment : {-1, 0, 1, 2, 127}) {
         double previous = 1.;
         for (int step = 0; step <= 2400; ++step) {

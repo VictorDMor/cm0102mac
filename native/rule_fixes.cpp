@@ -40,7 +40,7 @@ void initialize_rule_fixes() {
     enabled.store(on);
     std::fprintf(stderr, "Rule fixes: %s\n",
                  on ? "on (captain selection, peak age, stats-less competition, slot offer, club hiring, "
-                      "board reviews, attendance travel)"
+                      "board reviews, attendance travel in km)"
                     : "off (the original's rules)");
 }
 }

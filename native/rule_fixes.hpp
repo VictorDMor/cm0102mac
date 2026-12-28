@@ -18,7 +18,9 @@
 // - B17, board reviews (0x101a8ad0, 2026-12-24): rate the incumbent by current reputation without
 //   a nationality penalty and compare against the same ranked candidates as an open club job.
 // - B18, attendance (0x104b2730, 2026-12-27): stop the squared travel factor at zero so longer
-//   trips cannot increase demand. Keep the existing attendance floors.
+//   trips cannot increase demand. This remains the fallback for unknown trips.
+// - B19, attendance (0x104b0b90, 2026-12-28): use kilometres to the venue for either club when
+//   coordinates are available. Retain event interest and rivalry bonuses.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.

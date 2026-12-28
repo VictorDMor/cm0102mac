@@ -3,8 +3,9 @@
 The original rules remain the reference for comparisons. Victor approves each correction for normal play
 (`native/rule_fixes.hpp`). These include B4's peak age (2026-12-02), B14's stats-less competition (2026-12-04),
 B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20),
-B16's club job offers (2026-12-21), B17's board reviews (2026-12-24) and
-B18's travel factor for match attendance (2026-12-27).
+B16's club job offers (2026-12-21), B17's board reviews (2026-12-24),
+B18's travel factor for match attendance (2026-12-27) and B19's kilometre
+curve for known trips (2026-12-28).
 
 Two sources:
 
@@ -78,6 +79,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 16 | MANAGER_MANAGER 0x101aaa90, 0x101ac280, 0x101ad080, 0x101b0f90 and 0x10196390 | The search saves the previous leader's score, filters by nationality and decides whether a human would move. The daily check vetoes even a successful application in the first 90 days. | [Club hiring rules for play](#b16-club-job-offers), approved 2026-12-21. | Invitations and applications for club jobs worldwide. |
 | 17 | MANAGER_MANAGER 0x101a8ad0, 0x101ad080 and 0x101abda0 | Changing only the incumbent's nationality can change a dismissal decision after three years in the job. | [Board reviews in play](#b17-board-reviews), approved 2026-12-24. | Club managers under review, both human and AI. |
 | 18 | STADIUM 0x104b2730, called twice by 0x104b0b90 | Squaring a negative travel factor increases turnout on long trips. | [Stop at zero before squaring](#b18-travel-and-attendance), approved 2026-12-27. | Both clubs when the venue uses distance-based demand. |
+| 19 | STADIUM 0x104b0b90 | A country adjustment of 2 divides demand by 9, so the 15% floor erases distance differences after B18. | [Use kilometres](#b19-trips-in-kilometres), approved 2026-12-28. | Both clubs, independently, for trips with known coordinates. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -154,28 +156,42 @@ and the resulting vacancy. These controlled reviews do not estimate dismissal ra
 
 The original [travel calculation](../native/engine/match/attendance.hpp) squares
 `1 - distance / range`. At twice the range, the factor returns to 100% before
-country adjustments. In play the squared curve stops at zero once the effective
+country adjustments. The B18 fallback stops at zero once the effective
 distance reaches the range (7.5 in the game's coordinate units). Special round
 scaling still runs first. The existing interest, competition and country floors,
 the 15% minimum used by the attendance calculation and the stadium limits still apply.
 Shared gates and fixtures without a venue bypass distance. Reference runs retain
 the original curve.
 
-In a controlled fixture in Belo Horizonte, visitor demand starts at 5,000 and
-the visiting country's adjustment is 2. Changing only the visitors' city gives
-750 from Rio de Janeiro in both modes. Fortaleza falls from 891 to 750 and
-Manaus from 2,455 to 750. In all three cases the home allocation stays at
-12,000 and the final draw subtracts 27. Other fixtures can have different floors.
+## B19 trips in kilometres
 
-The [fixture](../native/compat/match_attendance/demand.hpp) also exposes
+In play each club with a known trip uses `1 / (1 + d / 500 + (d / 600)²)`
+as its travel factor. Here `d` is the distance in kilometres after the
+existing special round adjustment. This replaces the country divisor
+and general travel floors for that club. Event and high-interest minimums,
+rivalry bonuses, stadium allocations and the final draw still apply.
+The caller retains both original travel calls and their stack effects.
+
+In the [controlled Belo Horizonte fixture](../Tests/match/attendance/travel.cpp)
+the visiting club has 5,000 potential travellers and a country adjustment
+of 2. The home allocation stays at 12,000 and the last draw subtracts 27.
+
+| Visiting supporters | km (rounded) | Original | B18 alone | B19 |
+| --- | ---: | ---: | ---: | ---: |
+| Rio de Janeiro | 333 | 750 | 750 | 2,534 |
+| Fortaleza | 1,886 | 891 | 750 | 341 |
+| Manaus | 2,558 | 2,455 | 750 | 205 |
+
+The [fixture](../native/compat/match_attendance/demand.hpp) exposes
 `travel_km(home)` for the trip from each club's stadium to the match venue.
 It computes the [great-circle distance](../native/engine/match/city.hpp) on
 demand from decimal degrees, using a spherical Earth with radius 6,371 km.
 The same city record gives zero even when the coordinates are unknown.
 Missing stadium or city records, invalid coordinates and the database's
 empty pair `(0, 0)` give no estimate for a trip between cities. This query
-never samples substitute cities or writes a save field. B18 still uses
-the original coordinate units.
+never samples substitute cities or writes a save field. For an unknown trip
+the game keeps B18, including the original substitute draw if a city record
+is missing. A sampled city cannot establish a kilometre distance.
 
 ## B3 captain selection
 

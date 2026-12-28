@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 namespace cm::engine::match::attendance {
 
@@ -34,9 +35,32 @@ struct Travel {
         double factor, raw, last_floor;
         bool domestic = false;
     };
+    [[nodiscard]] double effective_distance(double distance, int round, int kind) const {
+        return round == 160 && kind == 5 ? distance * special_scale : distance;
+    }
+    // Each accepted floor ends the search. In particular, a high
+    // interest floor can override the special event and country tests.
+    [[nodiscard]] std::optional<double> event_floor(double value, double interest, int kind) const {
+        if (interest > high_interest) {
+            const double floor = -std::fma(slope, max_interest - interest, -1.0);
+            if (value < floor) return floor;
+        }
+        if (kind == 10 && value < special_floor) return special_floor;
+        return std::nullopt;
+    }
+
+    // B19. Known trips use a common curve across countries. The linear
+    // term shapes short trips and the quadratic term reduces long trips.
+    [[nodiscard]] double factor_km(double km, double interest, int round, int kind) const {
+        const double distance = effective_distance(km, round, kind);
+        const double long_trip = distance / 600.;
+        const double value = 1. / (1. + distance / 500. + long_trip * long_trip);
+        return event_floor(value, interest, kind).value_or(value);
+    }
+
     [[nodiscard]] Result factor(double distance, double interest, int nation_adjustment, bool shared,
                                 int round, int kind, const auto& same_country) const {
-        if (round == 160 && kind == 5) distance *= special_scale;
+        distance = effective_distance(distance, round, kind);
         auto value = 1.0 - distance / range;
         if (!shared) {
             // B18. Beyond the range the original squares a negative number,
@@ -48,13 +72,7 @@ struct Travel {
             const double n = nation_adjustment + 1;
             value /= n * n;
         }
-        // Each accepted floor ends the search. In particular, a high
-        // interest floor can override the special event and country tests.
-        if (interest > high_interest) {
-            const double floor = -std::fma(slope, max_interest - interest, -1.0);
-            if (value < floor) return {floor, value, floor};
-        }
-        if (kind == 10 && value < special_floor) return {special_floor, value, special_floor};
+        if (auto floor = event_floor(value, interest, kind)) return {*floor, value, *floor};
         if (value < domestic_floor && same_country()) return {domestic_floor, value, domestic_floor, true};
         return {value < minimum ? minimum : value, value, minimum};
     }

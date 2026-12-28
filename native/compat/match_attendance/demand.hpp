@@ -157,6 +157,17 @@ class Demand : public Call {
         return Int(adjusted);
     }
 
+    // Keep both guest calls (including the sqrt import and frame effects).
+    // Only genuine trips replace the legacy country divisor and turnout
+    // floors. Local supporters already have full participation.
+    double travel_factor(bool home, double weight, Word ground, Word origin) {
+        if (ground != origin && rule_fixes_enabled()) {
+            if (const auto km = game.travel_km(home))
+                return travel_rules(c, pool).factor_km(*km, weight, game.round(), game.kind());
+        }
+        return std::max(c.f(1), factor(0x98));
+    }
+
     rules::Crowd by_distance(double home_weight, double away_weight) {
         const auto ground = city(game.venue(), 17, 18, 0x104b141c, 0x104b14e4);
         c.set(17, ground);
@@ -168,7 +179,7 @@ class Demand : public Call {
         c.set_f(1, home_weight);
         c.set({{3, manager}, {4, game.address}, {5, ground}, {6, host}});
         invoke(travel_entry, 0x104b1888);
-        const auto home_factor = std::max(c.f(1), factor(0x98));
+        const auto home_factor = travel_factor(true, home_weight, ground, host);
         const auto average = game.club(true).average();
         integer(0x58, Word(average));
         Int home = truncate(home_weight * (average * home_factor), 0x60);
@@ -177,7 +188,7 @@ class Demand : public Call {
         c.set_f(1, away_weight);
         c.set({{3, manager}, {4, game.address}, {5, ground}, {6, visitors}});
         invoke(travel_entry, 0x104b18f4);
-        const auto away_factor = std::max(c.f(1), factor(0x98));
+        const auto away_factor = travel_factor(false, away_weight, ground, visitors);
         const auto away_club = game.club(false);
         const auto support = Word(away_club.average()) + Word(away_club.minimum());
         integer(0x68, support);
