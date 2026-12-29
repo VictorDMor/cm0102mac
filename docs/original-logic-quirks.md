@@ -83,6 +83,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 20 | STADIUM attendance | Some stadium cities have missing or unreliable coordinates. | [Use reviewed positions](#b20-reviewed-city-positions), approved 2026-12-28. | Distance estimates for known venues. |
 | 21 | STADIUM 0x104b05f0 | [The search skips its last row](#b21-last-stadium). | Consider every eligible stadium. | A free ground can be missed. |
 | 22 | HOST_COUNTRY 0x1049e3d0 | [The writer ignores short transfers](#b22-short-host-calendar-writes). | Detect an incomplete calendar. | The next load can fail even after a successful close. |
+| 23 | Shared path conversion 0x1074c5d0 | [The byte count wraps after 255](#b23-long-paths). | Check the encoded length before conversion. | A long path can appear empty to the file lookup. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -239,6 +240,15 @@ close can mask the missing row. The reader checks the count and rejects
 that truncated data. The [archive cases](../Tests/host_country/component.cpp)
 simulate short transfers and close errors. They establish the failure mode,
 not the frequency of real save failures.
+
+## B23 long paths
+
+**Preserved, 2026-12-28.** The converter copies bytes up to the first zero
+and writes the length in one byte. For inputs of 255, 256 and 257 bytes,
+the file lookup sees lengths of 255, 0 and 1. The [conversion tests](../Tests/file_open/component.cpp)
+use allocated buffers large enough for each input. No career capture has
+established that such a path reaches the converter during play. The final
+stream open still receives the original C string.
 
 ## B3 captain selection
 

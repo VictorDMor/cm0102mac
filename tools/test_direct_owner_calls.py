@@ -55,6 +55,7 @@ class InPlaceOwnerCalls(unittest.TestCase):
         expected = routes.ADAPTERS.keys() - direct_only
         self.assertSetEqual(PROBED_OWNER_FAMILIES, expected)
         watched = {
+            "file_open": {0x10739de0},
             "zipdir": {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0},
             "record_list": {0x10738d10},
             "key_nation": {0x10191cd0},

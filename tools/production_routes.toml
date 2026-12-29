@@ -172,6 +172,17 @@ reference = "make_host_country_reference.py"
 checker = "cm-host-country-checks"
 sources = ["host_country_adapter.cpp"]
 
+[family.file_open]
+audit = "file_open_audit.ENTRIES"
+bindings = "compat/file_open/entries.inc"
+production = "cpp"
+implementation = "file_open"
+symbol = "try_modern_file_open"
+fallback = "none"
+reference = "make_file_open_reference.py"
+checker = "cm-file-open-checks"
+sources = ["file_open_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

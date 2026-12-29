@@ -247,6 +247,11 @@ class CountedRouteTests(unittest.TestCase):
         bad = self.output(instructions=78).replace("route count:", "ignored:")
         self.assertEqual(self.compare(cpp=bad)[0], "DIFFERS")
 
+    def test_file_open_report_includes_both_helpers(self):
+        import file_open_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_FILE_OPEN_ORIGINAL"),
+                         ("file_open", set(file_open_audit.ENTRIES)))
+
     def test_calendar_report_includes_the_shared_startup(self):
         import host_country_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_HOST_COUNTRY_ORIGINAL"),

@@ -648,6 +648,16 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## Shared file opening
+
+The [two file helpers](../native/compat/file_open/open.hpp) have no confirmed
+source unit. For modes containing `w` or `a`, the opener prepares a Pascal
+path and creates a file only on lookup error −43. Lowercase `.txt` and
+`.out` select type `TEXT` and creator `CWIE`. All other names retain the
+configured creator and use the last four bytes as the type, or `TEXT` for
+shorter names. Lookup and creation errors still lead to a stream open
+with the original path and mode. The controller supplies the return value.
+
 ## HOST_COUNTRY.CPP
 
 The [host calendar](../native/compat/host_country) holds a signed 16-bit count

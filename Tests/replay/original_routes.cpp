@@ -14,6 +14,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
 #include "match_attendance_adapter.hpp"
@@ -77,6 +78,7 @@ constexpr Route routes[] = {
     {"CM_AOT_RECORD_LIST_ORIGINAL", [](const State& s) { return record_list_diagnostics(s).original; }},
     {"CM_AOT_VIRTUAL_STAFF_ORIGINAL", [](const State& s) { return virtual_staff_diagnostics(s).original; }},
     {"CM_AOT_SQUAD_MANAGER_ORIGINAL", [](const State& s) { return squad_manager_diagnostics(s).original; }},
+    {"CM_AOT_FILE_OPEN_ORIGINAL", [](const State& s) { return file_open_diagnostics(s).original; }},
     {"CM_AOT_HOST_COUNTRY_ORIGINAL", [](const State& s) { return host_country_diagnostics(s).original; }},
     {"CM_AOT_STADIUM_ORIGINAL", [](const State& s) { return stadium_diagnostics(s).original; }},
     {"CM_AOT_MATCH_ATTENDANCE_ORIGINAL", [](const State& s) { return match_attendance_diagnostics(s).original; }},
