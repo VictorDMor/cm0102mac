@@ -2,6 +2,7 @@
 #include "file_controller_adapter.hpp"
 #include "file_controller_fixture.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/support/fault_reference.hpp"
 #include "platform.hpp"
 #include <fstream>
 #include <unistd.h>
@@ -90,7 +91,7 @@ void check(std::unique_ptr<State> original, unsigned i, const std::string& label
     original->file_path_observer = &ia; modern->file_path_observer = &ib;
     original->memory.date_observer = &ea; modern->memory.date_observer = &eb;
     std::string ax, bx;
-    try { run(*original); } catch (const std::exception& error) { ax = error.what(); }
+    try { cm::checks::FaultReference reference(fault); run(*original); } catch (const std::exception& error) { ax = error.what(); }
     try { run(*modern); } catch (const std::exception& error) { bx = error.what(); }
     original->file_path_observer = modern->file_path_observer = nullptr;
     original->memory.date_observer = modern->memory.date_observer = nullptr;

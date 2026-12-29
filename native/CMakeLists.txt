@@ -3400,7 +3400,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     set_tests_properties(cpp_object_storage_audit PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     # Rebuild every stepped reference in one pass after a generator change.
     add_custom_target(cm-library-verification DEPENDS cm-library-route-checks)
-    foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller allocator integer_parsing floating_input)
+    foreach(family IN ITEMS string_core formatted_output stream_buffer stream_io file_controller file_path allocator integer_parsing floating_input)
         string(REPLACE "_" "-" component "${family}")
         if(family STREQUAL "allocator")
             set(component "allocator-equivalence")

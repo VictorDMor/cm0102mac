@@ -10,6 +10,7 @@ import sqlite3
 from compile_recomp import generate_page
 import allocator_audit
 import file_controller_audit
+import file_path_audit
 import floating_input_audit
 import formatted_output_audit
 import integer_parsing_audit
@@ -26,6 +27,7 @@ FAMILIES = {
     "stream_buffer": stream_buffer_audit,
     "stream_io": stream_io_audit,
     "file_controller": file_controller_audit,
+    "file_path": file_path_audit,
 }
 
 

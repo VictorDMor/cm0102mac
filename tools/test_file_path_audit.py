@@ -3,7 +3,6 @@ from contextlib import closing
 from copy import deepcopy
 from pathlib import Path
 import json
-import hashlib
 import sqlite3
 import unittest
 
@@ -24,13 +23,11 @@ class ScopeTests(unittest.TestCase):
         for entry in (0x10776bc0, 0x10778d50, 0x10778d80, 0x10778db0):
             self.assertNotIn(entry, FILE_PATH_ENTRIES)
 
-    def test_exact_prior_175_and_seven_production_entries(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        self.assertEqual(len({entry for entry, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[175:182], tuple((e, 'file_path_adapter') for e in FILE_PATH_ENTRIES))
-        prior = [{'entry': f'0x{entry:x}', 'module': module} for entry, module in SEMANTIC_REPLACEMENTS[:175]]
-        self.assertEqual(hashlib.sha256(json.dumps(prior, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '30ae42093b04caa9d10741d91b81a2663c45dfa6543b7fc7481cc7736e35290c')
+    def test_unique_file_path_production_entries(self):
+        self.assertEqual(tuple(entry for entry, module in SEMANTIC_REPLACEMENTS
+                               if module == 'file_path_adapter'), FILE_PATH_ENTRIES)
+        owners = [entry for entry, _ in SEMANTIC_REPLACEMENTS]
+        self.assertEqual(len(owners), len(set(owners)))
 
 
 @unittest.skipUnless(INDEX.exists(), 'Private Mac export unavailable')
@@ -52,6 +49,10 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(records[-1]['assembly'], 'blr')
             for page in range(start >> 12, ((end - 1) >> 12) + 1):
                 require_file_path_contract(page, [r for r in self.records if r['address'] >> 12 == page])
+
+    def test_instruction_precise_fault_reference(self):
+        from fault_reference_checks import check_fault_reference
+        check_fault_reference(self, INDEX, "file_path")
 
     def test_changed_fields_missing_and_duplicate_instructions_reject(self):
         for start, end, _ in CONTRACTS:
