@@ -194,6 +194,17 @@ reference = "make_file_llist_reference.py"
 checker = "cm-file-llist-checks"
 sources = ["file_llist_adapter.cpp"]
 
+[family.gui_utils]
+audit = "gui_utils_audit.ENTRIES"
+bindings = "compat/gui_utils/entries.inc"
+production = "cpp"
+implementation = "gui_utils"
+symbol = "try_modern_gui_utils"
+fallback = "none"
+reference = "make_gui_utils_reference.py"
+checker = "cm-gui-utils-checks"
+sources = ["gui_utils_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

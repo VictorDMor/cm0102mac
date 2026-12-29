@@ -18,6 +18,7 @@
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
 #include "file_llist_adapter.hpp"
+#include "gui_utils_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -63,6 +64,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     virtual_staff_diagnostics(state).original = original_requested("CM_AOT_VIRTUAL_STAFF_ORIGINAL");
     squad_manager_diagnostics(state).original = original_requested("CM_AOT_SQUAD_MANAGER_ORIGINAL");
     file_llist_diagnostics(state).original = original_requested("CM_AOT_FILE_LLIST_ORIGINAL");
+    gui_utils_diagnostics(state).original = original_requested("CM_AOT_GUI_UTILS_ORIGINAL");
     file_open_diagnostics(state).original = original_requested("CM_AOT_FILE_OPEN_ORIGINAL");
     host_country_diagnostics(state).original = original_requested("CM_AOT_HOST_COUNTRY_ORIGINAL");
     stadium_diagnostics(state).original = original_requested("CM_AOT_STADIUM_ORIGINAL");

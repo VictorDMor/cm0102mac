@@ -79,6 +79,7 @@
 #include "linked_text_adapter.hpp"
 #include "officials_manager_adapter.hpp"
 #include "file_llist_adapter.hpp"
+#include "gui_utils_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"

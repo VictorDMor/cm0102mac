@@ -93,6 +93,8 @@ and file-write digests stayed identical. No change in injury severity was observ
 | 24 | FILE_LLIST 0x10748ce0 and 0x107495b0 | [A failed seek can leave the stream open](#b24-history-stream-left-open). | Close the stream after reporting the failure. | Repeated failures could consume available file handles. |
 | 25 | FILE_LLIST 0x10749fd0 | [The reader ignores a short link](#b25-incomplete-history-link). | Require a complete link before following it. | A partial read can redirect the history to another record. |
 | 26 | MATCH_ENG 0x101f5350 | [The second player checks the first player's record](#b26-contact-without-the-first-player). | Check the player being evaluated. | A controlled case faults when only the second player is present. |
+| 27 | GUI_UTILS 0x1074aa90 | [A missing tab ID leaves the selected action unset](#b27-missing-tab-id). | Define a neutral appearance when the selection is absent. | The caller's register can change a tab's colour and marker. |
+| 28 | GUI_UTILS 0x1074a650 and 0x1074aa90 | [A failed allocation still leads to a copy](#b28-missing-choice-buffer). | Stop before copying if the buffer is missing. | A nonempty grid or tab list can fault under allocation failure. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -284,6 +286,26 @@ If only the second player is present, both implementations try to read
 address 0x70. The [contact cases](../native/match_eng_contact_checks.cpp)
 require that exact fault on both sides. Whether a live match can supply
 this combination remains unconfirmed.
+
+## B27 missing tab ID
+
+**Preserved, 2026-12-29.** The tab builder looks up the selected ID and
+keeps its action in register r22. If the ID is absent, r22 still holds
+the caller's value. In a [paired test](../Tests/gui_utils/component.cpp),
+the IDs are 901, 902 and 903, the actions are 41, 41 and 42, and the
+selection is 999. With r22 set to 41, the last tab gets type 0x4002.
+With 42 it gets type 2 and another colour. GUIO checks that extra bit
+when drawing a marker at 0x10726424. Both controls keep action 42.
+The test establishes a drawing difference. Whether a live screen can
+pass a missing ID or a click would behave differently remains unknown.
+
+## B28 missing choice buffer
+
+**Preserved, 2026-12-29.** Both builders copy the choices into a temporary
+array. When the allocator returns zero and the count is positive, the
+first copy writes to address zero. The [failure tests](../Tests/gui_utils/component.cpp)
+force this result for each builder and compare the calls and partial memory
+at the fault. The captures do not establish that allocation fails in play.
 
 ## B3 captain selection
 

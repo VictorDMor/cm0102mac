@@ -69,8 +69,16 @@ public:
         : reference(initial, true, true), modern(initial, false, true), plain(initial, false, false) {}
 
     State& state() { return *modern.state; }
-    Word invoke(Word root, std::initializer_list<Word> args) {
+    Word invoke(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked = {}) {
         const auto name = hex_address(root);
+        for (auto* run : {&reference, &modern, &plain}) {
+            guest::Cpu c(*run->state);
+            Word at = c.sp() + 0x38;
+            for (Word word : stacked) {
+                c.put32(at, word);
+                at += 4;
+            }
+        }
         const auto prior = reference.count(root);
         const auto result = reference.invoke(root, args);
         for (auto run : {&modern, &plain}) {

@@ -660,6 +660,19 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## GUI_UTILS.CPP
+
+The [two text panels](../native/compat/gui_utils/panels.hpp) share a layout.
+Only the first owns the document. The other borrows it from the caller.
+Link arguments follow the text pointer on the caller's stack.
+
+The [grid and tabs](../native/compat/gui_utils/choices.hpp) copy every
+212-byte choice, including the bytes after the caption terminator. The
+ref-week stack audit sees those bytes read at `0x1074acd4`. Sorting moves
+the selection bit with its choice and leaves the caller's array intact.
+Tabs highlight by ID and draw a marker by action. Multiple tabs can share
+an action, as in the contract negotiation screen.
+
 ## FILE_LLIST.CPP
 
 The [history store](../native/compat/file_llist) owns a copied path and a

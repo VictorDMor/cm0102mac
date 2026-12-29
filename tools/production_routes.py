@@ -18,6 +18,7 @@ import virtual_staff_audit
 import squad_manager_audit
 import key_nation_audit
 import file_llist_audit
+import gui_utils_audit
 import file_open_audit
 import host_country_audit
 import stadium_audit
@@ -57,6 +58,7 @@ _ADAPTERS = {
     "squad_manager": _Adapter(squad_manager_audit, probes=True),
     "key_nation": _Adapter(key_nation_audit, probes=True, production=key_nation_audit.Production),
     "file_llist": _Adapter(file_llist_audit, probes=True),
+    "gui_utils": _Adapter(gui_utils_audit, probes=True),
     "file_open": _Adapter(file_open_audit, probes=True),
     "host_country": _Adapter(host_country_audit, probes=True),
     "stadium": _Adapter(stadium_audit, probes=True),
