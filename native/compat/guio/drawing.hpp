@@ -1,5 +1,6 @@
 #pragma once
 #include "records.hpp"
+#include "compat/display/sidebar.hpp"
 
 namespace cm::aot::guio {
 inline void selection(State& s, Port* port, bool on) {
@@ -222,8 +223,11 @@ inline void draw(State& s, Port* port) {
             }
         }
     }
-    if (const Word image = c.u32(at+0x5c))
+    if (const Word image = c.u32(at+0x5c)) {
         call.graphics(0x1076b140, 0x10726050, {p.left(), p.top(), image});
+        const auto canvas = gui_canvas(s);
+        if (!canvas.original()) draw_sidebar_background(s, at, canvas);
+    }
     const bool selected = c.u8(at+0x17a);
     Word flags = c.u32(at+0x38);
     if (selected && (flags & 32) && !(p.kind() & 4)) flags |= 64;

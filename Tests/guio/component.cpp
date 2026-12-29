@@ -117,9 +117,45 @@ bool canTake(Word pc) {
     return pc != 0x1072612c && pc != 0x107261d0 && pc != 0x10726288 && pc != 0x10726324;
 }
 
+void sidebar() {
+    auto s = input(0x10725ec0);
+    Cpu c(*s);
+    constexpr Word image = text + 0x80, pixels = text + 0x100, screen = fixture + 0x10000;
+    const auto canvas = wideCanvas(*s);
+    const Word pitch = 2 * canvas.width;
+    s->memory.map(screen, pitch * canvas.height);
+    c.put16(toc - 0x3566, pitch);
+    c.put32(toc - 0x3564, screen);
+    c.put32(cell + 0xc, 0x400);
+    c.put32(cell + 0x10, 0);
+    c.put32(cell + 0x14, 0);
+    c.put32(cell + 0x18, 89);
+    c.put32(cell + 0x1c, canvas.height - 1);
+    c.put32(cell + 0x5c, image);
+    c.put32(image, 2);
+    c.put32(image + 4, 2);
+    c.put32(image + 12, pixels);
+    c.put32(pixels, 0x01234567);
+    c.put32(pixels + 4, 0x89abcdef);
+    compare(suite, *s, guio::draw, [=](State& state, Word target, unsigned n) {
+        if (target == 0x1076d6e0) {
+            Cpu cpu(state);
+            require(cpu.u16(screen) == 0x0123 && cpu.u16(screen + 178) == 0x4567 &&
+                    cpu.u16(screen + pitch * (canvas.height - 1)) == 0x89ab &&
+                    cpu.u16(screen + 180) == 0, "Sidebar coverage");
+        }
+        return ServicesModel{}(state, target, n);
+    });
+}
+
 void run() {
     records();
     controls();
+    {
+        Scope<GuiCanvas(const State&)> canvas(adaptive_gui_canvas_probe, wideCanvas);
+        controls();
+        sidebar();
+    }
     painting();
     auto s = input(0x10725a00);
     Cpu c(*s);

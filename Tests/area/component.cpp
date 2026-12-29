@@ -174,6 +174,11 @@ bool canTake(Word pc) {
 void run() {
     records();
     panels();
+    {
+        // The generated adaptive hooks also change popup direction and movement.
+        Scope<GuiCanvas(const State&)> canvas(adaptive_gui_canvas_probe, wideCanvas);
+        panels();
+    }
     scrolling();
     for (Word n : {0, 1}) {
         auto s = input(0x10714a90);

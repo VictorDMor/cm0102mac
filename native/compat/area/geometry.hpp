@@ -1,5 +1,6 @@
 #pragma once
 #include "compat/display/screen_call.hpp"
+#include "adaptive_gui.hpp"
 
 namespace cm::aot::area {
 using namespace screen_objects;
@@ -48,10 +49,11 @@ inline void initialize(State& s, Port* port) {
     const Word left = std::max(0, c.i32(box));
     c.put32(box, left);
     c.put32(box + 4, std::max(0, c.i32(box + 4)));
-    c.put32(box + 8, std::min(799, c.i32(box + 8)));
+    const auto canvas = gui_canvas(s);
+    c.put32(box + 8, std::min(canvas.width - 1, c.i32(box + 8)));
     const Signed bottom = c.i32(box + 12);
-    c.compare(0, bottom, 599);
-    c.put32(box + 12, std::min(599, bottom));
+    c.compare(0, bottom, canvas.height - 1);
+    c.put32(box + 12, std::min(canvas.height - 1, bottom));
     c.put32(at, left);
     for (Word offset : {4, 8, 12}) c.put32(at + offset, c.u32(box + offset));
     c.put8(at + 0xbb0, columns);
@@ -161,8 +163,9 @@ inline void move(State& s, Port* port) {
             c.set(axis ? 27 : 28, delta);
         }
     };
-    constrain(0, dx, 799, {0x337, 0xb8, 0x50, 0x10714f40}, {0x33c, 0x98, 0x48, 0x10714fa8});
-    constrain(4, dy, 599, {0x341, 0x78, 0x40, 0x1071500c}, {0x346, 0x58, 0x38, 0x10715074});
+    const auto canvas = gui_canvas(s);
+    constrain(0, dx, canvas.width - 1, {0x337, 0xb8, 0x50, 0x10714f40}, {0x33c, 0x98, 0x48, 0x10714fa8});
+    constrain(4, dy, canvas.height - 1, {0x341, 0x78, 0x40, 0x1071500c}, {0x346, 0x58, 0x38, 0x10715074});
     c.compare(0, Signed(dx ? dx : dy), 0);
     if (dx || dy) {
         for (Word off : {0, 4, 8, 12})
@@ -192,6 +195,8 @@ inline void position(State& s, Port* port) {
     const Word anchor = c.u32(at + 0x208) + index * controlStride;
     const Word parentId = Word(c.i16(anchor + 0x72));
     const Word parent = parentId == ~Word{} ? 0 : c.u32(at + 0x204) + parentId * areaStride;
+    const auto canvas = gui_canvas(s);
+    const auto midpoint = canvas.width / 2;
     constexpr Word dropdown = 0x100;
     const bool submenu = parentId != ~Word{} && c.i16(parent + 0x20e) != -1 && !(c.u32(parent + 0x18) & dropdown);
     const Word height = c.u32(at + 12) - c.u32(at + 4), flags = c.u32(at + 0x18);
@@ -201,7 +206,7 @@ inline void position(State& s, Port* port) {
         const Word bottom = c.u32(anchor + 0x1c);
         const Word offset = bottom + height;
         c.set({{8, bottom}, {9, height}});
-        if (Signed(offset + 3) < 600) c.put32(y, bottom + 3);
+        if (Signed(offset + 3) < canvas.height) c.put32(y, bottom + 3);
         else {
             const Word above = c.u32(anchor + 0x14) - 3;
             c.put32(y, above - height);
@@ -209,8 +214,8 @@ inline void position(State& s, Port* port) {
         const Word base = c.u32(at + 0x208), current = base + anchorId() * controlStride;
         const Word left = c.u32(current + 0x10);
         c.set({{5, base}, {6, current}});
-        c.compare(0, Signed(left), 400);
-        if (Signed(left) <= 400) c.put32(x, left);
+        c.compare(0, Signed(left), midpoint);
+        if (Signed(left) <= midpoint) c.put32(x, left);
         else {
             const Word w = width();
             c.set({{5, c.u32(at)}, {3, w}});
@@ -218,7 +223,7 @@ inline void position(State& s, Port* port) {
         }
     } else {
         const Word top = c.u32(anchor + 0x14);
-        const bool above = (Signed(height + top) >= 600 && (submenu || !(flags & 0x800000))) ||
+        const bool above = (Signed(height + top) >= canvas.height && (submenu || !(flags & 0x800000))) ||
                            (!submenu && (flags & 0x400000));
         if (above) {
             const Word vertical = c.u32(anchor + 0x1c) - height;
@@ -239,9 +244,9 @@ inline void position(State& s, Port* port) {
             const Word start = c.u32(current + 0x10);
             c.set({{5, current}, {6, start}, {8, flags}, {9, top}});
             const Word sideFlags = c.u32(at + 0x18);
-            const Word test = Signed(start) > 400 && !(sideFlags & 0x200000) ? 0 : sideFlags & 0x100000;
+            const Word test = Signed(start) > midpoint && !(sideFlags & 0x200000) ? 0 : sideFlags & 0x100000;
             call.record(test);
-            left = (Signed(start) > 400 && !(sideFlags & 0x200000)) || test;
+            left = (Signed(start) > midpoint && !(sideFlags & 0x200000)) || test;
         }
         if (left) {
             const Word w = width(), start = c.u32(current + 0x10);

@@ -1,4 +1,5 @@
 #pragma once
+#include "adaptive_gui.hpp"
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "support/return_comparison.hpp"
@@ -10,6 +11,7 @@ using guest::Cpu;
 constexpr Word panel = fixture, cells = panel + 0x3000, cell = cells, text = fixture + 0x5000;
 constexpr Word output = text + 0x400, active = output + 0x100;
 constexpr Word stride = 0x17c;
+inline GuiCanvas wideCanvas(const State&) { return {1440, 900}; }
 inline auto input(Word pc) {
     auto state = std::make_unique<State>();
     state->memory.map(fixture, 0xa000);

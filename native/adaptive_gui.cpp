@@ -1,4 +1,5 @@
 #include "adaptive_gui.hpp"
+#include "compat/display/sidebar.hpp"
 #include "guest_abi.hpp"
 #include "platform.hpp"
 #include "new_screens.hpp"
@@ -354,7 +355,6 @@ GuiCanvas gui_canvas(const State& s) {
     if (adaptive_gui_canvas_probe) [[unlikely]] return adaptive_gui_canvas_probe(s);
     return s.platform ? s.platform->gui_canvas_size() : GuiCanvas{};
 }
-namespace {
 void draw_sidebar_background(State& s, std::uint32_t control, GuiCanvas canvas) {
     guest::Cpu c(s);
     // GUIO's bitmap restore ignores the control's right/bottom bounds. Extend
@@ -379,7 +379,6 @@ void draw_sidebar_background(State& s, std::uint32_t control, GuiCanvas canvas) 
         }
         s.memory.copy_in(destination+y*stride,row);
     }
-}
 }
 namespace {
 bool adaptive_gui_replace(State& s, std::uint32_t pc);

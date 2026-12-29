@@ -1,5 +1,6 @@
 #pragma once
 #include "compat/display/screen_call.hpp"
+#include "adaptive_gui.hpp"
 
 namespace cm::aot::guio {
 using namespace screen_objects;
@@ -135,8 +136,9 @@ inline void initialize(State& s, Port* port) {
     order(box+4, 0x10725ad0);
     c.put32(box, std::max(0, c.i32(box)));
     c.put32(box+4, std::max(0, c.i32(box+4)));
-    c.put32(box+8, std::min(799, c.i32(box+8)));
-    c.put32(box+12, std::min(599, c.i32(box+12)));
+    const auto canvas = gui_canvas(s);
+    c.put32(box+8, std::min(canvas.width - 1, c.i32(box+8)));
+    c.put32(box+12, std::min(canvas.height - 1, c.i32(box+12)));
     const Word offset = parent * areaStride, text = at + 0x78;
     if (parent != ~Word{}) c.set(16, offset);
     if (parent != ~Word{} && c.i16(c.u32(at)+offset+0x20e) != -1) {
