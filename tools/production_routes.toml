@@ -183,6 +183,17 @@ reference = "make_file_open_reference.py"
 checker = "cm-file-open-checks"
 sources = ["file_open_adapter.cpp"]
 
+[family.file_llist]
+audit = "file_llist_audit.ENTRIES"
+bindings = "compat/file_llist/entries.inc"
+production = "cpp"
+implementation = "file_llist"
+symbol = "try_modern_file_llist"
+fallback = "none"
+reference = "make_file_llist_reference.py"
+checker = "cm-file-llist-checks"
+sources = ["file_llist_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

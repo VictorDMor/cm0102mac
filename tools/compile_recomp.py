@@ -963,6 +963,7 @@ def owner_entries_in_place(watched=frozenset()):
 CPP_IN_PLACE_WATCHED = frozenset({
     0x10191cd0,  # database season and Inter-American Cup checks stop before the competition constructors
     0x102d46c0,  # database season checks intercept the Croatian officials rollover
+    0x10748ce0,  # Database season checks intercept club history writes
     0x10739de0,  # Competition checks intercept the file open before any disk access
     0x10738d10,  # DISPUTE checks the boundary before a null-list append
     0x10082f20, 0x10082f90,  # CONTRACT_MANAGER's primary and club contract queries
@@ -1592,7 +1593,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, ruling_body_hooks=True,
+                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, file_llist_hooks=True, ruling_body_hooks=True,
                   record_utils_hooks=True, linked_text_hooks=True, officials_manager_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are

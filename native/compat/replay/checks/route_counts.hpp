@@ -7,6 +7,7 @@
 #include "record_list_adapter.hpp"
 #include "virtual_staff_adapter.hpp"
 #include "squad_manager_adapter.hpp"
+#include "file_llist_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -58,6 +59,7 @@ inline void write_calendar_counts(const State& s, std::string_view family, std::
 }
 
 inline constexpr RouteCounts counters[] = {
+    {"file_llist", write_counts<file_llist::entries, file_llist_diagnostics>},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},
     {"host_country", write_counts<host_country::entries, host_country_diagnostics>},
     {"stadium", write_counts<stadium::entries, stadium_diagnostics>},

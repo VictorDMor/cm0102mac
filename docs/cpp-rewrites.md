@@ -648,6 +648,25 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## FILE_LLIST.CPP
+
+The [history store](../native/compat/file_llist) owns a copied path and a
+payload width. Each caller keeps two signed byte offsets, the first and
+last rows of its chain. A missing tail (−1) makes the history read empty
+even when the head still points at reusable storage.
+
+- A new row carries its raw payload and a four-byte successor. A single
+  overwrite preserves the old link. Batch reuse writes −1 after a reused
+  successor. On head reuse the batch writer removes the first input row
+  before calling itself with the rest.
+- The reader stops at the requested last row or the first −1 link. It
+  reloads the destination from r22 after calls. In the multi-week recording
+  the third read restores a different address during file opening.
+- The [world comparison](../Tests/file_llist/world.cpp) verifies offsets,
+  data and list ownership across both write modes. B24 and B25 in the
+  [quirk catalogue](original-logic-quirks.md#b24-history-stream-left-open)
+  describe failure paths preserved in both versions.
+
 ## Shared file opening
 
 The [two file helpers](../native/compat/file_open/open.hpp) have no confirmed

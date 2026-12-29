@@ -84,6 +84,8 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 21 | STADIUM 0x104b05f0 | [The search skips its last row](#b21-last-stadium). | Consider every eligible stadium. | A free ground can be missed. |
 | 22 | HOST_COUNTRY 0x1049e3d0 | [The writer ignores short transfers](#b22-short-host-calendar-writes). | Detect an incomplete calendar. | The next load can fail even after a successful close. |
 | 23 | Shared path conversion 0x1074c5d0 | [The byte count wraps after 255](#b23-long-paths). | Check the encoded length before conversion. | A long path can appear empty to the file lookup. |
+| 24 | FILE_LLIST 0x10748ce0 and 0x107495b0 | [A failed seek can leave the stream open](#b24-history-stream-left-open). | Close the stream after reporting the failure. | Repeated failures could consume available file handles. |
+| 25 | FILE_LLIST 0x10749fd0 | [The reader ignores a short link](#b25-incomplete-history-link). | Require a complete link before following it. | A partial read can redirect the history to another record. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -249,6 +251,23 @@ the file lookup sees lengths of 255, 0 and 1. The [conversion tests](../Tests/fi
 use allocated buffers large enough for each input. No career capture has
 established that such a path reaches the converter during play. The final
 stream open still receives the original C string.
+
+## B24 history stream left open
+
+**Preserved, 2026-12-29.** When adding to an existing chain, both writers
+open the file, seek to the current tail and report an error if the seek
+fails. That exit skips the close. A failure seeking to a reusable successor
+does close the stream. The [write tests](../Tests/file_llist/component.cpp)
+inject both failures and check the call order.
+
+## B25 incomplete history link
+
+**Preserved, 2026-12-29.** Each history row ends with the byte offset of
+the next row. The reader checks the row transfer but follows the link even
+if the four-byte transfer was short. In a [controlled case](../Tests/file_llist/component.cpp),
+only the first two bytes of the link to offset 64 arrive. The other two
+bytes retain 32 from the stack. The reader seeks to 32 and can return a
+different, valid row. The frequency of these I/O failures in play is unknown.
 
 ## B3 captain selection
 
