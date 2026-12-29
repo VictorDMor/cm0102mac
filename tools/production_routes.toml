@@ -150,6 +150,17 @@ reference = "make_match_attendance_reference.py"
 checker = "cm-match-attendance-checks"
 sources = ["match_attendance_adapter.cpp"]
 
+[family.stadium]
+audit = "stadium_audit.ENTRIES"
+bindings = "compat/stadium/entries.inc"
+production = "cpp"
+implementation = "stadium"
+symbol = "try_modern_stadium"
+fallback = "none"
+reference = "make_stadium_reference.py"
+checker = "cm-stadium-checks"
+sources = ["stadium_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

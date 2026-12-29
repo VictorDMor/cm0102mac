@@ -648,6 +648,22 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## STADIUM.CPP
+
+The [ground manager](../native/compat/stadium) and [attendance](../native/compat/match_attendance)
+share a source unit. The four comparison vectors after the index builder
+belong to the ground manager. The booking comparison orders dates first,
+then ground IDs. The other three order the index by nation, region or
+descending capacity. Selection distances use the original coordinate scale.
+
+- The search stops **at** the last physical row, before scoring it. The
+  one-row case goes straight to the fallback. The monthly cleanup copies
+  from index `count - expired - 1` before shortening and sorting the list.
+- Save writes capacity before length. Ground references in 16-byte index
+  rows turn into IDs in place, with -1 for null. A short index write
+  returns before restoring the pointers. The reader only consumes the
+  temporarily closed ground ID from absolute version 0x3e029 onwards.
+
 ## OFFICIALS_MANAGER.CPP
 
 A competition may appear more than once in the same national group.

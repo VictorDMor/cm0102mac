@@ -1,10 +1,8 @@
-"""STADIUM (inferred): match attendance and its two helpers."""
+"""STADIUM.CPP: match attendance and its two helpers."""
 from adapter_contract import inspect_index, require_index
 
-# Only the bounds of this block are audited. The file name is inferred
-# from the surrounding stadium routines.
 # The preceding stadium search returns at 0x104b0b84. The next routine
-# (0x104b28c0) shares the draw helper and remains a generated caller.
+# (0x104b28c0) shares the draw helper via the stadium adapter.
 RANGES = ((0x104b0b90, 0x104b28c0),)
 ROUTINES = (
     (0x104b0b90, 0x104b21ac, 1414, "e89cdb602708ab22"),

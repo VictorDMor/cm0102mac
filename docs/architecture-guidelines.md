@@ -15,7 +15,8 @@ verifies 20 match-event starts, six Croatian Cup starts, 32 training
 manager starts, 15 schedule starts, 12 edit session starts, the shared
 forward byte copy, 14 archive starts, seven record-list starts, 15
 virtual staff starts, 16 squad manager starts, 26 key nation starts,
-three fixture filters, three attendance routines, 23 shared rulebook starts,
+three fixture filters, 16 stadium routines, three attendance routines,
+23 shared rulebook starts,
 14 record utilities, eight linked text starts and 22 match official
 manager starts.
 The 27th key nation entry retains its engine initialization owner.
@@ -26,16 +27,16 @@ The other families still rely on registration as an estimate. Use
 
 The 11 December 2026 review found that an entry can have a C++ implementation
 while production still executes generated instructions. The reverse also occurs.
-A fresh run of [game_inventory.py](../tools/game_inventory.py) on 26 December
+A fresh run of [game_inventory.py](../tools/game_inventory.py) on 28 December
 using the local export and generated metadata reproduced these counts.
 
 | Question | Snapshot | What the number establishes |
 | --- | ---: | --- |
-| How many routine starts have a registered C++ owner? | 4,067 / 7,742 (52.5%) | Metadata coverage across all C++ styles |
-| How many starts lack that registration? | 3,675 | Entries to classify, including special dispatch paths |
-| How many are at layer zero? | 2,277 | The static graph reports no generated callee outside their dependency group |
-| How many fully owned modules still reach generated routines? | 61 / 114 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 103 / 391 | Delivery status under the workbook's own module definitions |
+| How many routine starts have a registered C++ owner? | 4,083 / 7,742 (52.7%) | Metadata coverage across all C++ styles |
+| How many starts lack that registration? | 3,659 | Entries to classify, including special dispatch paths |
+| How many are at layer zero? | 2,271 | The static graph reports no generated callee outside their dependency group |
+| How many fully owned modules still reach generated routines? | 62 / 115 | Potential dependencies along the original call graph |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 104 / 391 | Delivery status under the workbook's own module definitions |
 
 The inventory treats the intervals of a named, audited unit as closed.
 A call to a shared helper beyond those intervals still counts as a
@@ -242,7 +243,8 @@ emitted guards with `generated_direct_owner_calls`.
 | `RULING_BODY.CPP` | 20 base methods and three shared virtual defaults, with 145 direct call sites. The [rules](../native/engine/ruling_body) cover cards, referrals, hearings and eligibility. | `ruling_body` owns all 23. Eight methods have only indirect callers. `CM_AOT_RULING_BODY_ORIGINAL=1` selects the originals without changing country rules. |
 | `RECORD_UTILS.CPP` | 14 entries and 260 direct call sites. The [record rules](../native/engine/records) cover scores, venues and durations. | `record_utils` owns all 14. Club and competition records share [summary and news calls](../native/compat/record_utils/query.hpp). `CM_AOT_RECORD_UTILS_ORIGINAL=1` selects the originals. |
 | `comp_text.CPP` | 8 entries and 2,879 direct calls. The [layout rules](../native/engine/linked_text) cover line breaks, centering and the scrollbar retry. | `linked_text` owns all eight. Club and squad notices use the same [writer](../native/compat/linked_text/writer.hpp). `CM_AOT_LINKED_TEXT_ORIGINAL=1` selects the originals. |
-| Match attendance | Three routines and eight direct calls. [Match rules](../native/engine/match/attendance.hpp) cover demand, travel and capacity. | `match_attendance` runs during setup. `CM_AOT_MATCH_ATTENDANCE_ORIGINAL=1` selects the originals in replay. The remaining stadium routines have a separate scope. |
+| Match attendance | Three routines and eight direct calls. [Match rules](../native/engine/match/attendance.hpp) cover demand, travel and capacity. | `match_attendance` runs during setup. `CM_AOT_MATCH_ATTENDANCE_ORIGINAL=1` selects the originals in replay. The venue score shares its random draw. |
+| `STADIUM.CPP` | 16 additional entries, 36 direct calls and four comparison callbacks. [Venue rules](../native/engine/match/venue.hpp) cover co-host rotations, eligibility and target crowd. | `CM_AOT_STADIUM_ORIGINAL=1` selects these 16 in replay. Set both switches to run all 19 original entries. The [world test](../Tests/stadium/world.cpp) exercises both groups and compares the archive bytes. |
 | `OFFICIALS_MANAGER.CPP` | 22 entries, 118 direct calls and three sort callbacks. Standalone [rules](../native/engine/officials_manager) cover ratings, appointment ranges and retirement. | `officials_manager` handles all 22, including the daily fixture and staff vacancy callers. `CM_AOT_OFFICIALS_MANAGER_ORIGINAL=1` selects the originals. |
 | Forward byte copy | One leaf with 63 direct calls. When the destination starts inside the source, later loads see earlier writes. | `forward_copy` uses a bulk move only when byte order, observers, mappings and instruction limits permit. Use `CM_AOT_FORWARD_COPY_ORIGINAL=1` for the original loop. |
 
