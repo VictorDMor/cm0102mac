@@ -47,80 +47,8 @@ Word reply(State& s, Word target, unsigned) {
     default: throw std::runtime_error("Unexpected call " + hex_address(target));
     }
 }
-auto writes(const Effects& effects) {
-    std::vector<std::array<std::uint64_t, 3>> result;
-    for (const auto& item : effects.log)
-        if (item.kind == 2 && (item.address < stack - 0x800 || item.address >= stack + 0x100))
-            result.push_back({item.address, item.size, item.value});
-    return result;
-}
-
 void check(const State& initial, Rewrite body, const Reply& service = reply, unsigned stop = 0, bool fault = false) {
-    auto& stats = suite.totals[initial.pc];
-    const auto label = hex_address(initial.pc) + " #" + std::to_string(stats.returned);
-    auto reference = clone(initial), actual = clone(initial);
-    Coverage coverage;
-    Plan plan{.reply = service, .stop_at = stop, .fault = fault};
-    Services old(plan), modern(plan);
-    Effects before, after;
-    std::string error;
-    {
-        Scope<Coverage> evidence(active_sites, &coverage);
-        error = suite.run(*reference, old, before, nullptr);
-    }
-    require(plan.accepts(error, old.interrupted), label + " original " + error);
-    const auto observed = suite.run(*actual, modern, after, body);
-    require(error == observed && plan.accepts(observed, modern.interrupted), label + " C++ " + observed);
-    const auto trace = [&] {
-        require(old.calls.size() == modern.calls.size(), label + " call count");
-        for (unsigned i = 0; i < old.calls.size(); ++i) {
-            const auto& a = old.calls[i];
-            const auto& b = modern.calls[i];
-            require(a.target == b.target && a.back == b.back, label + " call order");
-            abi(a.inputs, b.inputs, a.target, true, label + " call " + hex_address(a.back));
-        }
-    };
-    trace();
-    memory(*reference, *actual, label, fault);
-    require(writes(before) == writes(after), label + " write order");
-    if (stop || fault) {
-        if (stop) ++stats.interrupted;
-        else ++stats.faults;
-        return;
-    }
-    const auto result_check = [&] { abi(reference->registers, actual->registers, initial.pc, false, label); };
-    result_check();
-    stats.sites.insert(coverage.sites.begin(), coverage.sites.end());
-    stats.edges.insert(coverage.edges.begin(), coverage.edges.end());
-    for (const auto& call : old.calls) stats.continuations.emplace(call.target, call.back);
-    ++stats.returned;
-
-    // Corrupt only the tested side after an accepted comparison. A control
-    // succeeds only when the corresponding contract rejects that change.
-    if (!stats.result_control) {
-        actual->registers[12] ^= 1;
-        try { result_check(); }
-        catch (const std::runtime_error& e) {
-            stats.result_control = std::string_view(e.what()).starts_with(label + " GPR");
-        }
-        require(stats.result_control, label + " missed result mutation");
-    }
-    if (!stats.call_control && !modern.calls.empty()) {
-        const auto saved = modern.calls.front().inputs;
-        modern.calls.front().inputs[12] ^= 1;
-        bool detected = false;
-        try { trace(); }
-        catch (const std::runtime_error& e) {
-            detected = std::string_view(e.what()).find("GPR byte 12") != std::string_view::npos;
-        }
-        require(detected, label + " missed argument mutation");
-        modern.calls.front().inputs = saved;
-        if (modern.calls.size() >= 2) std::swap(modern.calls[0], modern.calls[1]);
-        else modern.calls.front().back ^= 4;
-        try { trace(); }
-        catch (const std::runtime_error& e) { stats.call_control = e.what() == label + " call order"; }
-        require(stats.call_control, label + " missed call mutation");
-    }
+    check_return(suite, initial, body, service, stop, fault);
 }
 
 void records() {

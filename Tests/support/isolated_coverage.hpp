@@ -16,7 +16,8 @@ constexpr bool reachable(Word) {
 // branch, and the precise dependency/continuation pairs. A stale exclusion
 // also fails if an original path reaches it.
 inline CoverageTotals check_coverage(const char* label, const std::map<Word, Stats>& totals, Shape (*shape)(Word),
-                                     bool (*can_reach)(Word) = reachable, bool (*can_take)(Word) = reachable) {
+                                     bool (*can_reach)(Word) = reachable, bool (*can_take)(Word) = reachable,
+                                     bool (*can_fall_through)(Word) = reachable) {
     CoverageTotals result{totals.size(), 0, 0, 0, 0, 0};
     for (const auto& [root, observed] : totals) {
         const auto [sites, branches, boundaries] = shape(root);
@@ -30,7 +31,8 @@ inline CoverageTotals check_coverage(const char* label, const std::map<Word, Sta
             ++result.conditions;
             for (Word destination : {taken, next}) {
                 const bool expected =
-                    can_reach(site) && can_reach(destination) && (destination != taken || can_take(site));
+                    can_reach(site) && can_reach(destination) &&
+                    (destination == taken ? can_take(site) : can_fall_through(site));
                 require(expected == observed.edges.contains({site, destination}),
                         "branch " + hex_address(site) + " to " + hex_address(destination));
                 result.outcomes += expected;

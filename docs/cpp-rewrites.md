@@ -648,6 +648,22 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## HOST_COUNTRY.CPP
+
+The [host calendar](../native/compat/host_country) holds a signed 16-bit count
+and 40-byte editions. A year of zero matches any season. The dated query
+returns the first bid while bidding is open (-1) and, on request, even
+before it opens (-2). The undated query skips both. A fixed host (-3)
+uses the first pair. Each missing partner has ID -1.
+
+- On the decision day, the eight-year pass opens bidding and the five-year
+  pass draws one of three pairs. The 57 default rows get independent day
+  offsets from -35 through +34. Day zero advances expired editions by
+  one cycle and sorts the table again.
+- The reader checks both transfer counts. The writer still attempts the
+  array after a short header, ignores both counts and returns the close
+  result. See the [failure cases](../Tests/host_country/component.cpp).
+
 ## STADIUM.CPP
 
 The [ground manager](../native/compat/stadium) and [attendance](../native/compat/match_attendance)

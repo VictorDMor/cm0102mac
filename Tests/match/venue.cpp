@@ -1,3 +1,4 @@
+#include "hosts.hpp"
 #include "venue.hpp"
 
 using namespace cm::engine::match::venue;
@@ -27,4 +28,13 @@ static_assert([] {
     }
     return true;
 }());
+namespace host = cm::engine::match::host;
+static_assert(host::scheduled(0, 2006) && host::scheduled(2006, 2006) && !host::scheduled(2002, 2006));
+static_assert(host::confirmed(-3) && host::confirmed(0) && host::confirmed(2));
+static_assert(!host::confirmed(-2) && !host::confirmed(-1));
+static_assert(host::visible(-1, false) && host::visible(-2, true) && !host::visible(-2, false));
+static_assert(host::needs_draw(-2) && host::needs_draw(-1) && !host::needs_draw(-3) && !host::needs_draw(0));
+static_assert(!host::expired(0, 2006) && !host::expired(2006, 2006) && host::expired(2002, 2006));
+static_assert(2014 - host::bid_lead == 2006 && 2014 - host::decision_lead == 2009);
+static_assert(host::spread(0) == -35 && host::spread(69) == 34 && host::spread(70) == -35);
 int main() {}

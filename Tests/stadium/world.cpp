@@ -1,6 +1,6 @@
 #include "contract.hpp"
 #include "routine_check.hpp"
-#include "file_path_adapter.hpp"
+#include "support/world_archive.hpp"
 #include "match/attendance/contract.hpp"
 #include "match_replay.hpp"
 #include "support/family_trace.hpp"
@@ -9,55 +9,7 @@
 namespace cm::checks::grounds {
 using namespace cm::checks::isolated;
 
-// Use an in-memory archive at the platform boundary. No owned calls
-// are intercepted. The two dispatchers must serialize the same bytes.
-struct Stream final : FilePathBoundaryObserver {
-    void enter(const State&, Word, bool) override {}
-    void leave(State&, Word, bool) override {}
-    bool import_fixture(State& s, const char* name) override {
-        if (std::string_view(name) != "CarbonLib::FSMakeFSSpec") return false;
-        Cpu c(s);
-        c.set(3, 0);
-        c.finish();
-        return true;
-    }
-    std::vector<std::uint8_t> bytes;
-    std::size_t offset = 0;
-    bool opened = false;
-    static inline thread_local Stream* active;
-    static bool handle(State& s) {
-        auto& io = *active;
-        Cpu c(s);
-        switch (s.pc) {
-        case 0x10746280: c.set(3, path); break;
-        case 0x10739de0:
-            require(!io.opened, "Already open");
-            io.opened = true;
-            io.offset = 0;
-            c.set(3, path);
-            break;
-        case 0x10775fe0:
-        case 0x10776360: {
-            require(io.opened && c.r(6) == path, "Archive handle");
-            const auto count = c.r(4) * c.r(5);
-            for (Word i = 0; i < count; ++i) {
-                if (s.pc == 0x10775fe0) c.put8(c.r(3) + i, io.bytes.at(io.offset++));
-                else io.bytes.push_back(c.u8(c.r(3) + i));
-            }
-            c.set(3, c.r(5));
-            break;
-        }
-        case 0x107766f0:
-            require(io.opened && c.r(3) == path, "Archive close");
-            io.opened = false;
-            c.set(3, 0);
-            break;
-        default: return false;
-        }
-        c.finish();
-        return true;
-    }
-};
+using Stream = ArchiveStream<path>;
 
 struct Run {
     std::unique_ptr<State> state;

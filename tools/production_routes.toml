@@ -161,6 +161,17 @@ reference = "make_stadium_reference.py"
 checker = "cm-stadium-checks"
 sources = ["stadium_adapter.cpp"]
 
+[family.host_country]
+audit = "host_country_audit.ENTRIES"
+bindings = "compat/host_country/entries.inc"
+production = "cpp"
+implementation = "host_country"
+symbol = "try_modern_host_country"
+fallback = "none"
+reference = "make_host_country_reference.py"
+checker = "cm-host-country-checks"
+sources = ["host_country_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"
