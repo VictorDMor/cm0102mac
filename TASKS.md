@@ -34,6 +34,12 @@ reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
 
+- [ ] Match day follow-up (additional to the 41 groups above). Both branches at
+  0x101cda78 and 0x101cda80 look up the away club. In the isolated fileResult
+  case with values 2 and 5, both calls to 0x101d0de0 receive 5. A qualifying
+  winner uses this as a draw bound. Verify what the league lookup represents
+  and the impact in a career before deciding whether to use each club once.
+
 - [ ] A05. High-potential youth advice always picks first-team minutes in the affected case.
 - [ ] A10 / B8. An unemployed manager sees a free agent's hidden attributes when both club fields are empty.
 - [ ] A12. Removing two consecutive expired disputes skips the second.

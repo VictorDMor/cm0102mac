@@ -660,6 +660,22 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## MATCH_DAY.CPP
+
+The [day queue](../native/compat/match_day) owns 19 entries, including the
+fixture comparator at `0x101ce280`. The match engine still routes watched
+and background advancement to the [two day routines](../native/compat/match_day/advance.hpp).
+`CM_AOT_MATCH_DAY_ORIGINAL=1` selects all 21 original bodies in replay.
+`--route-counts match_day` reports their calls together. The engine's
+shared tick stays outside this selection.
+
+The [driver](../native/match_day_driver.cpp) now runs sequential C++ for
+`CM_MATCH_DAY_ORDER=original`. The existing phase and parallel options keep
+their separate ordering. Filing a result copies the 80-byte fixture back
+before notifying subscribers. Both sides use the away club's lookup when
+determining the bound for a possible post-match reaction. The controlled
+case in [results](../Tests/match_day/component.cpp) preserves that behavior.
+
 ## LANGLIB.CPP
 
 All 15 entries use direct C++. Seven [language routines](../native/compat/langlib/entries.inc)

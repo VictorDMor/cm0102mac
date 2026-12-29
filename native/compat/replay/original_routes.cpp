@@ -22,6 +22,7 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "match_day_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -88,6 +89,10 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     linked_text_diagnostics(state).original = original_requested("CM_AOT_LINKED_TEXT_ORIGINAL");
     officials_manager_diagnostics(state).original = original_requested("CM_AOT_OFFICIALS_MANAGER_ORIGINAL");
     key_nation_diagnostics(state).original = original_requested("CM_AOT_KEY_NATION_ORIGINAL");
+    const bool day = original_requested("CM_AOT_MATCH_DAY_ORIGINAL");
+    match_day_diagnostics(state).original = day;
+    match_engine_diagnostics(state).entry_original[0] = day;
+    match_engine_diagnostics(state).entry_original[1] = day;
     match_engine_diagnostics(state).original = original_requested("CM_AOT_MATCH_ENGINE_ORIGINAL");
     record_query_diagnostics(state).original = original_requested("CM_AOT_RECORD_QUERY_ORIGINAL");
     record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");

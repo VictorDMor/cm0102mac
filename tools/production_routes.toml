@@ -227,6 +227,17 @@ reference = "make_guio_reference.py"
 checker = "cm-guio-checks"
 sources = ["guio_adapter.cpp"]
 
+[family.match_day]
+audit = "match_day_audit.Production.ENTRIES"
+bindings = "compat/match_day/entries.inc"
+production = "cpp"
+implementation = "match_day"
+symbol = "try_modern_match_day"
+fallback = "none"
+reference = "make_match_day_reference.py"
+checker = "cm-match-day-checks"
+sources = ["match_day_adapter.cpp"]
+
 [family.langlib]
 audit = "langlib_audit.ENTRIES"
 bindings = "compat/langlib/entries.inc"

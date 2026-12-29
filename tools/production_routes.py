@@ -22,6 +22,7 @@ import gui_utils_audit
 import area_audit
 import guio_audit
 import langlib_audit
+import match_day_audit
 from localization_catalog_audit import LOCALIZATION_CATALOG_ENTRIES
 from localization_lookup_audit import LOCALIZATION_LOOKUP_ENTRIES
 from localization_format_audit import LOCALIZATION_FORMAT_ENTRIES
@@ -77,6 +78,7 @@ _ADAPTERS = {
     "area": _Adapter(area_audit, probes=True),
     "guio": _Adapter(guio_audit, probes=True),
     "langlib": _Adapter(langlib_audit, probes=True),
+    "match_day": _Adapter(match_day_audit, probes=True, production=match_day_audit.Production),
     "file_open": _Adapter(file_open_audit, probes=True),
     "host_country": _Adapter(host_country_audit, probes=True),
     "stadium": _Adapter(stadium_audit, probes=True),
@@ -123,8 +125,11 @@ def adapter_hook(name, entry):
 
 def adapter_resume(name, entry):
     """Only the destination page consumes a one-shot bypass after a decline."""
+    # Starting a viewing session resets the debugger once. A direct
+    # owner does this itself, the bypass does it before the first step.
+    setup = " reset_match_debugging();" if entry == 0x101cca40 else ""
     return (f"if (auto& resume = {name}_diagnostics(s).resume; resume == {entry:#x}) "
-            "resume = 0;")
+            "resume = 0;" + setup)
 
 
 def verify_adapter_hooks(code, hooks):

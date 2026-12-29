@@ -22,6 +22,7 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "match_day_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -68,6 +69,10 @@ constexpr Route routes[] = {
     {"CM_AOT_FORMATTED_OUTPUT_ORIGINAL", [](const State& s) { return s.formatted_output_original; }},
     {"CM_AOT_IMPORT_DESCRIPTOR_ORIGINAL", [](const State& s) { return s.import_descriptor_original; }},
     {"CM_AOT_INTEGER_PARSING_ORIGINAL", [](const State& s) { return s.integer_parsing_original; }},
+    {"CM_AOT_MATCH_DAY_ORIGINAL", [](const State& s) {
+        const auto& engine=match_engine_diagnostics(s);
+        return match_day_diagnostics(s).original && engine.entry_original[0] && engine.entry_original[1];
+    }},
     {"CM_AOT_MATCH_ENGINE_ORIGINAL", [](const State& s) { return match_engine_diagnostics(s).original; }},
     {"CM_AOT_MATCH_EVENT_ORIGINAL", [](const State& s) { return match_event_diagnostics(s).original; }},
     {"CM_AOT_MEMORY_PRIMITIVES_ORIGINAL", [](const State& s) { return s.memory_primitives_original; }},

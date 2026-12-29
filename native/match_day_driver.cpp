@@ -1,3 +1,4 @@
+#include "compat/match_day/day.hpp"
 #include "match_day_driver.hpp"
 #include "compat/virtual_staff/match_call.hpp"
 #include "guest_abi.hpp"
@@ -73,6 +74,7 @@ struct Driver {
     Cpu& c;
     guest::Frame& frame;
     MatchDayOrder order;
+    SemanticDependencyDispatch* dependencies;
     std::uint32_t self = 0;                       // r16
     // The routine's constants (r24-r31, r13, r14 on entry).
     std::uint32_t text = 0, post_match = 0, managers = 0, manager_count = 0, manager_base = 0, screen = 0, calendar = 0,
@@ -84,8 +86,22 @@ struct Driver {
     std::uint32_t call(std::uint32_t target, std::uint32_t at, std::initializer_list<std::uint32_t> arguments = {}) {
         unsigned n = 3;
         for (const auto value : arguments) c.set(n++, value);
-        c.call(target, at + 4);
+        if (dependencies) {
+            c.link(at + 4);
+            c.s.pc = target;
+            dependencies->call(c.s, target, at + 4);
+        } else c.call(target, at + 4);
         return c.r(3);
+    }
+    void prepare_squads(std::uint32_t fixture, virtual_staff::Slot slot, std::uint32_t back) {
+        const virtual_staff::MatchSquads squads{c.u32(calendar), fixture + 4};
+        if (dependencies) call(0x10430090, back - 4, {squads.manager, squads.fixture, std::uint32_t(slot), 0});
+        else squads.prepare(c, slot, back);
+    }
+    void release_squads(std::uint32_t fixture, std::uint32_t back) {
+        const virtual_staff::MatchSquads squads{c.u32(calendar), fixture + 4};
+        if (dependencies) call(0x10430550, back - 4, {squads.manager, squads.fixture});
+        else squads.release(c, back);
     }
     std::uint32_t fixtures() const { return c.u32(self + 0x1c); }
     std::int32_t fixture_count() const { return c.i32(self + 0x24); }
@@ -121,7 +137,7 @@ struct Driver {
     bool prepare_human_fixture(std::uint32_t fixture) {
         const auto kind = c.i8(fixture + 0x47);
         if (kind == -2 || kind > -1 || c.i8(fixture + 0x54) == 0) return false;
-        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.prepare(c, virtual_staff::Slot::automatic, 0x101cba74);
+        prepare_squads(fixture, virtual_staff::Slot::automatic, 0x101cba74);
         c.put32(fixture + 0x5c, call(0x10773520, 0x101cba78, {0x58}));
         auto viewers = c.u32(fixture + 0x5c);
         if (!viewers) { out_of_memory(0x101cba8c, 0xe8, 0x70, 0x24d); return false; }
@@ -137,6 +153,7 @@ struct Driver {
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(21, n);
             const auto manager = manager_from_end(n);
+            c.set(4, c.u32(manager_base));
             c.set(19, manager);
             if (c.i8(manager + 0x6b) == 0) continue;
             if (human(c.u32(fixture + 0x20), c.u8(fixture + 0x44), manager, 0x101cbbcc)) {
@@ -173,6 +190,7 @@ struct Driver {
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(15, n);
             const auto manager = manager_from_end(n);
+            c.set(4, c.u32(manager_base));
             c.set(19, manager);
             if (c.i8(manager + 0x6b) == 0) continue;
             if (c.u32(call(0x102aa3d0, 0x101cbe2c, {manager}) + 0xec) != fixture) continue;
@@ -196,17 +214,20 @@ struct Driver {
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(15, n);
             const auto manager = manager_of_last16(n);
+            c.set(5, c.u32(manager_base));
             c.set(17, manager);
             if (std::int16_t(call(0x1073ffe0, 0x101cbed4, {screen, manager})) == -1) continue;
             const auto slot = std::int16_t(call(0x1073ffe0, 0x101cbeec, {screen, manager}));
             if (c.i8(sp() + 0x78 + std::uint32_t(std::int32_t(slot))) != 0) continue;
             call(0x1028eca0, 0x101cbf10, {manager, c.u32(c.u32(self + 0x38) + 0x64)});
         }
+        c.set(15, 16);
         call(0x1073c730, 0x101cbf24, {screen});
         c.set(18, 0); c.set(17, 0);
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(15, n);
             const auto manager = manager_of_last16(n);
+            c.set(4, c.u32(manager_base));
             c.set(19, manager);
             c.put32(call(0x102aa3d0, 0x101cbf50, {manager}) + 0xec, 0);
             const auto record = call(0x102aa3d0, 0x101cbf5c, {manager});
@@ -222,7 +243,7 @@ struct Driver {
             call(0x1029e9e0, 0x101cbff8, {c.u32(post_match), c.u32(fixture + 0x58), c.u32(fixture + 0x60)});
             call(0x101d3e50, 0x101cc004, {c.u32(fixture + 0x58), 1});
             c.put32(fixture + 0x58, 0);
-            virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.release(c, 0x101cc01c);
+            release_squads(fixture, 0x101cc01c);
             call(0x107735a0, 0x101cc020, {c.u32(fixture + 0x5c)});
             c.put32(fixture + 0x5c, 0);
         }
@@ -238,12 +259,15 @@ struct Driver {
         call(0x1076fe80, 0x101cc084);
         if (c.i8(redraw) == 0 || (stretch && stretch->active())) return;
         bool any = false;
+        c.set(5, 0);
         for (std::uint32_t n = 0; n < 0x10; ++n) {
             c.set(18, n);
             const auto manager = manager_from_end(n);
+            c.set(4, c.u32(manager_base));
             if (c.i8(manager + 0x6b) == 0) continue;
             if (c.u32(manager + 0x24) || c.u32(manager + 0x20)) call(0x1001dae0, 0x101cc0e8, {manager, 0, 0, 0, 0});
             else call(0x102ce710, 0x101cc0f4, {manager, 0});
+            c.set(5, 1);
             any = true;
         }
         c.set(18, 0x10);
@@ -260,7 +284,7 @@ struct Driver {
         if ((human(c.u32(fixture + 0x20), c.u8(fixture + 0x44), 0, 0x101cc160) ||
              human(c.u32(fixture + 0x24), c.u8(fixture + 0x45), 0, 0x101cc180)) && c.i8(c.toc(-0x642c)) != 0)
             return Prepared::human;
-        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.prepare(c, virtual_staff::Slot::shared, 0x101cc1cc);
+        prepare_squads(fixture, virtual_staff::Slot::shared, 0x101cc1cc);
         const auto match = call(0x10773520, 0x101cc1d4, {0xe0bc});
         c.set(19, match);
         if (match) call(0x101d16a0, 0x101cc1e0);
@@ -387,7 +411,7 @@ struct Driver {
         log_result(fixture, notes);
         call(0x101d3e50, 0x101cc364, {c.u32(fixture + 0x58), 1});
         c.put32(fixture + 0x58, 0);
-        virtual_staff::MatchSquads{c.u32(calendar), fixture + 4}.release(c, 0x101cc37c);
+        release_squads(fixture, 0x101cc37c);
         if (std::int8_t(first_byte) == 0) list_result(fixture);
     }
 
@@ -481,7 +505,7 @@ struct Driver {
             c.put8(c.toc(-0x6430), 1);
             c.put8(redraw, 0);
             listed = false; c.set(20, 0);
-            const auto cursor = call(0x1076e910, 0x101cc058);
+            const auto cursor = call(0x1076e910, 0x101cc058, {c.toc(-0x6430), 1});
             c.set(22, cursor);
             // Whatever throws during the stretch (set-up, play, post-match): the stretch's destructor leaves no worker
             // running and no match object or squad list pointing into the copies.
@@ -543,6 +567,7 @@ struct Driver {
             call(0x101cd5c0, 0x101cc61c, {self, 1});
             c.put8(c.toc(-0x6430), 0);
             file_results();
+            c.compare(0, listed ? 1 : 0, 0);
             if (listed) {
                 call(0x10716eb0, 0x101cc7d8, {c.toc(-0x7b80), text, 0x7d0, c.u8(c.toc(-0x79ec))});
                 call(0x10743120, 0x101cc7f0, {screen, text, 0xffffffff, 0, 0xffffffff});
@@ -557,15 +582,12 @@ void (*match_day_mark_hook)(State&, MatchDayMark, std::uint32_t) = nullptr;
 MatchDayOrder match_day_order() { return order().load(std::memory_order_relaxed); }
 void set_match_day_order(MatchDayOrder value) { order().store(value, std::memory_order_relaxed); }
 
-bool try_modern_match_day_driver(State& s, std::uint32_t entry) {
-    const auto mode = match_day_order();
-    if (mode == MatchDayOrder::original || entry != entry_address) return false;
+void match_day::runDay(State& s, Port* dependencies) {
     Cpu c{s};
-    guest::Frame frame{c, entry, 0x160, guest::Saves{.first_gpr = 13}};
-    Driver driver{c, frame, mode};
+    guest::Frame frame{c, entry_address, 0x160, guest::Saves{.first_gpr = 13}};
+    Driver driver{c, frame, match_day_order(), dependencies};
     driver.run();
     frame.leave();
     c.finish();
-    return true;
 }
 }

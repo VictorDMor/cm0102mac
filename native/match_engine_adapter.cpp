@@ -1,3 +1,4 @@
+#include "compat/match_day/advance.hpp"
 #include "match_eng_adapter.hpp"
 #include "match_engine_adapter.hpp"
 #include "application_exit.hpp"
@@ -44,8 +45,8 @@ bool try_modern_match_engine(State& s, std::uint32_t entry) {
             OriginalBody selected(s, entry);
             match_family_run_original(s, entry);
         } else {
-            if (index == 0) match_engine::advance_watched(s);
-            else if (index == 1) match_engine::advance_background(s);
+            if (index == 0) match_day::advanceWatched(s,nullptr);
+            else if (index == 1) match_day::advanceBackground(s,nullptr);
             else match_engine::advance_shared(s);
         }
     } catch (const ApplicationExit&) {

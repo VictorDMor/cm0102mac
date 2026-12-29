@@ -16,7 +16,7 @@ inline void abi(const Registers& ref, const Registers& got, Word target, bool en
     if (target == 0x10781320) field(48, 4, "callback");
     field(13 * 4, 19 * 4, "preserved GPR");
     for (int i = 14; i <= 31; ++i) field(guest::reg::fpr(i), 8, "preserved FPR");
-    if (target == 0x10780fd8 || target == 0x1049cc40)
+    if (target == 0x10780fd8 || target == 0x1049cc40 || target == 0x10303560)
         field(guest::reg::fpr(1), 8, "FPR1");
     field(guest::reg::lr, 4, "LR");
     field(guest::reg::cr(entering ? 2 : 0), entering ? 3 : 8, "CR");
@@ -107,7 +107,10 @@ void check_return(Suite<Reference>& suite, const State& initial, Rewrite body, c
         }
         require(detected, label + " missed argument mutation");
         modern.calls.front().inputs = saved;
-        if (modern.calls.size() >= 2) std::swap(modern.calls[0], modern.calls[1]);
+        // A loop can issue two calls at the same site. Swapping those
+        // arguments would only exercise the previous control again.
+        if (modern.calls.size() >= 2 && modern.calls[0].back != modern.calls[1].back)
+            std::swap(modern.calls[0], modern.calls[1]);
         else modern.calls.front().back ^= 4;
         try { trace(); }
         catch (const std::runtime_error& e) { stats.call_control = e.what() == label + " call order"; }

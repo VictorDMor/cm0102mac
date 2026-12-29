@@ -1,4 +1,5 @@
 #pragma once
+#include "match_engine_adapter.hpp"
 #include "training_manager_adapter.hpp"
 #include "training_schedule_adapter.hpp"
 #include "training_edit_session_adapter.hpp"
@@ -12,6 +13,7 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "match_day_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -53,8 +55,8 @@ void write_counts(const State& state, std::string_view family, std::ostream& out
 
 // The catalogue, formatter and lookup own separate diagnostic arrays.
 template <const auto& Entries, class Diagnostics>
-void write_language_services(const Diagnostics& d, std::string_view family, std::ostream& out) {
-    if (d.original_body || d.dispatch_escapes) throw std::runtime_error("Incomplete language service");
+void write_service_counts(const Diagnostics& d, std::string_view family, std::ostream& out) {
+    if (d.original_body || d.dispatch_escapes) throw std::runtime_error("Incomplete shared service");
     for (std::size_t i = 0; i != Entries.size(); ++i)
         out << "route count: " << family << ' ' << hex_address(Entries[i]) << " cpp=" << d.calls[i]
             << " returned=" << d.returns[i] << " original=" << d.original_calls[i]
@@ -63,9 +65,9 @@ void write_language_services(const Diagnostics& d, std::string_view family, std:
 }
 inline void write_language_counts(const State& s, std::string_view family, std::ostream& out) {
     write_counts<langlib::entries, langlib_diagnostics>(s, family, out);
-    write_language_services<localization_catalog::entries>(localization_catalog_diagnostics(s), family, out);
-    write_language_services<localization_format::entries>(localization_format_diagnostics(s), family, out);
-    write_language_services<localization_lookup::entries>(localization_lookup_diagnostics(s), family, out);
+    write_service_counts<localization_catalog::entries>(localization_catalog_diagnostics(s), family, out);
+    write_service_counts<localization_format::entries>(localization_format_diagnostics(s), family, out);
+    write_service_counts<localization_lookup::entries>(localization_lookup_diagnostics(s), family, out);
 }
 
 // KEY_NATION also contains an array constructor routed by engine startup.
@@ -82,11 +84,19 @@ inline void write_calendar_counts(const State& s, std::string_view family, std::
         << " exits=" << d.faults[index] + d.budget_stops[index] + d.transfers[index] << '\n';
 }
 
+inline constexpr std::array day_advancement{match_engine::entries[0], match_engine::entries[1]};
+static_assert(day_advancement[0] == 0x101ccdb0 && day_advancement[1] == 0x101cd5c0);
+inline void write_match_day_counts(const State& s, std::string_view family, std::ostream& out) {
+    write_counts<match_day::entries, match_day_diagnostics>(s, family, out);
+    write_service_counts<day_advancement>(match_engine_diagnostics(s), family, out);
+}
+
 inline constexpr RouteCounts counters[] = {
     {"file_llist", write_counts<file_llist::entries, file_llist_diagnostics>},
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
+    {"match_day", write_match_day_counts},
     {"langlib", write_language_counts},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},
     {"host_country", write_counts<host_country::entries, host_country_diagnostics>},
