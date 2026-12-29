@@ -1,0 +1,8 @@
+CM_GUIO_ENTRY(0x10725a00, initialize)
+CM_GUIO_ENTRY(0x10725dc0, describe)
+CM_GUIO_ENTRY(0x10725ec0, draw)
+CM_GUIO_ENTRY(0x10726710, highlight)
+CM_GUIO_ENTRY(0x107267e0, restore)
+CM_GUIO_ENTRY(0x107268c0, setText)
+CM_GUIO_ENTRY(0x10726a50, dispose)
+CM_GUIO_ENTRY(0x10726ae0, convertColors)

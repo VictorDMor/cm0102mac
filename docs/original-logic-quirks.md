@@ -95,6 +95,7 @@ and file-write digests stayed identical. No change in injury severity was observ
 | 26 | MATCH_ENG 0x101f5350 | [The second player checks the first player's record](#b26-contact-without-the-first-player). | Check the player being evaluated. | A controlled case faults when only the second player is present. |
 | 27 | GUI_UTILS 0x1074aa90 | [A missing tab ID leaves the selected action unset](#b27-missing-tab-id). | Define a neutral appearance when the selection is absent. | The caller's register can change a tab's colour and marker. |
 | 28 | GUI_UTILS 0x1074a650 and 0x1074aa90 | [A failed allocation still leads to a copy](#b28-missing-choice-buffer). | Stop before copying if the buffer is missing. | A nonempty grid or tab list can fault under allocation failure. |
+| 29 | GUIO 0x10726ae0 | [Combined colour updates use the last selected colour](#b29-combined-colour-updates). | Convert one colour at a time. | Only single-bit masks at all six direct callers. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -306,6 +307,17 @@ array. When the allocator returns zero and the count is positive, the
 first copy writes to address zero. The [failure tests](../Tests/gui_utils/component.cpp)
 force this result for each builder and compare the calls and partial memory
 at the fault. The captures do not establish that allocation fails in play.
+
+## B29 combined colour updates
+
+The [control colour converter](../native/compat/guio/records.hpp) reads all
+selected fields before converting any of them. In a [controlled panel](../Tests/area_guio/world.cpp)
+with red, green and blue source values, mask 7 writes the converted blue
+to all three fields on both routes. The [display interpreter](../native/display_interpreter.cpp)
+and [builder](../native/display_interpreter_build.cpp) pass 1, 2 or 4 at
+each of their six direct sites. Each call therefore reads and writes one
+field. Keep this as a compatibility note unless a caller with a combined
+mask is found.
 
 ## B3 captain selection
 

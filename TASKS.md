@@ -7,6 +7,108 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
+## Gameplay bug roadmap (2026-12-29)
+
+Keep reconstruction moving. These are separate changes for a future decision.
+The A numbers refer to the 20 December audit, the B numbers to the
+[original logic catalogue](docs/original-logic-quirks.md). Check the current
+code before using a historical observation as a reproduction.
+
+1. [ ] **A02, late injury checks** — Compare both team visits and injury marks
+   with a fixed draw stream. The original visited one team twice in all 512 trials.
+2. [ ] **A03, away chance creation** — Vary the home tendency independently.
+   Check which competition adjustments replace the away side's own value.
+3. [ ] **A20 / B10, regeneration** — Check the staff list's capacity against
+   its own count. Protect the first record beyond 250 in a controlled fixture.
+4. [ ] **Transfer request refusal** — Reproduce the signed-byte wrap at loyalty
+   14 and 15 in `contract_screens_transfer_command.cpp`. Compare the contract
+   indicator and negotiation value before deciding the intended adjustment.
+5. [ ] **A11 / B5, squad disputes** — Check both the fortnight test and the
+   contract selected for the disagreement, including players outside slot 10.
+
+### Other open findings
+
+These 36 cases and the five priorities above make up the 41 open groups in
+the 29 December review. Keep the symptom, the circumstances and the
+reproduction status together when deciding which behaviour to change.
+
+#### Matches, squads and contracts
+
+- [ ] A05. High-potential youth advice always picks first-team minutes in the affected case.
+- [ ] A10 / B8. An unemployed manager sees a free agent's hidden attributes when both club fields are empty.
+- [ ] A12. Removing two consecutive expired disputes skips the second.
+- [ ] A13. The AI interest list can order two tied players after each other.
+- [ ] A14. A reserve check compares a signed byte with 3,250. Identify the intended field.
+- [ ] A15. Finland occurs twice in the missing-wage rules. Only the first band applies.
+- [ ] A16. A preparation check sets the flag it tests and always deducts five points on that path.
+- [ ] A21 / B9. Virtual staff allocation increases the request when space runs out.
+- [ ] A22 / B10. Regeneration accepts a person ID equal to the record count.
+- [ ] A23 / B9. Cleaning up an invalid staff index clears a neighbouring link.
+- [ ] A24. After an allocation failure, the language reader can use the club count.
+- [ ] A25. Contract offers can inherit stale flag bits. Check each copy site.
+- [ ] A26. Two financial calculations can reverse the sign when narrowing to 32 bits.
+- [ ] B11. A missing record can leave manager assessment dependent on a caller value.
+- [ ] B21. Stadium selection omits the final entry, including a one-stadium list.
+- [ ] B26. Match contact with only the second player present reads the missing first player.
+
+#### Scouting, screens and news
+
+- [ ] A04. Sorting scouting reports tests the left date twice and can read an absent right date.
+- [ ] A06. A match-screen marker cannot clear through a signed byte compared with −911.
+- [ ] A07. Automatic League tab selection requires two different values for one index.
+- [ ] A08. A goal celebration line requires an impossible value above 7,250.
+- [ ] A09. An interruption message tests bits already removed from the choice.
+- [ ] A17 / B12. A news candidate must beat their own reputation plus 750.
+- [ ] A18 / B12. Two news history queries stop on the first item. One mixes up type and club ID.
+- [ ] A19 / B12. A clubless person can inherit the previous news candidate's manager.
+- [ ] B27. A missing tab ID can inherit the caller's selected action.
+- [ ] B28. Tab and grid builders still copy after a failed allocation.
+
+#### Files and recovery
+
+- [ ] B22. Detect short writes of the host calendar.
+- [ ] B23. Check paths longer than 255 bytes.
+- [ ] B24. Release the history stream on failed writes.
+- [ ] B25. A partial next offset can redirect the reader to another valid record.
+- [ ] File copy can loop on allocation failure or a read without progress.
+- [ ] Knowledge file errors can leak an open stream or leave stale table references.
+- [ ] Version 1 database conversion can leak resources and produce negative reputation.
+- [ ] Legacy save browsing can close the same file twice or show cleared playing time.
+- [ ] Partial media loads can leave an open stream and an incomplete object.
+- [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Investigations and design questions
+
+The following 16 investigations need a reachability check, a player-visible
+example or a decision about the intended rule before promotion to the list above.
+
+- Referee selection excludes the last candidate from the initial draw.
+- German promotion can run with fewer than four candidates.
+- German regional allocation may use a negative quota or a stale reserve destination.
+- Test an empty Champions League draw and failure to allocate draw storage.
+- Check Italian A/B tie-break ownership and the C1 report's fixed 36 slots.
+- Test monthly award load failure and the no-candidate path.
+- Check toggled absence bits and the staff identity read after removal.
+- A human manager without a list may end the scan of all remaining lists.
+- Check attribute adjustment when fewer than 12 slots can accept changes.
+- Check retained allocations in absence, legacy officiating and dispute loaders.
+- H1. Simulated penalties store a third draw after comparing two others.
+- H2. Man of the match can depend on iteration order across rating bands.
+- H3 / B4. Review pace at 35–37 and the strength and position tests at 33–34.
+- H4 / B6. Competition revenue uses different factors and conflicting bounds.
+- One database loader changes zero club reputation to one.
+- Recheck stale reads that change simulation state or the order of random draws.
+
+Three board rules remain separate design questions. Review truncation of
+away points per game, the shared counter for different requests including
+refusals, and the confidence cost of applying elsewhere while employed.
+
+Keep B1/B2 (line-up identities), B7 (early exit), B13 (inevitable hang)
+and the date and injury padding hypotheses closed unless new evidence appears.
+The [catalogue](docs/original-logic-quirks.md) records the original checks and
+approved rules. Preserve the 14 groups of fixes already in play, including
+date intervals, call-ups, injury news, safe overwrite and debugger reset.
+
 ## Equivalence reliability (2026-12-11)
 
 - [x] Finish the five outstanding GAME shards. All twelve cover the 29 GAME checker entries. Five focused daily cases on god84 also passed.

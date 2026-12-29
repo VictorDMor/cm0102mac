@@ -205,6 +205,28 @@ reference = "make_gui_utils_reference.py"
 checker = "cm-gui-utils-checks"
 sources = ["gui_utils_adapter.cpp"]
 
+[family.area]
+audit = "area_audit.ENTRIES"
+bindings = "compat/area/entries.inc"
+production = "cpp"
+implementation = "area"
+symbol = "try_modern_area"
+fallback = "none"
+reference = "make_area_reference.py"
+checker = "cm-area-checks"
+sources = ["area_adapter.cpp"]
+
+[family.guio]
+audit = "guio_audit.ENTRIES"
+bindings = "compat/guio/entries.inc"
+production = "cpp"
+implementation = "guio"
+symbol = "try_modern_guio"
+fallback = "none"
+reference = "make_guio_reference.py"
+checker = "cm-guio-checks"
+sources = ["guio_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

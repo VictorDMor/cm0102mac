@@ -262,6 +262,13 @@ class CountedRouteTests(unittest.TestCase):
         bad = self.output(instructions=78).replace("route count:", "ignored:")
         self.assertEqual(self.compare(cpp=bad)[0], "DIFFERS")
 
+    def test_screen_object_reports(self):
+        import area_audit
+        import guio_audit
+        for family, audit in (("area", area_audit), ("guio", guio_audit)):
+            self.assertEqual(replay_sweep.counted_adapter(f"CM_AOT_{family.upper()}_ORIGINAL"),
+                             (family, set(audit.ENTRIES)))
+
     def test_gui_utils_report_includes_all_six_entries(self):
         import gui_utils_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_GUI_UTILS_ORIGINAL"),

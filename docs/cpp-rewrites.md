@@ -660,6 +660,33 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## AREA.CPP and GUIO.CPP
+
+The [area](../native/compat/area) stores indices into the display's
+[control table](../native/compat/guio). Equal row numbers keep insertion
+order. Scrolling compares each candidate with the **starting** row, so a
+step can skip several controls in one row. A backward move rewinds to the
+first control of the destination row. A zero origin requests grid placement
+on that axis. The last cell absorbs the rounding remainder.
+
+Menu placement follows the anchor and its parent. A nested menu can open
+on either side. Drawing uses the resulting rectangle to pick the arrow,
+temporarily terminates the label at byte 1 when requested, then restores
+the byte. Image replacement and disposal share the same reference count
+for a name matching the cached image. Other images are released directly.
+
+Two frame layouts have downstream readers. The control constructor spills
+its rectangle in the caller's parameter area. The painter saves registers
+13–31 and writes the ninth argument to its own frame. The reference week
+reads these leftover bytes at `GRAPH_CARBON` 0x1076b748. The component
+tests compare both the outgoing arguments and the complete returned frame.
+
+A zero column count in the menu constructor leaves the column at the
+previous column plus one. The quotient at 0x10725c34 only occurs multiplied
+by the same zero divisor. The weighted grid and scrollbar calculations
+have no such cancellation. Their tests check the translated division error
+and the writes completed before it.
+
 ## GUI_UTILS.CPP
 
 The [two text panels](../native/compat/gui_utils/panels.hpp) share a layout.
