@@ -1,5 +1,6 @@
 #include "aot_runtime.hpp"
 #include "platform.hpp"
+#include "network_adapter.hpp"
 #include <CoreServices/CoreServices.h>
 #include <iostream>
 #include <unistd.h>
@@ -34,15 +35,15 @@ void preserved(const State& s) {
     for (unsigned r = 14; r < 32; ++r)
         require(s.r<4>(r * 4) == 0xcafe0000u + r, "Network failure changed a nonvolatile register");
 }
-}
-int main(int argc, char** argv) {
-    if (argc != 2) { std::cerr << "Usage: cm-network-checks <original-segments>\n"; return 2; }
+int check(const char* segments, bool original) {
     auto state = std::make_unique<State>();
     auto& s = *state;
     try {
         TempDirectory temporary;
         std::filesystem::create_directory(temporary.path / "Game");
-        load_program(s, argv[1]);
+        load_program(s, segments);
+        auto& routes = network_diagnostics(s);
+        routes.original = original;
         s.memory.map(object, 0xe0000);
         s.platform = std::make_shared<NativePlatform>(temporary.path / "Game", temporary.path / "User", AudioMode::offline);
         // Both the application macro's null output and the game's four-byte
@@ -84,10 +85,22 @@ int main(int argc, char** argv) {
         run(s);
         preserved(s);
         require(!s.memory.read<1>(object + 20), "Cleanup activated an unavailable client");
-        std::cout << "Unavailable-network ABI, original initialization failure, constructor, and cleanup checks passed\n";
+        for (const auto entry : {0x10739f70u, 0x1073a120u}) {
+            const auto slot = network::Index::find(entry);
+            require(routes.original_calls.at(slot) == original && routes.calls.at(slot) == !original &&
+                    routes.returns.at(slot) == !original, "Wrong constructor or cleanup route");
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << " at " << hex_address(s.pc) << "; LR=" << hex_address(s.r<4>(4128)) << '\n';
         return 1;
     }
+}
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) { std::cerr << "Usage: cm-network-platform-checks <original-segments>\n"; return 2; }
+    if (check(argv[1], true) || check(argv[1], false)) return 1;
+    std::cout << "Unavailable-network ABI, constructor failure and cleanup passed on both routes\n";
+    return 0;
 }

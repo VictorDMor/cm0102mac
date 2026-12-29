@@ -23,6 +23,7 @@
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
 #include "match_day_adapter.hpp"
+#include "network_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -98,6 +99,10 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     record_group_diagnostics(state).original = original_requested("CM_AOT_RECORD_GROUP_ORIGINAL");
     aggregate_object_diagnostics(state).original = original_requested("CM_AOT_AGGREGATE_OBJECT_ORIGINAL");
     tree_mutation_diagnostics(state).original = original_requested("CM_AOT_TREE_MUTATION_ORIGINAL");
+    const bool network = original_requested("CM_AOT_NETWORK_ORIGINAL");
+    network_diagnostics(state).original = network;
+    utility_object_diagnostics(state).entry_original[5] = network;
+    utility_object_diagnostics(state).entry_original[6] = network;
     utility_object_diagnostics(state).original = original_requested("CM_AOT_UTILITY_OBJECT_ORIGINAL");
     state.native_service_original = original_requested("CM_AOT_NATIVE_SERVICE_ORIGINAL");
     state.import_descriptor_original = original_requested("CM_AOT_IMPORT_DESCRIPTOR_ORIGINAL");

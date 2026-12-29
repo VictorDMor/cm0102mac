@@ -23,6 +23,7 @@
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
 #include "match_day_adapter.hpp"
+#include "network_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -75,6 +76,10 @@ constexpr Route routes[] = {
     }},
     {"CM_AOT_MATCH_ENGINE_ORIGINAL", [](const State& s) { return match_engine_diagnostics(s).original; }},
     {"CM_AOT_MATCH_EVENT_ORIGINAL", [](const State& s) { return match_event_diagnostics(s).original; }},
+    {"CM_AOT_NETWORK_ORIGINAL", [](const State& s) {
+        const auto& objects = utility_object_diagnostics(s);
+        return network_diagnostics(s).original && objects.entry_original[5] && objects.entry_original[6];
+    }},
     {"CM_AOT_MEMORY_PRIMITIVES_ORIGINAL", [](const State& s) { return s.memory_primitives_original; }},
     {"CM_AOT_NATIVE_SERVICE_ORIGINAL", [](const State& s) { return s.native_service_original; }},
     {"CM_AOT_RECORD_GROUP_ORIGINAL", [](const State& s) { return record_group_diagnostics(s).original; }},
@@ -140,6 +145,18 @@ void check_counters() {
     phrase.calls[0] = 7;
     phrase.returns[0] = 3;
     phrase.transfers[0] = phrase.terminations[0] = phrase.faults[0] = phrase.budget_stops[0] = 1;
+    auto& objects = utility_object_diagnostics(*s);
+    objects.calls[5] = 11;
+    objects.returns[5] = 10;
+    objects.terminations[5] = 1;
+    objects.original_calls[6] = 7;
+    std::ostringstream network;
+    replay::route_counts("network").report(*s, network);
+    const auto sessions = network.str();
+    if (std::count(sessions.begin(), sessions.end(), '\n') != 10 ||
+        !sessions.contains("route count: network 0x1073ae10 cpp=11 returned=10 original=0 profile=0 exits=1\n") ||
+        !sessions.contains("route count: network 0x1073aee0 cpp=0 returned=0 original=7 profile=0 exits=0\n"))
+        throw std::runtime_error("Incomplete network report");
     std::ostringstream language;
     replay::route_counts("langlib").report(*s, language);
     const auto report = language.str();

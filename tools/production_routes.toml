@@ -238,6 +238,17 @@ reference = "make_match_day_reference.py"
 checker = "cm-match-day-checks"
 sources = ["match_day_adapter.cpp"]
 
+[family.network]
+audit = "network_audit.Production.ENTRIES"
+bindings = "compat/network/entries.inc"
+production = "cpp"
+implementation = "network"
+symbol = "try_modern_network"
+fallback = "none"
+reference = "make_network_reference.py"
+checker = "cm-network-checks"
+sources = ["network_adapter.cpp"]
+
 [family.langlib]
 audit = "langlib_audit.ENTRIES"
 bindings = "compat/langlib/entries.inc"

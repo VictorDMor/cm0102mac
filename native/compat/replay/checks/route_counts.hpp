@@ -14,6 +14,8 @@
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
 #include "match_day_adapter.hpp"
+#include "network_adapter.hpp"
+#include "utility_object_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -54,11 +56,11 @@ void write_counts(const State& state, std::string_view family, std::ostream& out
 }
 
 // The catalogue, formatter and lookup own separate diagnostic arrays.
-template <const auto& Entries, class Diagnostics>
+template <const auto& Entries, std::size_t First = 0, class Diagnostics>
 void write_service_counts(const Diagnostics& d, std::string_view family, std::ostream& out) {
     if (d.original_body || d.dispatch_escapes) throw std::runtime_error("Incomplete shared service");
-    for (std::size_t i = 0; i != Entries.size(); ++i)
-        out << "route count: " << family << ' ' << hex_address(Entries[i]) << " cpp=" << d.calls[i]
+    for (std::size_t i = First; i != First + Entries.size(); ++i)
+        out << "route count: " << family << ' ' << hex_address(Entries[i - First]) << " cpp=" << d.calls[i]
             << " returned=" << d.returns[i] << " original=" << d.original_calls[i]
             << " profile=" << d.profile_original_calls[i]
             << " exits=" << d.budget_stops[i] + d.transfers[i] + d.terminations[i] + d.faults[i] << '\n';
@@ -91,12 +93,20 @@ inline void write_match_day_counts(const State& s, std::string_view family, std:
     write_service_counts<day_advancement>(match_engine_diagnostics(s), family, out);
 }
 
+inline constexpr std::array network_buffers{utility_object::entries[5], utility_object::entries[6]};
+static_assert(network_buffers[0] == 0x1073ae10 && network_buffers[1] == 0x1073aee0);
+inline void write_network_counts(const State& s, std::string_view family, std::ostream& out) {
+    write_counts<network::entries, network_diagnostics>(s, family, out);
+    write_service_counts<network_buffers, 5>(utility_object_diagnostics(s), family, out);
+}
+
 inline constexpr RouteCounts counters[] = {
     {"file_llist", write_counts<file_llist::entries, file_llist_diagnostics>},
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
     {"match_day", write_match_day_counts},
+    {"network", write_network_counts},
     {"langlib", write_language_counts},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},
     {"host_country", write_counts<host_country::entries, host_country_diagnostics>},

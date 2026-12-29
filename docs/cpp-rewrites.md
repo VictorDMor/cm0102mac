@@ -660,6 +660,21 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## NETWORK.CPP
+
+The [network session](../native/compat/network) owns eight entries, including
+the constructor at `0x10739f70` and the transport destructor reached via
+a descriptor. The two packet buffer lifetimes retain their utility-object
+owner. Replay selects all ten with `CM_AOT_NETWORK_ORIGINAL=1` and counts
+them with `--route-counts network`.
+
+A session has 16 peer slots. Each receives a four-byte little-endian
+length one byte at a time. A negative progress word counts the header
+bytes still missing. A positive word holds the full payload size while
+a separate counter tracks unread bytes. Each poll delivers at most one
+complete packet. The [controlled comparisons](../Tests/network) exercise
+the protocol offline. The Mac bridge still reports Open Transport unavailable.
+
 ## MATCH_DAY.CPP
 
 The [day queue](../native/compat/match_day) owns 19 entries, including the

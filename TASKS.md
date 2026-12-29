@@ -109,6 +109,18 @@ them in actual messages before deciding on a change.
   rewind into the previous result. The controlled expansion reproduced
   partial overwriting. Check actual language files and messages.
 
+### Network findings after the 29 December review
+
+Reproduced against the original in controlled sessions. The current Mac
+bridge reports Open Transport unavailable, so these are dormant in local play.
+
+- [ ] A departure from an unknown address increments the server count.
+  Starting with two servers, the client reported three without adding a
+  name or address. A known departure correctly reduced the count to one.
+- [ ] A broadcast with no recipients returns the caller's previous r29.
+  With identical empty slots and no writes to the transport, two callers
+  received zero and a value ending in 0x01. The display tests the low byte.
+
 ### Investigations and design questions
 
 The following 16 investigations need a reachability check, a player-visible

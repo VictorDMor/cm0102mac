@@ -1,0 +1,8 @@
+CM_NETWORK_ENTRY(0x10739f70, initialize)
+CM_NETWORK_ENTRY(0x1073a0c0, destroyTransport)
+CM_NETWORK_ENTRY(0x1073a120, destroySession)
+CM_NETWORK_ENTRY(0x1073a220, listAddresses)
+CM_NETWORK_ENTRY(0x1073a2a0, startSession)
+CM_NETWORK_ENTRY(0x1073a480, closePeer)
+CM_NETWORK_ENTRY(0x1073a4c0, sendPacket)
+CM_NETWORK_ENTRY(0x1073a7f0, pollSession)
