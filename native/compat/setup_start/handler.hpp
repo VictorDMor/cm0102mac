@@ -4,7 +4,6 @@
 #include "file_controller_adapter.hpp"
 #include "file_screens_adapter.hpp"
 #include "preferences_actions_adapter.hpp"
-#include "setup_start_adapter.hpp"
 #include "start_screen.hpp"
 #include "utils_adapter.hpp"
 

@@ -665,11 +665,17 @@ consumes this seventh argument even though decompilation omits it.
 The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
-handler](../native/compat/setup_start/handler.hpp) and its [command-line
-loader](../native/compat/setup_start/launch.hpp) share the separate selector
-`CM_AOT_SETUP_START_ORIGINAL=1`. Four preferences routines and the calendar
-initializer have their own routes. The other 77 routines still run generated
-code.
+builder, handler, command-line loader and shared background and colour
+helpers](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+Four preferences routines and the calendar initializer have their own
+routes. The other 74 routines still run generated code.
+
+The builder keeps nine choices in order. One search controls Quick Start,
+another controls both Resume and Delete. A disabled choice keeps its label
+but gets a different colour and action zero. Network availability is
+independent. The startup capture begins after construction, so the
+[paired rebuild](../native/adaptive_startup_checks.hpp) also clears and
+rebuilds the display from two copies before testing the host layout.
 
 Start-screen history can reopen preferences before processing `-load`.
 The command-line loader marks the option consumed before inspecting the

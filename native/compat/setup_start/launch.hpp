@@ -5,6 +5,7 @@
 #include "main_program_adapter.hpp"
 #include "screen_manager_adapter.hpp"
 #include "string_core_adapter.hpp"
+#include "setup_start_adapter.hpp"
 
 namespace cm::aot::setup_start {
 using Word = std::uint32_t;
@@ -48,8 +49,11 @@ struct Launch : compat::NativeCall {
             service<target, try_modern_string_core, string_core_entries>(
                 back, s.string_original, s.string_entry_original, s.string_original_resume, s.string_observer);
         else if constexpr (target == 0x1073ef70 || target == 0x1073e4b0 || target == 0x1073f1e0 ||
-                           target == 0x1073f450 || target == 0x1073f4e0)
+                           target == 0x1073f450 || target == 0x1073f4e0 || target == 0x1073eb00 ||
+                           target == 0x10744250 || target == 0x107442f0)
             owned<try_modern_screen_manager>(target, back);
+        else if constexpr (target == 0x10355cf0 || target == 0x10355d30)
+            owned<try_modern_setup_start>(target, back);
         else if constexpr (target == 0x10739890)
             owned<try_modern_assertion>(target, back);
         else if constexpr (target == 0x1013feb0)

@@ -1,3 +1,25 @@
+// The capture starts after construction. Rebuild from the same cleared
+// display in independent instances. The macOS text services used here
+// need a live process, so do not fork around these calls.
+void rebuild_startup(State& s, bool original) {
+    constexpr unsigned entry = 0x10334550;
+    s.budget = s.executed + 100000000;
+    guest::Cpu c(s);
+    c.set({{3, c.u32(c.toc(-0x7bb0) + 0x24)}, {4, 1}, {5, 0}});
+    c.call(0x10719560, return_sentinel);
+    auto& routes = setup_start_diagnostics(s);
+    routes.original = original;
+    const auto before = routes;
+    c.call(entry, return_sentinel);
+    const auto reached = [&](unsigned target, unsigned count) {
+        const auto i = setup_start::Index::find(target);
+        return routes.original_calls[i] - before.original_calls[i] == (original ? count : 0) &&
+               routes.calls[i] - before.calls[i] == (original ? 0 : count) &&
+               routes.returns[i] - before.returns[i] == (original ? 0 : count);
+    };
+    require(reached(entry, 1) && reached(0x10355cf0, 1) && reached(0x10355d30, 2), "Startup builder route");
+}
+
 // Initialized startup capture; no game creation, save loading or file actions.
 void startup_builder(const char* path) {
     Temporary temp;
@@ -16,10 +38,23 @@ void startup_builder(const char* path) {
                 s.wr<4>(12,std::uint32_t(-43)); s.pc = s.r<4>(4128); return true;
             }
         } imports;
-        auto state = std::make_unique<State>(); auto& s = *state;
-        load_match_snapshot(s,path); s.code_fragment_observer = &imports;
-        guest::Cpu c(s); c.set(2,c.u32(c.sp()+0x14));
-        const auto ui = c.toc(-0x7bb0); c.put16(ui+0x2c58,0);
+        const auto prepare = [&](Imports& services) {
+            auto state = std::make_unique<State>();
+            auto& s = *state;
+            load_match_snapshot(s, path);
+            s.code_fragment_observer = &services;
+            guest::Cpu c(s);
+            c.set(2, c.u32(c.sp()+0x14));
+            c.put16(c.toc(-0x7bb0) + 0x2c58, 0);
+            s.platform=std::make_shared<NativePlatform>(temp.path/"game",temp.path/"user",AudioMode::offline,EventMode::isolated);
+            const auto scratch=allocate(s,32,true); world(s,scratch,scratch+16);
+            require(s.platform->resize_gui_canvas(s,{801,601}) && s.platform->resize_gui_canvas(s,canvas),"Startup canvas allocation");
+            return state;
+        };
+        auto state = prepare(imports);
+        auto& s = *state;
+        guest::Cpu c(s);
+        const auto ui = c.toc(-0x7bb0);
         const auto history = c.u32(ui+0x10), display = c.u32(ui+0x24);
         require(history && display && c.u32(c.u32(history)) == 0x10334550 && !c.u32(ui+4),
                 "Startup fixture must be the actual initialized screen without a career");
@@ -32,9 +67,6 @@ void startup_builder(const char* path) {
             }
             return c.r(3);
         };
-        s.platform=std::make_shared<NativePlatform>(temp.path/"game",temp.path/"user",AudioMode::offline,EventMode::isolated);
-        const auto scratch=allocate(s,32,true); world(s,scratch,scratch+16);
-        require(s.platform->resize_gui_canvas(s,{801,601}) && s.platform->resize_gui_canvas(s,canvas),"Startup canvas allocation");
         // One case with a save in the folder Retomar's Load lists (the preferences record + 0xc): the Continue card.
         // The benchmark save is linked, not copied; only its summary is read.
         std::filesystem::path linked;
@@ -51,7 +83,12 @@ void startup_builder(const char* path) {
             std::filesystem::create_symlink(std::filesystem::absolute(source),linked);
         }
         if (rebuild) {
-            invoke(0x10719560,{display,1,0}); invoke(0x10334550,{});
+            Imports referenceImports;
+            auto reference = prepare(referenceImports);
+            cm::semantic_io_checks::Image(*reference).compare(s, "Startup input");
+            rebuild_startup(*reference, true);
+            rebuild_startup(s, false);
+            cm::semantic_io_checks::Image(*reference).compare(s, "Startup result");
         }
         const auto grid=[display](unsigned i){return display+4+i*0xbf0;};
         const auto control=[display](unsigned i){return display+0xba864+i*0x17c;};

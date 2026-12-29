@@ -9,10 +9,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 77 generated routines with the start-screen
-  builder at 0x10334550 and its two shared helpers at 0x10355cf0 and
-  0x10355d30. Preserve the host layout and Continue action. Keep the
-  preferences and calendar initializer contracts in the final review.
+- [ ] Continue the remaining 74 generated routines with the New Game
+  opener at 0x10335330 and the setup step at 0x10343200 shared with
+  preferences and season selection. Check the database and league
+  initialization order before moving to the league selection screen.
+  Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -144,6 +145,15 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   Restored the existing adaptive bounds, popup placement and sidebar rendering.
   The original 800×600 layout keeps its dimensions. This regression came from
   the port and is separate from the original-game findings.
+
+### Text clipping in the original layout
+
+- [ ] Identify which labels matter in play. The 800×600 reference checks
+  counted 8 clipped labels in News and 214 across the message scenarios.
+  These counts include repeated controls and synthetic cases. The adaptive
+  layout introduced no additional cuts in comparable cells. Another 70 News
+  observations had no reference cell. See `adaptive_gui_news_state` and
+  `adaptive_gui_message_screens_state`.
 
 ### Command-line loading after the 29 December review
 

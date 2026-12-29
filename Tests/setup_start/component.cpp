@@ -1,3 +1,4 @@
+#include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/handler.hpp"
 #include "support/return_comparison.hpp"
 #include <random>
@@ -276,15 +277,156 @@ void events() {
     eventCase({.pending = 5, .flow = Load::fatal}, seed, 13);
 }
 
+void appearance() {
+    std::mt19937 random(seed);
+    for (Word arg : {0u, 1u, 0x80u, 0xffu, 0x100u, 0x80000000u, 0xabcdef01u, Word(-1)}) {
+        auto s = input(0x10355d30, random());
+        Cpu c(*s);
+        c.set(3, arg);
+        c.put32(toc - 0x7a74, cell(-0x7a74));
+        c.put16(cell(-0x7a74), random());
+        check_return(suite, *s, setup_start::screenColour, {});
+    }
+    for (unsigned n = 0; n <= 8; ++n) {
+        auto s = input(0x10355cf0, random());
+        const auto buffer = fixture + 0x9000 + n * 16;
+        Cpu(*s).put32(toc - 0x4efc, buffer);
+        check_return(
+            suite, *s, setup_start::screenBackground,
+            [&](State& state, Word target, unsigned i) {
+                Cpu cpu(state);
+                require(i == 1 && target == 0x10727890 && cpu.r(3) == buffer && cpu.r(4) == pool + 0x2660 &&
+                            cpu.sp() == stack - 0x40,
+                        "Background format arguments");
+                storeText(cpu, buffer, "background");
+                return buffer + 10;
+            },
+            n == 0 ? 1 : 0);
+    }
+}
+
+// The two directory lookups return status bytes. Availability of a quick
+// start, a saved game and the network are independent.
+void buildCase(Word mask, Word mutation, unsigned stop = 0) {
+    auto s = input(0x10334550, mutation);
+    Cpu c(*s);
+    constexpr Word top = stack - 0x1b40, rows = top + 0x668;
+    constexpr Word disabled = 0xf301, normal = 0x23;
+    for (int slot : {-0x7a5c, -0x7a58, -0x7bc4})
+        c.put32(toc + slot, cell(slot));
+    c.put32(toc - 0x7bb8, fixture + 0x9800);
+    c.put8(cell(-0x62ac), 1);
+    c.put16(cell(-0x7bc4), disabled);
+    c.put8(toc - 0x38b8, (mask & 4) ? 0x80 : 0);
+    const Word ink = c.u16(cell(-0x7bc8)), paper = mutation & 0xffff;
+    const Word high = mutation & 0xffffff00;
+    const Reply services = [=](State& state, Word target, unsigned n) -> Word {
+        Cpu cpu(state);
+        const Word arg = cpu.r(3);
+        require(cpu.sp() == top, "Builder frame");
+        switch (target) {
+        case 0x10773320:
+            require(arg == rows && cpu.r(4) == cell(-0x7a58) && cpu.r(5) == cell(-0x7a5c) && cpu.r(6) == 212 &&
+                        cpu.r(7) == 25,
+                    "Choice storage");
+            for (Word i = 0; i < 25; ++i) {
+                cpu.put16(rows + 212 * i + 2, normal);
+                cpu.put32(rows + 212 * i + 204, Word(-1));
+            }
+            break;
+        case 0x10712d00:
+            require(!cpu.u8(cell(-0x62ac)), "Load flag still set");
+            break;
+        case 0x10355cf0:
+            return path;
+        case 0x10355d30:
+            return arg ? ink : paper;
+        case 0x10744250:
+            require(arg == manager && cpu.r(4) == paper && cpu.r(5) == ink && cpu.r(6) == path, "Menu colours");
+            break;
+        case 0x102a1070:
+            break;
+        case 0x10727890:
+            // Mark each caption with its source text offset, independent of language.
+            cpu.put16(arg, cpu.r(4) - pool);
+            return arg;
+        case 0x107442f0:
+            require(cpu.u16(cpu.r(4)) == 0x3e, "Menu title");
+            break;
+        case 0x10746280:
+            require(arg == pool + 2 || arg == preferences + 12, "Directory");
+            return arg;
+        case 0x10739690: {
+            const bool quick = arg == pool + 2;
+            require(cpu.r(4) == top + (quick ? 0x358 : 0x48) && !cpu.r(5), "Search buffer");
+            cpu.put32(cpu.r(4), arg);
+            return high | ((mask & (quick ? 1 : 2)) ? 0 : 0xff);
+        }
+        case 0x107156a0:
+            require(cpu.u32(arg) == (arg == top + 0x358 ? pool + 2 : preferences + 12), "Search close");
+            break;
+        case 0x1074a650: {
+            require(cpu.r(10) == 9 && cpu.u32(top + 0x38) == rows && !cpu.u32(top + 0x3c) && !cpu.u32(top + 0x40),
+                    "Menu grid");
+            constexpr Word offsets[] = {0x49, 0x58, 0x69, 0x7c, 0x8e, 0x9b, 0xa9, 0xb6, 0xc3};
+            constexpr Word availability[] = {0, 1, 2, 2, 4, 0, 0, 0, 0};
+            for (Word i = 0; i < 9; ++i) {
+                const Word row = rows + 212 * i;
+                const bool enabled = !availability[i] || (mask & availability[i]);
+                require(cpu.u16(row + 4) == offsets[i] && cpu.u16(row + 2) == (enabled ? normal : disabled) &&
+                            cpu.u32(row + 204) == (enabled ? i + 1 : 0),
+                        "Caption, colour or action");
+            }
+            break;
+        }
+        case 0x1073eb00:
+            return high | ((mask & 8) ? 0x80 : 0);
+        case 0x1074b0a0:
+            require(arg == !(mask & 8) && !cpu.r(4), "Navigation");
+            break;
+        case 0x1073ef70:
+            return (mask & 16) ? 0x100 : 0;
+        case 0x107198c0:
+            require((mask & 16) && arg == dialog && !cpu.u32(top + 0x38) && cpu.u32(top + 0x3c) == 2 &&
+                        !cpu.u32(top + 0x40) && cpu.u32(top + 0x44) == Word(-1),
+                    "History overlay");
+            break;
+        case 0x10773420:
+            require(arg == rows && cpu.r(4) == cell(-0x7a5c) && cpu.r(5) == 212 && cpu.r(6) == 25 &&
+                        n == ((mask & 16) ? 30u : 29u),
+                    "Choice cleanup");
+            break;
+        default:
+            throw std::runtime_error("Unexpected builder call " + hex_address(target));
+        }
+        return mutation ^ n;
+    };
+    check_return(suite, *s, setup_start::buildScreen, services, stop);
+}
+void builders() {
+    std::mt19937 random(seed);
+    for (Word mask = 0; mask < 32; ++mask)
+        buildCase(mask, random());
+    for (unsigned stop : {13, 25, 30})
+        buildCase(31, random(), stop);
+}
+
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
                   << " calls " << stats.continuations.size() << " stops " << stats.interrupted << '\n';
-        require(stats.result_control && stats.call_control, "Missing negative controls");
+        require(stats.result_control && (pc == 0x10355d30 ? stats.continuations.empty() : stats.call_control),
+                "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape) ==
-                CoverageTotals{2, 948, 948, 83, 166, 118},
+                CoverageTotals{5, 1222, 1222, 89, 178, 149},
             "Startup coverage");
+    const auto& builder = suite.totals.at(0x10334550);
+    const auto& background = suite.totals.at(0x10355cf0);
+    const auto& colour = suite.totals.at(0x10355d30);
+    require(builder.returned == 32 && builder.interrupted == 3 && background.returned == 8 &&
+                background.interrupted == 1 && colour.returned == 8 && !colour.interrupted,
+            "Builder case count");
     const auto& events = suite.totals.at(0x10334940);
     const auto& commands = suite.totals.at(command);
     require(events.returned == 66 && events.interrupted == 3 && commands.returned == 34 &&
@@ -296,6 +438,8 @@ int main() try {
     using namespace cm::checks::start_checks;
     commands();
     events();
+    appearance();
+    builders();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

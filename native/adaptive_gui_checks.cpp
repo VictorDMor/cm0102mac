@@ -1,6 +1,8 @@
 #include "date.hpp"
 #include "save_browser.hpp"
 #include "start_screen.hpp"
+#include "setup_start_adapter.hpp"
+#include "semantic_io_checks.hpp"
 #include "competition_editor_screen.hpp"
 #include <cstring>
 #include "adaptive_gui.hpp"

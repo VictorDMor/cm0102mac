@@ -16,9 +16,11 @@ struct Choice {
         c.compare(0, value, -1);
         return value == -1 ? fallback : Word(value);
     }
-    Word ink(Cpu& c) const { return c.u16(at + 2); }
+    Word inkSlot() const { return at + 2; }
+    Word actionSlot() const { return at + 0xcc; }
+    Word ink(Cpu& c) const { return c.u16(inkSlot()); }
     Word label() const { return at + 4; }
-    Word action(Cpu& c) const { return c.u32(at + 0xcc); }
+    Word action(Cpu& c) const { return c.u32(actionSlot()); }
     Word id(Cpu& c) const { return c.u32(at + 0xd0); }
     void copyTo(Cpu& c, Word dest) const {
         c.put16(dest, c.u16(at));
