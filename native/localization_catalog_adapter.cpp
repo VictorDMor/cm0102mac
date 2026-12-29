@@ -7,11 +7,6 @@
 
 namespace cm::aot {
 namespace {
-struct LocalizationCatalogDispatch final : SemanticDependencyDispatch {
-    void call(State& state, std::uint32_t, std::uint32_t continuation) override {
-        run_until(state, continuation);
-    }
-};
 struct OriginalBody {
     State& state; std::uint32_t previous;
     OriginalBody(State& s, std::uint32_t entry) : state(s), previous(localization_catalog_diagnostics(s).original_body) {
@@ -50,8 +45,7 @@ bool try_modern_localization_catalog(State& s, std::uint32_t entry) {
         } else {
             using Function = void(*)(State&, SemanticDependencyDispatch*, SemanticGuestObserver*);
             constexpr Function methods[]{localization_catalog::release_catalog,localization_catalog::destroy_record,localization_catalog::language_availability,localization_catalog::initialize_catalog};
-            LocalizationCatalogDispatch dependencies;
-            methods[index](s, &dependencies, d.observer);
+            methods[index](s, nullptr, d.observer);
         }
     } catch (const ApplicationExit&) { leave(s, index, original, LocalizationCatalogOutcome::terminated); throw; }
     catch (const GuestContextTransfer&) { leave(s, index, original, LocalizationCatalogOutcome::context_transfer); throw; }

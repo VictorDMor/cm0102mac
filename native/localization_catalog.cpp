@@ -1,391 +1,375 @@
-#include "localization_catalog.hpp"
-#include "semantic_guest_call.hpp"
+#include "file_open_adapter.hpp"
+#include "qsort4x_adapter.hpp"
+#include "compat/langlib/catalogue.hpp"
 
 namespace cm::aot::localization_catalog {
-namespace {
-// The original compacts braces in place before selecting the translation column.
-void remove_key_braces(SemanticGuestCall& a) {
-    a.at(0x10727440);a.value(4,0x0);a.move(3,4);a.jump(0x107274b8);
-    for (;;) {
-        a.at(0x107274b8);a.multiply(0,31,0x34);a.load(5,2,-0x3590);a.indexed_load(5,5,0);a.indexed_load<1>(0,5,4);
-        a.sign8(0,0,true);
-        if (a.equal()) break;
-        a.at(0x1072744c);a.multiply(0,31,0x34);a.load(5,2,-0x3590);a.indexed_load(5,5,0);a.indexed_load<1>(0,5,4);
-        a.sign8(0,0);a.compare(0,123);
-        bool brace = a.equal();
-        if (!brace) {
-            a.at(0x10727468);a.multiply(0,31,0x34);a.load(5,2,-0x3590);a.indexed_load(5,5,0);a.indexed_load<1>(0,5,4);
-            a.sign8(0,0);a.compare(0,125);
-            brace = a.equal();
-        }
-        if (brace) {
-            a.at(0x10727484);a.offset(4,4,0x1);a.jump(0x107274b8);
-        } else {
-            a.at(0x1072748c);a.multiply(7,31,0x34);a.load(8,2,-0x3590);a.move(0,3);a.load(6,2,-0x3590);
-            a.offset(3,3,0x1);a.multiply(5,31,0x34);a.indexed_load(7,8,7);a.indexed_load<1>(7,7,4);a.offset(4,4,0x1);
-            a.indexed_load(5,6,5);a.indexed_store<1>(7,5,0);
-        }
+using namespace langlib;
+
+void release_catalog(State& s, Port* port, Observer* observer) {
+    CatalogueCall call(s, release_catalog_entry, port, observer);
+    auto& c = call.c;
+    call.save<32>();
+    call.push(0x40);
+    const Word records = c.toc(-0x3590);
+    c.compare_logical(0, records, 0);
+    if (records) {
+        c.set(3, c.toc(-0x3590));
+        c.set(4, c.toc(-0x5bc8));
+        call.storage<0x107734a0>(0x10726ce4);
+        c.put32(call.global(-0x3590), 0);
     }
-    a.at(0x107274d0);a.multiply(0,31,0x34);a.load(4,2,-0x3590);a.value(5,0x0);a.value(18,0x1);a.indexed_load(4,4,0);
-    a.indexed_store<1>(5,4,3);a.jump(0x10727518);
+    c.put8(call.global(-0x35ac), 0xff);
+    call.restore<32>(0x40);
 }
 
-// Retain individual live pointer reloads while reading and byte-reordering fields.
-void read_catalog_row(SemanticGuestCall& a) {
-    a.at(0x10727390);a.move(3,29);a.move(6,30);a.value(4,0x1);a.value(5,0x226);a.call(0x10775fe0);
-    a.multiply(0,31,0x34);a.load(3,2,-0x3590);a.add(18,3,0);a.load(0,18,0x0);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x107273bc);a.load(3,18,0x0);a.call(0x10773610);
-    }
-    a.at(0x107273c4);a.move(3,29);a.call(0x1077dbd0);a.offset(0,3,0x1);a.mask(3,0,0xffffffff,false,0);
-    a.call(0x107735f0);a.store(18,0x0,3);a.move(4,29);a.load(3,18,0x0);a.call(0x1077dbf0);a.move(3,29);a.move(6,30);
-    a.value(4,0x1);a.value(5,0x1e);a.call(0x10775fe0);a.multiply(0,31,0x34);a.load(3,2,-0x3590);a.add(18,3,0);
-    a.load(0,18,0x4);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x10727414);a.load(3,18,0x4);a.call(0x10773610);
-    }
-    a.at(0x1072741c);a.move(3,29);a.call(0x1077dbd0);a.offset(0,3,0x1);a.mask(3,0,0xffffffff,false,0);
-    a.call(0x107735f0);a.store(18,0x4,3);a.move(4,29);a.load(3,18,0x4);a.call(0x1077dbf0);
-    remove_key_braces(a);
-    for (;;) {
-        a.at(0x10727518);a.load(0,2,-0x35a0);a.compare_registers(18,0);
-        if (!a.less()) break;
-        a.at(0x107274ec);a.move(3,29);a.move(6,30);a.value(4,0x1);a.value(5,0x226);a.call(0x10775fe0);a.move(3,29);
-        a.move(6,30);a.value(4,0x4);a.value(5,0xa);a.call(0x10775fe0);a.offset(18,18,0x1);
-    }
-    a.at(0x10727524);a.move(3,29);a.move(6,30);a.value(4,0x1);a.value(5,0x226);a.call(0x10775fe0);
-    a.multiply(0,31,0x34);a.load(3,2,-0x3590);a.add(18,3,0);a.load(0,18,0x8);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x10727550);a.load(3,18,0x8);a.call(0x10773610);
-    }
-    a.at(0x10727558);a.move(3,29);a.call(0x1077dbd0);a.offset(0,3,0x1);a.mask(3,0,0xffffffff,false,0);
-    a.call(0x107735f0);a.store(18,0x8,3);a.move(4,29);a.load(3,18,0x8);a.call(0x1077dbf0);a.value(19,0x0);
-    a.jump(0x10727658);
-    for (;;) {
-        a.at(0x10727658);a.sign16(0,19);a.compare(0,10);
-        if (!a.less()) break;
-        a.at(0x10727584);a.multiply(3,31,0x34);a.sign16(0,19);a.load(5,2,-0x3590);a.move(6,30);
-        a.mask(0,0,0xfffffffc,false,2);a.add(3,3,0);a.offset(3,3,0xc);a.value(4,0x4);a.add(3,5,3);a.value(5,0x1);
-        a.call(0x10775fe0);a.sign8(0,28,true);
-        if (a.equal()) {
-            a.at(0x107275b8);a.multiply(5,31,0x34);a.load(9,2,-0x3590);a.sign16(6,19);a.load(8,2,-0x3590);
-            a.sign16(4,19);a.load(18,2,-0x3590);a.add(10,9,5);a.mask(9,4,0xfffffffc,false,2);a.add(9,10,9);
-            a.sign16(11,19);a.multiply(7,31,0x34);a.sign16(0,19);a.load(3,2,-0x3590);a.mask(6,6,0xfffffffc,false,2);
-            a.mask(0,0,0xfffffffc,false,2);a.load(5,2,-0x3590);a.add(7,8,7);a.load(9,9,0xc);a.add(6,7,6);
-            a.sign16(4,19);a.multiply(12,31,0x34);a.load(6,6,0xc);a.mask(7,11,0xfffffffc,false,2);
-            a.mask(6,6,0xff0000,false,8);a.add(8,18,12);a.multiply(10,31,0x34);a.insert_mask(6,9,0xff000000,24);
-            a.add(7,8,7);a.add(8,3,10);a.load(3,7,0xc);a.add(7,8,0);a.multiply(0,31,0x34);
-            a.insert_mask(6,3,0xff00,24);a.load(7,7,0xc);a.add(3,5,0);a.insert_mask(6,7,0xff,8);
-            a.mask(0,4,0xfffffffc,false,2);a.add(3,3,0);a.store(3,0xc,6);
+void destroy_record(State& s, Port* port, Observer* observer) {
+    CatalogueCall call(s, destroy_record_entry, port, observer);
+    auto& c = call.c;
+    const Record record{c.r(3)};
+    const auto disposal = std::int16_t(c.r(4));
+    call.save<32>();
+    call.spill(31);
+    c.set(31, c.r(4));
+    call.spill(30);
+    c.set(30, record.at);
+    call.record(record.at);
+    call.push(0x40);
+    if (record.at) {
+        call.release(record.key(), 0x10726d44);
+        call.release(record.pattern(), 0x10726d58);
+        call.release(record.translation(), 0x10726d6c);
+        call.record(Word(disposal));
+        if (disposal > 0) {
+            c.set(3, record.at);
+            call.storage<0x107735a0>(0x10726d7c);
         }
-        a.at(0x10727654);a.offset(19,19,0x1);
     }
-    a.at(0x10727664);a.load(3,2,-0x35a0);a.offset(18,3,0x1);a.jump(0x1072769c);
-    for (;;) {
-        a.at(0x1072769c);a.load(0,2,-0x3598);a.compare_registers(18,0);
-        if (!a.less()) break;
-        a.at(0x10727670);a.move(3,29);a.move(6,30);a.value(4,0x1);a.value(5,0x226);a.call(0x10775fe0);a.move(3,29);
-        a.move(6,30);a.value(4,0x4);a.value(5,0xa);a.call(0x10775fe0);a.offset(18,18,0x1);
-    }
+    call.restore<30>(0x40, record.at);
 }
 
-// Source keys ignore spaces and decode newline escapes, then replace their storage.
-void normalize_catalog_key(SemanticGuestCall& a) {
-    a.at(0x107276fc);a.value(18,0x0);a.value(19,0x0);a.jump(0x107277a4);
-    for (;;) {
-        a.at(0x107277a4);a.multiply(3,31,0x34);a.load(4,2,-0x3590);a.sign16(0,19);a.indexed_load(3,4,3);
-        a.indexed_load<1>(0,3,0);a.sign8(0,0,true);
-        if (a.equal()) break;
-        a.at(0x10727708);a.multiply(3,31,0x34);a.load(4,2,-0x3590);a.sign16(0,19);a.indexed_load(3,4,3);
-        a.indexed_load<1>(0,3,0);a.sign8(0,0);a.compare(0,32);
-        if (!a.equal()) {
-            a.at(0x10727728);a.multiply(3,31,0x34);a.load(4,2,-0x3590);a.sign16(0,19);a.indexed_load(3,4,3);
-            a.indexed_load<1>(0,3,0);a.sign8(0,0);a.compare(0,92);
-            bool newline = a.equal();
-            if (newline) {
-                a.at(0x10727748);a.multiply(3,31,0x34);a.load(4,2,-0x3590);a.sign16(0,19);a.indexed_load(3,4,3);
-                a.add(3,3,0);a.load<1>(0,3,0x1);a.compare(0,110);
-                newline = a.equal();
-            }
-            if (newline) {
-                a.at(0x10727768);a.move(0,18);a.value(3,0xa);a.indexed_store<1>(3,29,0);a.offset(18,18,0x1);
-                a.offset(19,19,0x1);a.jump(0x107277a0);
-            } else {
-                a.at(0x10727780);a.multiply(4,31,0x34);a.load(5,2,-0x3590);a.move(0,18);a.sign16(3,19);
-                a.indexed_load(4,5,4);a.offset(18,18,0x1);a.indexed_load<1>(3,4,3);a.indexed_store<1>(3,29,0);
-            }
-        }
-        a.at(0x107277a0);a.offset(19,19,0x1);
-    }
-    a.at(0x107277c0);a.multiply(0,31,0x34);a.load(3,2,-0x3590);a.value(4,0x0);a.indexed_store<1>(4,29,18);
-    a.add(18,3,0);a.load(0,18,0x0);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x107277e0);a.load(3,18,0x0);a.call(0x10773610);
-    }
-    a.at(0x107277e8);a.move(3,29);a.call(0x1077dbd0);a.offset(0,3,0x1);a.mask(3,0,0xffffffff,false,0);
-    a.call(0x107735f0);a.store(18,0x0,3);a.move(4,29);a.load(3,18,0x0);a.call(0x1077dbf0);
-}
-
-void report_catalog_progress(SemanticGuestCall& a) {
-    a.at(0x107276a8);a.sign8(0,24,true);
-    if (!a.equal()) {
-        a.at(0x107276b0);a.value(3,0x10620000);a.offset(3,3,0x4dd3);a.multiply_high(0,3,31);a.shift_right(0,0,4);
-        a.mask(3,0,0x1,false,1);a.add(0,0,3);a.multiply(0,0,0xfa);a.subtract(0,0,31,true);
-        bool update = a.equal();
-        if (!update) {
-            a.at(0x107276d4);a.load(3,2,-0x3594);a.offset(0,3,-0x1);a.compare_registers(31,0);
-            update = a.equal();
-        }
-        if (update) {
-            a.at(0x107276e4);a.load(6,2,-0x3594);a.move(3,21);a.offset(4,1,0xe0);a.offset(5,31,0x1);
-            a.value(7,0xffffffff);a.call(0x10743120);
-        }
-    }
-}
-
-void close_and_refresh(SemanticGuestCall& a) {
-    a.at(0x10727830);a.move(3,30);a.call(0x107766f0);a.call(0x1076fa20);a.value(3,0x1);
-}
-
-// Parse all advertised IDs. Version two omits 0/1 from the available-language
-// list while retaining each selected column's physical position in the file.
-void read_language_ids(SemanticGuestCall& a) {
-    a.at(0x10727158);a.value(3,0xffffffff);a.value(0,0x0);a.store(2,-0x35a0,3);a.value(31,0x0);a.store(2,-0x35a4,0);
-    a.jump(0x1072720c);
-    for (;;) {
-        a.at(0x1072720c);a.load(0,2,-0x3598);a.compare_registers(31,0);
-        if (!a.less()) break;
-        a.at(0x10727170);a.move(6,30);a.offset(3,1,0x38);a.value(4,0x4);a.value(5,0x1);a.call(0x10775fe0);
-        a.sign8(0,28,true);
-        if (a.equal()) {
-            a.at(0x1072718c);a.load(0,1,0x38);a.load(3,1,0x38);a.mask(0,0,0xff0000,false,8);a.load(4,1,0x38);
-            a.insert_mask(0,3,0xff000000,24);a.load(5,1,0x38);a.insert_mask(0,4,0xff00,24);a.insert_mask(0,5,0xff,8);
-            a.store(1,0x38,0);
-        }
-        a.at(0x107271b0);a.load(0,1,0x3c);a.load(4,1,0x38);a.load(3,2,-0x35a4);a.compare(0,2);
-        a.indexed_store<1>(4,26,3);
-        bool omit = false;
-        if (a.equal()) {
-            a.at(0x107271c8);a.load(0,1,0x38);a.compare(0,0);
-            omit = a.equal();
-            if (!omit) {
-                a.at(0x107271d4);a.load(0,1,0x38);a.compare(0,1);
-                omit = a.equal();
-            }
-        }
-        if (!omit) {
-            a.at(0x107271e0);a.load(3,2,-0x35a4);a.sign8(0,27);a.indexed_load<1>(3,26,3);a.sign8(3,3);
-            a.compare_registers(3,0);
-            if (a.equal()) {
-                a.at(0x107271f8);a.store(2,-0x35a0,31);
-            }
-            a.at(0x107271fc);a.load(3,2,-0x35a4);a.offset(0,3,0x1);a.store(2,-0x35a4,0);
-        }
-        a.at(0x10727208);a.offset(31,31,0x1);
-    }
-}
-
-// Error paths keep their original messages, status stores, stream ownership and
-// return registers. Recursion uses the complete original initializer boundary.
-void load_catalog(SemanticGuestCall& a) {
-    a.at(0x10726f3c);a.sign8(0,24,true);
-    if (!a.equal()) {
-        a.at(0x10726f44);a.offset(3,1,0xe0);a.offset(4,25,0xc6);a.call(0x10727890);a.jump(0x10726f5c);
+void language_availability(State& s, Port* port, Observer* observer) {
+    CatalogueCall call(s, language_availability_entry, port, observer);
+    auto& c = call.c;
+    const auto requested = std::int8_t(c.r(3));
+    call.save<32>();
+    call.spill(31);
+    const Word ids = c.toc(-0x3e9c);
+    c.set(5, ids);
+    call.spill(30);
+    const Word message = c.toc(-0x7ba8);
+    c.set(30, message);
+    call.save_link();
+    const Word pool = c.toc(-0x3e98);
+    c.set(31, pool);
+    call.allocate_frame(0x70);
+    bool available = false;
+    if (call.language() == 0xff) {
+        compat::source_alert(call, pool, message, {0x183, 0x40, 0x38, 0x10726de8}, {0x92, 0x9e, 0xab});
+        c.set(5, c.toc(-0x7bac));
+        c.set(3, c.toc(-0x3e8c));
+        c.put8(c.r(5), 0);
+        call.copy(c.r(3), pool + 0xb1, 0x10726e30);
     } else {
-        a.at(0x10726f54);a.value(0,0x0);a.store<1>(1,0xe0,0);
-    }
-    a.at(0x10726f5c);a.load(0,2,-0x3590);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x10726f68);a.load(3,2,-0x3590);a.move(4,20);a.call(0x107734a0);a.value(0,0x0);a.store(2,-0x3590,0);
-    }
-    a.at(0x10726f7c);a.value(0,0xffffffff);a.load(3,2,-0x3e90);a.store<1>(2,-0x35ac,0);a.offset(4,25,0xd8);
-    a.call(0x10739de0);a.move(30,3,true);
-    if (a.equal()) {
-        a.at(0x10726f98);a.offset(3,25,0x92);a.offset(6,1,0xa0);a.offset(7,1,0x50);a.value(4,0x0);a.value(5,0x0);
-        a.call(0x10739890);a.call(0x10768810);a.move(5,3);a.move(3,22);a.offset(4,25,0x9e);a.offset(6,1,0xa0);
-        a.offset(7,1,0x50);a.value(8,0x1b8);a.call(0x1077b720);a.move(4,22);a.offset(3,25,0xab);a.value(5,0x0);
-        a.call(0x10769b60);a.value(0,0x0);a.move(3,19);a.store<1>(18,0x0,0);a.offset(4,25,0xdb);a.call(0x1077dbf0);
-        a.value(3,0x0);a.jump(0x10727840);
-        return;
-    }
-    a.at(0x10726ffc);a.move(3,30);a.call(0x107464d0);a.value(4,0xf2000000);a.move(6,30);a.offset(4,4,-0xf);
-    a.value(5,0x1);a.subtract(0,3,4);a.offset(3,1,0x3c);a.leading_zeroes(0,0);a.value(4,0x4);
-    a.mask(0,0,0x7ffffff,false,27);a.sign8(28,0);a.call(0x10775fe0);a.sign8(0,28,true);
-    if (a.equal()) {
-        a.at(0x10727038);a.load(0,1,0x3c);a.load(3,1,0x3c);a.mask(0,0,0xff0000,false,8);a.load(4,1,0x3c);
-        a.insert_mask(0,3,0xff000000,24);a.load(5,1,0x3c);a.insert_mask(0,4,0xff00,24);a.insert_mask(0,5,0xff,8);
-        a.store(1,0x3c,0);
-    }
-    a.at(0x1072705c);a.load(0,1,0x3c);a.compare(0,1);
-    bool supported = a.equal();
-    if (!supported) {
-        a.at(0x10727068);a.load(0,1,0x3c);a.compare(0,2);
-        supported = a.equal();
-    }
-    if (!supported) {
-        a.at(0x10727074);a.offset(3,25,0x92);a.offset(6,1,0x80);a.offset(7,1,0x48);a.value(4,0x0);a.value(5,0x0);
-        a.call(0x10739890);a.call(0x10768810);a.move(5,3);a.move(3,22);a.offset(4,25,0x9e);a.offset(6,1,0x80);
-        a.offset(7,1,0x48);a.value(8,0x1c8);a.call(0x1077b720);a.move(4,22);a.offset(3,25,0xab);a.value(5,0x0);
-        a.call(0x10769b60);a.value(0,0x0);a.move(3,19);a.store<1>(18,0x0,0);a.offset(4,25,0xf8);a.call(0x1077dbf0);
-        a.move(3,30);a.call(0x107766f0);a.value(3,0x0);a.jump(0x10727840);
-        return;
-    }
-    a.at(0x107270e0);a.move(6,30);a.offset(3,2,-0x3594);a.value(4,0x4);a.value(5,0x1);a.call(0x10775fe0);a.move(6,30);
-    a.offset(3,2,-0x3598);a.value(4,0x4);a.value(5,0x1);a.call(0x10775fe0);a.sign8(0,28,true);
-    if (a.equal()) {
-        a.at(0x10727110);a.load(4,2,-0x3594);a.load(0,2,-0x3598);a.mask(6,4,0xff0000,false,8);a.load(7,2,-0x3594);
-        a.load(3,2,-0x3598);a.mask(0,0,0xff0000,false,8);a.load(8,2,-0x3594);a.insert_mask(6,7,0xff000000,24);
-        a.load(4,2,-0x3598);a.insert_mask(0,3,0xff000000,24);a.load(9,2,-0x3594);a.insert_mask(6,8,0xff00,24);
-        a.load(5,2,-0x3598);a.insert_mask(0,4,0xff00,24);a.insert_mask(6,9,0xff,8);a.insert_mask(0,5,0xff,8);
-        a.store(2,-0x3594,6);a.store(2,-0x3598,0);
-    }
-    read_language_ids(a);
-    a.at(0x10727218);a.load(0,2,-0x35a0);a.compare(0,-1);
-    if (a.equal()) {
-        a.at(0x10727224);a.move(3,19);a.offset(4,25,0x114);a.call(0x1077dbf0);a.move(3,30);a.call(0x107766f0);
-        a.load(0,2,-0x35a4);a.compare(0,0);
-        if (!a.equal()) {
-            a.at(0x10727244);a.load<1>(0,26,0x0);a.move(4,24);a.load<1>(3,26,0x0);a.store<1>(2,-0x35ac,0);
-            a.call(0x10726e90);a.jump(0x10727840);
-        } else {
-            a.at(0x1072725c);a.value(3,0x0);a.jump(0x10727840);
-        }
-        return;
-    }
-    a.at(0x10727264);a.load<1>(0,2,-0x359c);a.store<1>(2,-0x35ac,27);a.compare(0,1,false);
-    if (!a.equal()) {
-        close_and_refresh(a);
-        return;
-    }
-    a.at(0x10727274);a.sign8(0,27,true);
-    if (a.equal()) {
-        close_and_refresh(a);
-        return;
-    }
-    a.at(0x1072727c);a.load(26,2,-0x3594);a.value(27,0x0);a.multiply(3,26,0x34);a.offset(3,3,0x10);a.call(0x107735f0);
-    a.move(23,3,true);
-    if (!a.equal()) {
-        a.at(0x10727298);a.load(4,2,-0x5bcc);a.value(27,0x1);a.move(3,23);a.move(5,20);a.move(7,26);a.value(6,0x34);
-        a.call(0x10773150);a.value(0,0x0);a.move(23,3);a.sign8(0,0,true);
-    }
-    a.at(0x107272c0);a.move(0,23);a.store(2,-0x3590,0);a.load(0,2,-0x3590);a.compare(0,0,false);
-    if (a.equal()) {
-        a.at(0x107272d4);a.offset(3,25,0x92);a.offset(6,1,0x60);a.offset(7,1,0x40);a.value(4,0x0);a.value(5,0x0);
-        a.call(0x10739890);a.call(0x10768810);a.move(5,3);a.move(3,22);a.offset(4,25,0x9e);a.offset(6,1,0x60);
-        a.offset(7,1,0x40);a.value(8,0x20e);a.call(0x1077b720);a.move(4,22);a.offset(3,25,0xab);a.value(5,0x0);
-        a.call(0x10769b60);a.value(0,0x0);a.move(3,19);a.store<1>(18,0x0,0);a.offset(4,25,0x13d);a.call(0x1077dbf0);
-        a.load(0,2,-0x3590);a.compare(0,0,false);
-        if (!a.equal()) {
-            a.at(0x1072733c);a.load(3,2,-0x3590);a.move(4,20);a.call(0x107734a0);a.value(0,0x0);a.store(2,-0x3590,0);
-        }
-        a.at(0x10727350);a.value(0,0xffffffff);a.move(3,30);a.store<1>(2,-0x35ac,0);a.call(0x107766f0);a.value(3,0x0);
-        a.jump(0x10727840);
-        return;
-    }
-    a.at(0x10727368);a.sign8(0,24,true);
-    if (!a.equal()) {
-        a.at(0x10727370);a.load(6,2,-0x3594);a.move(3,21);a.offset(4,1,0xe0);a.value(5,0x0);a.value(7,0xffffffff);
-        a.call(0x10743120);
-    }
-    a.at(0x10727388);a.value(31,0x0);a.jump(0x10727810);
-    for (;;) {
-        a.at(0x10727810);a.load(0,2,-0x3594);a.compare_registers(31,0);
-        if (!a.less()) break;
-        read_catalog_row(a);
-        report_catalog_progress(a);
-        normalize_catalog_key(a);
-        a.at(0x1072780c);a.offset(31,31,0x1);
-    }
-    a.at(0x1072781c);a.load(3,2,-0x3590);a.value(5,0x34);a.load(4,2,-0x3594);a.load(6,2,-0x3ea4);a.call(0x10768300);
-    close_and_refresh(a);
-}
-}
-
-void release_catalog(State& s, SemanticDependencyDispatch* d, SemanticGuestObserver* o) {
-    SemanticGuestCall a(s,release_catalog_entry,d,o);
-    a.at(0x10726cc0);a.link();a.store(1,0x8,0);a.frame(0x40);a.load(0,2,-0x3590);a.compare(0,0,false);
-    if (!a.equal()) {
-        a.at(0x10726cd8);a.load(3,2,-0x3590);a.load(4,2,-0x5bc8);a.call(0x107734a0);a.value(0,0x0);
-        a.store(2,-0x3590,0);
-    }
-    a.at(0x10726cec);a.value(0,0xffffffff);a.store<1>(2,-0x35ac,0);a.load(0,1,0x48);a.offset(1,1,0x40);
-    a.restore_link();a.finish();
-}
-
-// Owned fields are released in order and remain in the record. The low signed
-// halfword alone decides whether the record itself must also be deallocated.
-void destroy_record(State& s, SemanticDependencyDispatch* d, SemanticGuestObserver* o) {
-    SemanticGuestCall a(s,destroy_record_entry,d,o);
-    a.at(0x10726d10);a.link();a.store(1,-0x4,31);a.move(31,4);a.store(1,-0x8,30);a.move(30,3,true);a.store(1,0x8,0);
-    a.frame(0x40);
-    if (!a.equal()) {
-        a.at(0x10726d30);a.load(0,30,0x0);a.compare(0,0,false);
-        if (!a.equal()) {
-            a.at(0x10726d3c);a.load(3,30,0x0);a.call(0x10773610);
-        }
-        a.at(0x10726d44);a.load(0,30,0x4);a.compare(0,0,false);
-        if (!a.equal()) {
-            a.at(0x10726d50);a.load(3,30,0x4);a.call(0x10773610);
-        }
-        a.at(0x10726d58);a.load(0,30,0x8);a.compare(0,0,false);
-        if (!a.equal()) {
-            a.at(0x10726d64);a.load(3,30,0x8);a.call(0x10773610);
-        }
-        a.at(0x10726d6c);a.sign16(0,31,true);
-        if (!a.nonpositive()) {
-            a.at(0x10726d74);a.move(3,30);a.call(0x107735a0);
-        }
-    }
-    a.at(0x10726d7c);a.move(3,30);a.load(0,1,0x48);a.offset(1,1,0x40);a.restore_link();a.load(31,1,-0x4);
-    a.load(30,1,-0x8);a.finish();
-}
-
-void language_availability(State& s, SemanticDependencyDispatch* d, SemanticGuestObserver* o) {
-    SemanticGuestCall a(s,language_availability_entry,d,o);
-    a.at(0x10726da0);a.link();a.store(1,-0x4,31);a.load(5,2,-0x3e9c);a.store(1,-0x8,30);a.load(30,2,-0x7ba8);
-    a.store(1,0x8,0);a.load(31,2,-0x3e98);a.frame(0x70);a.load<1>(0,2,-0x35ac);a.sign8(0,0);a.compare(0,-1);
-    if (a.equal()) {
-        a.at(0x10726dd0);a.offset(3,31,0x92);a.offset(6,1,0x40);a.offset(7,1,0x38);a.value(4,0x0);a.value(5,0x0);
-        a.call(0x10739890);a.call(0x10768810);a.move(5,3);a.move(3,30);a.offset(4,31,0x9e);a.offset(6,1,0x40);
-        a.offset(7,1,0x38);a.value(8,0x183);a.call(0x1077b720);a.move(4,30);a.offset(3,31,0xab);a.value(5,0x0);
-        a.call(0x10769b60);a.load(5,2,-0x7bac);a.value(0,0x0);a.load(3,2,-0x3e8c);a.offset(4,31,0xb1);
-        a.store<1>(5,0x0,0);a.call(0x1077dbf0);a.value(3,0x0);a.jump(0x10726e70);
-    } else {
-        a.at(0x10726e38);a.value(6,0x0);a.jump(0x10726e60);
-        bool found = false;
-        for (;;) {
-            a.at(0x10726e60);a.load(0,2,-0x35a4);a.compare_registers(6,0);
-            if (!a.less()) break;
-            a.at(0x10726e40);a.indexed_load<1>(4,5,6);a.sign8(0,3);a.sign8(4,4);a.compare_registers(4,0);
-            if (a.equal()) {
-                a.at(0x10726e54);a.value(3,0x1);a.jump(0x10726e70);
-                found = true;
+        for (Word i = 0;; ++i) {
+            c.set(6, i);
+            const auto count = Signed(c.toc(-0x35a4));
+            c.compare(0, Signed(i), count);
+            if (Signed(i) >= count) break;
+            const auto id = std::int8_t(c.u8(ids+i));
+            c.set(4, Word(id));
+            c.compare(0, id, requested);
+            if (id == requested) {
+                available = true;
                 break;
             }
-            a.at(0x10726e5c);a.offset(6,6,0x1);
-        }
-        if (!found) {
-            a.at(0x10726e6c);a.value(3,0x0);
         }
     }
-    a.at(0x10726e70);a.load(0,1,0x78);a.offset(1,1,0x70);a.restore_link();a.load(31,1,-0x4);a.load(30,1,-0x8);
-    a.finish();
+    call.restore<30>(0x70, available);
 }
 
-void initialize_catalog(State& s, SemanticDependencyDispatch* d, SemanticGuestObserver* o) {
-    SemanticGuestCall a(s,initialize_catalog_entry,d,o);
-    a.at(0x10726e90);a.link();a.multiple(18);a.load(29,2,-0x3ea0);a.move(27,3);a.load(21,2,-0x7bb0);a.move(24,4);
-    a.load(26,2,-0x3e9c);a.load(18,2,-0x7bac);a.load(22,2,-0x7ba8);a.load(25,2,-0x3e98);a.load(20,2,-0x5bc8);
-    a.load(19,2,-0x3e8c);a.store(1,0x8,0);a.frame(0x1e0);a.load<1>(0,2,-0x35ac);a.sign8(0,0);a.compare(0,-1);
-    if (a.equal()) {
-        a.at(0x10726ed8);a.offset(3,25,0x92);a.offset(6,1,0xc0);a.offset(7,1,0x58);a.value(4,0x0);a.value(5,0x0);
-        a.call(0x10739890);a.call(0x10768810);a.move(5,3);a.move(3,22);a.offset(4,25,0x9e);a.offset(6,1,0xc0);
-        a.offset(7,1,0x58);a.value(8,0x1a7);a.call(0x1077b720);a.move(4,22);a.offset(3,25,0xab);a.value(5,0x0);
-        a.call(0x10769b60);a.value(0,0x0);a.move(3,19);a.store<1>(18,0x0,0);a.offset(4,25,0xb1);a.call(0x1077dbf0);
-        a.value(3,0x0);a.jump(0x10727840);
-    } else {
-        load_catalog(a);
+namespace {
+struct Reader : CatalogueCall {
+    const Word requested = c.r(3), showProgress = c.r(4);
+    Word buffer, progress, ids, flag, message, pool, destructor, error, stream = 0;
+    bool swap = false;
+
+    Reader(State& state, Port* port, Observer* observer)
+        : CatalogueCall(state, initialize_catalog_entry, port, observer) {
+        save<18>();
+        c.set(29, buffer = c.toc(-0x3ea0));
+        c.set(27, requested);
+        c.set(21, progress = c.toc(-0x7bb0));
+        c.set(24, showProgress);
+        c.set(26, ids = c.toc(-0x3e9c));
+        c.set(18, flag = c.toc(-0x7bac));
+        c.set(22, message = c.toc(-0x7ba8));
+        c.set(25, pool = c.toc(-0x3e98));
+        c.set(20, destructor = c.toc(-0x5bc8));
+        c.set(19, error = c.toc(-0x3e8c));
+        push(0x1e0);
     }
-    a.at(0x10727840);a.load(0,1,0x1e8);a.offset(1,1,0x1e0);a.restore_link();a.multiple(18,true);a.finish();
+
+    void discard(Word back) {
+        if (!c.toc(-0x3590)) return;
+        args({c.toc(-0x3590), destructor});
+        storage<0x107734a0>(back);
+        c.put32(global(-0x3590), 0);
+    }
+    void report(compat::AlertSite site, Word detail) {
+        compat::source_alert(*this, pool, message, site, {0x92, 0x9e, 0xab});
+        c.put8(flag, 0);
+        copy(error, pool + detail, site.split_return + 0x44);
+    }
+    void readWord(Word at, Word back) {
+        read(stream, at, 4, 1, back);
+        if (!swap) return;
+        const Word second = c.u32(at);
+        c.set(3, c.u32(at));
+        c.set(4, c.u32(at));
+        c.set(5, c.u32(at));
+        c.put32(at, reverse(second, c.r(3), c.r(4), c.r(5)));
+    }
+    // Four distinct reads, in the order observed by the file reader.
+    static Word reverse(Word second, Word first, Word third, Word last) {
+        return (first << 24) | ((second << 8) & 0xff0000) | ((third >> 8) & 0xff00) | (last >> 24);
+    }
+    void readCounts() {
+        read(stream, global(-0x3594), 4, 1, 0x107270f4);
+        read(stream, global(-0x3598), 4, 1, 0x10727108);
+        if (!swap) return;
+        const Word rows = rowCount(), cols = languages();
+        c.set(7, rowCount());
+        c.set(3, languages());
+        c.set(8, rowCount());
+        c.set(4, languages());
+        c.set(9, rowCount());
+        c.set(5, languages());
+        c.set(6, reverse(rows, c.r(7), c.r(8), c.r(9)));
+        c.put32(global(-0x3594), c.r(6));
+        c.put32(global(-0x3598), reverse(cols, c.r(3), c.r(4), c.r(5)));
+    }
+    void replaceText(Word field, Word back) {
+        release(field, back);
+        c.set(3, buffer);
+        const Word length = string<0x1077dbd0>(back + 8);
+        c.set(3, length + 1);
+        c.put32(field, storage<0x107735f0>(back + 20));
+        copy(c.u32(field), buffer, back + 36);
+    }
+    void loadText(Word index, Word fieldOffset, Word size, Word back) {
+        read(stream, buffer, 1, size, back);
+        const Record dest = row(index);
+        c.set(18, dest.at);
+        replaceText(dest.at + fieldOffset, back + 32);
+    }
+    void skip(Word back) {
+        read(stream, buffer, 1, Record::textSize, back);
+        read(stream, buffer, 4, Record::arguments, back+20);
+    }
+    void report_catalog_progress(Word done, Word back) {
+        args({progress, local(0xe0), done, rowCount(), ~Word{}});
+        external(0x10743120, back);
+    }
+};
+
+// A v2 file can advertise the two English columns even though the
+// chooser hides them. Keep the physical index of the last matching ID.
+void read_language_ids(Reader& q) {
+    auto& c = q.c;
+    q.readCounts();
+    const Word count = q.global(-0x35a4);
+    c.put32(q.global(-0x35a0), ~Word{});
+    c.put32(count, 0);
+    for (Word i = 0;; ++i) {
+        c.set(31, i);
+        if (Signed(i) >= Signed(q.languages())) break;
+        q.readWord(q.local(0x38), 0x10727184);
+        const Word version = c.u32(q.local(0x3c));
+        c.set(4, c.u32(q.local(0x38)));
+        c.put8(q.ids + c.u32(count), c.r(4));
+        if (version == 2 && (!c.u32(q.local(0x38)) || c.u32(q.local(0x38)) == 1)) continue;
+        const Word id = c.u8(q.ids + c.u32(count));
+        if (id == std::uint8_t(q.requested)) c.put32(q.global(-0x35a0), i);
+        c.put32(count, c.u32(count) + 1);
+    }
 }
+
+void remove_key_braces(Reader& q, Word index) {
+    auto& c = q.c;
+    const auto key = [&] { return c.u32(q.row(index).key()); };
+    Word written = 0;
+    for (Word i = 0; c.u8(key()+i); ++i) {
+        if (c.u8(key()+i) == '{' || c.u8(key()+i) == '}') continue;
+        // The two row pointers are sampled before the read, even if
+        // compaction writes to the same address.
+        const Record src = q.row(index);
+        const Record dest = q.row(index);
+        c.set(8, src.at - index * Record::size);
+        c.set(6, dest.at - index * Record::size);
+        c.set(7, c.u8(c.u32(src.key()) + i));
+        c.put8(c.u32(dest.key()) + written++, c.r(7));
+    }
+    c.put8(key() + written, 0);
 }
+
+void normalize_catalog_key(Reader& q, Word index) {
+    auto& c = q.c;
+    Word i = 0, written = 0;
+    auto at = [&] { return c.u32(q.row(index).key()) + half(i); };
+    while (c.u8(at())) {
+        if (c.u8(at()) != ' ') {
+            if (c.u8(at()) == '\\' && c.u8(at()+1) == 'n') {
+                c.put8(q.buffer + written++, '\n');
+                ++i;
+            } else {
+                const Word base = c.toc(-0x3590);
+                c.set(5, base);
+                c.put8(q.buffer + written++, c.u8(c.u32(base + index * Record::size) + half(i)));
+            }
+        }
+        ++i;
+    }
+    c.set(19, i);
+    const Record dest = q.row(index);
+    c.set(4, 0);
+    c.put8(q.buffer + written, 0);
+    c.set(18, dest.at);
+    q.replaceText(dest.key(), 0x107277e8);
+}
+
+void readArguments(Reader& q, Word index) {
+    auto& c = q.c;
+    for (Word i = 0; i < Record::arguments; ++i) {
+        c.set(19, i);
+        q.read(q.stream, q.row(index).argument(i), 4, 1, 0x107275b0);
+        if (!q.swap) continue;
+        // Progress callbacks and reads can change the live catalogue.
+        const Record a = q.row(index), b = q.row(index);
+        c.set(18, c.toc(-0x3590));
+        const Record d = q.row(index);
+        c.set(5, c.toc(-0x3590));
+        c.set(9, c.u32(a.argument(i)));
+        const Word second = c.u32(b.argument(i));
+        c.set(8, d.at);
+        c.set(10, index * Record::size);
+        const Word third = c.u32(Record{c.r(18) + index * Record::size}.argument(i));
+        c.set(7, c.u32(d.argument(i)));
+        c.set(6, Reader::reverse(second, c.r(9), third, c.r(7)));
+        c.set(4, i);
+        c.put32(Record{c.r(5) + index * Record::size}.argument(i), c.r(6));
+    }
+    c.set(19, Record::arguments);
+}
+
+void read_catalog_row(Reader& q, Word index) {
+    auto& c = q.c;
+    q.loadText(index, 0, Record::textSize, 0x107273a4);
+    q.loadText(index, 4, Record::patternSize, 0x107273fc);
+    remove_key_braces(q, index);
+    Word column = 1;
+    while (Signed(column) < Signed(q.column())) {
+        c.set(18, column++);
+        q.skip(0x10727500);
+    }
+    c.set(18, column);
+    q.loadText(index, 8, Record::textSize, 0x10727538);
+    readArguments(q, index);
+    column = q.column()+1;
+    while (Signed(column) < Signed(q.languages())) {
+        c.set(18, column++);
+        q.skip(0x10727684);
+    }
+    c.set(18, column);
+    if (byte(q.showProgress) && (index % 250 == 0 || index == q.rowCount() - 1))
+        q.report_catalog_progress(index+1, 0x107276fc);
+    normalize_catalog_key(q, index);
+}
+
+bool cache(Reader& q) {
+    auto& c = q.c;
+    const Word rows = q.rowCount();
+    c.set({{26, rows}, {27, 0}, {3, rows * Record::size + 16}});
+    Word records = q.storage<0x107735f0>(0x10727290);
+    c.set(23, records);
+    if (records) {
+        c.set(27, 1);
+        q.args({records, c.toc(-0x5bcc), q.destructor, Record::size, rows});
+        records = q.storage<0x10773150>(0x107272b4);
+        c.set(23, records);
+    }
+    c.put32(q.global(-0x3590), records);
+    if (!c.toc(-0x3590)) {
+        q.report({0x20e, 0x60, 0x40, 0x107272ec}, 0x13d);
+        q.discard(0x10727348);
+        c.put8(q.global(-0x35ac), 0xff);
+        return false;
+    }
+    if (byte(q.showProgress)) q.report_catalog_progress(0, 0x10727388);
+    for (Word i = 0;; ++i) {
+        c.set(31, i);
+        if (Signed(i) >= Signed(q.rowCount())) break;
+        read_catalog_row(q, i);
+    }
+    q.args({c.toc(-0x3590), q.rowCount(), Record::size, c.toc(-0x3ea4)});
+    if (q.observer) q.observer->before_dependency(c.s, 0x1072782c, 0x10768300);
+    q.owned<try_modern_qsort4x>(0x10768300, 0x10727830);
+    return true;
+}
+
+Word load_catalog(Reader& q) {
+    auto& c = q.c;
+    if (q.language() == 0xff) {
+        q.report({0x1a7, 0xc0, 0x58, 0x10726ef0}, 0xb1);
+        return 0;
+    }
+    if (byte(q.showProgress)) {
+        q.args({q.local(0xe0), q.pool+0xc6});
+        q.owned<try_modern_localization_format>(0x10727890, 0x10726f50);
+    } else c.put8(q.local(0xe0), 0);
+    q.discard(0x10726f74);
+    c.set(3, c.toc(-0x3e90));
+    c.put8(q.global(-0x35ac), 0xff);
+    c.set(4, q.pool+0xd8);
+    q.owned<try_modern_file_open>(0x10739de0, 0x10726f90);
+    q.stream = c.r(3);
+    c.set(30, q.stream);
+    if (!q.stream) {
+        q.report({0x1b8, 0xa0, 0x50, 0x10726fb0}, 0xdb);
+        return 0;
+    }
+    q.external(0x107464d0, 0x10727004);
+    q.swap = c.r(3) != 0xf1fffff1;
+    c.set(28, !q.swap);
+    q.readWord(q.local(0x3c), 0x10727030);
+    if (c.u32(q.local(0x3c)) != 1 && c.u32(q.local(0x3c)) != 2) {
+        q.report({0x1c8, 0x80, 0x48, 0x1072708c}, 0xf8);
+        q.close(q.stream, 0x107270d8);
+        return 0;
+    }
+    read_language_ids(q);
+    if (q.column() == ~Word{}) {
+        q.copy(q.error, q.pool+0x114, 0x10727230);
+        q.close(q.stream, 0x10727238);
+        const auto available = c.toc(-0x35a4);
+        c.compare(0, Signed(available), 0);
+        if (!available) return 0;
+        const Word first = c.u8(q.ids);
+        q.args({c.u8(q.ids), q.showProgress});
+        c.put8(q.global(-0x35ac), first);
+        q.owned<try_modern_localization_catalog>(initialize_catalog_entry, 0x10727258);
+        return c.r(3);
+    }
+    const bool preload = c.u8(q.global(-0x359c)) == 1;
+    c.put8(q.global(-0x35ac), q.requested);
+    const bool success = !preload || !byte(q.requested) || cache(q);
+    q.close(q.stream, success ? 0x10727838 : 0x10727360);
+    if (success) q.external(0x1076fa20, 0x1072783c);
+    return success;
+}
+} // namespace
+
+void initialize_catalog(State& s, Port* port, Observer* observer) {
+    Reader reader(s, port, observer);
+    reader.finish<18>(0x1e0, load_catalog(reader));
+}
+} // namespace cm::aot::localization_catalog

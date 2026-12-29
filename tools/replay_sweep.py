@@ -178,11 +178,14 @@ def relaxed_verdict(original, rewrite, production=None, *, transcript=False):
 
 
 def counted_adapter(variable):
-    from production_routes import ADAPTERS
+    from production_routes import ADAPTERS, LANGUAGE_SERVICES
 
     for name, audit in ADAPTERS.items():
         if variable == f"CM_AOT_{name.upper()}_ORIGINAL":
-            return name, set(audit.ENTRIES).union(getattr(audit, "SHARED", ()))
+            entries = set(audit.ENTRIES).union(getattr(audit, "SHARED", ()))
+            if name == "langlib":
+                entries.update(*LANGUAGE_SERVICES.values())
+            return name, entries
     raise SystemExit(f"No entry counters for {variable}")
 
 

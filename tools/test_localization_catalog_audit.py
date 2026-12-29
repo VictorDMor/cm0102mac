@@ -1,6 +1,5 @@
 """Complete localization catalog contracts and productive ownership boundaries."""
 import inspect
-import hashlib
 from compile_recomp import generate_page
 from contextlib import closing
 from copy import deepcopy
@@ -8,7 +7,7 @@ import json
 from pathlib import Path
 import sqlite3
 import unittest
-from compile_recomp import SEMANTIC_REPLACEMENTS, require_unique_semantic_replacements
+from compile_recomp import OWNER_REPLACEMENTS, SEMANTIC_REPLACEMENTS, require_unique_semantic_replacements
 from localization_catalog_audit import (
     CONTRACTS, FRAGMENTS, LOCALIZATION_CATALOG_ENTRIES, TABLES, PADDING, WORDS,
     fingerprint, load_localization_catalog_tables, require_localization_catalog_bodies,
@@ -23,21 +22,20 @@ INPUT = ROOT / '.local/current/export'
 
 
 class PreparedScopeTests(unittest.TestCase):
-    def test_complete_scope_and_exact905_prefix_with_four_owners(self):
+    def test_complete_scope_and_production_owners(self):
         self.assertEqual(tuple(row[2] for row in CONTRACTS), (17,34,58,625))
         self.assertEqual(sum(row[2] for row in FRAGMENTS), 734)
         self.assertEqual(len(PADDING), 10)
         self.assertEqual(len(TABLES), 11)
         self.assertEqual(len(WORDS), 7)
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        prefix = [{'entry':hex(e),'module':m} for e,m in SEMANTIC_REPLACEMENTS[:905]]
-        self.assertEqual(hashlib.sha256(json.dumps(prefix,sort_keys=True,separators=(',',':')).encode()).hexdigest(), 'a38fb0f0a0c3dc15205ff9131bd725dec1500c95fc53ef4699e8ca037103d4e9')
         expected=tuple((e,'localization_catalog_adapter') for e in LOCALIZATION_CATALOG_ENTRIES)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[905:909],expected)
-        for entry,_ in expected:
-            with self.assertRaises(ValueError):
-                require_unique_semantic_replacements((*SEMANTIC_REPLACEMENTS,(entry,'duplicate')))
-        require_unique_semantic_replacements(SEMANTIC_REPLACEMENTS)
+        owners = {owner for _, owner in expected}
+        for registry in (SEMANTIC_REPLACEMENTS, OWNER_REPLACEMENTS):
+            self.assertEqual(tuple(pair for pair in registry if pair[1] in owners), expected)
+            require_unique_semantic_replacements(registry)
+            for entry, _ in expected:
+                with self.assertRaises(ValueError):
+                    require_unique_semantic_replacements((*registry, (entry, 'duplicate')))
         self.assertNotIn(0x10727890, LOCALIZATION_CATALOG_ENTRIES)
         self.assertNotIn(0x10728ac0, LOCALIZATION_CATALOG_ENTRIES)
 
@@ -51,6 +49,9 @@ class PreparedScopeTests(unittest.TestCase):
             self.assertNotIn(token, source)
         cmake = (ROOT / 'native/CMakeLists.txt').read_text()
         self.assertIn('add_executable(cm-localization-catalog-checks localization_catalog_checks.cpp', cmake)
+        from production_routes import declarations
+        self.assertEqual(declarations()["family"]["localization_catalog"]["sources"],
+                         ["localization_catalog.cpp", "localization_catalog_adapter.cpp"])
 
     def test_external_interior_entrances_fail_closed(self):
         for start, end, *_ in CONTRACTS:

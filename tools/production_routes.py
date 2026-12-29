@@ -22,6 +22,9 @@ import gui_utils_audit
 import area_audit
 import guio_audit
 import langlib_audit
+from localization_catalog_audit import LOCALIZATION_CATALOG_ENTRIES
+from localization_lookup_audit import LOCALIZATION_LOOKUP_ENTRIES
+from localization_format_audit import LOCALIZATION_FORMAT_ENTRIES
 import file_open_audit
 import host_country_audit
 import stadium_audit
@@ -44,6 +47,15 @@ class _Adapter(NamedTuple):
     audit: ModuleType
     probes: bool
     production: type | None = None
+
+
+# These LANGLIB services have independent page audits and an original
+# bypass without a resume slot. Their hooks predate the standard adapter.
+LANGUAGE_SERVICES = {
+    "localization_catalog": LOCALIZATION_CATALOG_ENTRIES,
+    "localization_lookup": LOCALIZATION_LOOKUP_ENTRIES,
+    "localization_format": LOCALIZATION_FORMAT_ENTRIES,
+}
 
 
 # Standard adapters have no takeovers or profile markers. Check the
@@ -145,7 +157,7 @@ def declarations():
 def resolve(config, replacements):
     """Cross-check the legacy owner table before any pages are emitted."""
     families = config["family"]
-    if config["version"] != 1 or set(families) != {"match_event", "croatian_cup", *ADAPTERS}:
+    if config["version"] != 1 or set(families) != {"match_event", "croatian_cup", *ADAPTERS, *LANGUAGE_SERVICES}:
         raise ValueError("Unsupported production route registry")
     legacy = {}
     for entry, module in replacements:
@@ -187,6 +199,16 @@ def resolve(config, replacements):
             raise ValueError(f"Unknown or missing audited adapter for {name}")
         verify_bindings(name, family.get("bindings", ""), audit.ENTRIES)
         entries[name] = audit.ENTRIES
+    for name, owned in LANGUAGE_SERVICES.items():
+        family = families[name]
+        if (family.get("audit") != f"{name}_audit.{name.upper()}_ENTRIES" or "takeover" in family or
+                family.get("implementation") != name or family.get("symbol") != f"try_modern_{name}" or
+                family.get("sources") != [f"{name}.cpp", f"{name}_adapter.cpp"] or
+                family.get("reference") != f"make_{name}_reference.py" or
+                family.get("checker") != "cm-" + name.replace("_", "-") + "-checks" or
+                {e for e, owner in legacy.items() if owner == name} != set(owned)):
+            raise ValueError(f"Unknown or missing language service for {name}")
+        entries[name] = owned
     # The catalog cleanup is part of the source module, but keeps its
     # historical MATCH_ENG owner. Every other source entry is routed here.
     if (len(entries["match_event"]) != 20 or len(entries["croatian_cup"]) != 6 or
@@ -272,19 +294,19 @@ def verify_emission(manifest, generated):
         if code.count(label) != 1:
             raise ValueError(f"Missing or duplicate label at {address}")
         body = code.split(label)[1].split("\ni_", 1)[0].splitlines()[1:]
-        if name == "match_event" or name in ADAPTERS:
+        if name == "match_event" or name in ADAPTERS or name in LANGUAGE_SERVICES:
             hook = match_event_hook(entry) if name == "match_event" else adapter_hook(name, entry)
             prefix = [hook]
             if name in ADAPTERS:
                 prefix.append(adapter_resume(name, entry))
             body_start = len(prefix)
             label = name.replace("_", " ")
-            # The emitter is a stop point for ball action and player
-            # checkers. Generated callers must still dispatch it by PC.
+            # The emitter and variadic phrase formatter are watched by
+            # checkers. Their generated callers must still dispatch by PC.
             in_place = f"case {address}: return try_modern_{name}(s, {address});"
-            if entry == 0x10201180:
+            if entry in (0x10201180, 0x10727890):
                 if address in direct:
-                    raise ValueError(f"Watched match event bypasses dispatch at {address}")
+                    raise ValueError(f"Watched {label} bypasses dispatch at {address}")
             elif direct.count(in_place) != 1 or direct.count(address) != 2:
                 raise ValueError(f"Expected in-place {label} at {address}")
             if (family["production"] != "cpp" or family["implementation"] != name or

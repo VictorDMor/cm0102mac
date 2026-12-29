@@ -238,6 +238,36 @@ reference = "make_langlib_reference.py"
 checker = "cm-langlib-checks"
 sources = ["langlib_adapter.cpp"]
 
+[family.localization_catalog]
+audit = "localization_catalog_audit.LOCALIZATION_CATALOG_ENTRIES"
+production = "cpp"
+implementation = "localization_catalog"
+symbol = "try_modern_localization_catalog"
+fallback = "none"
+reference = "make_localization_catalog_reference.py"
+checker = "cm-localization-catalog-checks"
+sources = ["localization_catalog.cpp", "localization_catalog_adapter.cpp"]
+
+[family.localization_lookup]
+audit = "localization_lookup_audit.LOCALIZATION_LOOKUP_ENTRIES"
+production = "cpp"
+implementation = "localization_lookup"
+symbol = "try_modern_localization_lookup"
+fallback = "none"
+reference = "make_localization_lookup_reference.py"
+checker = "cm-localization-lookup-checks"
+sources = ["localization_lookup.cpp", "localization_lookup_adapter.cpp"]
+
+[family.localization_format]
+audit = "localization_format_audit.LOCALIZATION_FORMAT_ENTRIES"
+production = "cpp"
+implementation = "localization_format"
+symbol = "try_modern_localization_format"
+fallback = "none"
+reference = "make_localization_format_reference.py"
+checker = "cm-localization-format-checks"
+sources = ["localization_format.cpp", "localization_format_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

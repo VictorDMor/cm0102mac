@@ -12,6 +12,9 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "localization_catalog_adapter.hpp"
+#include "localization_format_adapter.hpp"
+#include "localization_lookup_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -48,6 +51,23 @@ void write_counts(const State& state, std::string_view family, std::ostream& out
             << " profile=" << d.profile_original_calls[i] << " exits=" << d.exits[i] << '\n';
 }
 
+// The catalogue, formatter and lookup own separate diagnostic arrays.
+template <const auto& Entries, class Diagnostics>
+void write_language_services(const Diagnostics& d, std::string_view family, std::ostream& out) {
+    if (d.original_body || d.dispatch_escapes) throw std::runtime_error("Incomplete language service");
+    for (std::size_t i = 0; i != Entries.size(); ++i)
+        out << "route count: " << family << ' ' << hex_address(Entries[i]) << " cpp=" << d.calls[i]
+            << " returned=" << d.returns[i] << " original=" << d.original_calls[i]
+            << " profile=" << d.profile_original_calls[i]
+            << " exits=" << d.budget_stops[i] + d.transfers[i] + d.terminations[i] + d.faults[i] << '\n';
+}
+inline void write_language_counts(const State& s, std::string_view family, std::ostream& out) {
+    write_counts<langlib::entries, langlib_diagnostics>(s, family, out);
+    write_language_services<localization_catalog::entries>(localization_catalog_diagnostics(s), family, out);
+    write_language_services<localization_format::entries>(localization_format_diagnostics(s), family, out);
+    write_language_services<localization_lookup::entries>(localization_lookup_diagnostics(s), family, out);
+}
+
 // KEY_NATION also contains an array constructor routed by engine startup.
 // Include it in comparison runs without registering a second C++ owner.
 inline void write_calendar_counts(const State& s, std::string_view family, std::ostream& out) {
@@ -67,7 +87,7 @@ inline constexpr RouteCounts counters[] = {
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
-    {"langlib", write_counts<langlib::entries, langlib_diagnostics>},
+    {"langlib", write_language_counts},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},
     {"host_country", write_counts<host_country::entries, host_country_diagnostics>},
     {"stadium", write_counts<stadium::entries, stadium_diagnostics>},

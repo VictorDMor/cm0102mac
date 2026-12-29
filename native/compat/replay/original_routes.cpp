@@ -22,6 +22,9 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "localization_catalog_adapter.hpp"
+#include "localization_format_adapter.hpp"
+#include "localization_lookup_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -70,7 +73,11 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     gui_utils_diagnostics(state).original = original_requested("CM_AOT_GUI_UTILS_ORIGINAL");
     area_diagnostics(state).original = original_requested("CM_AOT_AREA_ORIGINAL");
     guio_diagnostics(state).original = original_requested("CM_AOT_GUIO_ORIGINAL");
-    langlib_diagnostics(state).original = original_requested("CM_AOT_LANGLIB_ORIGINAL");
+    const bool language = original_requested("CM_AOT_LANGLIB_ORIGINAL");
+    langlib_diagnostics(state).original = language;
+    localization_catalog_diagnostics(state).original = language;
+    localization_format_diagnostics(state).original = language;
+    localization_lookup_diagnostics(state).original = language;
     file_open_diagnostics(state).original = original_requested("CM_AOT_FILE_OPEN_ORIGINAL");
     host_country_diagnostics(state).original = original_requested("CM_AOT_HOST_COUNTRY_ORIGINAL");
     stadium_diagnostics(state).original = original_requested("CM_AOT_STADIUM_ORIGINAL");

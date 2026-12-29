@@ -1,5 +1,7 @@
 #include "localization_lookup.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/langlib/legacy/localization_lookup.hpp"
+#include "../Tests/langlib/direct_checks.hpp"
 #include <bit>
 #include <fstream>
 #include <set>
@@ -19,6 +21,7 @@ constexpr std::uint32_t query=fixture+0x1000,catalog=fixture+0x2000,cache_string
     result_index=fixture+0xa000,allocations_base=fixture+0x10000,tables=fixture+0x40000;
 using Function=void(*)(State&,SemanticDependencyDispatch*,SemanticGuestObserver*);
 constexpr Function methods[]{lookup::initialize_record,lookup::current_language,lookup::lookup};
+constexpr Function legacy_methods[]{lookup::legacy::initialize_record,lookup::legacy::current_language,lookup::legacy::lookup};
 unsigned index(std::uint32_t root){const auto i=std::find(lookup::entries.begin(),lookup::entries.end(),root);require(i!=lookup::entries.end(),"Known localization lookup root");return unsigned(i-lookup::entries.begin());}
 void text(State& s,std::uint32_t at,const std::string& value){s.memory.copy_in(at,std::vector<std::uint8_t>(value.begin(),value.end()));s.memory.write<1>(at+std::uint32_t(value.size()),0);}
 std::string text(const State& s,std::uint32_t at){std::string out;for(unsigned i=0;i<2048;++i){const auto c=s.memory.read<1>(at+i);if(!c)return out;out+=char(c);}throw std::runtime_error("Unterminated fixture text");}
@@ -117,11 +120,18 @@ std::set<std::uint32_t> complete_sites,all_sites;
 struct Result {std::unique_ptr<State> state;std::vector<Effects::Access> accesses;unsigned calls;std::string outcome;std::vector<Event> dependencies;};
 Result compare(const State& input,Options options={}) {
     auto a=clone(input),b=clone(input);TimedEffects x(*a),y(*b);Trace ot,nt;ot.options=nt.options=options;nt.effect_negative=options.effect_negative;Model old(options),modern(options);a->memory.date_observer=&x;b->memory.date_observer=&y;
-    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
+    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else legacy_methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
     const auto expected=run(*a,old,true),actual=run(*b,modern,false);a->memory.date_observer=b->memory.date_observer=nullptr;
     const auto label="Localization lookup root="+hex_address(input.pc)+" case="+std::to_string(cases);
     require(expected.empty()||expected=="Native instruction budget exhausted"||expected=="Localization fixture interruption"||expected.starts_with("Unmapped data access at "),label+" unexpected reference: "+expected);require(expected==actual,label+" original="+expected+" modern="+actual);
     const auto negative=options.own_negative||options.effect_negative;
+    if (expected != "Native instruction budget exhausted") {
+        Trace observer;
+        observer.options = options;
+        Model direct(options);
+        cm::checks::language::compare_direct(input, *a, expected, methods[index(input.pc)],
+            old, direct, observer, x.effects, label);
+    }
     if(negative)require(expected.empty(),label+" negative needs a complete return");
     if(options.own_negative){if(input.pc==lookup::initialize_record_entry)b->memory.write<1>(destination,b->memory.read<1>(destination)^1);else b->wr<4>(12,b->r<4>(12)^1);}
     if(options.effect_negative){require(nt.damaged,label+" effect negative executed");Image(*a).compare(*b,label+" restored effect image");}
@@ -157,6 +167,13 @@ void corpus(bool probe){
     {Options o;o.cached=false;o.open=false;const auto result=compare(*seed(2,o),o);require(result.state->r<4>(12)==0&&!result.state->memory.read<1>(error_flag),"Open failure clears application status and returns false");require(!text(*result.state,result.state->memory.read<4>(toc-0x3e8c)).empty(),"Open failure records its original error text");}
     for(unsigned rows:{0u,1u}){Options o;o.cached=false;o.rows=rows;o.hit=false;compare(*seed(2,o),o);}
     for(unsigned cut:{1u,7u,64u}){Options o;o.cached=false;o.short_read=cut;o.hit=false;compare(*seed(2,o),o);}
+    {
+        Options o;
+        o.key = "{} ";
+        auto input = seed(2,o);
+        input->memory.write<1>(stack - 0x510 + 0x2bb, ' ');
+        require(compare(*input,o).outcome.empty(), "Empty normalized key with preceding space");
+    }
     for(unsigned variation=0;variation<6;++variation){Options o;o.cached=variation<3;o.redirect_output=variation==0;o.redirect_catalog=variation==1;o.dirty_cleanup=variation==2;o.redirect_column=variation==3;o.redirect_count=variation==4;o.trim_key=variation==5;compare(*seed(2,o),o);}
 
     for(const auto& [raw,normalized]:std::vector<std::pair<std::string,std::string>>{
@@ -188,6 +205,7 @@ int main(int argc,char** argv){try{
     require(argc==1||argc==2,"Optional lookup coverage output or probe");const bool probe=argc==2&&std::string_view(argv[1])=="--probe";corpus(probe);const auto expected=localization_lookup_expected_sites();
     if(argc==2&&!probe){std::ofstream out(argv[1]);for(auto pc:expected)out<<hex_address(pc)<<" "<<all_sites.contains(pc)<<" "<<complete_sites.contains(pc)<<'\n';}
     if(!probe)for(auto pc:expected)if(!complete_sites.contains(pc))std::cerr<<"Uncovered localization site "<<hex_address(pc)<<std::endl;
+    cm::checks::language::report_direct(cm::aot::localization_lookup::entries);
     std::cout<<"Localization lookup comparisons="<<cases<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<std::endl;
     for(unsigned n=0;n<3;++n)std::cout<<"Root "<<hex_address(lookup::entries[n])<<" returns="<<root_returns[n]<<" stops="<<root_stops[n]<<" negatives="<<root_negatives[n]<<" completed_sites="<<root_complete_sites[n].size()<<std::endl;
     if(!probe){require(complete_sites.size()==expected.size(),"Every lookup source instruction needs a complete-return witness");for(unsigned n=0;n<3;++n){require(root_complete_sites[n].size()==site_counts[n],"Every root needs complete own-source coverage");require(root_negatives[n]==2,"Every root needs result and restored-effect negatives");}}

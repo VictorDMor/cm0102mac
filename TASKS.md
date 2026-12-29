@@ -93,6 +93,15 @@ them in actual messages before deciding on a change.
 - [ ] Nordic possessives. A longer exception than the supplied name can
   make the suffix comparison start before the source. Confirm whether a
   real name can trigger the read and whether the preceding bytes affect it.
+- [ ] Empty lookup key. Removing spaces and braces can leave a zero-length
+  key. The trim loop reads the preceding stack byte before testing the
+  index. The controlled case with a preceding space returned normally.
+  Check whether any shipped key reaches this path.
+- [ ] Fallback affixes. Both opening delimiters require a closing brace in
+  the second pass. A missing brace can take the scan beyond the terminator.
+  When a substitution expands the text, the next trailing affix can also
+  rewind into the previous result. The controlled expansion reproduced
+  partial overwriting. Check actual language files and messages.
 
 ### Investigations and design questions
 
@@ -769,7 +778,7 @@ Every finished module still reaches the same generated code through the game's a
   - Same masks file for `font_cpp_equivalence` and `font_engine_equivalence` if they lack one.
 - [x] The path splitter 0x10739890 (called at every assertion site to split the file name; 170 instructions, 6,486 callers) and the C assertion reporter 0x107755c0 (15): the tiny module `assertion` (`tools/assertion_audit.py`), delivered 2026-11-23. They were the last generated code under 18 modules.
 - Inventory 2026-11-23 (`.local/inventory/2026-11-23b/report.md`): 23 modules now run with no PowerPC under them: CASH, CUP_STAGE, DATE, MATCH_EVENTS, NETWORK, SIPRINT, BACKGROUND, SEARCH_SCREENS, QSORT4X and the font engine's 14 units. Next smallest: MATCH_OFFICIAL (1 routine, 350 instructions), rb_ireland and rb_northern_ireland (1 each, in INDEX.CPP, 28,085), AWARD_SHORTLIST, HALL_OF_FAME, SETUP, STAFF_CONTRACTS (2 each).
-- [ ] LANGLIB.CPP's five generated routines (16,460 instructions: look for tables compiled as code, as in COMP_UTIL.CPP).
+- [x] LANGLIB.CPP. The audit resolved 15 entries, including the comparison callback. All 15 now use direct C++.
 - [ ] The 44 unattributed routines (2,750) and the single routines of other modules in the closure: find why the closure reaches them.
 - Other candidates by weight, from `.local/inventory/2026-11-22/report.md`: GAME.CPP (27 routines, 38,933 instructions, 195 of the day's 335 generated samples; needs Victor's go-ahead for the cost), MENUBAR.CPP 9,939, VIRTUAL_STAFF.CPP 2,378, TRAINING_MANAGER.CPP 6,282, KEY_NATION.CPP 3,276, WEATHER.CPP 3,246.
 

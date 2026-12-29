@@ -1,5 +1,7 @@
 #include "localization_catalog.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/langlib/legacy/localization_catalog.hpp"
+#include "../Tests/langlib/direct_checks.hpp"
 #include <bit>
 #include <fstream>
 #include <set>
@@ -19,6 +21,7 @@ constexpr std::uint32_t query=fixture+0x1000,catalog=fixture+0x2000,
     allocations_base=fixture+0x10000,tables=fixture+0x80000;
 using Function=void(*)(State&,SemanticDependencyDispatch*,SemanticGuestObserver*);
 constexpr Function methods[]{lifecycle::release_catalog,lifecycle::destroy_record,lifecycle::language_availability,lifecycle::initialize_catalog};
+constexpr Function legacy_methods[]{lifecycle::legacy::release_catalog,lifecycle::legacy::destroy_record,lifecycle::legacy::language_availability,lifecycle::legacy::initialize_catalog};
 unsigned index(std::uint32_t root){const auto i=std::find(lifecycle::entries.begin(),lifecycle::entries.end(),root);require(i!=lifecycle::entries.end(),"Known catalog lifecycle root");return unsigned(i-lifecycle::entries.begin());}
 void text(State& s,std::uint32_t at,const std::string& value){s.memory.copy_in(at,std::vector<std::uint8_t>(value.begin(),value.end()));s.memory.write<1>(at+std::uint32_t(value.size()),0);}
 std::string text(const State& s,std::uint32_t at){std::string out;for(unsigned i=0;i<2048;++i){const auto c=s.memory.read<1>(at+i);if(!c)return out;out+=char(c);}throw std::runtime_error("Unterminated fixture text");}
@@ -49,7 +52,7 @@ struct TimedEffects:MemoryObserver {
 struct Event {std::uint32_t target,stop;decltype(State::registers) before,after;bool operator==(const Event&)const=default;};
 
 struct Model:SemanticDependencyDispatch {
-    Options options;bool original=false;Trace* trace=nullptr;
+    Options options;bool direct=false;bool original=false;Trace* trace=nullptr;
     std::vector<Event> calls;std::vector<std::uint8_t> file;
     std::uint32_t cursor=0;unsigned allocations=0;bool closed=false;
     std::vector<std::uint32_t> released;std::vector<std::array<std::uint32_t,4>> progress;
@@ -78,7 +81,8 @@ struct Model:SemanticDependencyDispatch {
             // Explicit models isolate this component's child ABI. They do not
             // establish native file, allocator, sort, callback or UI coverage.
             if(target==lifecycle::initialize_catalog_entry){
-                if(original)reference(s,stop);else lifecycle::initialize_catalog(s,this,trace);
+                if(original)reference(s,stop);else if (direct) lifecycle::initialize_catalog(s,this,trace);
+                else lifecycle::legacy::initialize_catalog(s,this,trace);
                 calls[serial].after=s.registers;
                 if(options.interrupt&&calls.size()>=options.interrupt)throw std::runtime_error("Localization fixture interruption");
                 return;
@@ -146,11 +150,20 @@ std::set<std::uint32_t> complete_sites,all_sites;
 struct Result {std::unique_ptr<State> state;std::vector<Effects::Access> accesses;unsigned calls;std::string outcome;std::vector<Event> dependencies;};
 Result compare(const State& input,Options options={}) {
     auto a=clone(input),b=clone(input);TimedEffects x(*a),y(*b);Trace ot,nt;ot.options=nt.options=options;nt.effect_negative=options.effect_negative;Model old(options),modern(options);old.original=true;old.trace=&ot;modern.trace=&nt;a->memory.date_observer=&x;b->memory.date_observer=&y;
-    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
+    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else legacy_methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
     const auto expected=run(*a,old,true),actual=run(*b,modern,false);a->memory.date_observer=b->memory.date_observer=nullptr;
     const auto label="Localization catalog root="+hex_address(input.pc)+" case="+std::to_string(cases);
     require(expected.empty()||expected=="Native instruction budget exhausted"||expected=="Localization fixture interruption"||expected.starts_with("Unmapped data access at "),label+" unexpected reference: "+expected);require(expected==actual,label+" original="+expected+" modern="+actual);
     const auto negative=options.own_negative||options.effect_negative;
+    if (expected != "Native instruction budget exhausted") {
+        Trace observer;
+        observer.options = options;
+        Model direct(options);
+        direct.direct = true;
+        direct.trace = &observer;
+        cm::checks::language::compare_direct(input, *a, expected, methods[index(input.pc)],
+            old, direct, observer, x.effects, label);
+    }
     if(negative)require(expected.empty(),label+" negative needs a complete return");
     if(options.own_negative){if(input.pc==lifecycle::destroy_record_entry)b->memory.write<1>(destination,b->memory.read<1>(destination)^1);else b->wr<4>(12,b->r<4>(12)^1);}
     if(options.effect_negative){require(nt.damaged,label+" effect negative executed");Image(*a).compare(*b,label+" restored effect image");}
@@ -174,7 +187,14 @@ void boundaries(const State& input,Options options={}) {
 
 void corpus(bool probe){
     for(unsigned n=0;n<4;++n){auto s=seed(n);compare(*s);if(!probe){Options o;o.own_negative=true;compare(*s,o);o.own_negative=false;o.effect_negative=true;compare(*s,o);boundaries(*s);}}
-    if(probe)return;
+    if (probe) {
+        // The normal availability probe is a leaf. Its missing-catalogue
+        // path supplies the call and continuation controls.
+        Options missing;
+        missing.marker = 255;
+        compare(*seed(2,missing),missing);
+        return;
+    }
     for(bool owned:{false,true})for(unsigned flag:{0u,1u,0x7fffu,0x8000u,0xffffu,0x10000u,0x10001u,0x7fffffffu,0x80000001u,0xffffffffu}){
         Options o;o.old_strings=owned;auto s=seed(1,o);s->wr<4>(16,flag);const auto out=compare(*s,o);
         require(out.state->r<4>(12)==destination,"Destructor returns original record pointer");
@@ -219,6 +239,7 @@ int main(int argc,char** argv){try{
     require(argc==1||argc==2,"Optional catalog coverage output or probe");const bool probe=argc==2&&std::string_view(argv[1])=="--probe";corpus(probe);const auto expected=localization_catalog_expected_sites();
     if(argc==2&&!probe){std::ofstream out(argv[1]);for(auto pc:expected)out<<hex_address(pc)<<" "<<all_sites.contains(pc)<<" "<<complete_sites.contains(pc)<<'\n';}
     if(!probe)for(auto pc:expected)if(!complete_sites.contains(pc))std::cerr<<"Uncovered localization site "<<hex_address(pc)<<std::endl;
+    cm::checks::language::report_direct(cm::aot::localization_catalog::entries);
     std::cout<<"Localization catalog comparisons="<<cases<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<std::endl;
     for(unsigned n=0;n<4;++n)std::cout<<"Root "<<hex_address(lifecycle::entries[n])<<" returns="<<root_returns[n]<<" stops="<<root_stops[n]<<" negatives="<<root_negatives[n]<<" completed_sites="<<root_complete_sites[n].size()<<std::endl;
     if(!probe){require(complete_sites.size()==expected.size(),"Every catalog source instruction needs a complete-return witness");for(unsigned n=0;n<4;++n){require(root_complete_sites[n].size()==site_counts[n],"Every root needs complete own-source coverage");require(root_negatives[n]==2,"Every root needs result and restored-effect negatives");}}

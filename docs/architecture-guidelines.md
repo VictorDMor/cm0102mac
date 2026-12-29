@@ -37,7 +37,7 @@ using the local export and generated metadata reproduced these counts.
 | How many starts lack that registration? | 3,600 | Entries to classify, including special dispatch paths |
 | How many are at layer zero? | 2,277 | The static graph reports no generated callee outside their dependency group |
 | How many fully owned modules still reach generated routines? | 55 / 121 | Potential dependencies along the original call graph |
-| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 109 / 391 | Delivery status under the workbook's own module definitions |
+| How many modules have been signed off in the [workbook](recompilation-progress.xlsx)? | 110 / 391 | Delivery status under the workbook's own module definitions |
 
 The inventory treats the intervals of a named, audited unit as closed.
 A call to a shared helper beyond those intervals still counts as a
@@ -251,7 +251,7 @@ emitted guards with `generated_direct_owner_calls`.
 | `FILE_LLIST.CPP` | Six history routines and 70 call sites, including a recursive batch write. | `CM_AOT_FILE_LLIST_ORIGINAL=1` selects all six. The [world test](../Tests/file_llist/world.cpp) checks the serialized links and the input list after reuse. |
 | `GUI_UTILS.CPP` | Six screen builders with 164 direct incoming calls. | `CM_AOT_GUI_UTILS_ORIGINAL=1` selects all six. The [world test](../Tests/gui_utils/world.cpp) builds panels, a grid, tabs and navigation on a fresh display table. |
 | `AREA.CPP` and `GUIO.CPP` | 15 panel routines and eight control routines, with 100 and 47 direct call sites respectively. | `CM_AOT_AREA_ORIGINAL=1` and `CM_AOT_GUIO_ORIGINAL=1` select the two families separately. The [world test](../Tests/area_guio/world.cpp) also selects both together, including nested layout and recursive close. |
-| `LANGLIB.CPP` | Seven direct entries and 32 direct call sites. The catalogue comparator is also reached by a function descriptor. Eight earlier catalogue, lookup and formatting entries still use the builder. | `CM_AOT_LANGLIB_ORIGINAL=1` selects the seven direct entries. |
+| `LANGLIB.CPP` | 15 direct entries in four registered families. The comparator is also reached through a descriptor. Generated callers dispatch the variadic formatter by PC so observers can see it. | `CM_AOT_LANGLIB_ORIGINAL=1` selects all 15 entries, including catalogue, lookup and formatting. |
 | Shared file opening | Two independent entry points outside named units, with 137 opens and nine string conversion call sites. | `CM_AOT_FILE_OPEN_ORIGINAL=1` selects both originals. The [world check](../Tests/file_open/world.cpp) opens and closes streams with simulated filesystem imports. |
 | `HOST_COUNTRY.CPP` | 15 entries, 48 direct calls and a date comparison vector shared by search and sort. [Host rules](../native/engine/match/hosts.hpp) define which bids are visible and when decisions are due. | `CM_AOT_HOST_COUNTRY_ORIGINAL=1` selects the originals. The [world check](../Tests/host_country/world.cpp) starts without a calendar and round-trips all 57 seeded editions. |
 | `STADIUM.CPP` | 16 additional entries, 36 direct calls and four comparison callbacks. [Venue rules](../native/engine/match/venue.hpp) cover co-host rotations, eligibility and target crowd. | `CM_AOT_STADIUM_ORIGINAL=1` selects these 16 in replay. Set both switches to run all 19 original entries. The [world test](../Tests/stadium/world.cpp) exercises both groups and compares the archive bytes. |

@@ -1,5 +1,7 @@
 #include "localization_format.hpp"
 #include "semantic_io_checks.hpp"
+#include "../Tests/langlib/legacy/localization_format.hpp"
+#include "../Tests/langlib/direct_checks.hpp"
 #include <bit>
 #include <fstream>
 #include <set>
@@ -20,6 +22,7 @@ constexpr std::uint32_t query=fixture+0x1000,argument_strings=fixture+0x3000,rec
     format_buffer=fixture+0xf000,tables=fixture+0x40000;
 using Function=void(*)(State&,SemanticDependencyDispatch*,SemanticGuestObserver*);
 constexpr Function methods[]{format::format_phrase};
+constexpr Function legacy_methods[]{format::legacy::format_phrase};
 unsigned index(std::uint32_t root){require(root==format::format_phrase_entry,"Known whole phrase-format root");return 0;}
 void text(State& s,std::uint32_t at,const std::string& value){s.memory.copy_in(at,std::vector<std::uint8_t>(value.begin(),value.end()));s.memory.write<1>(at+std::uint32_t(value.size()),0);}
 std::string text(const State& s,std::uint32_t at){std::string out;for(unsigned i=0;i<4096;++i){const auto c=s.memory.read<1>(at+i);if(!c)return out;out+=char(c);}throw std::runtime_error("Unterminated fixture text");}
@@ -29,6 +32,7 @@ struct Options {
     unsigned interrupt=0,locale=1,mode=0,lookup_result=1;
     std::string source="Hello",translated="Translated",argument_list="Ada~Bob~Cat~Dan~Eve~Fox~Gil~Hal~Ian~Jay";
     std::vector<std::uint32_t> prefix_arguments;
+    std::string expansion;
 };
 struct Trace:SemanticGuestObserver {
     Options options;std::vector<std::uint32_t> sites;bool effect_negative=false,damaged=false;
@@ -69,7 +73,7 @@ struct Model:SemanticDependencyDispatch {
             else if(target==0x1077dda0){const auto haystack=text(s,arg(3)),needle=text(s,arg(4));const auto at=haystack.find(needle);result=at==std::string::npos?0:arg(3)+std::uint32_t(at);}
             else if(target==0x1077dbd0){result=std::uint32_t(text(s,arg(3)).size());}
             else if(target==0x1077dbf0){const auto value=text(s,arg(4));text(s,arg(3),value);result=arg(3);}
-            else if(target==0x10728ac0){const auto value=options.empty_substitution?std::string{}:text(s,arg(4))+text(s,arg(3))+text(s,arg(5));text(s,substitution,value);result=substitution;}
+            else if(target==0x10728ac0){const auto value=options.empty_substitution?std::string{}:options.expansion+text(s,arg(4))+text(s,arg(3))+text(s,arg(5));text(s,substitution,value);result=substitution;}
             else if(target==0x10773610){released.push_back(arg(3));}
             else throw std::runtime_error("Unknown phrase-format dependency "+hex_address(target));
             for(unsigned n=0;n<=12;++n)if(n!=1&&n!=2)s.wr<4>(n*4,0xdd000000+n*0x101);
@@ -97,11 +101,18 @@ std::set<std::uint32_t> complete_sites,all_sites;
 struct Result {std::unique_ptr<State> state;std::vector<Effects::Access> accesses;unsigned calls;std::string outcome;std::vector<Event> dependencies;};
 Result compare(const State& input,Options options={}) {
     auto a=clone(input),b=clone(input);TimedEffects x(*a),y(*b);Trace ot,nt;ot.options=nt.options=options;nt.effect_negative=options.effect_negative;Model old(options),modern(options);modern.child_negative=options.child_negative;a->memory.date_observer=&x;b->memory.date_observer=&y;
-    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
+    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else legacy_methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
     const auto expected=run(*a,old,true),actual=run(*b,modern,false);a->memory.date_observer=b->memory.date_observer=nullptr;
     const auto label="Localization format root="+hex_address(input.pc)+" case="+std::to_string(cases);
     require(expected.empty()||expected=="Native instruction budget exhausted"||expected=="Localization fixture interruption"||expected.starts_with("Unmapped data access at "),label+" unexpected reference: "+expected);require(expected==actual,label+" original="+expected+" modern="+actual);
     const auto negative=options.own_negative||options.effect_negative||options.child_negative;
+    if (expected != "Native instruction budget exhausted") {
+        Trace observer;
+        observer.options = options;
+        Model direct(options);
+        cm::checks::language::compare_direct(input, *a, expected, methods[index(input.pc)],
+            old, direct, observer, x.effects, label);
+    }
     if(negative)require(expected.empty(),label+" negative needs a complete return");
     if(options.own_negative)b->wr<4>(12,b->r<4>(12)^1);
     if(options.effect_negative){require(nt.damaged,label+" effect negative executed");Image(*a).compare(*b,label+" restored effect image");}
@@ -143,6 +154,26 @@ void corpus(bool probe){
     for(unsigned variant=0;variant<6;++variant){Options o;o.redirect_locale=variant==0;o.redirect_mode=variant==1;o.reverse_metadata=variant==2;o.null_record_strings=variant==3;o.source=variant==4?std::string(1000,'a')+"{p}word":variant==5?std::string(998,'b')+"{}":"<%s>";o.translated=std::string(1,'\b');compare(*seed(o),o);}
     for(unsigned length:{990u,997u,1000u}){Options o;o.locale=0;o.source=std::string(length,'a')+"{q}";auto input=seed(o);input->budget=500000;const auto result=compare(*input,o);require(result.outcome.empty(),"Complete original length-boundary witness");if(o.source.size()>=1000){require(text(*result.state,destination)==o.source,"Original1000-byte guard retains the formatted marker text");require(calls_to(result,0x10728ac0).empty(),"Long fallback skips secondary marker rewriting");}else require(calls_to(result,0x10728ac0).size()==1,"Short fallback rewrites the suffix marker");}
     for(auto modifiers:std::vector<std::vector<std::uint32_t>>{{5,9},{255,128}}){Options o;o.source="{p}<%s>{q}";o.translated=std::string("{P}")+char(8)+"{Q}";o.prefix_arguments=modifiers;const auto result=compare(*seed(o),o);const auto children=calls_to(result,0x10728ac0);require(children.size()==1&&read_be<4>(children[0]->before.data()+24)==modifiers[0]&&read_be<4>(children[0]->before.data()+28)==modifiers[1],"Translated substitution receives both live modifier bytes");}
+    // The last case simulates an article longer than the original marker.
+    // The trailing pass rewinds by source position, even after expansion.
+    const std::pair<const char*, const char*> fallback[] = {
+        {"<missing", ""}, {"{p}word next", "pword next"}, {"{p}word[q}", "pwordq"},
+        {"home word{q}", "home wordq"}, {"home\nword{q}", "home\nwordq"}, {"{p}a{q}b{z}", "Long artLong article z"}
+    };
+    for (auto [source, expected] : fallback) {
+        Options o;
+        o.locale = 0;
+        o.source = source;
+        if (o.source == "{p}a{q}b{z}") o.expansion = "Long article ";
+        const auto result = compare(*seed(o),o);
+        require(result.outcome.empty() && text(*result.state,destination) == expected, "Fallback marker boundary");
+    }
+    for (auto translated : {"{prefix", "\b{suffix", "plain"}) {
+        Options o;
+        o.source = std::string(translated) == "plain" ? ">{p}" : "{p}<%s>";
+        o.translated = translated;
+        require(compare(*seed(o),o).outcome.empty(), "Translated marker boundary");
+    }
     for(auto relocated:{toc-0x100000u,toc+0x100000u})compare(*seed({},relocated));
     for(auto alias:{query,query+1,argument_strings,prefix_buffer}){auto s=seed();s->wr<4>(12,alias);compare(*s);}
     for(auto shift:{1u,3u}){auto s=seed();s->wr<4>(12,destination+shift);compare(*s);}
@@ -156,6 +187,7 @@ int main(int argc,char** argv){try{
     require(argc==1||argc==2,"Optional phrase-format coverage output or probe");const bool probe=argc==2&&std::string_view(argv[1])=="--probe";corpus(probe);const auto expected=localization_format_expected_sites();
     if(argc==2&&!probe){std::ofstream out(argv[1]);for(auto pc:expected)out<<hex_address(pc)<<" "<<all_sites.contains(pc)<<" "<<complete_sites.contains(pc)<<'\n';}
     if(!probe)for(auto pc:expected)if(!complete_sites.contains(pc))std::cerr<<"Uncovered phrase-format site "<<hex_address(pc)<<std::endl;
+    cm::checks::language::report_direct(cm::aot::localization_format::entries);
     std::cout<<"Localization format comparisons="<<cases<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<std::endl;
     if(!probe){require(root_complete_sites[0].size()==site_counts[0],"Every own format source site needs a complete-return witness");require(root_negatives[0]==3,"Whole format root needs own/effect/child negatives");}
 }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}}

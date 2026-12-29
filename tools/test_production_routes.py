@@ -25,6 +25,7 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(flags["croatian_cup_hooks"])
         self.assertEqual(manifest["takeovers"], {"0x101e3180": "match_eng", "0x101fea10": "match_eng"})
         self.assertEqual(Counter(manifest["entries"].values()), {
+            "localization_lookup": 3, "localization_catalog": 4, "localization_format": 1,
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
             "virtual_staff": 15, "squad_manager": 16, "key_nation": 26, "fixture_filter": 3, "match_attendance": 3,
@@ -96,6 +97,13 @@ class RegistryTests(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 routes.resolve(config, compiler.OWNER_REPLACEMENTS)
 
+    def test_language_services_have_one_owner_each(self):
+        for name, entries in routes.LANGUAGE_SERVICES.items():
+            for entry in entries:
+                owners = [(pc, owner) for pc, owner in compiler.OWNER_REPLACEMENTS if pc != entry]
+                with self.subTest(name=name, entry=hex(entry)), self.assertRaisesRegex(ValueError, "language service"):
+                    routes.resolve(routes.declarations(), owners)
+
     def test_bad_declarations(self):
         for key, value in (("audit", "unknown"), ("takeover", "unknown"), ("symbol", "missing"),
                            ("reference", "absent.py"), ("checker", "missing"), ("sources", ["unknown.cpp"]),
@@ -143,9 +151,10 @@ class EmittedTests(unittest.TestCase):
         table = read(direct)
         expected = {pc: "match_event" for pc in MATCH_EVENT_ROUTES[2:]}
         expected.update({pc: name for name, audit in routes.ADAPTERS.items() for pc in audit.ENTRIES})
+        expected.update({pc: name for name, pcs in routes.LANGUAGE_SERVICES.items() for pc in pcs})
         for entry, name in expected.items():
             route = f"case {entry:#x}: return try_modern_{name}(s, {entry:#x});"
-            if entry == 0x10201180:
+            if entry in (0x10201180, 0x10727890):
                 self.assertNotIn(route, table)
                 changed = table + route
             else:
@@ -183,6 +192,8 @@ class EmittedTests(unittest.TestCase):
             (cup, "return false;", "Expected Croatian Cup dispatch"),
             *((audit.ENTRIES[0], "return false;", r"Expected C\+\+ " + name.replace("_", " "))
               for name, audit in routes.ADAPTERS.items()),
+            *((pcs[0], "return false;", r"Expected C\+\+ " + name.replace("_", " "))
+              for name, pcs in routes.LANGUAGE_SERVICES.items()),
         ):
             page = GENERATED / f"page_{entry >> 12:x}.cpp"
             code = read(page)

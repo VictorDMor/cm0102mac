@@ -22,6 +22,9 @@
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
+#include "localization_catalog_adapter.hpp"
+#include "localization_format_adapter.hpp"
+#include "localization_lookup_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -90,7 +93,10 @@ constexpr Route routes[] = {
     {"CM_AOT_GUI_UTILS_ORIGINAL", [](const State& s) { return gui_utils_diagnostics(s).original; }},
     {"CM_AOT_AREA_ORIGINAL", [](const State& s) { return area_diagnostics(s).original; }},
     {"CM_AOT_GUIO_ORIGINAL", [](const State& s) { return guio_diagnostics(s).original; }},
-    {"CM_AOT_LANGLIB_ORIGINAL", [](const State& s) { return langlib_diagnostics(s).original; }},
+    {"CM_AOT_LANGLIB_ORIGINAL", [](const State& s) {
+        return langlib_diagnostics(s).original && localization_catalog_diagnostics(s).original &&
+               localization_format_diagnostics(s).original && localization_lookup_diagnostics(s).original;
+    }},
     {"CM_AOT_FILE_OPEN_ORIGINAL", [](const State& s) { return file_open_diagnostics(s).original; }},
     {"CM_AOT_HOST_COUNTRY_ORIGINAL", [](const State& s) { return host_country_diagnostics(s).original; }},
     {"CM_AOT_STADIUM_ORIGINAL", [](const State& s) { return stadium_diagnostics(s).original; }},
@@ -125,6 +131,26 @@ void check_counters() {
     if (std::count(lines.begin(), lines.end(), '\n') != 27 ||
         !lines.ends_with("route count: key_nation 0x101935b0 cpp=4 returned=1 original=8 profile=0 exits=3\n"))
         throw std::runtime_error("Missing shared calendar constructor");
+    auto& phrase = localization_format_diagnostics(*s);
+    phrase.calls[0] = 7;
+    phrase.returns[0] = 3;
+    phrase.transfers[0] = phrase.terminations[0] = phrase.faults[0] = phrase.budget_stops[0] = 1;
+    std::ostringstream language;
+    replay::route_counts("langlib").report(*s, language);
+    const auto report = language.str();
+    if (std::count(report.begin(), report.end(), '\n') != 15 ||
+        !report.contains("route count: langlib 0x10727890 cpp=7 returned=3 original=0 profile=0 exits=4\n"))
+        throw std::runtime_error("Incomplete language report");
+    for (bool escape : {false, true}) {
+        phrase.original_body = escape ? 0 : localization_format::format_phrase_entry;
+        phrase.dispatch_escapes = escape;
+        try {
+            replay::route_counts("langlib").report(*s, language);
+        } catch (const std::runtime_error&) {
+            continue;
+        }
+        throw std::runtime_error("Unfinished language route was reported");
+    }
     const auto& counters = replay::route_counts("forward_copy");
     std::ostringstream output;
     counters.report(*s, output);

@@ -189,8 +189,6 @@ target_sources(cm_aot PRIVATE money_configuration.cpp money_configuration_profil
     preferences_lifecycle.cpp preferences_options.cpp preferences_setters.cpp preferences_apply.cpp preferences_adapter.cpp)
 target_sources(cm_aot PRIVATE preferences_actions_opening.cpp preferences_actions_dispatch.cpp preferences_actions_adapter.cpp
     preferences_screen.cpp preferences_screen_lists.cpp preferences_screen_options.cpp preferences_screen_adapter.cpp)
-target_sources(cm_aot PRIVATE localization_lookup.cpp localization_lookup_adapter.cpp localization_format.cpp localization_format_adapter.cpp)
-target_sources(cm_aot PRIVATE localization_catalog.cpp localization_catalog_adapter.cpp)
 target_sources(cm_aot PRIVATE range_sampling_match.cpp range_sampling_general.cpp range_sampling_adapter.cpp)
 target_sources(cm_aot PRIVATE match_target_policy.cpp match_target_queries.cpp match_target_nearest.cpp match_target_adapter.cpp)
 target_sources(cm_aot PRIVATE match_selection_attributes.cpp match_selection_role.cpp match_selection_profile.cpp match_selection_targets.cpp match_selection_adapter.cpp)
@@ -1798,7 +1796,12 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-langlib-world-checks ../Tests/langlib/world.cpp)
     cm_adapter_world(langlib cm-langlib-world-checks)
     add_custom_target(cm-langlib-verification DEPENDS cm-langlib-checks cm-langlib-route-checks
-        cm-langlib-world-checks)
+        cm-langlib-world-checks cm-localization-catalog-checks cm-localization-lookup-checks
+        cm-localization-format-checks)
+    add_test(NAME langlib_service_inventory
+        COMMAND "${Python3_EXECUTABLE}" -m unittest test_localization_catalog_audit
+            test_localization_lookup_audit test_localization_format_audit
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/../tools")
 
     add_executable(cm-screen-objects-world-checks ../Tests/area_guio/world.cpp)
     cm_adapter_world(screen_objects cm-screen-objects-world-checks)

@@ -7,11 +7,6 @@
 
 namespace cm::aot {
 namespace {
-struct LocalizationLookupDispatch final : SemanticDependencyDispatch {
-    void call(State& state, std::uint32_t, std::uint32_t continuation) override {
-        run_until(state, continuation);
-    }
-};
 struct OriginalBody {
     State& state; std::uint32_t previous;
     OriginalBody(State& s, std::uint32_t entry) : state(s), previous(localization_lookup_diagnostics(s).original_body) {
@@ -50,8 +45,7 @@ bool try_modern_localization_lookup(State& s, std::uint32_t entry) {
         } else {
             using Function = void(*)(State&, SemanticDependencyDispatch*, SemanticGuestObserver*);
             constexpr Function methods[]{localization_lookup::initialize_record,localization_lookup::current_language,localization_lookup::lookup};
-            LocalizationLookupDispatch dependencies;
-            methods[index](s, &dependencies, d.observer);
+            methods[index](s, nullptr, d.observer);
         }
     } catch (const ApplicationExit&) { leave(s, index, original, LocalizationLookupOutcome::terminated); throw; }
     catch (const GuestContextTransfer&) { leave(s, index, original, LocalizationLookupOutcome::context_transfer); throw; }

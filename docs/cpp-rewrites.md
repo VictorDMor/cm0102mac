@@ -662,10 +662,20 @@ consumes this seventh argument even though decompilation omits it.
 
 ## LANGLIB.CPP
 
-The seven [direct entries](../native/compat/langlib/entries.inc) surround
-eight earlier catalogue, lookup and formatting entries. The comparison
-callback at `0x10738840` is reached through the descriptor at `0x108bd5d4`.
-It accounts for most calls to this family during the reference week.
+All 15 entries use direct C++. Seven [language routines](../native/compat/langlib/entries.inc)
+include the comparison callback at `0x10738840` (descriptor `0x108bd5d4`).
+The [catalogue](../native/localization_catalog.cpp),
+[lookup](../native/localization_lookup.cpp) and
+[formatter](../native/localization_format.cpp) share a
+[52-byte record](../native/compat/langlib/catalogue.hpp) with three owned
+strings and ten argument indices. A version 2 catalogue can hide English
+IDs 0 and 1 from the chooser. File reads still use physical column indices.
+
+`CM_AOT_LANGLIB_ORIGINAL=1` and `--route-counts langlib` cover all four
+families. The component checks compare the direct bodies with generated
+references. The old instruction builders remain in tests for step and budget
+checks only. The combined world check opens a two-row file through the
+native platform, then checks sequential reads, sorted lookup and cleanup.
 
 The [phrase dictionaries](../tools/langlib_forms.py) retain ordered pool
 offsets, table slots and return addresses in private build data. The

@@ -7,11 +7,6 @@
 
 namespace cm::aot {
 namespace {
-struct LocalizationFormatDispatch final : SemanticDependencyDispatch {
-    void call(State& state, std::uint32_t, std::uint32_t continuation) override {
-        run_until(state, continuation);
-    }
-};
 struct OriginalBody {
     State& state; std::uint32_t previous;
     OriginalBody(State& s, std::uint32_t entry) : state(s), previous(localization_format_diagnostics(s).original_body) {
@@ -50,8 +45,7 @@ bool try_modern_localization_format(State& s, std::uint32_t entry) {
         } else {
             using Function = void(*)(State&, SemanticDependencyDispatch*, SemanticGuestObserver*);
             constexpr Function methods[]{localization_format::format_phrase};
-            LocalizationFormatDispatch dependencies;
-            methods[index](s, &dependencies, d.observer);
+            methods[index](s, nullptr, d.observer);
         }
     } catch (const ApplicationExit&) { leave(s, index, original, LocalizationFormatOutcome::terminated); throw; }
     catch (const GuestContextTransfer&) { leave(s, index, original, LocalizationFormatOutcome::context_transfer); throw; }

@@ -4,6 +4,7 @@ import unittest
 import game_inventory as gi
 import langlib_audit as audit
 import langlib_forms as forms
+import replay_sweep
 from adapter_inventory_checks import ProductionChecks
 
 
@@ -38,6 +39,9 @@ class Langlib(ProductionChecks, unittest.TestCase):
         self.assertEqual(gi.source_pools(self.export)[-0x3e98], ["LANGLIB.CPP"])
         other = {0x10726cc0, 0x10726d10, 0x10726da0, 0x10726e90,
                  0x10727860, 0x10727880, 0x10727890, 0x10728400}
+        name, entries = replay_sweep.counted_adapter("CM_AOT_LANGLIB_ORIGINAL")
+        self.assertEqual(name, "langlib")
+        self.assertEqual(entries, set(audit.ENTRIES) | other)
         lo, hi = audit.MODULES["LANGLIB"]
         self.assertIn((lo, hi, "LANGLIB.CPP"), gi.audited_modules())
         self.assertEqual({pc for pc in self.starts if lo <= pc < hi}, set(audit.ENTRIES) | other)
