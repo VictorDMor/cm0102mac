@@ -182,7 +182,11 @@ def counted_adapter(variable):
 
     for name, audit in ADAPTERS.items():
         if variable == f"CM_AOT_{name.upper()}_ORIGINAL":
-            entries = set(audit.ENTRIES).union(getattr(audit, "SHARED", ()))
+            entries = set(audit.ENTRIES)
+            # SETUP routes only competition creation. Preferences and startup
+            # have independent selectors and do not publish counters here.
+            if name != "setup":
+                entries.update(getattr(audit, "SHARED", ()))
             if name == "langlib":
                 entries.update(*LANGUAGE_SERVICES.values())
             return name, entries

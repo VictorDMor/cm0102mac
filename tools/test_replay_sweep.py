@@ -284,6 +284,17 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_FILE_OPEN_ORIGINAL"),
                          ("file_open", set(file_open_audit.ENTRIES)))
 
+    def test_setup_report_requires_every_competition_callback_and_both_index_entries(self):
+        import setup_audit
+        adapter = replay_sweep.counted_adapter("CM_AOT_SETUP_ORIGINAL")
+        self.assertEqual(adapter, ("setup", set(setup_audit.Production.ENTRIES)))
+        lines = [f"route count: setup {pc:#x} cpp=0 returned=0 original=0 profile=0 exits=0"
+                 for pc in sorted(adapter[1])]
+        full = (0, "\n".join(lines))
+        partial = (0, "\n".join(lines[:-1]))
+        self.assertEqual(replay_sweep.verify_counts(adapter, full, full, full, "")[0], "SAME")
+        self.assertEqual(replay_sweep.verify_counts(adapter, full, full, partial, "")[0], "DIFFERS")
+
     def test_calendar_report_includes_the_shared_startup(self):
         import host_country_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_HOST_COUNTRY_ORIGINAL"),

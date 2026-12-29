@@ -1824,6 +1824,19 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_custom_target(cm-tcpip-verification DEPENDS cm-tcpip-checks cm-tcpip-route-checks
         cm-tcpip-world-checks)
 
+    set(CM_SETUP_REFERENCE "${CMAKE_BINARY_DIR}/setup_reference.cpp")
+    cm_adapter_reference(setup "${CM_SETUP_REFERENCE}")
+    add_executable(cm-setup-checks ../Tests/setup/component.cpp "${CM_SETUP_REFERENCE}")
+    cm_adapter_checker(cm-setup-checks)
+    add_test(NAME setup_equivalence COMMAND cm-setup-checks)
+    add_executable(cm-setup-route-checks ../Tests/setup/routes.cpp)
+    cm_adapter_routes(setup cm-setup-route-checks)
+    add_test(NAME setup_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_setup_inventory.py")
+    add_executable(cm-setup-world-checks ../Tests/setup/world.cpp)
+    cm_adapter_world(setup cm-setup-world-checks)
+    add_custom_target(cm-setup-verification DEPENDS cm-setup-checks cm-setup-route-checks
+        cm-setup-world-checks)
+
     set(CM_LANGLIB_REFERENCE "${CMAKE_BINARY_DIR}/langlib_reference.cpp")
     cm_adapter_reference(langlib "${CM_LANGLIB_REFERENCE}")
     add_executable(cm-langlib-checks ../Tests/langlib/component.cpp "${CM_LANGLIB_REFERENCE}")

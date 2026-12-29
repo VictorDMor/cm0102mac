@@ -260,6 +260,17 @@ reference = "make_tcpip_reference.py"
 checker = "cm-tcpip-checks"
 sources = ["tcpip_adapter.cpp"]
 
+[family.setup]
+audit = "setup_audit.Production.ENTRIES"
+bindings = "compat/setup/entries.inc"
+production = "cpp"
+implementation = "setup"
+symbol = "try_modern_setup"
+fallback = "none"
+reference = "make_setup_reference.py"
+checker = "cm-setup-checks"
+sources = ["setup_adapter.cpp"]
+
 [family.langlib]
 audit = "langlib_audit.ENTRIES"
 bindings = "compat/langlib/entries.inc"

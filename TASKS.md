@@ -7,6 +7,14 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
+## SETUP.CPP reconstruction
+
+- [ ] Continue the remaining 79 generated routines, starting with the start-screen
+  handler at 0x10334940 and its helper at 0x103417b0. The existing replay
+  reached both. The competition block covers 36 entries. Keep four preferences
+  entries and the calendar initializer with their existing owners and check
+  their contracts before closing the 120-entry module.
+
 ## Gameplay bug roadmap (2026-12-29)
 
 Keep reconstruction moving. These are separate changes for a future decision.
@@ -129,6 +137,21 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   in both the original and C++ [controlled test](Tests/tcpip/component.cpp).
   Zero slots returned normally. Check whether the real allocation failure
   can return through the dialog before changing cleanup or startup.
+
+### Competition setup findings after the 29 December review
+
+- [ ] Five list allocation errors name another region or country. Oceania
+  reports Asia, Brazil reports Norway, Greece reports Germany, and both
+  Turkey and Wales report Spain. The [allocation cases](Tests/setup/component.cpp)
+  check the original formatter arguments when the list allocation returns
+  zero. This affects the diagnostic text. It does not select a different league.
+- [ ] Investigate failure of an individual competition allocation. When the
+  storage service returns null, the constructor is skipped, the slot stays
+  empty and setup can still report success. In the controlled Brazil case
+  all 17 slots were null and the original returned success. The index skips
+  empty slots.
+  Check whether the real failure handler returns in play and how the first
+  consumer handles the gap before deciding on recovery.
 
 ### Investigations and design questions
 
