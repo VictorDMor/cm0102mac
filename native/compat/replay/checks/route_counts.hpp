@@ -11,6 +11,7 @@
 #include "gui_utils_adapter.hpp"
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
+#include "langlib_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"
@@ -66,6 +67,7 @@ inline constexpr RouteCounts counters[] = {
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
+    {"langlib", write_counts<langlib::entries, langlib_diagnostics>},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},
     {"host_country", write_counts<host_country::entries, host_country_diagnostics>},
     {"stadium", write_counts<stadium::entries, stadium_diagnostics>},

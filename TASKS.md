@@ -77,6 +77,23 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
 
+### Language findings after the 29 December review
+
+These additional cases are preserved in the phrase formatter. Reproduce
+them in actual messages before deciding on a change.
+
+- [ ] French articles. With a vowel at the start of a name and suffix code
+  zero, two team-name prefixes choose an elision and then overwrite it.
+  Two other prefixes copy a second article for code 2. Check names, article
+  choice and spacing in both cases.
+- [ ] Repeated markers. In a single pass the first match shadows 13 later
+  comparisons. Six later rows have different choices (one Italian and five
+  German). The remaining seven use the same choices. Check the grammatical
+  codes and the affected messages before merging or changing rules.
+- [ ] Nordic possessives. A longer exception than the supplied name can
+  make the suffix comparison start before the source. Confirm whether a
+  real name can trigger the read and whether the preceding bytes affect it.
+
 ### Investigations and design questions
 
 The following 16 investigations need a reachability check, a player-visible

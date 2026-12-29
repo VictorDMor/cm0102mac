@@ -227,6 +227,17 @@ reference = "make_guio_reference.py"
 checker = "cm-guio-checks"
 sources = ["guio_adapter.cpp"]
 
+[family.langlib]
+audit = "langlib_audit.ENTRIES"
+bindings = "compat/langlib/entries.inc"
+production = "cpp"
+implementation = "langlib"
+symbol = "try_modern_langlib"
+fallback = "none"
+reference = "make_langlib_reference.py"
+checker = "cm-langlib-checks"
+sources = ["langlib_adapter.cpp"]
+
 [family.ruling_body]
 audit = "ruling_body_audit.ENTRIES"
 bindings = "compat/ruling_body/entries.inc"

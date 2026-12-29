@@ -1787,6 +1787,19 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-guio-route-checks ../Tests/guio/routes.cpp)
     cm_adapter_routes(guio cm-guio-route-checks)
 
+    set(CM_LANGLIB_REFERENCE "${CMAKE_BINARY_DIR}/langlib_reference.cpp")
+    cm_adapter_reference(langlib "${CM_LANGLIB_REFERENCE}")
+    add_executable(cm-langlib-checks ../Tests/langlib/component.cpp "${CM_LANGLIB_REFERENCE}")
+    cm_adapter_checker(cm-langlib-checks)
+    add_test(NAME langlib_equivalence COMMAND cm-langlib-checks)
+    add_executable(cm-langlib-route-checks ../Tests/langlib/routes.cpp)
+    cm_adapter_routes(langlib cm-langlib-route-checks)
+
+    add_executable(cm-langlib-world-checks ../Tests/langlib/world.cpp)
+    cm_adapter_world(langlib cm-langlib-world-checks)
+    add_custom_target(cm-langlib-verification DEPENDS cm-langlib-checks cm-langlib-route-checks
+        cm-langlib-world-checks)
+
     add_executable(cm-screen-objects-world-checks ../Tests/area_guio/world.cpp)
     cm_adapter_world(screen_objects cm-screen-objects-world-checks)
     add_custom_target(cm-screen-objects-verification DEPENDS cm-area-checks cm-area-route-checks
@@ -2060,6 +2073,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME gui_utils_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_gui_utils_inventory.py")
     add_test(NAME area_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_area_inventory.py")
     add_test(NAME guio_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_guio_inventory.py")
+    add_test(NAME langlib_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_langlib_inventory.py")
     add_test(NAME match_attendance_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_attendance_inventory.py")
     add_test(NAME fixture_filter_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_fixture_filter_inventory.py")
     add_test(NAME key_nation_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_key_nation_inventory.py")
@@ -2070,7 +2084,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(officials_manager_inventory linked_text_inventory record_utils_inventory ruling_body_inventory stadium_inventory host_country_inventory file_open_inventory file_llist_inventory gui_utils_inventory area_inventory guio_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(officials_manager_inventory linked_text_inventory record_utils_inventory ruling_body_inventory stadium_inventory host_country_inventory file_open_inventory file_llist_inventory gui_utils_inventory area_inventory guio_inventory langlib_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")

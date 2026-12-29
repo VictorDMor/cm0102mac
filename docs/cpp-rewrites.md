@@ -660,6 +660,25 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## LANGLIB.CPP
+
+The seven [direct entries](../native/compat/langlib/entries.inc) surround
+eight earlier catalogue, lookup and formatting entries. The comparison
+callback at `0x10738840` is reached through the descriptor at `0x108bd5d4`.
+It accounts for most calls to this family during the reference week.
+
+The [phrase dictionaries](../tools/langlib_forms.py) retain ordered pool
+offsets, table slots and return addresses in private build data. The
+[inflection rules](../native/engine/localization/inflection.hpp) select
+columns. Marker strings, case conversions and jump tables stay in guest
+memory. Keep both suffix passes in German and Spanish, including the
+distinction between a match with an empty result and no match. For some
+French team prefixes a second copy overwrites the first article.
+
+The 550-byte stem buffer is cleared even on paths that never use a stem.
+The reference week reads reused stack bytes in the shortlist manager and
+in the GUI grid. The controlled comparisons retain the complete frame.
+
 ## AREA.CPP and GUIO.CPP
 
 The [area](../native/compat/area) stores indices into the display's

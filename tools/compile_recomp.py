@@ -1593,7 +1593,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, file_llist_hooks=True, gui_utils_hooks=True, area_hooks=True, guio_hooks=True, ruling_body_hooks=True,
+                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, file_llist_hooks=True, gui_utils_hooks=True, area_hooks=True, guio_hooks=True, langlib_hooks=True, ruling_body_hooks=True,
                   record_utils_hooks=True, linked_text_hooks=True, officials_manager_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
@@ -3903,6 +3903,9 @@ def main(argv=None, initial_inputs=None):
     require_watched_in_place(in_place, direct_calls.entry_hooks, observed_instructions(checks=False))
     print(f"Owners C++ calls in place: {len(in_place)} ({len(charged)} left out: entered through a charged case)", flush=True)
     outputs["direct_owners.cpp"] = render_direct_owners(in_place)
+    import langlib_forms
+    with closing(sqlite3.connect(f"file:{args.export / 'instructions.sqlite'}?mode=ro", uri=True)) as db:
+        outputs["langlib_forms.cpp"] = langlib_forms.render(db)
     outputs["native_record_fields.cpp"] = generate_native_record_fields(native_leaves,
         lambda page, records, chosen: generate_page(page, records, chosen,
             native_record_field_hooks=False, database_hooks=False, native_leaf_lowering=True, userops=metadata['userops'],
