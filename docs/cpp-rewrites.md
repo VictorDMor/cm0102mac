@@ -664,16 +664,26 @@ consumes this seventh argument even though decompilation omits it.
 
 The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
-`CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. Four preferences
-routines and the calendar initializer have separate owners. The other 79
-routines still run generated code.
+`CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
+handler](../native/compat/setup_start/handler.hpp) and its [command-line
+loader](../native/compat/setup_start/launch.hpp) share the separate selector
+`CM_AOT_SETUP_START_ORIGINAL=1`. Four preferences routines and the calendar
+initializer have their own routes. The other 77 routines still run generated
+code.
+
+Start-screen history can reopen preferences before processing `-load`.
+The command-line loader marks the option consumed before inspecting the
+extension. When a file dialog returns, the handler clears the pending action,
+applies preferences, then reads the selected path. A cancellation or successful
+deletion still reaches the current control. A failed deletion consumes the
+event after showing a message.
 
 KEY_NATION seeds the calendars and invokes the callbacks through descriptors.
 The [season table](../native/engine/setup/competitions.hpp) supplies the
 replacement date fields before final weekday adjustment. For example, the
 Argentine seed requests 9 August, while its callback supplies 23 August
-for the final date calculation. Competition IDs come from the loaded database. The index skips missing objects and the
-last object for a repeated ID wins. The [paired fixture](../Tests/setup/world.cpp)
+for the final date calculation. Competition IDs come from the loaded database.
+The index skips missing objects and the last object for a repeated ID wins. The [paired fixture](../Tests/setup/world.cpp)
 runs both division settings on copies of the same week. It substitutes the
 external competition constructors and final registration, retaining the
 game's actual descriptors, dates, allocation, lists and lookup table.

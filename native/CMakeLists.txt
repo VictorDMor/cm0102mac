@@ -1837,6 +1837,18 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_custom_target(cm-setup-verification DEPENDS cm-setup-checks cm-setup-route-checks
         cm-setup-world-checks)
 
+    set(CM_SETUP_START_REFERENCE "${CMAKE_BINARY_DIR}/setup_start_reference.cpp")
+    cm_adapter_reference(setup_start "${CM_SETUP_START_REFERENCE}")
+    add_custom_command(OUTPUT "${CM_SETUP_START_REFERENCE}" APPEND
+        DEPENDS "${CMAKE_SOURCE_DIR}/../tools/setup_audit.py")
+    add_executable(cm-setup-start-checks ../Tests/setup_start/component.cpp "${CM_SETUP_START_REFERENCE}")
+    cm_adapter_checker(cm-setup-start-checks)
+    add_test(NAME setup_start_equivalence COMMAND cm-setup-start-checks)
+    add_executable(cm-setup-start-route-checks ../Tests/setup_start/routes.cpp)
+    cm_adapter_routes(setup_start cm-setup-start-route-checks)
+    add_test(NAME setup_start_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_setup_start_inventory.py")
+    add_custom_target(cm-setup-start-verification DEPENDS cm-setup-start-checks cm-setup-start-route-checks)
+
     set(CM_LANGLIB_REFERENCE "${CMAKE_BINARY_DIR}/langlib_reference.cpp")
     cm_adapter_reference(langlib "${CM_LANGLIB_REFERENCE}")
     add_executable(cm-langlib-checks ../Tests/langlib/component.cpp "${CM_LANGLIB_REFERENCE}")

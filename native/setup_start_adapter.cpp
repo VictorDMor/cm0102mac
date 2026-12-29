@@ -1,0 +1,17 @@
+#include "setup_start_adapter.hpp"
+#include "compat/runtime/family_dispatch.hpp"
+#include "compat/setup_start/handler.hpp"
+
+namespace cm::aot {
+namespace {
+using Owner = void (*)(State&, SemanticDependencyDispatch*);
+constexpr auto owners = std::to_array<Owner>({
+#define CM_SETUP_START_ENTRY(address, function) setup_start::function,
+#include "compat/setup_start/entries.inc"
+#undef CM_SETUP_START_ENTRY
+});
+} // namespace
+bool try_modern_setup_start(State& s, std::uint32_t entry) {
+    return compat::dispatch_family<setup_start::entries, owners, setup_start_diagnostics>(s, entry);
+}
+} // namespace cm::aot

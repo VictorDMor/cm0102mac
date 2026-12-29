@@ -26,6 +26,7 @@
 #include "network_adapter.hpp"
 #include "tcpip_adapter.hpp"
 #include "setup_adapter.hpp"
+#include "setup_start_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -103,6 +104,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     tree_mutation_diagnostics(state).original = original_requested("CM_AOT_TREE_MUTATION_ORIGINAL");
     tcpip_diagnostics(state).original = original_requested("CM_AOT_TCPIP_ORIGINAL");
     setup_diagnostics(state).original = original_requested("CM_AOT_SETUP_ORIGINAL");
+    setup_start_diagnostics(state).original = original_requested("CM_AOT_SETUP_START_ORIGINAL");
     const bool network = original_requested("CM_AOT_NETWORK_ORIGINAL");
     network_diagnostics(state).original = network;
     utility_object_diagnostics(state).entry_original[5] = network;

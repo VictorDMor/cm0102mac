@@ -26,6 +26,7 @@ import match_day_audit
 import network_audit
 import tcpip_audit
 import setup_audit
+import setup_start_audit
 from localization_catalog_audit import LOCALIZATION_CATALOG_ENTRIES
 from localization_lookup_audit import LOCALIZATION_LOOKUP_ENTRIES
 from localization_format_audit import LOCALIZATION_FORMAT_ENTRIES
@@ -83,6 +84,7 @@ _ADAPTERS = {
     "langlib": _Adapter(langlib_audit, probes=True),
     "tcpip": _Adapter(tcpip_audit, probes=True),
     "setup": _Adapter(setup_audit, probes=True, production=setup_audit.Production),
+    "setup_start": _Adapter(setup_start_audit, probes=True),
     "network": _Adapter(network_audit, probes=True, production=network_audit.Production),
     "match_day": _Adapter(match_day_audit, probes=True, production=match_day_audit.Production),
     "file_open": _Adapter(file_open_audit, probes=True),

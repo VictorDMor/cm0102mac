@@ -1,0 +1,25 @@
+"""Start-screen events and command-line loading. The source range belongs to setup_audit."""
+from adapter_contract import inspect_index, require_index
+import setup_audit
+
+ENTRIES = (0x10334940, 0x103417b0)
+ROUTINES = tuple(row for row in setup_audit.ROUTINES if row[0] in ENTRIES)
+FRAGMENTS = {k: v for k, v in setup_audit.FRAGMENTS.items() if k[0] in ENTRIES}
+RANGES = tuple((start, (end + 15) & ~15) for start, end, *_ in ROUTINES)
+
+
+def require_setup_start_index(db):
+    for lo, hi in RANGES:
+        rows = tuple(r for r in ROUTINES if lo <= r[0] < hi)
+        entries = tuple(e for e in ENTRIES if lo <= e < hi)
+        fragments = {k: v for k, v in FRAGMENTS.items() if lo <= k[0] < hi}
+        require_index(db, "setup_start", (lo, hi), rows, entries, fragments)
+    if (tuple(sorted(ENTRIES)) != ENTRIES or tuple(row[0] for row in ROUTINES) != ENTRIES or
+            any(not any(lo <= e < hi for lo, hi in RANGES) for e in ENTRIES)):
+        raise ValueError("Invalid setup_start inventory")
+    if any(entry not in ENTRIES for entry, _ in FRAGMENTS):
+        raise ValueError("Invalid setup_start page contracts")
+
+
+if __name__ == "__main__":
+    inspect_index(__doc__, require_setup_start_index, ROUTINES)

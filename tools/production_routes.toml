@@ -271,6 +271,17 @@ reference = "make_setup_reference.py"
 checker = "cm-setup-checks"
 sources = ["setup_adapter.cpp"]
 
+[family.setup_start]
+audit = "setup_start_audit.ENTRIES"
+bindings = "compat/setup_start/entries.inc"
+production = "cpp"
+implementation = "setup_start"
+symbol = "try_modern_setup_start"
+fallback = "none"
+reference = "make_setup_start_reference.py"
+checker = "cm-setup-start-checks"
+sources = ["setup_start_adapter.cpp"]
+
 [family.langlib]
 audit = "langlib_audit.ENTRIES"
 bindings = "compat/langlib/entries.inc"

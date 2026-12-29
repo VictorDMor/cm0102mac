@@ -26,6 +26,7 @@
 #include "network_adapter.hpp"
 #include "tcpip_adapter.hpp"
 #include "setup_adapter.hpp"
+#include "setup_start_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
@@ -80,6 +81,7 @@ constexpr Route routes[] = {
     {"CM_AOT_MATCH_EVENT_ORIGINAL", [](const State& s) { return match_event_diagnostics(s).original; }},
     {"CM_AOT_TCPIP_ORIGINAL", [](const State& s) { return tcpip_diagnostics(s).original; }},
     {"CM_AOT_SETUP_ORIGINAL", [](const State& s) { return setup_diagnostics(s).original; }},
+    {"CM_AOT_SETUP_START_ORIGINAL", [](const State& s) { return setup_start_diagnostics(s).original; }},
     {"CM_AOT_NETWORK_ORIGINAL", [](const State& s) {
         const auto& objects = utility_object_diagnostics(s);
         return network_diagnostics(s).original && objects.entry_original[5] && objects.entry_original[6];

@@ -9,11 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 79 generated routines, starting with the start-screen
-  handler at 0x10334940 and its helper at 0x103417b0. The existing replay
-  reached both. The competition block covers 36 entries. Keep four preferences
-  entries and the calendar initializer with their existing owners and check
-  their contracts before closing the 120-entry module.
+- [ ] Continue the remaining 77 generated routines with the start-screen
+  builder at 0x10334550 and its two shared helpers at 0x10355cf0 and
+  0x10355d30. Preserve the host layout and Continue action. Keep the
+  preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -137,6 +136,23 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   in both the original and C++ [controlled test](Tests/tcpip/component.cpp).
   Zero slots returned normally. Check whether the real allocation failure
   can return through the dialog before changing cleanup or startup.
+
+### Adaptive start screen regression (fixed in the port)
+
+- [x] Native controls and grids clipped wide layouts to the original 799 and
+  599 limits. At 1440×600 the editor button ran from column 990 back to 799.
+  Restored the existing adaptive bounds, popup placement and sidebar rendering.
+  The original 800×600 layout keeps its dimensions. This regression came from
+  the port and is separate from the original-game findings.
+
+### Command-line loading after the 29 December review
+
+- [ ] The original `-load` path tests whether the extension contains
+  `.sav` or `.qst`, with case-sensitive matching. The [controlled cases](Tests/setup_start/component.cpp)
+  reached the loader for `Test.savx` and `Test.qst2` and skipped it for
+  `Test.SAV`. The option is marked consumed even if the extension is rejected.
+  Check how the launcher supplies this option before changing matching.
+  This finding concerns the command line only.
 
 ### Competition setup findings after the 29 December review
 
