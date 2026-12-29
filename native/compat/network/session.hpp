@@ -3,6 +3,7 @@
 #include "cpp_object_storage_adapter.hpp"
 #include "memory_primitives_adapter.hpp"
 #include "network_adapter.hpp"
+#include "tcpip_adapter.hpp"
 #include "string_core_adapter.hpp"
 
 namespace cm::aot::network {
@@ -47,7 +48,9 @@ struct NetworkCall : compat::NativeCall {
         unsigned i = 3;
         for (Word arg : arguments) c.set(i++, arg);
         auto& s = c.s;
-        if constexpr (Target == 0x10739ef0)
+        if constexpr (tcpip::Index::find(Target) != tcpip::Index::missing)
+            owned<try_modern_tcpip>(Target, back);
+        else if constexpr (Target == 0x10739ef0)
             service<Target, try_modern_memory_primitives, memory_primitives_entries>(
                 back, s.memory_primitives_original, s.memory_primitives_entry_original,
                 s.memory_primitives_original_resume, s.memory_primitives_observer);

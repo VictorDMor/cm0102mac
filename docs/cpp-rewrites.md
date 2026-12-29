@@ -660,6 +660,20 @@ reduction deliberately uses integer division before clamping. News type32
 loads the player id into r9 before checking the sentinel; the name formatter
 consumes this seventh argument even though decompilation omits it.
 
+## TCPIP.CPP
+
+The [transport](../native/compat/tcpip) owns 21 contiguous routines and two
+option helpers at `0x1074ed70` and `0x1074edf0`. Only the endpoint factory
+calls those helpers. Replay selects all 23 with `CM_AOT_TCPIP_ORIGINAL=1`
+and counts them with `--route-counts tcpip`, independently of NETWORK.CPP.
+
+Stream sends retry partial writes. A receive restores blocking mode before
+interpreting the result. Open Transport status `-3162` means no data yet.
+Other negative results close the peer if its slot is still occupied.
+The [two-session test](../Tests/tcpip/world.cpp) substitutes the Open
+Transport imports and runs the game's actual descriptors, packet framing
+and cleanup. The normal Mac bridge still reports networking unavailable.
+
 ## NETWORK.CPP
 
 The [network session](../native/compat/network) owns eight entries, including

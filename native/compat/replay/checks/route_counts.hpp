@@ -15,6 +15,7 @@
 #include "langlib_adapter.hpp"
 #include "match_day_adapter.hpp"
 #include "network_adapter.hpp"
+#include "tcpip_adapter.hpp"
 #include "utility_object_adapter.hpp"
 #include "localization_catalog_adapter.hpp"
 #include "localization_format_adapter.hpp"
@@ -106,6 +107,7 @@ inline constexpr RouteCounts counters[] = {
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
     {"match_day", write_match_day_counts},
+    {"tcpip", write_counts<tcpip::entries, tcpip_diagnostics>},
     {"network", write_network_counts},
     {"langlib", write_language_counts},
     {"file_open", write_counts<file_open::entries, file_open_diagnostics>},

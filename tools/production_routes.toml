@@ -249,6 +249,17 @@ reference = "make_network_reference.py"
 checker = "cm-network-checks"
 sources = ["network_adapter.cpp"]
 
+[family.tcpip]
+audit = "tcpip_audit.ENTRIES"
+bindings = "compat/tcpip/entries.inc"
+production = "cpp"
+implementation = "tcpip"
+symbol = "try_modern_tcpip"
+fallback = "none"
+reference = "make_tcpip_reference.py"
+checker = "cm-tcpip-checks"
+sources = ["tcpip_adapter.cpp"]
+
 [family.langlib]
 audit = "langlib_audit.ENTRIES"
 bindings = "compat/langlib/entries.inc"

@@ -85,6 +85,7 @@
 #include "langlib_adapter.hpp"
 #include "match_day_adapter.hpp"
 #include "network_adapter.hpp"
+#include "tcpip_adapter.hpp"
 #include "file_open_adapter.hpp"
 #include "host_country_adapter.hpp"
 #include "stadium_adapter.hpp"

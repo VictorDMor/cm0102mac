@@ -121,6 +121,15 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   With identical empty slots and no writes to the transport, two callers
   received zero and a value ending in 0x01. The display tests the low byte.
 
+### Network setup before Open Transport
+
+- [ ] If allocation of the connection table fails and the error dialog
+  returns, the constructor clears the running flag and still tries to
+  zero the slots. With three slots the first write faulted at address zero
+  in both the original and C++ [controlled test](Tests/tcpip/component.cpp).
+  Zero slots returned normally. Check whether the real allocation failure
+  can return through the dialog before changing cleanup or startup.
+
 ### Investigations and design questions
 
 The following 16 investigations need a reachability check, a player-visible

@@ -1,4 +1,5 @@
 #include "aot_runtime.hpp"
+#include "tcpip_adapter.hpp"
 #include "platform.hpp"
 #include "network_adapter.hpp"
 #include <CoreServices/CoreServices.h>
@@ -44,6 +45,8 @@ int check(const char* segments, bool original) {
         load_program(s, segments);
         auto& routes = network_diagnostics(s);
         routes.original = original;
+        auto& transport = tcpip_diagnostics(s);
+        transport.original = original;
         s.memory.map(object, 0xe0000);
         s.platform = std::make_shared<NativePlatform>(temporary.path / "Game", temporary.path / "User", AudioMode::offline);
         // Both the application macro's null output and the game's four-byte
@@ -90,6 +93,15 @@ int check(const char* segments, bool original) {
             require(routes.original_calls.at(slot) == original && routes.calls.at(slot) == !original &&
                     routes.returns.at(slot) == !original, "Wrong constructor or cleanup route");
         }
+        const auto check_transport = [&](std::uint32_t entry, unsigned count) {
+            const auto slot = tcpip::Index::find(entry);
+            require(transport.original_calls.at(slot) == (original ? count : 0) &&
+                    transport.calls.at(slot) == (original ? 0 : count) &&
+                    transport.returns.at(slot) == (original ? 0 : count), "Wrong transport route or call count");
+        };
+        check_transport(0x10744fc0, 1);
+        check_transport(0x107450b0, 3); // Two attempts here and one from the session constructor.
+        check_transport(0x10745110, 2); // The session and base destructors both shut down.
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << " at " << hex_address(s.pc) << "; LR=" << hex_address(s.r<4>(4128)) << '\n';

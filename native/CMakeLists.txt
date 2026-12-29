@@ -1811,6 +1811,19 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_custom_target(cm-network-verification DEPENDS cm-network-checks cm-network-route-checks
         cm-network-world-checks cm-network-platform-checks)
 
+    set(CM_TCPIP_REFERENCE "${CMAKE_BINARY_DIR}/tcpip_reference.cpp")
+    cm_adapter_reference(tcpip "${CM_TCPIP_REFERENCE}")
+    add_executable(cm-tcpip-checks ../Tests/tcpip/component.cpp "${CM_TCPIP_REFERENCE}")
+    cm_adapter_checker(cm-tcpip-checks)
+    add_test(NAME tcpip_equivalence COMMAND cm-tcpip-checks)
+    add_executable(cm-tcpip-route-checks ../Tests/tcpip/routes.cpp)
+    cm_adapter_routes(tcpip cm-tcpip-route-checks)
+    add_test(NAME tcpip_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_tcpip_inventory.py")
+    add_executable(cm-tcpip-world-checks ../Tests/tcpip/world.cpp)
+    cm_adapter_world(tcpip cm-tcpip-world-checks)
+    add_custom_target(cm-tcpip-verification DEPENDS cm-tcpip-checks cm-tcpip-route-checks
+        cm-tcpip-world-checks)
+
     set(CM_LANGLIB_REFERENCE "${CMAKE_BINARY_DIR}/langlib_reference.cpp")
     cm_adapter_reference(langlib "${CM_LANGLIB_REFERENCE}")
     add_executable(cm-langlib-checks ../Tests/langlib/component.cpp "${CM_LANGLIB_REFERENCE}")

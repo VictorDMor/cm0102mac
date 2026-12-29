@@ -83,6 +83,7 @@ CM_DIAGNOSTICS(OfficialsManagerDiagnostics, officials_manager, officials_manager
 CM_DIAGNOSTICS(FileLListDiagnostics, file_llist, file_llist_diagnostics)
 CM_DIAGNOSTICS(GuiUtilsDiagnostics, gui_utils, gui_utils_diagnostics)
 CM_DIAGNOSTICS(AreaDiagnostics, area, area_diagnostics)
+CM_DIAGNOSTICS(TcpipDiagnostics, tcpip, tcpip_diagnostics)
 CM_DIAGNOSTICS(NetworkDiagnostics, network, network_diagnostics)
 CM_DIAGNOSTICS(GuioDiagnostics, guio, guio_diagnostics)
 CM_DIAGNOSTICS(LanglibDiagnostics, langlib, langlib_diagnostics)
