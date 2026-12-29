@@ -14,7 +14,7 @@ Two sources:
   `CM_STACK_SCRAMBLE_PCS`, `CM_STACK_SCRAMBLE_ZERO`). A reader matters when the end state (digest outside the
   stacks) changes.
 - **B. Logic quirks the rewrites kept on purpose**, from `docs/cpp-rewrites.md`; only those that can reach
-  simulation, money, contracts or what the player knows.
+  simulation, money, contracts, saved data or what the player knows.
 
 Measurements below compare both versions on the same inputs where available.
 
@@ -80,6 +80,9 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 17 | MANAGER_MANAGER 0x101a8ad0, 0x101ad080 and 0x101abda0 | Changing only the incumbent's nationality can change a dismissal decision after three years in the job. | [Board reviews in play](#b17-board-reviews), approved 2026-12-24. | Club managers under review, both human and AI. |
 | 18 | STADIUM 0x104b2730, called twice by 0x104b0b90 | Squaring a negative travel factor increases turnout on long trips. | [Stop at zero before squaring](#b18-travel-and-attendance), approved 2026-12-27. | Both clubs when the venue uses distance-based demand. |
 | 19 | STADIUM 0x104b0b90 | A country adjustment of 2 divides demand by 9, so the 15% floor erases distance differences after B18. | [Use kilometres](#b19-trips-in-kilometres), approved 2026-12-28. | Both clubs, independently, for trips with known coordinates. |
+| 20 | STADIUM attendance | Some stadium cities have missing or unreliable coordinates. | [Use reviewed positions](#b20-reviewed-city-positions), approved 2026-12-28. | Distance estimates for known venues. |
+| 21 | STADIUM 0x104b05f0 | [The search skips its last row](#b21-last-stadium). | Consider every eligible stadium. | A free ground can be missed. |
+| 22 | HOST_COUNTRY 0x1049e3d0 | [The writer ignores short transfers](#b22-short-host-calendar-writes). | Detect an incomplete calendar. | The next load can fail even after a successful close. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -218,6 +221,24 @@ the short name of [Santa Cruz de la Sierra](https://cdn.conmebol.com/wp-content/
 Additional checks for misplaced cities include [Guará](https://www.codeplan.df.gov.br/documents/d/codeplan/guara#page=30),
 [Port Louis](https://ungegn.un.org/dashboard/cities/details?id=36) and
 [Sestao](https://www.geonames.org/11994733/sestao.html).
+
+## B21 last stadium
+
+**Preserved, 2026-12-28.** The candidate scan stops before scoring the last
+physical row. With one available stadium in a one-row index, the search
+returns no ground. With two more rows after that stadium, the same search
+selects it. A caller may still choose a ground through a fallback.
+The [stadium world check](../Tests/stadium/world.cpp) exercises both layouts.
+
+## B22 short host calendar writes
+
+**Preserved, 2026-12-28.** The writer returns the close result even if the
+two-byte count or the 40-byte rows were only partly written. For example,
+if the header declares three rows and only two reach the file, a successful
+close can mask the missing row. The reader checks the count and rejects
+that truncated data. The [archive cases](../Tests/host_country/component.cpp)
+simulate short transfers and close errors. They establish the failure mode,
+not the frequency of real save failures.
 
 ## B3 captain selection
 
