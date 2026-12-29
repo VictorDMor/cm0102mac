@@ -3,6 +3,7 @@
 CM_DIAGNOSTICS(EngineInitializationDiagnostics, engine_initialization, engine_initialization_diagnostics)
 CM_DIAGNOSTICS(ContractManagerDiagnostics, contract_manager, contract_manager_diagnostics)
 CM_DIAGNOSTICS(ScreenManagerDiagnostics, screen_manager, screen_manager_diagnostics)
+CM_DIAGNOSTICS(ReplaySessionUI, replay_ui, replay_session_ui)
 CM_DIAGNOSTICS(UtilityObjectDiagnostics, utility_object, utility_object_diagnostics)
 CM_DIAGNOSTICS(TreeMutationDiagnostics, tree_mutation, tree_mutation_diagnostics)
 CM_DIAGNOSTICS(AggregateObjectDiagnostics, aggregate_object, aggregate_object_diagnostics)

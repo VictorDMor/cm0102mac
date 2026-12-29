@@ -120,6 +120,13 @@ void flush_child() {
 // comparison of memory sees them: the native contract leaves the registers themselves out.
 constexpr std::uint32_t volatile_image = scratch_base + 0xff000;
 void save_volatile(State& s, std::uint32_t entry) {
+    // A session can end inside the review's screen callback. Check the two
+    // date words that remain in its frame on the scripted screen paths.
+    if (entry == 0x1011b330) {
+        const auto frame = std::uint32_t(s.r<4>(4)) - 0x90;
+        for (const auto offset : {0x38u, 0x3cu})
+            s.memory.write<4>(volatile_image + offset, s.memory.read<4>(frame + offset));
+    }
     const auto mask = game_unit_volatile_mask(entry);
     for (unsigned n = 4; n <= 10; ++n)
         if (mask >> (n - 4) & 1) s.memory.write<4>(volatile_image + n * 4, std::uint32_t(s.r<4>(guest::reg::gpr(n))));

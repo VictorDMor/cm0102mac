@@ -89,6 +89,8 @@
 //                     also when it ends early
 //   --stack-audit-all as --stack-audit, listing every site, offset and writer
 //                     (the per-reader leftover contract needs all of them)
+//   --legacy-session-ui  rebuild the Nov 24 sidebar, holiday delay and news controls for old sessions.
+//                     Independent of --relax. Never turns on debugging features.
 //   --relax           compare nothing at imports but their order: what each import observed goes into an
 //                     import digest printed at the end, and a difference from the capture's end state is printed,
 //                     not fatal. A season capture then runs past the point where strict inputs stop it (ref-week
@@ -110,6 +112,7 @@
 #include "match_turbo.hpp"
 #include "guest_profiler.hpp"
 #include "compat/replay/original_routes.hpp"
+#include "compat/replay/session_ui.hpp"
 #include "compat/replay/checks/route_counts.hpp"
 #include "season_reference.hpp"
 #include "semantic_io_checks.hpp"
@@ -259,6 +262,7 @@ int replay_main(int argc, char** argv) {
         unsigned runs = 1;
         std::optional<std::filesystem::path> write_expected, expected_file;
         bool live_diff = false;
+        bool legacy_ui = false;
         std::optional<std::uint32_t> flip;
         std::optional<std::filesystem::path> profile;
         std::unique_ptr<std::FILE, decltype(&std::fclose)> relaxed_trace(nullptr, &std::fclose);
@@ -284,6 +288,7 @@ int replay_main(int argc, char** argv) {
             else if (option == "--flip" && i + 1 < argc) flip = std::uint32_t(std::stoul(argv[++i], nullptr, 0));
             else if (option == "--profile" && i + 1 < argc) profile = argv[++i];
             else if (option == "--timing") timing = true;
+            else if (option == "--legacy-session-ui") legacy_ui = true;
             else if (option == "--match-phases") match_phases = true;
             else if (option == "--stack-audit") stack_audit = true;
             else if (option == "--match-sharing") match_sharing = true;
@@ -531,6 +536,7 @@ int replay_main(int argc, char** argv) {
         // A session capture (automation "capture start/stop") ends where its
         // transcript does; a season capture at its final day boundary.
         const bool session = capture_field(capture, "session") == "1";
+        if (legacy_ui && !session) throw std::runtime_error("--legacy-session-ui requires a session capture");
         const bool season = (days && std::stoul(*days) > 0) || session;
         if (season && !std::filesystem::exists(capture / "imports.gz"))
             throw std::runtime_error("A season capture needs its imports.gz transcript");
@@ -539,6 +545,7 @@ int replay_main(int argc, char** argv) {
         if (profile) guest_profiler::reset(4000000);
         for (unsigned run = 0; run < runs; ++run) {
             auto state = cm::semantic_io_checks::clone(*initial);
+            if (legacy_ui) replay_session_ui(*state).legacy = true;
             state->budget = UINT64_MAX;
             select_original_routes(*state, false, &std::cerr);
             // Timing measures the game's mode: hardware bounds (a stray access

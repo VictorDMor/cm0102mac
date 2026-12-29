@@ -2487,7 +2487,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         if a == 0x102a1258:
             if item["assembly"] != "stw r0,0x44(r1)":
                 raise ValueError("Career sidebar row count boundary changed")
-            code.append("if (native_debugging_available()) s.wr<4>(40, 14);")
+            code.append("if (debugging_sidebar_available(s)) s.wr<4>(40, 14);")
         if a == 0x102a3dec:
             if item["assembly"] != "or r3,r27,r27":
                 raise ValueError("Career sidebar boundary changed")

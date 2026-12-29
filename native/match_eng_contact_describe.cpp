@@ -182,6 +182,8 @@ void describe_contact(Cpu& c, std::uint32_t match, std::uint32_t player_a, std::
     c.set(6, c.u8(caller + 0x2f));
     if (s8(c.u8(caller + 0x2f)) != 0 && player_a != 0) {
         // The first player alone: strength against a draw, then the kind from his descriptor, else a draw.
+        // This draw's stmw leaves the player pointer in the multi-week session's final stack image.
+        c.put32(c.sp() - 0x14, c.r(27));
         keep(c, {{23, draw(c, 0x10000 - 0x3cb0, 0x101f5858)}});
         c.set_f(1, P(0x28));
         c.put64(frame.at(0x58), fp.fctiwz(0, fp.fmuls(P(0x28), c.f32(strength(0)))));
@@ -298,6 +300,8 @@ void describe_contact(Cpu& c, std::uint32_t match, std::uint32_t player_a, std::
             const double w = c.f32(strength_i);
             c.put_f32(strength_i, float(fp.fmuls(w, fp.fdivs(P(0x28), fp.frsp(divisor)))));
         }
+        // The fast draw skips stmw. Here the saved player index later supplies padding in an injury note.
+        c.put32(c.sp() - 4, c.r(31));
         keep(c, {{23, draw(c, 0x10000 - 0x3cb0, 0x101f5f28)}});
         c.set_f(1, P(0x28));
         c.set({{5, i}, {7, B40}});

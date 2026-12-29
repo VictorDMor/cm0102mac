@@ -61,6 +61,21 @@ class ReplaySweepTests(unittest.TestCase):
     def pair(self, original, rewrite, production=None):
         return self.sweep("pair", "CM_FAKE_ORIGINAL", "--captures", str(self.capture("c", original, rewrite, production)))
 
+    def test_legacy_ui_is_explicit_and_independent_of_register_checks(self):
+        flag = "--legacy-session-ui"
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.sweep("pair", "CM_FAKE_ORIGINAL", flag)
+        capture = str(self.capture("legacy", "pass", "pass"))
+        with mock.patch.object(replay_sweep, "replay", wraps=replay_sweep.replay) as runs:
+            self.assertEqual(self.sweep("pair", "CM_FAKE_ORIGINAL", flag, "--captures", capture)[0], 0)
+            self.assertEqual([call.args[2] for call in runs.call_args_list], [(flag,), (flag,), ("--timing", flag)])
+            runs.reset_mock()
+            self.assertEqual(self.sweep("census", "entries", "--relaxed", flag, "--captures", capture)[0], 0)
+            self.assertEqual(runs.call_args.args[2], ("--census", "entries", "--relax", flag))
+            runs.reset_mock()
+            self.assertEqual(self.sweep("pair", "CM_FAKE_ORIGINAL", "--captures", capture)[0], 0)
+            self.assertTrue(all(flag not in call.args[2] for call in runs.call_args_list))
+
     def test_all_runs_passing_with_different_instructions_match(self):
         status, output = self.pair("pass", "pass")
         self.assertEqual(status, 0)

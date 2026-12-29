@@ -20,6 +20,7 @@ constexpr std::uint32_t all_debug_features = (1u << debug_feature_count) - 1;
 std::uint32_t native_debugging_features();
 bool native_debugging_feature(DebugFeature);
 void select_native_debugging_features(std::uint32_t);
+bool debugging_sidebar_available(const State&);
 void append_debugging_sidebar(State&);
 bool dispatch_debugging_sidebar(State&);
 bool build_debugging_options_screen(State&);

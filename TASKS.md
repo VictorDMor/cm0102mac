@@ -579,8 +579,10 @@ Victor first approved it as an option, then the same day as the default ("vamos 
   - Scratch overwritten unread: 21.5M words in new blocks, 86K in old memory (FIX_MAN, MATCH_EVENTS, MATCH_PL, DATE, TACTICS buffers).
   - Two runs of the same week gave 1,791 and 1,792 matches: the driven game is not reproducible run to run (known), so the numbers are one sample.
 - [x] In the app the dispatcher's probe is not asked on the in-place owner paths (the first live run attributed 26M of 183M draws): calls are now also recognised by the callee's prologue saving one of the 34 known return addresses (from the export's `bl` sites) in its caller's frame. The reference week's replay gives the same 404 matches either way.
-- [ ] `.local/benchmarks/world/multi-week` (session capture of that career, 20-28 August) does not replay: holiday mode draws result screens between days, and the replay stops at the first one (SetRect input r23; with the register comparison relaxed, an unmapped access at 0x8). The same difference ended the reference week at its last screen. UI replay of this build is broken or was never possible with drawing in between; not investigated.
-- Limits: in the replay the capture's last screen does not replay (classic screens via `Screens.plist` NewScreens=false in the run directory; adaptive ones stop at the first SetRect), so the report is printed on the way out and `--match-sharing` relaxes the register comparison; "written after a match" cannot tell set-up from carried results in old memory; module names are `tools/game_inventory.py`'s (the list routines show as NETWORK.CPP).
+- The November 24 sessions (`multi-week`, 20–28 August, and `ref-week`) need
+  [`--legacy-session-ui`](docs/cpp-rewrites.md#november-24-sessions) for the recorded controls and holiday delay.
+  The sidebar changed guest allocations before the fourth history read. Keep the original input and final-state checks.
+- Limits of the original measurement: the capture's last screen did not replay at the time, so the report was printed on the way out and `--match-sharing` relaxes the register comparison; "written after a match" cannot tell set-up from carried results in old memory; module names are `tools/game_inventory.py`'s (the list routines show as NETWORK.CPP).
 
 ## `.local` rebuilt from scratch (2026-11-24)
 

@@ -99,8 +99,11 @@ def counts(output):
     return None, None
 
 
-def census(binary, capture, entries, timeout, relaxed=False):
-    status, output = replay(binary, capture, ("--census", str(entries), *(("--relax",) if relaxed else ())), timeout=timeout)
+def census(binary, capture, entries, timeout, relaxed=False, *, legacy_session_ui=False):
+    extra = ("--relax",) if relaxed else ()
+    if legacy_session_ui:
+        extra += ("--legacy-session-ui",)
+    status, output = replay(binary, capture, ("--census", str(entries), *extra), timeout=timeout)
     if status is None:
         return "TIMEOUT", {}
     if status != 0:
@@ -216,9 +219,11 @@ def verify_counts(adapter, original, rewrite, production, note):
     return "MATCH", f"{family}: {sum(expected.values())} calls across {reached}/{len(entries)} entries; {note}"
 
 
-def pair(binary, capture, variable, timeout, relaxed=False, *, verify_routes=False):
+def pair(binary, capture, variable, timeout, relaxed=False, *, verify_routes=False, legacy_session_ui=False):
     rewrite_environment = replay_environment()
     extra = RELAXED if relaxed else ()
+    if legacy_session_ui:
+        extra += ("--legacy-session-ui",)
     if verify_routes:
         adapter = counted_adapter(variable)
         extra = (*extra, "--route-counts", adapter[0])
@@ -252,11 +257,15 @@ def main(argv=None):
     parser.add_argument("--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--timeout", type=int, default=900, help="seconds per replay")
     parser.add_argument("--relaxed", action="store_true", help="--relax runs: a pair compares their digests; a census counts past strict inputs")
+    parser.add_argument("--legacy-session-ui", action="store_true",
+                        help="use the Nov 24 sidebar, holiday delay and news controls for the specified sessions")
     parser.add_argument("--verify-routes", action="store_true",
                         help="pair: require matching per-entry original and C++ execution counts")
     args = parser.parse_args(argv)
     if args.verify_routes and args.mode != "pair":
         parser.error("--verify-routes requires a pair")
+    if args.legacy_session_ui and not args.captures:
+        parser.error("--legacy-session-ui requires explicit --captures")
     selected = [path.resolve() for path in args.captures] if args.captures else captures()
     if not selected:
         parser.error("no captures found")
@@ -264,11 +273,12 @@ def main(argv=None):
         if not (capture / "capture.txt").exists():
             parser.error(f"{capture} is not a capture")
     if args.mode == "census":
-        work = lambda capture: census(args.binary, capture, args.argument, args.timeout, args.relaxed)
+        work = lambda capture: census(args.binary, capture, args.argument, args.timeout, args.relaxed,
+                                      legacy_session_ui=args.legacy_session_ui)
     else:
         require_original_variable(args.argument)
         work = lambda capture: pair(args.binary, capture, args.argument, args.timeout, args.relaxed,
-                                    verify_routes=args.verify_routes)
+                                    verify_routes=args.verify_routes, legacy_session_ui=args.legacy_session_ui)
     with ThreadPoolExecutor(args.jobs) as pool:
         results = list(pool.map(work, selected))
     if args.mode == "census":

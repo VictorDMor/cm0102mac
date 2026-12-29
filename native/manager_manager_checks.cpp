@@ -456,10 +456,11 @@ void compare_traces(State& s, std::uint32_t entry) {
                 auto& finding = trace_findings[{call.back, call.target, 3 + n}];
                 if (!finding.count++) { finding.original = call.arguments[n]; finding.rewrite = other.arguments[n]; }
             }
-        // A native-first routine leaves the non-volatile registers as its caller had them, so
-        // they are not the original's at its calls (tools/register_contract.py lists a callee
-        // that reads one; none of this module's native entries calls such a routine so far).
-        if (manager_manager_native(entry) || manager_manager_native_code(call.back - 4)) continue;
+        // Club construction, loading and saving reach OS file calls that
+        // expose their kept registers even on the native path.
+        const bool club_file = (call.back > 0x10193630 && call.back < 0x10193a20) ||
+                               (call.back > 0x10193b10 && call.back <= 0x10194da4);
+        if (!club_file && (manager_manager_native(entry) || manager_manager_native_code(call.back - 4))) continue;
         for (unsigned n = 0; n < 19; ++n) if (call.gprs[n] != other.gprs[n]) {
             auto& finding = trace_findings[{call.back, call.target, 13 + n}];
             if (!finding.count++) { finding.original = call.gprs[n]; finding.rewrite = other.gprs[n]; }

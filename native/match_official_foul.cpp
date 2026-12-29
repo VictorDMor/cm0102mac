@@ -14,9 +14,8 @@
 //   the target's skill band.
 // 19 (with 33 and 34) has a body of its own. Names for what the original leaves unnamed are inferred from how the bytes are used.
 //
-// Stack contract (CLAUDE.md; `tools/stack_contract.py module MATCH_OFFICIAL.CPP`, ref-week: no reader of this routine's bytes): the
-// frame is the original's (0xc0 bytes, r15..r31, f30 and f31 saved) so the callees' own frames fall where the original's do; every
-// local is native and nothing else is filled. Registers and FPSCR follow the original: every floating-point operation runs through
+// Keep the original frame (0xc0 bytes, r15..r31, f30 and f31 saved) so the callees' own frames fall where the original's do.
+// The restart check's r31 save survives into a later injury note in multi-week. Floating-point operations run through
 // `Fpu` in the original's order.
 #include "match_official.hpp"
 #include "match_official_detail.hpp"
@@ -457,6 +456,8 @@ std::uint32_t foul_judgement(Cpu& c, std::uint32_t referee, std::uint32_t actor,
     c.put8(harm_out, 0);
     const auto match = j.match();
     if (match == 0) return 0;
+    // The restart check saves the address of the cursor cell in its linkage area.
+    c.set(31, j.pool.cursor);
     guest::enter(c, 0x1021c2d4, {match});
     if (std::int8_t(match_eng::restart_still_valid(c, match)) != 0) return 0;
     if (!j.prefix()) return 0;

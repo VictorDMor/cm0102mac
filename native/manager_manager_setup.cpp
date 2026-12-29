@@ -37,6 +37,7 @@ void release_members(Cpu& c, std::uint32_t object, const Releases& back) {
 void make_lists(Cpu& c, std::uint32_t object, const Makes& back) {
     for (unsigned n = 0; n < 5; ++n) {
         const auto list = out(c, 0x10773520, back.first_new + back.stride * n, {0x10});
+        c.set(22, list);
         if (list) out(c, 0x10738c00, back.first_constructor + back.stride * n, {list});
         c.put32(object + list_order[n], list);
     }
@@ -58,8 +59,13 @@ std::uint32_t create_club_object(Cpu& c, std::uint32_t object, std::uint32_t fil
     // string whose length byte is the sum of the two length bytes. The retry loop runs until FSMakeFSSpec
     // (0x1077fee0, with the volume and directory 0) finds it.
     const auto first_text = frame.at(0x98), second_text = frame.at(0x48), name = frame.at(0xf4), spec = frame.at(0xac);
+    // The OS sees the name cursor and the file context at FSMakeFSSpec.
+    // The caller keeps that context through the subsequent archive read.
+    const auto source_a = c.toc(cell::file_name_a), source_b = c.toc(cell::file_name_b);
+    const auto pool = c.toc(cell::pool_string);
+    c.set({{23, file}, {25, source_b}, {26, source_a}, {27, c.toc(cell::club_count)},
+           {28, pool}, {29, c.toc(cell::success)}, {30, c.toc(cell::message)}, {31, object}});
     for (bool found = false; !found;) {
-        const auto source_a = c.toc(cell::file_name_a), source_b = c.toc(cell::file_name_b);
         for (unsigned word = 0; word < 16; word += 4) {
             c.put32(first_text + word, c.u32(source_a + word));
             c.put32(second_text + word, c.u32(source_b + word));
@@ -73,11 +79,14 @@ std::uint32_t create_club_object(Cpu& c, std::uint32_t object, std::uint32_t fil
             to += 2;
         }
         c.put8(name, c.u8(first_text) + c.u8(second_text));
+        c.set({{22, from_b}, {24, 0}});
         out(c, 0x1077fee0, 0x1019370c, {0, 0, name, spec});
         c.set(2, c.u32(frame.at(0x14)));  // the glue saves the table of contents there; the original reloads it
         found = std::int16_t(c.r(3)) == 0;
-        if (found) break;
-        const auto pool = c.toc(cell::pool_string);
+        if (found) {
+            c.set(24, 1);
+            break;
+        }
         out(c, 0x10727890, 0x10193730, {frame.at(0x2bc), pool});
         out(c, 0x10727890, 0x1019373c, {frame.at(0x1f4), pool + 10});
         out(c, 0x10769b60, 0x1019374c, {frame.at(0x2bc), frame.at(0x1f4), 1});

@@ -282,7 +282,13 @@ std::uint32_t review_human_news(Cpu& c, std::uint32_t review) {
         c.set(3, 1);
         return 1;
     }
-    const bool same_date = c.u16(date + 2) == c.u16(review + 2) && c.i16(date) == c.i16(review);
+    // The holiday screen can still be open at the session boundary. Its
+    // caller's date copy is live there, including the second word.
+    const auto day_and_year = c.u32(date), detail = c.u32(date + 4);
+    c.put32(frame.at(0x38), day_and_year);
+    const bool same_year = c.u16(review + 2) == c.u16(frame.at(0x3a));
+    c.put32(frame.at(0x3c), detail);
+    const bool same_date = same_year && c.i16(frame.at(0x38)) == c.i16(review);
     bool enough = false;
     if (!same_date) {
         // Free disk space in MiB at least 0x19 (the idiom `((a ^ b) >> 1) - ((a ^ b) & a)` is the signed `b < a`), then free memory at least 2.

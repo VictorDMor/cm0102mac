@@ -459,6 +459,9 @@ MATCH_ENG_CASES("contact") {
                 }
             }
             add(0x101f5350, {{3, match}, {4, 0}, {5, 5}, {6, pb}, {7, 1}, {8, flag}}, {}, "describe no first");
+            // With B present the original still tests A's record. Require
+            // the same fault and the same preceding writes on both routes.
+            cases.back().unmapped = 0x70;
             add(0x101f5350, {{3, match}, {4, pa}, {5, 1}, {6, 0}, {7, 5}, {8, flag}}, {}, "describe no second");
             for (const std::uint32_t fatigue : {0u, 0x3f000000u, 0x469c4000u}) {
                 add(0x101f5350, {{3, match}, {4, pa}, {5, 1}, {6, pb}, {7, 5}, {8, flag}}, {{4, pa + 0x50, fatigue}, {4, pb + 0x50, fatigue}}, "describe fitness");

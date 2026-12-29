@@ -1,5 +1,8 @@
 // Exercise each switch independently of the binding and of source discovery.
 #include "compat/replay/original_routes.hpp"
+#include "compat/replay/session_ui.hpp"
+#include "holiday_return.hpp"
+#include "match_debugging.hpp"
 #include "compat/replay/checks/route_counts.hpp"
 #include "aot_runtime.hpp"
 #include "aggregate_object_adapter.hpp"
@@ -168,6 +171,26 @@ void check_worker_storage() {
         throw std::runtime_error("Worker retained diagnostic storage after an empty configuration");
 }
 
+void check_session_ui() {
+    auto current = std::make_unique<State>(), legacy = std::make_unique<State>();
+    if (debugging_sidebar_available(*current) || legacy_session_ui(*current) || current->runtime_diagnostics)
+        throw std::runtime_error("Unrequested replay UI on a fresh state");
+    replay_session_ui(*legacy).legacy = true;
+    if (!debugging_sidebar_available(*legacy) || native_debugging_available() || dispatch_debugging_sidebar(*legacy))
+        throw std::runtime_error("Legacy sidebar missing or debugging commands enabled");
+    legacy->wr<4>(64, 0x5678);
+    if (holiday_return::pause(*legacy) || legacy->r<4>(64) != 0x5678)
+        throw std::runtime_error("Legacy replay intercepted the original holiday delay");
+    current->wr<4>(12, 123);
+    if (!holiday_return::pause(*current) || current->r<4>(64) != 123 + holiday_return::holiday_pause_ms ||
+        debugging_sidebar_available(*current))
+        throw std::runtime_error("Legacy UI changed a second state");
+    copy_configuration(*current, *legacy);
+    if (!legacy_session_ui(*current)) throw std::runtime_error("Worker lost the replay UI");
+    replay_session_ui(*current).legacy = false;
+    if (!legacy_session_ui(*legacy)) throw std::runtime_error("Worker changed the caller's replay UI");
+}
+
 void check(const State& state, std::string_view only, bool recording = false) {
     for (const auto& route : routes) {
         const std::string_view name = route.name;
@@ -179,6 +202,7 @@ void check(const State& state, std::string_view only, bool recording = false) {
 }
 
 int main() try {
+    check_session_ui();
     check_worker_storage();
     check_counters();
     auto state = std::make_unique<State>();

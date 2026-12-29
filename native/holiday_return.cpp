@@ -1,4 +1,5 @@
 #include "holiday_return.hpp"
+#include "compat/replay/session_ui.hpp"
 #include "aot_runtime.hpp"
 #include "career_rules.hpp"
 #include "gui_guest_scope.hpp"
@@ -453,6 +454,7 @@ std::uint64_t given = 0;
 bool pause(State& s) {
     // At 0x102a6048 the menu bar's handler has the tick of the manager's last step in r3 and computes, in r16,
     // the tick from which a manager on holiday continues by himself: the original waits 2,000 ms at every stop.
+    if (legacy_session_ui(s)) return false;  // let the original add its 2,000 ms
     s.wr<4>(16 * 4, std::uint32_t(s.r<4>(3 * 4)) + holiday_pause_ms);
     return true;
 }

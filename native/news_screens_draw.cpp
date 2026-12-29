@@ -1,4 +1,5 @@
 #include "news_screens_detail.hpp"
+#include "compat/replay/session_ui.hpp"
 #include "adaptive_gui.hpp"
 #include "form_layout.hpp"
 #include "holiday_article.hpp"
@@ -334,10 +335,11 @@ void draw_news(Cpu& c) {
     const unsigned action_left = adaptive ? pane_left : 110;
     const unsigned action_right = adaptive ? pane_left + 190 : 235;
     const unsigned read_all_left = pane_right - button_width;
-    const unsigned next_right = read_all_left - gap;
+    const bool legacy = legacy_session_ui(c.s);
+    const unsigned next_right = legacy ? right : read_all_left - gap;
     const unsigned next_left = next_right - button_width;
-    const unsigned filter_right = next_left - gap;
-    const unsigned filter_left = std::max(action_right + gap, filter_right - 250);
+    const unsigned filter_right = legacy ? next_left : next_left - gap;
+    const unsigned filter_left = legacy ? filter_right - 250 : std::max(action_right + gap, filter_right - 250);
     const auto filter_y = unsigned(reading.toolbar.top);
     set_stack(y, filter_y);
     keep(c, {{13, filter_y}});
@@ -397,26 +399,28 @@ void draw_news(Cpu& c) {
 
     // The item's action button.
     const auto button_y = std::uint32_t(c.r(13));
-    constexpr std::array<const char*, 11> read_labels{
-        "Read All", "Read All", "Tout lire", "Alle lesen", "Leggi tutte", "Leer todas",
-        "L\346s alle", "Alles lezen", "Les alle", "Ler Todas", "L\344s alla"};
-    const auto lang = c.u8(c.r(2) - 0x35ac);
-    const auto label = read_labels[lang < read_labels.size() ? lang : 0];
-    const auto label_buffer = f.at(0xb0);
-    for (unsigned i = 0;; ++i) {
-        c.put8(label_buffer + i, static_cast<unsigned char>(label[i]));
-        if (!label[i]) break;
+    if (!legacy) {
+        constexpr std::array<const char*, 11> read_labels{
+            "Read All", "Read All", "Tout lire", "Alle lesen", "Leggi tutte", "Leer todas",
+            "L\346s alle", "Alles lezen", "Les alle", "Ler Todas", "L\344s alla"};
+        const auto lang = c.u8(c.r(2) - 0x35ac);
+        const auto label = read_labels[lang < read_labels.size() ? lang : 0];
+        const auto label_buffer = f.at(0xb0);
+        for (unsigned i = 0;; ++i) {
+            c.put8(label_buffer + i, static_cast<unsigned char>(label[i]));
+            if (!label[i]) break;
+        }
+        outgoing({1, ink(), label_buffer, read_all_action, 0});
+        bl(c, has_unread ? add_labelled_box : add_box, 0x102cf864,
+           {screens, read_all_left, button_y, pane_right, button_y + 20, 0x30, halfword(c, slot::button_font), has_unread ? 0xcu : 0x2cu});
     }
-    outgoing({1, ink(), label_buffer, read_all_action, 0});
-    bl(c, has_unread ? add_labelled_box : add_box, 0x102cf864,
-       {screens, read_all_left, button_y, pane_right, button_y + 20, 0x30, halfword(c, slot::button_font), has_unread ? 0xcu : 0x2cu});
     body_table = 0;
     if (compare_logical(c, shown) != 0) {
         const auto kind = bl(c, action_label, 0x102cfa4c, {shown, manager, text, 0x7d0, f.at(action_text)});
         if (compare(c, std::int8_t(kind)) != 0) {
             // Offers that can be answered here: the item's own button keeps opening its screen
             // (as "Negotiate" for a bid), and the dedicated screens' captions answer beside it.
-            const auto answers = news_inline::enabled(c.s) ? news_inline::offered(c.i32(shown)) : news_inline::Offer{};
+            const auto answers = !legacy && news_inline::enabled(c.s) ? news_inline::offered(c.i32(shown)) : news_inline::Offer{};
             const auto caption_pool = answers.answers ? c.toc(answers.pool_slot) : 0;
             const auto negotiate_pool = answers.negotiate ? c.toc(news_inline::transfer_pool) : 0;
             if (answers.answers && answers.negotiate)

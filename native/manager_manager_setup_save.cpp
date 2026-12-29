@@ -40,12 +40,16 @@ public:
         : c(c), object(object), file(file), frame(frame) {}
 
     void run() {
+        // Archive operations can call the OS, including when close flushes
+        // buffered data. The import sees these five registers of the writer.
+        const auto counted = c.toc(cell::club_count);
+        const auto pool = c.toc(cell::pool_string);
+        c.set({{27, counted}, {28, object}, {29, c.toc(cell::success)}, {30, c.toc(cell::message)}, {31, pool}});
         if (file == 0) return refuse(0);
-        const auto stream = out(c, 0x107475b0, 0x10194418, {file, c.toc(cell::pool_string) + 0x5e, 1, 0x16, 4});
+        const auto stream = out(c, 0x107475b0, 0x10194418, {file, pool + 0x5e, 1, 0x16, 4});
         c.put32(frame.at(stream_at), stream);
         if (stream == 0) return refuse(1);
         // The club count word itself, then the rows.
-        const auto counted = c.toc(cell::club_count);
         if (std::int32_t(write(counted, 4, 1, 0x10194488)) != 1) return refuse(2);
         const auto clubs = c.u32(counted);
         if (clubs == 0) return refuse(3);
@@ -57,12 +61,14 @@ public:
             const auto first_site = 5 + 3 * k;
             c.put32(frame.at(plan.count_at), std::uint32_t(std::int32_t(c.i16(c.u32(object + plan.member)))));
             if (std::int32_t(write(frame.at(plan.count_at), 4, 1, plan.count_write + 4)) != 1) return refuse(first_site);
+            c.set(27, 0);  // r27 counts completed entries, including for an empty list
             const auto head = c.u32(c.u32(object + plan.member) + list::head);
             c.put32(c.u32(object + plan.member) + list::cursor, head);
             for (std::int32_t n = 0; n < c.i16(c.u32(object + plan.member)); ++n) {
                 const auto node = out(c, 0x10738e00, plan.next + 4, {c.u32(object + plan.member)});
                 if (node == 0) return refuse(first_site + 1);
                 if (std::int32_t(write(node, plan.size, 1, plan.entry_write + 4)) != 1) return refuse(first_site + 2);
+                c.set(27, std::uint32_t(n + 1));
             }
         }
         out(c, 0x10747900, 0x10194da4, {frame.at(stream_at)});

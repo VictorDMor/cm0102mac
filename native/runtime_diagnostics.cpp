@@ -1,6 +1,7 @@
 #include "engine_initialization_adapter.hpp"
 #include "contract_manager_adapter.hpp"
 #include "screen_manager_adapter.hpp"
+#include "compat/replay/session_ui.hpp"
 #include "utility_object_adapter.hpp"
 #include "tree_mutation_adapter.hpp"
 #include "aggregate_object_adapter.hpp"

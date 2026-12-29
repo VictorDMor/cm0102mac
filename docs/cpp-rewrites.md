@@ -198,6 +198,18 @@ check` (test `whole_game_equivalence`) turns on every CM_*_ORIGINAL switch and r
 names a switch that changes it alone. Screen-only differences by design are listed in its SCREEN_ONLY, with what
 differs. `replay_sweep.py pair --relaxed` and `census --relaxed` do the same per module and capture.
 
+### November 24 sessions
+
+For the old holiday capture, run
+`tools/replay_sweep.py pair CM_AOT_FILE_LLIST_ORIGINAL --captures .local/benchmarks/world/multi-week --legacy-session-ui --verify-routes`.
+The same UI option works with `cm-world-replay` and with an explicit census.
+It restores the sidebar row and its two-line label, the original two-second
+holiday pause and the news toolbar before Read All. It never enables debug
+actions or relaxes a check. Leave the option off for newer recordings.
+The OS sees the club archive registers during creation, loading and saving.
+The session can also end inside the news screen, with the two date words
+of the caller at 0x1011b330 still live.
+
 ## Instructions the host observes (2026-11-23)
 
 The host draws text and shapes in HD and resizes parts of the GUI by running its own code at specific original instructions while the generated pages
@@ -660,8 +672,10 @@ even when the head still points at reusable storage.
   successor. On head reuse the batch writer removes the first input row
   before calling itself with the rest.
 - The reader stops at the requested last row or the first −1 link. It
-  reloads the destination from r22 after calls. In the multi-week recording
-  the third read restores a different address during file opening.
+  reloads the destination from r22 after calls. Replaying the November 24
+  session without its sidebar changes guest allocations. The third open
+  then restores a stale r22 from the recording and the fourth read faults.
+  Rebuilding the controls keeps addresses aligned without relocating a read.
 - The [world comparison](../Tests/file_llist/world.cpp) verifies offsets,
   data and list ownership across both write modes. B24 and B25 in the
   [quirk catalogue](original-logic-quirks.md#b24-history-stream-left-open)
@@ -2175,10 +2189,16 @@ Then the role lookups (MATCH_PL 0x10289560/0x102895a0/0x102895e0 and their MATCH
 0x101e3e70; `match_pl_adapter.cpp` has its own `native_first` list) and the engine draw 0x101d3c90 (bounds within
 +-0xffff; the scaled arm stays instruction-level). Stack bytes they must still leave: the role wrapper's and target's
 linkage words and the target's saved r30/r31, in the original's order (r31 before r30), because BlockMoveData
-(0x10bf7bbc) copies them; and the draw's own frame, LR word and back chain, though not its register saves: with the
+(0x10bf7bbc) copies them. The draw keeps its own frame, LR word and back chain. With the
 other routines original, a run without them faults at 0xffff (a reader the stack audit does not list; which one, and
 why the audit misses it, is not established). A mixed run
 (`--check-routines 0 0 --only X`, other routines original) is how such a reader shows.
+
+The multi-week session also observes two saves from the draw in `describe_contact`.
+The single-player draw leaves r27 (the player) in the final stack image.
+The two-player loop leaves r31 (the index). Its low half and the low half of
+r31 saved during the referee's restart check supply the two trailing bytes of
+five injury notes. The note writer copies eight bytes after filling six.
 
 Then the queue comparator 0x101d91b0 and the space scans 0x101e3f10/0x101e4020 (and MATCH_PL's condition refresh
 0x102393c0). The comparator and the scans keep only their frame size, LR word and back chain: no reader reads their

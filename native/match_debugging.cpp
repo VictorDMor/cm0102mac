@@ -1,4 +1,5 @@
 #include "match_debugging.hpp"
+#include "compat/replay/session_ui.hpp"
 #include "news_screens.hpp"
 #include "aot_runtime.hpp"
 #include "match_debugger_goal.hpp"
@@ -600,8 +601,26 @@ bool dispatch_club_results(State& s, std::uint32_t control, unsigned action) {
 
 }
 
+bool debugging_sidebar_available(const State& s) {
+    return native_debugging_available() || legacy_session_ui(s);
+}
+
+namespace {
+std::string_view sidebar_label(const State& s) {
+    if (!legacy_session_ui(s)) return debug_text(s, DebugText::options_sidebar);
+    // The old two-line label and the shorter God Mode label allocate
+    // different guest strings. Only rebuild the controls, never enable actions.
+    static constexpr std::array<std::string_view, 11> labels{
+        "Debugging\nOptions", "Debugging\nOptions", "Options de\nd\351bogage", "Debugging-\nOptionen",
+        "Opzioni\ndi debug", "Opciones de\ndepuraci\363n", "Fejlfindings-\nindstillinger",
+        "Foutopsporings-\nopties", "Feils\370kings-\nvalg", "Op\347\365es\nde Debugging", "Fels\366knings-\nalternativ"};
+    const auto language = s.memory.read<1>(s.r<4>(8) - 0x35ac);
+    return labels[language < labels.size() ? language : 0];
+}
+}
+
 void append_debugging_sidebar(State& s) {
-    if (!native_debugging_available()) return;
+    if (!debugging_sidebar_available(s)) return;
     // MAIN_MENU's Game Options popup is complete. Insert a normal sidebar
     // row after its parent, using the same row counter, group, colors and font.
     const auto ui = std::uint32_t(s.r<4>(29 * 4)), page = screen(s, ui);
@@ -609,7 +628,7 @@ void append_debugging_sidebar(State& s) {
     const auto row = std::uint32_t(s.memory.read<4>(stack + 0x70)) + 1;
     const auto color = std::uint32_t(s.memory.read<2>(s.memory.read<4>(s.r<4>(8) - 0x7bd8)));
     GuestCall call(s);
-    call.args({0x1021, 0, 0, 12, 1, color, call.text(debug_text(s, DebugText::options_sidebar)),
+    call.args({0x1021, 0, 0, 12, 1, color, call.text(sidebar_label(s)),
         0, 0, 0, std::uint32_t(s.r<4>(22 * 4))});
     const auto parent = call.call(0x10719740, {page, 0x82, 0, 0, 0, 0, 0, row});
     const auto toc = std::uint32_t(s.r<4>(8));

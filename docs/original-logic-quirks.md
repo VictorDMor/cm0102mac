@@ -57,6 +57,12 @@ In practice, the readers whose leftover varies feed **contract offers, staff con
 and transfer offers**. Those are the decisions that today depend on what ran before them, not on football. In the
 reference week none of them changed a draw: the effect stays in records and may grow over a season.
 
+**Injury note padding (2026-12-29).** [The note writer](../native/injury_unit_status.cpp)
+at 0x10186cd0 sets a four-byte key, kind and strength, then copies eight bytes.
+In the 20–28 August replay the last two bytes of five notes came from earlier
+register saves. Restoring those saves changed ten bytes in memory. The import
+and file-write digests stayed identical. No change in injury severity was observed.
+
 ## B. Logic quirks the rewrites kept
 
 | # | Where | Quirk | Likely intent | Reach |
@@ -86,6 +92,7 @@ reference week none of them changed a draw: the effect stays in records and may 
 | 23 | Shared path conversion 0x1074c5d0 | [The byte count wraps after 255](#b23-long-paths). | Check the encoded length before conversion. | A long path can appear empty to the file lookup. |
 | 24 | FILE_LLIST 0x10748ce0 and 0x107495b0 | [A failed seek can leave the stream open](#b24-history-stream-left-open). | Close the stream after reporting the failure. | Repeated failures could consume available file handles. |
 | 25 | FILE_LLIST 0x10749fd0 | [The reader ignores a short link](#b25-incomplete-history-link). | Require a complete link before following it. | A partial read can redirect the history to another record. |
+| 26 | MATCH_ENG 0x101f5350 | [The second player checks the first player's record](#b26-contact-without-the-first-player). | Check the player being evaluated. | A controlled case faults when only the second player is present. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -268,6 +275,15 @@ if the four-byte transfer was short. In a [controlled case](../Tests/file_llist/
 only the first two bytes of the link to offset 64 arrive. The other two
 bytes retain 32 from the stack. The reader seeks to 32 and can return a
 different, valid row. The frequency of these I/O failures in play is unknown.
+
+## B26 contact without the first player
+
+**Preserved, 2026-12-29.** When evaluating the second player in a contact,
+the game first reads the record at offset 0x70 of the first player.
+If only the second player is present, both implementations try to read
+address 0x70. The [contact cases](../native/match_eng_contact_checks.cpp)
+require that exact fault on both sides. Whether a live match can supply
+this combination remains unconfirmed.
 
 ## B3 captain selection
 
