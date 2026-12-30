@@ -702,6 +702,15 @@ runs both division settings on copies of the same week. It substitutes the
 external competition constructors and final registration, retaining the
 game's actual descriptors, dates, allocation, lists and lookup table.
 
+The generated pages also apply edition rules between constructor calls.
+Exercise these through the season and retirement tests when changing SETUP.
+England reserves space for the 2000/01 Conference Cup before publishing it.
+The Croatian national second division replaces both regional groups in the
+single-table format. Its calendar uses the 2000 reference date. Loading
+a career can also restore a saved Croatian Super Cup. The Inter-American Cup
+creation rule governs both the list size and the last slot. Saved competitions
+retain their IDs.
+
 ## TCPIP.CPP
 
 The [transport](../native/compat/tcpip) owns 21 contiguous routines and two
@@ -854,6 +863,10 @@ and 40-byte editions. A year of zero matches any season. The dated query
 returns the first bid while bidding is open (-1) and, on request, even
 before it opens (-2). The undated query skips both. A fixed host (-3)
 uses the first pair. Each missing partner has ID -1.
+
+The announcement loop applies the Inter-American Cup retirement rule
+to each edition before composing the news item. It skips that row only.
+Other changes in the same list still reach subscribers.
 
 - On the decision day, the eight-year pass opens bidding and the five-year
   pass draws one of three pairs. The 57 default rows get independent day

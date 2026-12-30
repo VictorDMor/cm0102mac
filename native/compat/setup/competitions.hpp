@@ -1,6 +1,7 @@
 #pragma once
 #include "calendar.hpp"
 #include "cpp_object_storage_adapter.hpp"
+#include "croatia_super_cup.hpp"
 
 namespace cm::aot::setup {
 struct CompetitionList : Creation {
@@ -33,8 +34,9 @@ struct CompetitionList : Creation {
         return 4;
     }
     void construct(const Competition& spec, unsigned i) {
-        const bool cached = spec.id == specialSlot || spec.id == secondSlot;
-        const Word cell = cached ? (spec.id == specialSlot ? special : second) : c.toc(spec.id);
+        const int key = nationalSecond && i == 1 ? croatia_second::national_division_slot : spec.id;
+        const bool cached = key == specialSlot || key == secondSlot;
+        const Word cell = cached ? (key == specialSlot ? special : second) : c.toc(key);
         Word yearArg = year, back = spec.allocated + 36;
         Word id, bank;
         if (row <= oceania && row != northAmerica) {
@@ -112,6 +114,12 @@ struct CompetitionList : Creation {
             addRange(0, 2);
             if (optional()) add(2);
             break;
+        case croatia:
+            add(0);
+            add(1);
+            if (!nationalSecond) add(2);
+            add(3);
+            break;
         case england:
             addRange(0, 4);
             if (fullList()) add(4);
@@ -150,7 +158,7 @@ struct CompetitionList : Creation {
         c.set({{3, scratch},
                {4, dates.changeover.day},
                {5, Word(dates.changeover.month)},
-               {6, 2001},
+               {6, nationalSecond ? 2000u : 2001u},
                {7, Word(-1)}});
         owned<try_modern_date>(0x107156f0, binding.dateCreated);
         const Word day = Word(c.i16(scratch));
@@ -185,7 +193,12 @@ struct CompetitionList : Creation {
             domesticDates();
         if (!allocateList()) return 0;
         populate();
+        if (row == england && append_cm0001_conference_cup(c.s)) return 0;
         finalize();
+        if (row == croatia) {
+            c.set(3, 1);
+            if (!croatia_super_cup::restore(c.s, base)) return 0;
+        }
         return 1;
     }
 };

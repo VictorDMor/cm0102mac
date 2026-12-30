@@ -1,6 +1,7 @@
 #pragma once
 #include "selection.hpp"
 #include "storage.hpp"
+#include "inter_amer_cup_retirement.hpp"
 
 namespace cm::aot::host_country {
 inline void announce(State& s, Dispatch* services) {
@@ -18,6 +19,7 @@ inline void announce(State& s, Dispatch* services) {
         c.compare(0, Int(item), 0);
         if (!item) break;
         const Edition event{c, c.u32(item)};
+        if (inter_amer_cup_skip_host_announcement(s, event.row)) continue;
         const auto slot = event.choice();
         c.set({{4, std::uint8_t(slot)}, {5, event.row}});
         if ((slot > 0 || slot == rule::fixed) && event.year() - rule::bid_lead == c.u16(c.r(28) + 2)) continue;

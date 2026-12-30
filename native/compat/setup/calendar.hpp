@@ -2,6 +2,8 @@
 #include "bindings.hpp"
 #include "index.hpp"
 #include "date_adapter.hpp"
+#include "croatia_second_rules.hpp"
+#include "inter_amer_cup_retirement.hpp"
 #include "key_nation_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "setup_adapter.hpp"
@@ -17,6 +19,7 @@ struct Creation : Call {
     Word text{}, message{}, title{}, detail{}, definitions{}, year{}, currentYear{};
     Word special{}, second{};
     int specialSlot{}, secondSlot{};
+    bool nationalSecond{};
 
     Creation(State& s, Port* port, Row which)
         : Call(s, entries[unsigned(which)], port), row(which), binding(bindings[unsigned(row)]),
@@ -267,7 +270,10 @@ struct Creation : Call {
         return flag != 0;
     }
     bool optional() {
-        const auto id = c.i32(special);
+        const auto configured = c.u32(special);
+        // Both the count and the publication test use the same creation
+        // policy. Loading an existing career keeps the archived cup.
+        const auto id = std::int32_t(row == worldClubs ? inter_amer_cup_creation_id(c.s, configured) : configured);
         c.compare(0, id, -1);
         return id != -1;
     }
@@ -275,8 +281,16 @@ struct Creation : Call {
         Word size = dates.competitions;
         if (row == worldClubs && !optional()) --size;
         if (dates.extended && expanded()) size = dates.extended;
-        c.put32(count, size);
-        const Word n = c.u32(count);
+        nationalSecond = row == croatia && croatia_second::uses_single_table(c.s, std::int16_t(year));
+        c.put32(count, nationalSecond ? 3 : size);
+        Word n = c.u32(count);
+        if (row == england) {
+            // The published count stays at ten until the additional cup
+            // actually exists. Only the allocation gets the extra slot.
+            c.set(0, n);
+            reserve_cm0001_conference_cup_slot(c.s);
+            n = c.r(0);
+        }
         if (row == southAmerica)
             c.set({{3, 4}, {4, n}});
         else
