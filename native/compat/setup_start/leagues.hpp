@@ -23,6 +23,37 @@ struct LeagueCall : Launch {
         return bits != 0;
     }
     void ctr(Word value) { c.s.wr<4>(guest::reg::ctr, value); }
+    // The one-country shortcut and the season picker use the same
+    // sequence with distinct return addresses and assertion lines.
+    Word createWorld(Word back, Word line) {
+        quick = c.toc(-0x743c);
+        c.put8(quick, 1);
+        if (!flag(invoke<0x10343630>(back, {0, quick}))) {
+            const Word disk = keep(3, c.toc(-0x63cc));
+            if (flag(c.u8(disk))) {
+                invoke<0x10340d40>(back + 0x20, {0});
+                return handled;
+            }
+            const Word memory = keep(3, c.toc(-0x63d0));
+            if (flag(c.u8(memory))) {
+                invoke<0x103410b0>(back + 0x40, {0});
+                return handled;
+            }
+            compat::source_alert(*this, pool, message, {line, 0x40, 0x38, back + 0x60}, {13, 23, 36});
+            const Word running = c.toc(-0x7bac);
+            c.put8(running, 0);
+            invoke<0x1076f7d0>(back + 0xa4, {Word(-1), running});
+        }
+        const Word redirect = keep(3, c.toc(-0x62b0));
+        if (flag(c.u8(redirect))) {
+            const Word result = invoke<0x10354fe0>(back + 0xc0, {0, c.toc(-0x4e1c)});
+            c.compare(0, std::int32_t(result), 0);
+            if (result) return result;
+        }
+        invoke<0x10338a90>(back + 0xd0);
+        invoke<0x10339920>(back + 0xd4);
+        return handled;
+    }
     // The original divides the signed free MB by seven, replacing zero
     // with one. Preserve the carry from the compiler's arithmetic shift.
     Word capacity(Word back, unsigned reg) {

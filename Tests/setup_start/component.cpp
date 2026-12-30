@@ -1,3 +1,4 @@
+#include "compat/setup_start/season.hpp"
 #include "compat/setup_start/league_screen.hpp"
 #include "compat/setup_start/league_events.hpp"
 #include "compat/setup_start/new_game.hpp"
@@ -551,6 +552,7 @@ void newGames() {
 }
 
 #include "leagues.hpp"
+#include "season.hpp"
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
@@ -560,8 +562,12 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite) ==
-                CoverageTotals{11, 3584, 3580, 253, 502, 316},
+                CoverageTotals{14, 3989, 3985, 282, 560, 348},
             "Startup coverage");
+    const auto& seasonEvents = suite.totals.at(0x10337620);
+    require(suite.totals.at(0x103373a0).returned == 8 && seasonEvents.returned == 23 &&
+                seasonEvents.interrupted == 1 && suite.totals.at(0x1034e8a0).returned == 13,
+            "Season case count");
     const auto& leagues = suite.totals.at(0x103366f0);
     require(suite.totals.at(0x10335500).returned == 12 && leagues.returned == 124 &&
                 leagues.interrupted == 1 && leagues.faults == 4 && suite.totals.at(0x10337360).returned == 4 &&
@@ -595,6 +601,9 @@ int main() try {
     leagueHelpers();
     leagueEvents();
     leagueScreens();
+    startDates();
+    seasonMenus();
+    seasonEvents();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

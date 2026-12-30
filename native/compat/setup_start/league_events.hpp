@@ -171,33 +171,7 @@ struct LeagueEvents : LeagueCall {
             owned<try_modern_setup_start>(0x10337360, 0x10337220);
             return handled;
         }
-        quick = c.toc(-0x743c);
-        c.put8(quick, 1);
-        if (!flag(invoke<0x10343630>(0x1033723c, {0, quick}))) {
-            const Word disk = keep(3, c.toc(-0x63cc));
-            if (flag(c.u8(disk))) {
-                invoke<0x10340d40>(0x1033725c, {0});
-                return handled;
-            }
-            const Word memory = keep(3, c.toc(-0x63d0));
-            if (flag(c.u8(memory))) {
-                invoke<0x103410b0>(0x1033727c, {0});
-                return handled;
-            }
-            compat::source_alert(*this, pool, message, {0x725, 0x40, 0x38, 0x1033729c}, {13, 23, 36});
-            const Word running = c.toc(-0x7bac);
-            c.put8(running, 0);
-            invoke<0x1076f7d0>(0x103372e0, {Word(-1), running});
-        }
-        const Word redirect = keep(3, c.toc(-0x62b0));
-        if (flag(c.u8(redirect))) {
-            const Word result = invoke<0x10354fe0>(0x103372fc, {0, c.toc(-0x4e1c)});
-            c.compare(0, std::int32_t(result), 0);
-            if (result) return result;
-        }
-        invoke<0x10338a90>(0x1033730c);
-        invoke<0x10339920>(0x10337310);
-        return handled;
+        return createWorld(0x1033723c, 0x725);
     }
     Word run() {
         begin();

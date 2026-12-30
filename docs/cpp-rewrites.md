@@ -666,9 +666,9 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game and league selection routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league and season selection routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 68 routines still run generated code.
+routes. The other 65 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -686,6 +686,16 @@ number selected, the number playable and the primary nation separately.
 Background, playable and lower divisions use bits 1, 2 and 4 respectively.
 With no playable country the screen stays open. One skips the season picker.
 With more than one, the opener requests Select Start Season.
+
+The [season picker and date selector](../native/compat/setup_start/season.hpp)
+use different orders. The menu follows the name-sorted list and passes the
+country pointer with action 15. The date scan walks the 34 descriptors in
+database order. A null primary takes the first playable entry. An unmatched
+non-null primary leaves the date unchanged and returns zero. Only an explicit
+match applies the European limit of September 1, 2001 to a date in 2001.
+The caller at `0x10343990` subtracts four weeks from the resulting date
+without checking the return value. The [pack tests](../native/database_seasons_checks.cpp)
+compare both routes before and after that subtraction.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

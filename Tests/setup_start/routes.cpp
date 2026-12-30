@@ -9,7 +9,8 @@ int main(int argc, char** argv) try {
                                     "Unexpected profile selection");
     cm::checks::routes::check_routes(
         setup_start::entries, [](State& s) -> auto& { return setup_start_diagnostics(s); }, try_modern_setup_start,
-        0x10355d60, 3, 138, profile, {0x10334550, 0x10334940, 0x10335500, 0x103366f0}, cm::checks::routes::Probes::all);
+        0x10355d60, 3, 139, profile, {0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620},
+        cm::checks::routes::Probes::all);
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
     return 1;

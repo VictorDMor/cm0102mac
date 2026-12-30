@@ -177,6 +177,35 @@ inline void verify_setup_list(TransferScene& t, GuiCanvas size, const SetupShape
     verify_setup_footer(t, shape, {table.right - 2 * ui::button_width(0), size.height - 45, table.right, size.height - 10}, name);
 }
 
+// Exercise the two owners against the same cleared canvas, without launching
+// world creation. Feed a real generated control back to each click handler.
+inline void compare_start_seasons(TransferScene& t) {
+    auto& c = t.c;
+    auto& routes = setup_start_diagnostics(t.s);
+    const auto builder = setup_start::Index::find(0x103373a0);
+    const auto handler = setup_start::Index::find(0x10337620);
+    const auto primary = c.toc(-0x64c4), saved = c.u32(primary);
+    const auto run = [&](bool original) {
+        routes.entry_original[builder] = routes.entry_original[handler] = original;
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto screens = counts[builder], events = counts[handler];
+        t.rebuild({800,600});
+        const auto result = t.meanings();
+        unsigned i = 0;
+        while (i < t.controls() && c.u32(t.control(i) + 8) != 15) ++i;
+        require(i < t.controls(), "Missing start season control");
+        const auto expected = c.u32(t.control(i) + 0x48);
+        c.put32(primary, 0);
+        require(expected && t.invoke(0x10337620, {i}) == unsigned(-11) && c.u32(primary) == expected,
+                "Season click lost the selected country");
+        require(counts[builder] == screens + 1 && counts[handler] == events + 1, "Season routes");
+        c.put32(primary, saved);
+        return result;
+    };
+    const auto original = run(true);
+    require(run(false) == original, "Season controls, text or styles changed");
+}
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
@@ -209,6 +238,7 @@ inline void setup_screens(const char* path) {
                 c.put32(c.u32(t.history()), scenario.builder);
                 for (unsigned i = 0; i < scenario.values.size(); ++i) t.set_value(i, scenario.values[i]);
                 if (scenario.prepare) scenario.prepare(t);
+                if (scenario.builder == 0x103373a0) compare_start_seasons(t);
                 const auto initial = [&] { std::vector<unsigned> v; for (unsigned i = 0; i < 4; ++i) v.push_back(t.value(i)); return v; }();
                 bool on = adaptive;
                 SetupShape shape;

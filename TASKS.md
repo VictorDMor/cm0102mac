@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 68 generated routines with Select Start Season
-  (0x103373a0 and 0x10337620). Check the selected country, the start dates
-  offered by each league and what happens if no country is highlighted.
-  Trace the single-playable-country shortcut separately (0x10337228).
+- [ ] Continue the remaining 65 generated routines with the manager name
+  and password screen (0x10339b80 and 0x1033a2d0). Check how the screen
+  opens, text limits, confirmation, cancellation and the transition to
+  nationality selection without writing a real career.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -162,8 +162,19 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   tests the playable bit instead. In the [two-country case](Tests/setup_start/leagues.hpp),
   the only remaining playable country has optional divisions enabled (6).
   Both implementations return one playable country and a null primary.
-  Check the starting date that the single-country path actually uses before
-  deciding whether to include all playable countries in the search.
+  [Disposable pack tests](native/database_seasons_checks.cpp) reproduce a
+  one-day difference. Start with Germany as primary and Spain playable
+  with lower divisions in 2001/02. Move Germany to background. Spain alone
+  now gives September 2 and a preseason start of August 5. Choosing Spain
+  explicitly gives September 1 and August 4. This was the only difference
+  in 71 country/pack pairs. Decide separately whether to use the playable
+  bit for background replacement as well.
+- [ ] With several playable countries and no primary, the season picker
+  builds its highlight mask from the incoming value of r22 (0x10337560
+  and 0x103375a0). [Controlled cases](Tests/setup_start/season.hpp) exercise
+  both a stray highlight bit and a zero mask. The displayed order differs
+  from the descriptor order used for the fallback date. Check whether a
+  real user can see a misleading selection before changing the default.
 - [ ] With no selected control (index -1), fallback commands 12, 13, 14 and
   56 read a null nation's flags at 0x120 in both implementations. These
   are injected cases. Check whether a keyboard or menu path can send such

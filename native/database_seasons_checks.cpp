@@ -855,6 +855,93 @@ void check_2002_history(State& s, bool expected) {
     }
     require(awards_found==(expected?1u:0u),"2002 Golden Shoe missing/duplicated or leaked into 2001 base");
 }
+// Use the original league order and dates of each installed pack. The
+// season menu sorts names separately, so a missing primary must not use
+// the first displayed choice. Exercise the actual four-week subtraction.
+void check_start_dates(State& s, unsigned year) {
+    guest::Cpu c(s);
+    auto& routes=setup_start_diagnostics(s);
+    constexpr unsigned entry=0x1034e8a0;
+    const auto slot=setup_start::Index::find(entry);
+    const auto primary=c.toc(-0x64c4), start=c.toc(-0x7a9c), descriptors=c.toc(-0x7b44);
+    const auto saved=c.u32(primary);
+    const auto date=s.memory.copy_out(start,5),rng=random_state(s);
+    const auto scratch=allocate(s,16,true);
+    std::vector<std::pair<unsigned,unsigned>> flags;
+    for(unsigned i=0;i<34;++i) {
+        const auto nation=c.u32(descriptors+0x4c*i);
+        if (!nation) continue;
+        flags.emplace_back(nation,c.u8(nation+0x120));
+        c.put8(nation+0x120,0);
+    }
+    const auto select=[&](unsigned nation,bool original) {
+        c.put32(primary,nation);
+        c.put32(start,0xffffffff);
+        c.put8(start+4,0xff);
+        routes.entry_original[slot]=original;
+        const auto before=original?routes.original_calls[slot]:routes.returns[slot];
+        require(invoke(s,entry)==1 && c.u32(primary)==nation,"Date selection or primary changed");
+        require((original?routes.original_calls[slot]:routes.returns[slot])==before+1,"Start date route");
+        invoke(s,0x10717cb0,{scratch,start,4});
+        return std::pair{s.memory.copy_out(start,5),s.memory.copy_out(scratch,5)};
+    };
+    unsigned checked=0,different=0;
+    for(unsigned i=0;i<34;++i) {
+        const auto row=descriptors+0x4c*i,nation=c.u32(row);
+        if(!nation || !c.u32(row+8))continue;
+        const bool optional=invoke(s,0x10192d60,{nation,0,0})==1;
+        c.put8(nation+0x120,optional?6:2);
+        const auto chosen=select(nation,true);
+        require(select(nation,false)==chosen,"Primary date or preseason changed");
+        const auto fallback=select(0,true);
+        require(select(0,false)==fallback && fallback.first==s.memory.copy_out(row+0x2c,5),
+                "Fallback date or preseason changed");
+        if(chosen!=fallback) {
+            ++different;
+            const auto ordinal=[](const auto& date) { return date[0]*256+date[1]; };
+            std::cout<<"Different fallback for row "<<i<<" in "<<year<<" extra "<<optional
+                     <<" explicit "<<ordinal(chosen.first)<<"/"<<ordinal(chosen.second)
+                     <<" implicit "<<ordinal(fallback.first)<<"/"<<ordinal(fallback.second)<<std::endl;
+            // Spain 2001: September 1 vs 2, then August 4 vs 5 after preseason.
+            require(i==29 && year==2001 && optional && ordinal(chosen.first)==243 &&
+                    ordinal(chosen.second)==215 && ordinal(fallback.first)==244 &&
+                    ordinal(fallback.second)==216,"Unexpected start date difference");
+            const auto germany=c.u32(descriptors+17*0x4c);
+            const auto manager=c.toc(-0x7bb0), display=c.u32(manager+0x24);
+            const auto active=c.toc(-0x62b4), total=c.toc(-0x62b8);
+            const auto savedActive=c.u32(active), savedTotal=c.u32(total);
+            const auto control=display+0xba864;
+            const auto oldRule=c.u32(control+8),oldNation=c.u32(control+0x48);
+            for(bool original:{true,false}) {
+                c.put8(germany+0x120,2);
+                c.put32(primary,germany);
+                c.put32(active,2);
+                c.put32(total,2);
+                c.put32(control+8,14);
+                c.put32(control+0x48,germany);
+                routes.entry_original[setup_start::Index::find(0x103366f0)]=original;
+                require(invoke(s,0x103366f0,{0})==unsigned(-11) && c.u32(active)==1 && !c.u32(primary),
+                        "Moving Germany to background failed to reproduce the missing primary");
+                require(select(c.u32(primary),original)==fallback,"Unexpected Spain fallback");
+            }
+            c.put32(control+8,oldRule);
+            c.put32(control+0x48,oldNation);
+            c.put32(active,savedActive);
+            c.put32(total,savedTotal);
+            c.put8(germany+0x120,0);
+        }
+        c.put8(nation+0x120,0);
+        ++checked;
+    }
+    require(checked==(year==2000?19u:26u) && different==unsigned(year==2001) && random_state(s)==rng,
+            "Start date coverage or RNG changed");
+    for(auto [nation,value]:flags)c.put8(nation+0x120,value);
+    c.put32(primary,saved);
+    s.memory.copy_in(start,date);
+    deallocate(s,scratch);
+    std::cout<<"Start dates "<<year<<": "<<checked<<" countries, "<<different<<" different fallbacks\n";
+}
+
 void check_archive(State& s) {
     guest::Cpu c(s);
     const auto year=s.platform->database_seasons().year();
@@ -1108,6 +1195,7 @@ int main(int argc,char**argv) {
             (croatia_only||croatia_second||croatia_cup)?std::vector<std::size_t>{1,2,1,0}:english_only||survey?std::vector<std::size_t>{1,0}:history_only?std::vector<std::size_t>{original,updated,original,updated}:
             std::vector<std::size_t>{1,0,1,2,1,0,1,2};
         bool croatia_mac_checked=false;
+        std::vector<unsigned> checked_dates;
         for(auto index:sequence) {
             if(index!=seasons.selected())require(seasons.request(index>seasons.selected()?1:-1),"Queue season switch");
             invoke(s,0x10719560,{display,1});
@@ -1142,6 +1230,10 @@ int main(int argc,char**argv) {
                 require(c.u16(row+0x2e)>=year && c.u16(row+0x2e)<=year+1,"League start year");
             }
             std::cout<<seasons.packs()[index].label<<": clubs="<<club_count<<" staff="<<staff_count<<" year="<<c.u16(c.toc(-0x7b80)+2)<<std::endl;
+            if(argc==4 && std::ranges::find(checked_dates,year)==checked_dates.end()) {
+                check_start_dates(s,year);
+                checked_dates.push_back(year);
+            }
             if(croatia_super) { check_croatia_second(s,year,true); return 0; }
             if(croatia_only || croatia_second || croatia_cup) {
                 require(competition_rules(s).croatian_first==(year==2000?CroatianFirstFormat::split_table_12:
