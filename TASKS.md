@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 74 generated routines with the New Game
-  opener at 0x10335330 and the setup step at 0x10343200 shared with
-  preferences and season selection. Check the database and league
-  initialization order before moving to the league selection screen.
+- [ ] Continue the remaining 72 generated routines with the league selection
+  builder (0x10335500), handler (0x103366f0) and their helpers at 0x10341730
+  and 0x10337360. Preserve database switching, historical rules and the
+  existing England defaults. Check the original selection flags and counts.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -154,6 +154,15 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   layout introduced no additional cuts in comparable cells. Another 70 News
   observations had no reference cell. See `adaptive_gui_news_state` and
   `adaptive_gui_message_screens_state`.
+
+### New Game error handling after the 30 December review
+
+- [ ] The default nation selector clears the running flag and returns
+  failure on a missing nation table or invalid language byte. After a
+  successful database load the opener calls league initialization even
+  when selection failed. The [controlled cases](Tests/setup_start/component.cpp)
+  verify each side of that boundary. Determine if valid installations
+  can reach it and what the player sees before changing the flow.
 
 ### Command-line loading after the 29 December review
 

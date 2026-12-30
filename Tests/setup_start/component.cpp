@@ -1,3 +1,4 @@
+#include "compat/setup_start/new_game.hpp"
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/handler.hpp"
 #include "support/return_comparison.hpp"
@@ -411,6 +412,142 @@ void builders() {
         buildCase(31, random(), stop);
 }
 
+constexpr Word nations = fixture + 0x30000, jumpTable = fixture + 0xf000;
+auto setupInput(Word entry, Word mutation) {
+    auto s = input(entry, mutation);
+    Cpu c(*s);
+    for (int slot : {-0x7b98, -0x7b04, -0x64c4, -0x62b8, -0x62b4, -0x6438, -0x4e3c, -0x4e40})
+        c.put32(toc + slot, cell(slot));
+    s->memory.map(nations, 0x4000);
+    return s;
+}
+
+void nationCase(Word language, Word mutation, int count = 22, bool missing = false, Word redirect = 0,
+                unsigned stop = 0) {
+    auto s = setupInput(0x10343200, mutation);
+    Cpu c(*s);
+    c.put32(cell(-0x7b98), missing ? 0 : nations);
+    c.put32(cell(-0x7b04), count);
+    c.put32(toc - 0x4ee8, jumpTable);
+    c.put32(cell(-0x64c4), nations + 0x128);
+    c.put32(cell(-0x62b8), 4);
+    c.put32(cell(-0x62b4), 3);
+    for (Word i = 0; i < 22; ++i)
+        c.put8(nations + i * 0x128 + 0x120, 1 + i);
+    constexpr int ids[] = {-0x7a10, -0x7a10, -0x7a00, -0x7af4, -0x7a14, -0x7a18,
+                           -0x750c, -0x7a28, -0x7504, -0x79fc, -0x7514};
+    for (Word i = 0; i < 11; ++i) {
+        c.put32(toc + ids[i], cell(ids[i]));
+        c.put32(cell(ids[i]), (mutation + i) % 22);
+        c.put32(jumpTable + 4 * i, 0x10343324 + 60 * i);
+    }
+    if (redirect) c.put32(jumpTable + 4 * language, redirect);
+    const Reply service = [=](State& state, Word target, unsigned) -> Word {
+        Cpu cpu(state);
+        if (target == 0x10727880) {
+            require(!missing && !cpu.u32(cell(-0x64c4)) && !cpu.u32(cell(-0x62b8)) && !cpu.u32(cell(-0x62b4)),
+                    "Selection reset");
+            for (int i = 0; i < count; ++i)
+                require(!cpu.u8(nations + i * 0x128 + 0x120), "Old selection");
+            return language;
+        }
+        if (target == 0x1077b720) require(cpu.r(8) == (missing ? 0x18e4u : 0x1955u), "Selection error");
+        return common(cpu, target, Load::complete, false);
+    };
+    check_return(suite, *s, setup_start::selectDefaultNation, service, stop);
+}
+
+enum class Failure { none, database, selection, leagues };
+void openerCase(Word mutation, bool loaded, bool append, int memory, Failure failure = Failure::none,
+                unsigned stop = 0) {
+    auto s = setupInput(0x10335330, mutation);
+    Cpu c(*s);
+    c.put32(cell(-0x7b98), loaded ? nations : 0);
+    storeText(c, path, "data");
+    const Word high = mutation & 0xffffff00;
+    const Reply service = [=](State& state, Word target, unsigned n) -> Word {
+        Cpu cpu(state);
+        const Word arg = cpu.r(3);
+        switch (target) {
+        case 0x1073b0b0:
+            require(!loaded && n == 1, "Redundant memory query");
+            return Word(memory);
+        case 0x103410b0:
+            require(memory < 4 && !arg && cpu.u8(cell(-0x63d0)) == 1, "Low memory notice");
+            return mutation;
+        case 0x10746280:
+            require(!loaded && memory >= 4 && arg == pool + 0x1aa && cpu.r(4) == pool + 0x130,
+                    "Database location");
+            return path;
+        case 0x1077dbf0:
+            require(cpu.r(4) == path, "Resolved database path");
+            storeText(cpu, arg, readText(cpu, path));
+            return arg;
+        case 0x1009ef90:
+            require(n == 4 && arg == stack - 0x118 && readText(cpu, arg) == "data" && cpu.r(4) == 1,
+                    "Fresh database load");
+            if (failure == Failure::database) return high;
+            cpu.put32(cell(-0x7b98), nations);
+            return high | 1;
+        case 0x10343200:
+            require(n == (failure == Failure::database ? 11u : 6u), "Default nation order");
+            if (failure == Failure::selection) cpu.put8(cell(-0x7bac), 0);
+            return failure != Failure::selection;
+        case 0x10190180:
+            require(n == (failure == Failure::database ? 12u : 7u) && arg == Word(failure != Failure::selection),
+                    "League initialization order");
+            return high | (failure == Failure::leagues ? 0 : 0x80);
+        case 0x1077b720:
+            require(cpu.r(8) == (failure == Failure::database ? 0x40du : 0x417u), "New Game error");
+            return mutation;
+        case 0x1076f7d0:
+            require(arg == Word(-1) && !cpu.u8(cell(-0x7bac)), "Fatal exit");
+            return 0;
+        case 0x1073e4b0:
+            require(arg == manager && cpu.r(4) == cell(-0x4e3c) && cpu.r(5) == cell(-0x4e40),
+                    "League screen descriptors");
+            return high | (append ? 1 : 0);
+        case 0x1073f1e0:
+            require(append && cpu.r(4) < 2 && !cpu.r(5) && !cpu.r(6) && !cpu.u8(cell(-0x6438)),
+                    "Clear history first");
+            break;
+        }
+        return common(cpu, target, Load::complete, append);
+    };
+    check_return(suite, *s, setup_start::openNewGame, service, stop);
+}
+
+void newGames() {
+    std::mt19937 random(seed);
+    for (Word i = 0; i < 11; ++i) {
+        nationCase(i, random());
+        nationCase(0xffffff00u | i, random());
+    }
+    for (Word i : {11u, 0x7fu, 0x80u, 0xffu})
+        nationCase(i, random());
+    nationCase(0, random(), 22, true);
+    nationCase(10, random(), 0);
+    nationCase(3, random(), -1);
+    nationCase(2, random(), 22, false, 0x1034357c);
+    // A different arm, its interior branch and the common epilogue are
+    // distinct legal continuations of the writable guest jump table.
+    nationCase(2, random(), 22, false, 0x1034335c);
+    nationCase(2, random(), 22, false, 0x10343610);
+    nationCase(2, random(), 22, false, 0, 1);
+    nationCase(11, random(), 22, false, 0, 5);
+    for (bool append : {true, false}) {
+        openerCase(random(), true, append, 0);
+        for (int memory : {-1, 0, 3, 4, 1024})
+            openerCase(random(), false, append, memory);
+        for (auto failure : {Failure::database, Failure::selection, Failure::leagues})
+            openerCase(random(), false, append, 4, failure);
+    }
+    // Above, a returning exit service exercises both defensive continuations.
+    // Stop at the real non-returning boundaries as well.
+    openerCase(random(), false, true, 4, Failure::database, 9);
+    openerCase(random(), false, true, 4, Failure::leagues, 12);
+}
+
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
@@ -419,8 +556,13 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape) ==
-                CoverageTotals{5, 1222, 1222, 89, 178, 149},
+                CoverageTotals{7, 1603, 1603, 97, 194, 179},
             "Startup coverage");
+    const auto& opener = suite.totals.at(0x10335330);
+    const auto& selection = suite.totals.at(0x10343200);
+    require(opener.returned == 18 && opener.interrupted == 2 && selection.returned == 32 &&
+                selection.interrupted == 2,
+            "New Game case count");
     const auto& builder = suite.totals.at(0x10334550);
     const auto& background = suite.totals.at(0x10355cf0);
     const auto& colour = suite.totals.at(0x10355d30);
@@ -440,6 +582,7 @@ int main() try {
     events();
     appearance();
     builders();
+    newGames();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

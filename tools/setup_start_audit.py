@@ -1,8 +1,8 @@
-"""Start-screen construction, shared appearance, events and command-line loading. The source range belongs to setup_audit."""
+"""Start screen, shared appearance and New Game setup. The source range belongs to setup_audit."""
 from adapter_contract import inspect_index, require_index
 import setup_audit
 
-ENTRIES = (0x10334550, 0x10334940, 0x103417b0, 0x10355cf0, 0x10355d30)
+ENTRIES = (0x10334550, 0x10334940, 0x10335330, 0x103417b0, 0x10343200, 0x10355cf0, 0x10355d30)
 ROUTINES = tuple(row for row in setup_audit.ROUTINES if row[0] in ENTRIES)
 FRAGMENTS = {k: v for k, v in setup_audit.FRAGMENTS.items() if k[0] in ENTRIES}
 RANGES = tuple((start, (end + 15) & ~15) for start, end, *_ in ROUTINES)

@@ -2,6 +2,7 @@
 #include "compat/runtime/family_dispatch.hpp"
 #include "compat/setup_start/handler.hpp"
 #include "compat/setup_start/builder.hpp"
+#include "compat/setup_start/new_game.hpp"
 
 namespace cm::aot {
 namespace {

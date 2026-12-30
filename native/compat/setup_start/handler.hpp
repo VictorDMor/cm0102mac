@@ -212,7 +212,7 @@ struct Handler : Launch {
         c.compare(0, action, action >= int(new_game) && action <= int(web_sites) ? action : -3);
         switch (action) {
         case new_game:
-            invoke<0x10335330>(0x10334e18);
+            owned<try_modern_setup_start>(0x10335330, 0x10334e18);
             break;
         case quick_start:
             browser(FileAction::quick);

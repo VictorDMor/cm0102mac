@@ -1847,7 +1847,10 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-setup-start-route-checks ../Tests/setup_start/routes.cpp)
     cm_adapter_routes(setup_start cm-setup-start-route-checks)
     add_test(NAME setup_start_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_setup_start_inventory.py")
-    add_custom_target(cm-setup-start-verification DEPENDS cm-setup-start-checks cm-setup-start-route-checks)
+    add_executable(cm-setup-start-world-checks ../Tests/setup_start/world.cpp)
+    cm_adapter_world(setup_start cm-setup-start-world-checks)
+    add_custom_target(cm-setup-start-verification DEPENDS cm-setup-start-checks cm-setup-start-route-checks
+        cm-setup-start-world-checks)
 
     set(CM_LANGLIB_REFERENCE "${CMAKE_BINARY_DIR}/langlib_reference.cpp")
     cm_adapter_reference(langlib "${CM_LANGLIB_REFERENCE}")

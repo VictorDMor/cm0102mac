@@ -665,10 +665,18 @@ consumes this seventh argument even though decompilation omits it.
 The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
-builder, handler, command-line loader and shared background and colour
-helpers](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+builder, handler, command-line loader, shared appearance helpers and two
+New Game routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 74 routines still run generated code.
+routes. The other 72 routines still run generated code.
+
+With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
+goes straight to the league screen. Otherwise it checks for 4 MB free,
+loads the database, applies preferences, selects the initial nation and
+initializes the leagues. The selector clears each nation's selection byte
+and sets one to 2 based on the interface language. Both English variants
+select England. Portuguese selects Portugal. The choice precedes manager
+creation. Preferences and season switching call the same selector.
 
 The builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

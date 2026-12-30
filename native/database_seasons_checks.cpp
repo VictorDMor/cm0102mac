@@ -1,4 +1,5 @@
 #include "database_seasons.hpp"
+#include "setup_start_adapter.hpp"
 #include "career_rules.hpp"
 #include "croatia_super_cup.hpp"
 #include "season_competition_rules.hpp"
@@ -1073,7 +1074,13 @@ int main(int argc,char**argv) {
         c.put16(ui+0x25819e,1);
         require(!database_season_event(s,0x10334940,-1),"Original New Game command intercepted");
         require(seasons.active() && !seasons.pending(),"Cold opener queued a duplicate database load");
+        const auto& startup = setup_start_diagnostics(s);
+        const auto before = startup.returns;
         invoke(s,0x10335330);
+        for (const unsigned entry : {0x10335330u, 0x10343200u}) {
+            const auto slot = setup_start::Index::find(entry);
+            require(startup.returns[slot] == before[slot] + 1, "Cold New Game missed a native setup call");
+        }
         const auto temporary_names = explicit_temp ? "CM 01-02:Temp:" : "";
         if (!seasons.names_directory() || *seasons.names_directory()!=temporary_names)
             throw std::runtime_error("Database temporary-directory resolution: ["+
