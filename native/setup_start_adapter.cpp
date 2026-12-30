@@ -3,6 +3,8 @@
 #include "compat/setup_start/handler.hpp"
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/new_game.hpp"
+#include "compat/setup_start/league_screen.hpp"
+#include "compat/setup_start/league_events.hpp"
 
 namespace cm::aot {
 namespace {

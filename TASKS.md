@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 72 generated routines with the league selection
-  builder (0x10335500), handler (0x103366f0) and their helpers at 0x10341730
-  and 0x10337360. Preserve database switching, historical rules and the
-  existing England defaults. Check the original selection flags and counts.
+- [ ] Continue the remaining 68 generated routines with Select Start Season
+  (0x103373a0 and 0x10337620). Check the selected country, the start dates
+  offered by each league and what happens if no country is highlighted.
+  Trace the single-playable-country shortcut separately (0x10337228).
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -154,6 +154,20 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   layout introduced no additional cuts in comparable cells. Another 70 News
   observations had no reference cell. See `adaptive_gui_news_state` and
   `adaptive_gui_message_screens_state`.
+
+### League selection after the 30 December review
+
+- [ ] Moving the primary country to background uses an exact comparison
+  with 2 at 0x10337174. Removing it by name or by the playable button
+  tests the playable bit instead. In the [two-country case](Tests/setup_start/leagues.hpp),
+  the only remaining playable country has optional divisions enabled (6).
+  Both implementations return one playable country and a null primary.
+  Check the starting date that the single-country path actually uses before
+  deciding whether to include all playable countries in the search.
+- [ ] With no selected control (index -1), fallback commands 12, 13, 14 and
+  56 read a null nation's flags at 0x120 in both implementations. These
+  are injected cases. Check whether a keyboard or menu path can send such
+  commands without a row before treating this as a player-facing crash.
 
 ### New Game error handling after the 30 December review
 

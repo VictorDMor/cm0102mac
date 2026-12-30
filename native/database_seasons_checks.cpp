@@ -680,7 +680,11 @@ void check_legacy_boundaries(State& s) {
         flags.emplace_back(nation,c.u8(nation+0x120));
     }
     c.put16(ui+0x25819e,10); // Original Select All command.
+    const auto& routes=setup_start_diagnostics(s);
+    const auto handler=setup_start::Index::find(0x103366f0);
+    const auto prior=routes.returns[handler];
     invoke(s,0x103366f0,{0xffffffff});
+    require(routes.returns[handler]==prior+1,"Select All missed the C++ handler");
     require(c.u32(c.toc(-0x62b8))==19 && c.u32(c.toc(-0x62b4))==19,"Select All enabled unavailable countries");
     // Select All activates countries. The optional lower divisions still
     // have their separate toggle, tested through the original league builder.
@@ -726,7 +730,26 @@ void check_layout(State& s) {
     deallocate(s,scratch);
     for(auto canvas:{GuiCanvas{800,600},GuiCanvas{1280,900},GuiCanvas{3200,1800}}) {
         require(s.platform->resize_gui_canvas(s,{801,601}) && s.platform->resize_gui_canvas(s,canvas),"League canvas resize");
-        invoke(s,0x10719560,{display,1}); invoke(s,0x10335500);
+        // Rebuild on the live offscreen canvas. Native text services cannot run
+        // inside the forked routine checker. Compare commands before layout.
+        auto& routes=setup_start_diagnostics(s);
+        const auto slot=setup_start::Index::find(0x10335500);
+        const auto original=routes.original_calls[slot], native=routes.returns[slot];
+        const auto build=[&](bool reference) {
+            invoke(s,0x10719560,{display,1});
+            routes.entry_original[slot]=reference;
+            invoke(s,0x10335500);
+            std::vector<unsigned> result;
+            for(unsigned i=0;i<c.u16(display+0x129da6);++i) {
+                result.push_back(c.u32(control(i)+8));
+                result.push_back(c.u32(control(i)+0x48));
+            }
+            return result;
+        };
+        const auto actions=build(true);
+        const auto playable=c.u32(c.toc(-0x62b4));
+        require(build(false)==actions && c.u32(c.toc(-0x62b4))==playable,"League commands, nations or count changed");
+        require(routes.original_calls[slot]==original+1 && routes.returns[slot]==native+1,"League builder routes");
         const unsigned count=c.u16(display+0x129da6);
         {
             // England's Conference toggle (column 6, id 0x38): the original's, absent under the new-game defaults.
@@ -741,10 +764,6 @@ void check_layout(State& s) {
             }
             require(has_conference!=new_game_defaults_enabled(),
                     new_game_defaults_enabled()?"Conference toggle still offered under the new-game defaults":"Conference toggle missing from league controls");
-        }
-        std::vector<unsigned> actions;
-        for(unsigned i=0;i<count;++i) {
-            actions.push_back(c.u32(control(i)+8)); actions.push_back(c.u32(control(i)+0x48));
         }
         const auto registers=s.registers; const auto unique=s.unique; const auto pc=s.pc,sp=c.sp();
         const auto stack=s.memory.copy_out(sp-0x8000,0x8000),rng=random_state(s);

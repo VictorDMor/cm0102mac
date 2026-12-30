@@ -50,7 +50,8 @@ struct Launch : compat::NativeCall {
                 back, s.string_original, s.string_entry_original, s.string_original_resume, s.string_observer);
         else if constexpr (target == 0x1073ef70 || target == 0x1073e4b0 || target == 0x1073f1e0 ||
                            target == 0x1073f450 || target == 0x1073f4e0 || target == 0x1073eb00 ||
-                           target == 0x10744250 || target == 0x107442f0)
+                           target == 0x10744250 || target == 0x107442f0 || target == 0x1073ea20 ||
+                           target == 0x10743510 || target == 0x107444e0 || target == 0x107445a0)
             owned<try_modern_screen_manager>(target, back);
         else if constexpr (target == 0x10355cf0 || target == 0x10355d30)
             owned<try_modern_setup_start>(target, back);

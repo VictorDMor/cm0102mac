@@ -16,6 +16,7 @@ void exercise(State& initial) {
         const auto id = c.u32(c.toc(slots[language]));
         require(id < count, "Invalid nation ID");
         c.put8(toc - 0x35ac, language);
+        if (!language) c.put16(c.toc(-0x7bb0) + 0x25819e, 10); // Select All via the fallback command.
         DeterministicWorld<setup_start::entries, setup_start_diagnostics> world(initial);
         require(world.invoke(0x10343200, {}) == 1, "Selection result");
         guest::Cpu current(world.state());
@@ -28,6 +29,13 @@ void exercise(State& initial) {
         if (!language) {
             world.invoke(0x10335330, {});
             world.compare("New Game with resident database");
+            world.invoke(0x10341730, {nations + id * 0x128});
+            world.compare("Nation in use");
+            require(world.invoke(0x103366f0, {Word(-1)}) == Word(-11), "Select All result");
+            world.compare("League selection");
+            require(current.u32(c.toc(-0x62b4)) > 1, "Select All missed available leagues");
+            world.invoke(0x10337360, {});
+            world.compare("Select Start Season opener");
             world.check_corruption(nations + id * 0x128 + 0x120);
         }
     }

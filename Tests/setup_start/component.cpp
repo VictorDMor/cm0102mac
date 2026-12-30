@@ -1,3 +1,5 @@
+#include "compat/setup_start/league_screen.hpp"
+#include "compat/setup_start/league_events.hpp"
 #include "compat/setup_start/new_game.hpp"
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/handler.hpp"
@@ -548,16 +550,23 @@ void newGames() {
     openerCase(random(), false, true, 4, Failure::leagues, 12);
 }
 
+#include "leagues.hpp"
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
                   << " calls " << stats.continuations.size() << " stops " << stats.interrupted << '\n';
-        require(stats.result_control && (pc == 0x10355d30 ? stats.continuations.empty() : stats.call_control),
+        require(stats.result_control &&
+                    ((pc == 0x10355d30 || pc == 0x10341730) ? stats.continuations.empty() : stats.call_control),
                 "Missing negative controls");
     }
-    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape) ==
-                CoverageTotals{7, 1603, 1603, 97, 194, 179},
+    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite) ==
+                CoverageTotals{11, 3584, 3580, 253, 502, 316},
             "Startup coverage");
+    const auto& leagues = suite.totals.at(0x103366f0);
+    require(suite.totals.at(0x10335500).returned == 12 && leagues.returned == 124 &&
+                leagues.interrupted == 1 && leagues.faults == 4 && suite.totals.at(0x10337360).returned == 4 &&
+                suite.totals.at(0x10341730).returned == 4,
+            "League case count");
     const auto& opener = suite.totals.at(0x10335330);
     const auto& selection = suite.totals.at(0x10343200);
     require(opener.returned == 18 && opener.interrupted == 2 && selection.returned == 32 &&
@@ -583,6 +592,9 @@ int main() try {
     appearance();
     builders();
     newGames();
+    leagueHelpers();
+    leagueEvents();
+    leagueScreens();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
