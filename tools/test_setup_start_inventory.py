@@ -1,4 +1,4 @@
-"""Pin the startup, league, season, identity and nationality screen descriptors and their callers."""
+"""Pin the startup, league, season, identity, nationality and team screen descriptors and their callers."""
 import unittest
 
 import setup_start_audit as audit
@@ -9,21 +9,22 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 5664
+    instruction_count = 6290
     padding_after_returns = {0x1034178c}
-    gaps = 35, 9
-    call_counts = 154, 38, 447
+    gaps = 40, 10
+    call_counts = 154, 41, 499
     incoming_digest = "9a8e798036991bbc1d6d2460fb3f88db484362c7d7ab3d905e1b1a28d4abebcb"
-    outgoing_digest = "a210e302832193966543124c6af0809076de5e7f7530f90cc9b3a8c32999c7ce"
+    outgoing_digest = "c5298c3372dcdf9b7e526d3c6e3b575841d12ee55598757cf66066ee2d7b5e2c"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
-                                0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0), {"pointer"})
+                                0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0, 0x1033b370, 0x1033bb70), {"pointer"})
 
     def test_dispatch(self):
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
         targets = [0x10343324 + i * 60 for i in range(11)]
         defaults = [0x103399cc] + [0x103399e4 + i * 28 for i in range(10)]
         self.assertEqual(self.tables, {0x103399c8: defaults, 0x10343320: targets})
-        references = {0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
+        references = {0x108b9144: 0x1033bb70, 0x108b914c: 0x1033b370,
+                      0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
                       0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
                       0x108b91bc: 0x10337620, 0x108b91c4: 0x103373a0,
                       0x108b91cc: 0x103366f0, 0x108b91d4: 0x10335500,
@@ -38,7 +39,7 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x10334574, 0x1033497c, 0x10335358, 0x10335540,
                           0x10336730, 0x103373cc, 0x1033763c, 0x10339ba4, 0x1033a2fc, 0x1033a7a4,
-                          0x103417b8, 0x1034324c, 0x10355d00})
+                          0x1033b3a0, 0x103417b8, 0x1034324c, 0x10355d00})
 
 
 if __name__ == "__main__":

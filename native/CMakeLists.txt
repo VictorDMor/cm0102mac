@@ -3366,6 +3366,7 @@ add_test(NAME adaptive_gui_tabbed_pages_state COMMAND cm-adaptive-gui-checks "${
 add_test(NAME adaptive_gui_centered_dialog_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --centered-dialog)
 add_test(NAME adaptive_gui_squad_numbers_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --squad-numbers)
 add_test(NAME adaptive_gui_setup_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --setup)
+add_test(NAME adaptive_gui_team_selection COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --team-selection)
 add_test(NAME adaptive_gui_invited_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --invited-clubs)
 add_test(NAME adaptive_gui_awards_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --awards)
 add_test(NAME adaptive_gui_disciplinary_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --disciplinary)

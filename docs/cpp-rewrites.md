@@ -666,9 +666,9 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game, league, season, manager identity and nationality routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league, season, manager identity, nationality and team selection routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 58 routines still run generated code.
+routes. The other 56 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -714,6 +714,15 @@ Selection updates the staff record immediately and survives filter changes.
 The team screen starts with the primary league country even when the manager
 has a different nationality. The [paired UI check](../native/adaptive_setup_checks.hpp)
 exercises the two name formatting paths and the Back command on temporary copies.
+
+The [team list](../native/compat/setup_start/team.hpp) filters clubs by the
+country in screen history. Changing countries resets the scroll position.
+The country menu requires more than one playable country and excludes
+background leagues. Unlike the date scan, the team list has no fallback
+for a null primary. On the temporary multi-country world, moving Germany
+to background with Spain playable including lower divisions leaves the
+list empty. Setting only the primary to Spain restores 42 clubs. The
+paired check connects the league command directly to the team opener.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

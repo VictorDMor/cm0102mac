@@ -356,6 +356,109 @@ inline void compare_nationality(const char* path, const std::filesystem::path& t
     }
 }
 
+// Isolate the league command and the team screen on the same temporary
+// world. Do not create a career or assume the intervening screens ran.
+inline void compare_teams(const char* path, const std::filesystem::path& temp) {
+    enum class Mode { missing, primary, multiple };
+    const auto run = [&](bool original, Mode mode) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        // Seed screen history on the multi-country snapshot.
+        t.invoke(0x1033a6e0, {});
+        require(t.history() && t.display, "Missing screen manager tables");
+        auto& routes = setup_start_diagnostics(t.s);
+        constexpr unsigned entries[] = {0x103366f0, 0x1033b2e0, 0x1033b370, 0x1033bb70};
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        const auto table = c.toc(-0x7b44);
+        for (unsigned i = 0; i < 34; ++i) {
+            const auto nation = c.u32(table + i * 0x4c);
+            if (nation) c.put8(nation + 0x120, 0);
+        }
+        const auto germany = c.u32(table + 17 * 0x4c), spain = c.u32(table + 29 * 0x4c);
+        const auto primary = c.toc(-0x64c4), active = c.toc(-0x62b4);
+        require(germany && spain, "Missing team selection countries");
+        // Spain is playable with optional divisions. Move Germany to
+        // background, then change only the primary pointer for the control.
+        c.put8(germany + 0x120, 2);
+        c.put8(spain + 0x120, 6);
+        c.put32(primary, germany);
+        c.put32(c.toc(-0x62b8), 2);
+        c.put32(active, 2);
+        if (mode != Mode::multiple) {
+            c.put32(t.control(0) + 8, 14);
+            c.put32(t.control(0) + 0x48, germany);
+            require(t.invoke(entries[0], {0}) == unsigned(-11) && c.u32(active) == 1 && !c.u32(primary),
+                    "Missing primary fixture");
+            if (mode == Mode::primary) c.put32(primary, spain);
+        }
+        t.invoke(entries[1], {});
+        require(t.builder() == entries[2] && t.value(0) == c.u32(primary), "Team opener country");
+        std::vector<std::vector<std::uint8_t>> pages;
+        const auto build = [&] {
+            t.rebuild({800, 600});
+            pages.push_back(t.meanings());
+            unsigned clubs = 0, filters = 0, divisions = 0;
+            for (unsigned i = 0; i < t.controls(); ++i) {
+                const auto at = t.control(i);
+                const auto action = c.u32(at + 8);
+                if (action == 31) ++filters;
+                if (c.i16(at + 0x72) != int(t.value(2))) continue;
+                if (action == 2000) ++divisions;
+                if (action != 2005 || c.u32(at + 0x20) % 3) continue;
+                require(c.u32(c.u32(at + 0x48) + 0x2c) == t.value(0), "Club from another country");
+                ++clubs;
+            }
+            require(t.controls() >= 2 && c.u32(t.control(t.controls() - 2) + 8) == unsigned(-2) &&
+                    !c.u32(t.control(t.controls() - 1) + 8), "Team Back and inactive Next");
+            require(clubs == divisions && filters == (mode == Mode::multiple ? 2u : 0u), "Team columns or filters");
+            return clubs;
+        };
+        const bool multiple = mode == Mode::multiple;
+        if (multiple) t.set_value(1, 1);
+        const auto initial = build();
+        require(initial == (multiple ? 36u : mode == Mode::primary ? 42u : 0u), "Initial team count");
+        if (multiple) {
+            const auto choose = [&](unsigned country) {
+                unsigned i = 0;
+                for (; i < t.controls(); ++i) {
+                    const auto at = t.control(i);
+                    if (c.u32(at + 8) == 31 && c.u32(at + 0x48) == country) break;
+                }
+                require(i < t.controls(), "Team country filter");
+                return t.invoke(entries[3], {i});
+            };
+            require(!choose(germany) && t.value(1) == 1 && t.value(0) == germany, "Same country scroll");
+            require(choose(spain) == unsigned(-11) && t.value(0) == spain && !t.value(1), "Country change");
+            require(build() == 42, "Spain club count after switching countries");
+        }
+        // Inspect the command without dispatching the navigation it requests.
+        require(t.invoke(entries[3], {unsigned(t.controls() - 2)}) == unsigned(-2), "Team Back command");
+        if (mode == Mode::primary) {
+            unsigned i = 0;
+            for (; i < t.controls(); ++i) {
+                const auto at = t.control(i);
+                if (c.i16(at + 0x72) == int(t.value(2)) && c.u32(at + 8) == 2005 && !(c.u32(at + 0x20) % 3)) break;
+            }
+            require(i < t.controls() && t.invoke(entries[3], {i}) == unsigned(-4) && t.builder() == 0x1001e2b0,
+                    "Club button destination");
+        }
+        const unsigned expected[] = {unsigned(!multiple), 1, multiple ? 2u : 1u,
+                                     multiple ? 3u : mode == Mode::primary ? 2u : 1u};
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto index = setup_start::Index::find(entries[i]);
+            require(counts[index] == before[index] + expected[i], "Team route");
+        }
+        return pages;
+    };
+    for (auto mode : {Mode::missing, Mode::primary, Mode::multiple}) {
+        const auto reference = run(true, mode);
+        require(run(false, mode) == reference, "Team controls or text changed");
+    }
+    std::cout << "Team selection matched for missing primary (0), Spain (42) and Germany (36) to Spain (42)\n";
+}
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");

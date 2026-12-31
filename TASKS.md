@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 58 generated routines with the team selection
-  screen (0x1033b370 and 0x1033bb70). Compare the initial country, league
-  filters, scroll reset, team actions and navigation on disposable worlds.
-  Check how the screen handles a missing primary league.
+- [ ] Continue the remaining 56 generated routines with the confirmation
+  to take control of a club (0x1033bd50, 0x1033bdc0 and 0x1033bfd0).
+  Compare refusal, warnings for a club already managed by a human and
+  successful acceptance, including the manager and club writes.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -180,7 +180,13 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   with lower divisions in 2001/02. Move Germany to background. Spain alone
   now gives September 2 and a preseason start of August 5. Choosing Spain
   explicitly gives September 1 and August 4. This was the only difference
-  in 71 country/pack pairs. Decide separately whether to use the playable
+  in 71 country/pack pairs.
+  The [team screen test](native/adaptive_setup_checks.hpp) applies that
+  same league action to a temporary copy of the 26-country world and opens
+  team selection directly. Both routes show zero clubs, no country filter,
+  an inactive Next and a working Back. Restoring only the Spain primary
+  pointer gives 42 clubs. Check if the intervening screens preserve the
+  null primary in a career. Decide separately whether to use the playable
   bit for background replacement as well.
 - [ ] With several playable countries and no primary, the season picker
   builds its highlight mask from the incoming value of r22 (0x10337560
