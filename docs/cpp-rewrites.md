@@ -666,9 +666,9 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game, league and season selection routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league, season and manager identity routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 65 routines still run generated code.
+routes. The other 61 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -696,6 +696,16 @@ match applies the European limit of September 1, 2001 to a date in 2001.
 The caller at `0x10343990` subtracts four weeks from the resulting date
 without checking the return value. The [pack tests](../native/database_seasons_checks.cpp)
 compare both routes before and after that subtraction.
+
+The [identity opener and handler](../native/compat/setup_start/identity.hpp)
+reuse an attached staff record. A new one starts with a birth year of 1966.
+Unlike the league default, US English suggests the United States for the
+manager. Portuguese suggests Portugal. These are editable defaults.
+The [form](../native/compat/setup_start/identity_form.hpp) passes sizes 26
+for each staff name and 50 for each masked field. The names are required.
+A blank password skips confirmation. Editing the password clears confirmation,
+and a mismatch clears both buffers and returns focus to the password.
+Only the transition to nationality selection is covered here.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

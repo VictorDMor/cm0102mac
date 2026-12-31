@@ -206,9 +206,77 @@ inline void compare_start_seasons(TransferScene& t) {
     require(run(false) == original, "Season controls, text or styles changed");
 }
 
+// Exercise both a new staff record and a return to an existing one.
+// Use the real edit controls and history, never the user's password or a save.
+inline void compare_identity(const char* path, const std::filesystem::path& temp) {
+    constexpr int nations[] = {-0x7a10, -0x7a20, -0x7a00, -0x7af4, -0x7a14, -0x7a18,
+                               -0x750c, -0x7a28, -0x7504, -0x79fc, -0x7514};
+    const auto run = [&](bool original, unsigned language, bool filled) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        auto& routes = setup_start_diagnostics(t.s);
+        constexpr unsigned entries[] = {0x10339920, 0x10339b80, 0x1033a2d0, 0x1033a6e0};
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        c.put8(c.r(2) - 0x35ac, language);
+        if (!filled) c.put32(t.manager + 4, 0);
+        t.invoke(entries[0], {});
+        const auto staff = c.u32(t.manager + 4);
+        if (filled) {
+            require(staff == t.instance, "Replaced the existing manager");
+        } else {
+            const auto expected = c.u32(c.toc(-0x7b98)) + c.u32(c.toc(nations[language])) * 0x128;
+            require(staff && c.u32(staff + 12) == expected && c.u16(staff + 0x5c) == 1966 &&
+                    c.u8(staff + 0x6b) == 5, "Manager defaults");
+            for (unsigned offset : {0x28, 0x2c, 0x30})
+                require(!c.u8(c.u32(staff + offset)), "New manager name");
+        }
+        require(t.builder() == entries[1], "Identity history");
+        const auto humans = c.u32(c.toc(-0x7a54));
+        const auto password = t.invoke(0x10148eb0, {humans, 0});
+        const auto confirmation = t.invoke(0x10149010, {humans, 0});
+        c.put16(password, filled ? 0x4100 : 0);
+        c.put16(confirmation, 0x4200);
+        c.put16(c.u32(staff + 0x28), 0x4300);
+        c.put16(c.u32(staff + 0x2c), 0x4400);
+        t.rebuild({800, 600});
+        const auto result = t.meanings();
+        unsigned editors = 0;
+        for (unsigned i = 0; i < t.controls(); ++i) {
+            const auto at = t.control(i);
+            if (!(c.u32(at + 12) & 8)) continue;
+            require(c.u32(at + 0x40) == (editors < 2 ? 26u : 50u), "Identity field size");
+            ++editors;
+        }
+        require(editors == (filled ? 4u : 3u), "Confirmation visibility");
+        const auto edit = t.find(26), next = t.find(unsigned(-3));
+        require(edit >= 0 && next >= 0, "Identity controls");
+        require(t.invoke(entries[2], {unsigned(edit)}) == unsigned(-11) && !c.u8(confirmation) &&
+                t.value(0) == (filled ? 3u : 0u), "Confirmation reset or focus");
+        if (filled) c.put16(confirmation, 0x4100);
+        require(t.invoke(entries[2], {unsigned(next)}) == unsigned(-4) && t.builder() == 0x1033a780,
+                "Identity did not advance to nationality");
+        for (unsigned i = 0; i < 4; ++i) {
+            require(t.value(i) == unsigned(i == 2), "Nationality history");
+            const auto index = setup_start::Index::find(entries[i]);
+            require(counts[index] == before[index] + (i == 2 ? 2 : 1), "Identity route");
+        }
+        return result;
+    };
+    for (unsigned language = 0; language < std::size(nations); ++language) {
+        const auto reference = run(true, language, false);
+        require(run(false, language, false) == reference, "Identity controls, text or styles changed");
+    }
+    const auto existing = run(true, 9, true);
+    require(run(false, 9, true) == existing, "Existing manager controls changed");
+    std::cout << "Identity to nationality passed for 11 languages and an existing manager\n";
+}
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
+    compare_identity(path, temp.path);
     const auto nation_of_club = [](unsigned club) {
         return [club](TransferScene& t) {
             const auto base = t.c.u32(t.c.toc(-0x7be8));

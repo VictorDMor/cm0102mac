@@ -1,3 +1,4 @@
+#include "compat/setup_start/identity_form.hpp"
 #include "compat/setup_start/season.hpp"
 #include "compat/setup_start/league_screen.hpp"
 #include "compat/setup_start/league_events.hpp"
@@ -553,6 +554,9 @@ void newGames() {
 
 #include "leagues.hpp"
 #include "season.hpp"
+#include "identity.hpp"
+// The surname is reread only when already known empty, with no intervening writes or calls.
+constexpr bool canTake(Word pc) { return pc != 0x1033a564; }
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
@@ -561,9 +565,15 @@ void report() {
                     ((pc == 0x10355d30 || pc == 0x10341730) ? stats.continuations.empty() : stats.call_control),
                 "Missing negative controls");
     }
-    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite) ==
-                CoverageTotals{14, 3989, 3985, 282, 560, 348},
+    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
+                CoverageTotals{18, 4904, 4900, 309, 613, 433},
             "Startup coverage");
+    const auto& identity = suite.totals.at(0x10339920);
+    const auto& form = suite.totals.at(0x10339b80);
+    require(identity.returned == 18 && identity.interrupted == 1 && form.returned == 10 &&
+                form.interrupted == 1 && suite.totals.at(0x1033a2d0).returned == 36 &&
+                suite.totals.at(0x1033a6e0).returned == 4,
+            "Identity case count");
     const auto& seasonEvents = suite.totals.at(0x10337620);
     require(suite.totals.at(0x103373a0).returned == 8 && seasonEvents.returned == 23 &&
                 seasonEvents.interrupted == 1 && suite.totals.at(0x1034e8a0).returned == 13,
@@ -604,6 +614,8 @@ int main() try {
     startDates();
     seasonMenus();
     seasonEvents();
+    identityScreens();
+    identityEvents();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

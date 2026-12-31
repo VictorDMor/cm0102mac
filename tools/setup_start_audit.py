@@ -3,7 +3,7 @@ from adapter_contract import inspect_index, require_index
 import setup_audit
 
 ENTRIES = (0x10334550, 0x10334940, 0x10335330, 0x10335500, 0x103366f0, 0x10337360, 0x103373a0,
-           0x10337620, 0x10341730,
+           0x10337620, 0x10339920, 0x10339b80, 0x1033a2d0, 0x1033a6e0, 0x10341730,
            0x103417b0, 0x10343200, 0x1034e8a0, 0x10355cf0, 0x10355d30)
 ROUTINES = tuple(row for row in setup_audit.ROUTINES if row[0] in ENTRIES)
 FRAGMENTS = {k: v for k, v in setup_audit.FRAGMENTS.items() if k[0] in ENTRIES}

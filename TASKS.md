@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 65 generated routines with the manager name
-  and password screen (0x10339b80 and 0x1033a2d0). Check how the screen
-  opens, text limits, confirmation, cancellation and the transition to
-  nationality selection without writing a real career.
+- [ ] Continue the remaining 61 generated routines with nationality
+  selection (0x1033a780 and 0x1033b0a0) and the transition to team
+  selection (0x1033b2e0). Compare the major and full lists, scrolling,
+  selection, back navigation and the manager record on temporary copies.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)

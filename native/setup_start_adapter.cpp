@@ -6,6 +6,7 @@
 #include "compat/setup_start/league_screen.hpp"
 #include "compat/setup_start/league_events.hpp"
 #include "compat/setup_start/season.hpp"
+#include "compat/setup_start/identity_form.hpp"
 
 namespace cm::aot {
 namespace {
