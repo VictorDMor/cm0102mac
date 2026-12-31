@@ -53,10 +53,10 @@ struct Launch : compat::NativeCall {
                            target == 0x1073f450 || target == 0x1073f4e0 || target == 0x1073eb00 ||
                            target == 0x10744250 || target == 0x107442f0 || target == 0x1073ea20 ||
                            target == 0x10743510 || target == 0x107444e0 || target == 0x107445a0 ||
-                           target == 0x1073f900)
+                           target == 0x1073f900 || target == 0x10744430)
             owned<try_modern_screen_manager>(target, back);
         else if constexpr (target == 0x10355cf0 || target == 0x10355d30 || target == 0x10339920 ||
-                           target == 0x1033a6e0)
+                           target == 0x1033a6e0 || target == 0x1033b2e0)
             owned<try_modern_setup_start>(target, back);
         else if constexpr (target == 0x10739890)
             owned<try_modern_assertion>(target, back);

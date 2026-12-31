@@ -273,10 +273,94 @@ inline void compare_identity(const char* path, const std::filesystem::path& temp
     std::cout << "Identity to nationality passed for 11 languages and an existing manager\n";
 }
 
+// Navigate through the real filters and controls in independent temporary worlds.
+// A nationality outside the major list must survive switching the filter back.
+inline void compare_nationality(const char* path, const std::filesystem::path& temp) {
+    const auto run = [&](bool original, unsigned language, unsigned incoming) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        auto& routes = setup_start_diagnostics(t.s);
+        constexpr unsigned entries[] = {0x1033a780, 0x1033b0a0, 0x1033b2e0};
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        c.put8(c.r(2) - 0x35ac, language);
+        const auto primary = c.u32(c.toc(-0x7b98)) + c.u32(c.toc(-0x7a10)) * 0x128;
+        c.put32(c.toc(-0x64c4), primary);
+        c.put32(t.instance + 12, primary);
+        t.invoke(0x1033a6e0, {});
+        require(t.builder() == entries[0], "Missing nationality screen");
+        std::vector<std::vector<std::uint8_t>> pages;
+        const auto build = [&] {
+            t.rebuild({800, 600});
+            pages.push_back(t.meanings());
+        };
+        const auto click = [&](int i) {
+            require(i >= 0, "Missing nationality control");
+            return t.invoke(entries[1], {unsigned(i)});
+        };
+        build();
+        std::vector<unsigned> major;
+        for (unsigned i = 0; i < t.controls(); ++i)
+            if (c.u32(t.control(i) + 8) == 30) major.push_back(c.u32(t.control(i) + 0x48));
+        require(!major.empty() && major.size() <= 32 && t.find(unsigned(-2)) >= 0, "Major list or Back");
+        require(click(t.find(28)) == unsigned(-11) && t.value(3) == 1, "Show all nationalities");
+        t.set_value(0, 3);
+        build();
+        unsigned choice = 0, full = 0;
+        for (unsigned i = 0; i < t.controls(); ++i) {
+            const auto at = t.control(i);
+            if (c.u32(at + 8) != 30) continue;
+            ++full;
+            const auto country = c.u32(at + 0x48);
+            if (!choice && c.u32(at + 0x24) >= 3 && std::find(major.begin(), major.end(), country) == major.end())
+                choice = i;
+        }
+        require(choice && full > major.size(), "No extra nationality");
+        const auto chosen = c.u32(t.control(choice) + 0x48);
+        require(click(choice) == unsigned(-11) && c.u32(t.instance + 12) == chosen && t.value(0) == 3,
+                "Nationality selection or scroll");
+        build();
+        require(c.u32(t.control(choice) + 0x48) == chosen && (c.u32(t.control(choice) + 0x38) & 0x800),
+                "Lost nationality highlight");
+        require(click(t.find(29)) == unsigned(-11) && !t.value(3), "Show major nationalities");
+        // Inject a fresh centring request with no matching row. A normal
+        // filter change does not set it. Compare the request and the clamp.
+        t.set_value(2, 1);
+        c.set(14, incoming);
+        build();
+        const auto area = t.grid(t.value(1));
+        const auto visible = c.u8(area + 0xbb1);
+        const auto first = c.u32(area + 0x1fc);
+        if (original)
+            std::cout << "Nationality language " << language << " major " << major.size() << " all " << full
+                      << " rows " << +visible << " requested " << int(t.value(0)) << " first " << first << '\n';
+        require(t.value(0) == incoming - visible / 2 && !t.value(2) && c.u32(t.instance + 12) == chosen,
+                "Missing selection centre or manager");
+        require(click(t.find(unsigned(-2))) == unsigned(-2) && c.u32(t.instance + 12) == chosen,
+                "Nationality Back command");
+        require(click(t.find(unsigned(-3))) == unsigned(-4) && t.builder() == 0x1033b370 &&
+                t.value(0) == primary && !t.value(1) && !t.value(2) && c.u32(t.instance + 12) == chosen,
+                "Team screen confused the primary league with nationality");
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto index = setup_start::Index::find(entries[i]);
+            require(counts[index] == before[index] + std::array{4u, 5u, 1u}[i], "Nationality route");
+        }
+        return std::pair{pages, first};
+    };
+    for (unsigned language : {7u, 9u}) {
+        for (unsigned incoming : {0u, 45u}) {
+            const auto reference = run(true, language, incoming);
+            require(run(false, language, incoming) == reference, "Nationality text, controls, styles or scrolling changed");
+        }
+    }
+}
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     compare_identity(path, temp.path);
+    compare_nationality(path, temp.path);
     const auto nation_of_club = [](unsigned club) {
         return [club](TransferScene& t) {
             const auto base = t.c.u32(t.c.toc(-0x7be8));

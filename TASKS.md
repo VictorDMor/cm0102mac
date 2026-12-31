@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 61 generated routines with nationality
-  selection (0x1033a780 and 0x1033b0a0) and the transition to team
-  selection (0x1033b2e0). Compare the major and full lists, scrolling,
-  selection, back navigation and the manager record on temporary copies.
+- [ ] Continue the remaining 58 generated routines with the team selection
+  screen (0x1033b370 and 0x1033bb70). Compare the initial country, league
+  filters, scroll reset, team actions and navigation on disposable worlds.
+  Check how the screen handles a missing primary league.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -154,6 +154,19 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   layout introduced no additional cuts in comparable cells. Another 70 News
   observations had no reference cell. See `adaptive_gui_news_state` and
   `adaptive_gui_message_screens_state`.
+
+### Nationality selection after the 31 December review
+
+- [ ] When asked to centre a nationality absent from the filtered list,
+  the builder uses the incoming r14 as a row (0x1033aff8). In the
+  [paired check](native/adaptive_setup_checks.hpp), forcing a new centre
+  request after switching back to the major list produced -8 or 37.
+  Both clamped to row 0 at 800×600 because all 16 rows fit. Switching
+  filters alone does not request centring. Check for a visible case before
+  deciding on a change.
+- [ ] A future database with more than 250 nations linked to continents
+  trips the original list capacity alert. The tested world has 205 of 213.
+  Check the count when adding historical data or new packs.
 
 ### League selection after the 30 December review
 

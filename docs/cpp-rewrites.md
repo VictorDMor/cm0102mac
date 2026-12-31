@@ -666,9 +666,9 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game, league, season and manager identity routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league, season, manager identity and nationality routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 61 routines still run generated code.
+routes. The other 58 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -705,7 +705,15 @@ The [form](../native/compat/setup_start/identity_form.hpp) passes sizes 26
 for each staff name and 50 for each masked field. The names are required.
 A blank password skips confirmation. Editing the password clears confirmation,
 and a mismatch clears both buffers and returns focus to the password.
-Only the transition to nationality selection is covered here.
+
+The [nationality screen](../native/compat/setup_start/nationality.hpp)
+sorts either a fixed set of 32 database IDs or all nations with a continent.
+Both filters skip records without a continent. A 251st eligible record
+triggers an assertion and clears the running flag if the alert returns.
+Selection updates the staff record immediately and survives filter changes.
+The team screen starts with the primary league country even when the manager
+has a different nationality. The [paired UI check](../native/adaptive_setup_checks.hpp)
+exercises the two name formatting paths and the Back command on temporary copies.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

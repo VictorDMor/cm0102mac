@@ -1,4 +1,4 @@
-"""Pin the startup, league, season and identity screen descriptors and their callers."""
+"""Pin the startup, league, season, identity and nationality screen descriptors and their callers."""
 import unittest
 
 import setup_start_audit as audit
@@ -9,21 +9,22 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 4904
+    instruction_count = 5664
     padding_after_returns = {0x1034178c}
-    gaps = 31, 9
-    call_counts = 153, 34, 399
-    incoming_digest = "f18dbd3e6a31254fda592d64f71bf6546b75e2ddfaa4360e64450bc6bf96c645"
-    outgoing_digest = "8bca0f1042f85db8932318cfc758aef5925cd82db1a04ad66d08222a11b2e8a9"
+    gaps = 35, 9
+    call_counts = 154, 38, 447
+    incoming_digest = "9a8e798036991bbc1d6d2460fb3f88db484362c7d7ab3d905e1b1a28d4abebcb"
+    outgoing_digest = "a210e302832193966543124c6af0809076de5e7f7530f90cc9b3a8c32999c7ce"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
-                                0x10339b80, 0x1033a2d0), {"pointer"})
+                                0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0), {"pointer"})
 
     def test_dispatch(self):
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
         targets = [0x10343324 + i * 60 for i in range(11)]
         defaults = [0x103399cc] + [0x103399e4 + i * 28 for i in range(10)]
         self.assertEqual(self.tables, {0x103399c8: defaults, 0x10343320: targets})
-        references = {0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
+        references = {0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
+                      0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
                       0x108b91bc: 0x10337620, 0x108b91c4: 0x103373a0,
                       0x108b91cc: 0x103366f0, 0x108b91d4: 0x10335500,
                       0x108b91ec: 0x10334940, 0x108b91f4: 0x10334550}
@@ -36,7 +37,7 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x103349b8], 0x103417b0)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x10334574, 0x1033497c, 0x10335358, 0x10335540,
-                          0x10336730, 0x103373cc, 0x1033763c, 0x10339ba4, 0x1033a2fc,
+                          0x10336730, 0x103373cc, 0x1033763c, 0x10339ba4, 0x1033a2fc, 0x1033a7a4,
                           0x103417b8, 0x1034324c, 0x10355d00})
 
 

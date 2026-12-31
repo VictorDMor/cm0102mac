@@ -1,3 +1,4 @@
+#include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/identity_form.hpp"
 #include "compat/setup_start/season.hpp"
 #include "compat/setup_start/league_screen.hpp"
@@ -555,6 +556,7 @@ void newGames() {
 #include "leagues.hpp"
 #include "season.hpp"
 #include "identity.hpp"
+#include "nationality.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 constexpr bool canTake(Word pc) { return pc != 0x1033a564; }
 void report() {
@@ -566,8 +568,12 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{18, 4904, 4900, 309, 613, 433},
+                CoverageTotals{21, 5664, 5660, 342, 679, 485},
             "Startup coverage");
+    const auto& nationality = suite.totals.at(0x1033a780);
+    require(nationality.returned == 11 && nationality.interrupted == 1 &&
+                suite.totals.at(0x1033b0a0).returned == 21 && suite.totals.at(0x1033b2e0).returned == 4,
+            "Nationality case count");
     const auto& identity = suite.totals.at(0x10339920);
     const auto& form = suite.totals.at(0x10339b80);
     require(identity.returned == 18 && identity.interrupted == 1 && form.returned == 10 &&
@@ -616,6 +622,8 @@ int main() try {
     seasonEvents();
     identityScreens();
     identityEvents();
+    nationalityEvents();
+    nationalityScreens();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
