@@ -46,17 +46,18 @@ struct Launch : compat::NativeCall {
             c.set(i++, arg);
         auto& s = c.s;
         if constexpr (target == 0x1077dda0 || target == 0x1077dbf0 || target == 0x1077dbd0 ||
-                      target == 0x1077dc90)
+                      target == 0x1077dc90 || target == 0x1077dc60)
             service<target, try_modern_string_core, string_core_entries>(
                 back, s.string_original, s.string_entry_original, s.string_original_resume, s.string_observer);
         else if constexpr (target == 0x1073ef70 || target == 0x1073e4b0 || target == 0x1073f1e0 ||
                            target == 0x1073f450 || target == 0x1073f4e0 || target == 0x1073eb00 ||
                            target == 0x10744250 || target == 0x107442f0 || target == 0x1073ea20 ||
                            target == 0x10743510 || target == 0x107444e0 || target == 0x107445a0 ||
-                           target == 0x1073f900 || target == 0x10744430)
+                           target == 0x1073f900 || target == 0x10744430 || target == 0x1073c700 ||
+                           target == 0x10744390 || target == 0x1073fdf0 || target == 0x1073ff10 ||
+                           target == 0x1073ff80 || target == 0x1073ffe0)
             owned<try_modern_screen_manager>(target, back);
-        else if constexpr (target == 0x10355cf0 || target == 0x10355d30 || target == 0x10339920 ||
-                           target == 0x1033a6e0 || target == 0x1033b2e0)
+        else if constexpr (Index::find(target) != Index::missing)
             owned<try_modern_setup_start>(target, back);
         else if constexpr (target == 0x10739890)
             owned<try_modern_assertion>(target, back);

@@ -2,6 +2,7 @@
 #include "compat/setup_start/confirmation.hpp"
 #include "compat/setup_start/control.hpp"
 #include "compat/setup_start/control_events.hpp"
+#include "compat/setup_start/manager_rows.hpp"
 #include "compat/setup_start/appointment.hpp"
 #include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/identity_form.hpp"
@@ -565,6 +566,7 @@ void newGames() {
 #include "team.hpp"
 #include "confirmation.hpp"
 #include "control.hpp"
+#include "managers.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -578,8 +580,13 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{33, 7522, 7518, 432, 858, 676},
+                CoverageTotals{38, 8633, 8629, 497, 988, 785},
             "Startup coverage");
+    require(suite.totals.at(0x10338a90).returned == 4 && suite.totals.at(0x10338b40).returned == 11 &&
+                suite.totals.at(0x10338b40).interrupted == 1 && suite.totals.at(0x10339690).returned == 29 &&
+                suite.totals.at(0x103554f0).returned == 18 && suite.totals.at(0x103554f0).interrupted == 1 &&
+                suite.totals.at(0x103556e0).returned == 13 && suite.totals.at(0x103556e0).interrupted == 1,
+            "Manager list case count");
     const auto& formInput = suite.totals.at(0x1033c330);
     require(suite.totals.at(0x1033c2a0).returned == 4 && formInput.returned == 3 && formInput.interrupted == 1 &&
                 suite.totals.at(0x1033c5b0).returned == 30 && suite.totals.at(0x1033c900).returned == 4 &&
@@ -598,7 +605,7 @@ void report() {
             "Nationality case count");
     const auto& identity = suite.totals.at(0x10339920);
     const auto& form = suite.totals.at(0x10339b80);
-    require(identity.returned == 18 && identity.interrupted == 1 && form.returned == 10 &&
+    require(identity.returned == 18 && identity.interrupted == 1 && identity.faults == 1 && form.returned == 10 &&
                 form.interrupted == 1 && suite.totals.at(0x1033a2d0).returned == 36 &&
                 suite.totals.at(0x1033a6e0).returned == 4,
             "Identity case count");
@@ -653,6 +660,9 @@ int main() try {
     appointments();
     controlScreens();
     controlEvents();
+    managerSlots();
+    managerCommands();
+    managerRows();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

@@ -12,6 +12,7 @@
 #include "compat/setup_start/confirmation.hpp"
 #include "compat/setup_start/control.hpp"
 #include "compat/setup_start/control_events.hpp"
+#include "compat/setup_start/manager_rows.hpp"
 #include "compat/setup_start/appointment.hpp"
 
 namespace cm::aot {

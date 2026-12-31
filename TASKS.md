@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 46 generated routines with the manager
-  selection screen (0x10338a90, 0x10338b40 and 0x10339690), allocation
-  of a free human slot and counts (0x103554f0 and 0x103556e0). Compare
-  the list, cached totals, available actions and both resume dialogs.
+- [ ] Continue the remaining 41 generated routines with Network Play
+  (0x10337850 to 0x10338a90, exclusive). Compare the four menu choices,
+  the session name and the game list, including cancellation, polling,
+  empty replies and errors on controlled offline services.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -154,6 +154,16 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   layout introduced no additional cuts in comparable cells. Another 70 News
   observations had no reference cell. See `adaptive_gui_news_state` and
   `adaptive_gui_message_screens_state`.
+
+### Full manager list after the 31 December review
+
+- [ ] The last 16 staff slots can all be occupied. In that case the
+  free-slot search returns null. Feeding this result to the identity
+  opener with no current manager makes both versions read the name
+  pointer at 0x28 in the [controlled case](Tests/setup_start/managers.hpp).
+  The menu checks for space at 0x102a1494 and 0x102a3f28. Establish
+  whether a real caller can still reach the opener at capacity before
+  considering a change.
 
 ### Manager control after the 31 December review
 

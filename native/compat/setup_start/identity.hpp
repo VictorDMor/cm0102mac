@@ -19,8 +19,8 @@ struct Identity : Launch {
         owned<try_modern_human_manager>(confirmation ? 0x10149010 : 0x10148eb0, back);
         return c.r(3);
     }
-    bool hasPassword(Word back) {
-        password(back);
+    bool hasPassword(Word back, Word staff = 0) {
+        password(back, false, staff);
         return present(invoke<0x1077dbd0>(back + 4));
     }
 };

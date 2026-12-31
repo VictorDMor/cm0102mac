@@ -667,9 +667,9 @@ routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
-appointment and resuming control](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+appointment, manager status and resuming control](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 46 routines still run generated code.
+routes. The other 41 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -735,6 +735,16 @@ rating gets 750 + R / 2.5 truncated after addition. Hiring can change
 these values. In the reference week a club rated 6000 gives initial
 ratings of 3600, 3600 and 3150 and final ratings of 3600, 4326 and 3292.
 With attribute masking enabled, knowledge is initialized after hiring.
+
+[Manager Status](../native/compat/setup_start/manager_rows.hpp) scans
+the last 16 staff records in reverse order. Type 0 is free, type 5
+reserves a slot during setup and type 1 appears in the list. The
+[handler](../native/compat/setup_start/manager_list.hpp) rechecks the
+human count, inactive groups, holidays, disabled or missing screens
+and away count, in that order. A mismatch requests a rebuild before
+reading the clicked row. An available manager opens the password or
+resume dialog. A manager already in control links to a national team
+first, then to a club if there is no national team.
 
 The [resume dialogs](../native/compat/setup_start/control.hpp) use the
 selected manager's record. Opening the password form clears only the
