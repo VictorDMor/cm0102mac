@@ -1,6 +1,8 @@
 #pragma once
 #include "compat/runtime/source_alert.hpp"
+#include "cpp_object_storage_adapter.hpp"
 #include "game_config_adapter.hpp"
+#include "file_screens_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "main_program_adapter.hpp"
 #include "screen_manager_adapter.hpp"
@@ -10,6 +12,7 @@
 namespace cm::aot::setup_start {
 using Word = std::uint32_t;
 using Port = SemanticDependencyDispatch;
+enum class BrowserOrigin { startup, host };
 enum class FileAction : Word { quick = 4, saved = 5, remove = 6 };
 constexpr Word handled = Word(-4), leave = Word(-5);
 
@@ -55,7 +58,8 @@ struct Launch : compat::NativeCall {
                            target == 0x10743510 || target == 0x107444e0 || target == 0x107445a0 ||
                            target == 0x1073f900 || target == 0x10744430 || target == 0x1073c700 ||
                            target == 0x10744390 || target == 0x1073fdf0 || target == 0x1073ff10 ||
-                           target == 0x1073ff80 || target == 0x1073ffe0)
+                           target == 0x1073ff80 || target == 0x1073ffe0 || target == 0x10743120 ||
+                           target == 0x1073da60 || target == 0x1073c5a0)
             owned<try_modern_screen_manager>(target, back);
         else if constexpr (Index::find(target) != Index::missing)
             owned<try_modern_setup_start>(target, back);
@@ -75,6 +79,13 @@ struct Launch : compat::NativeCall {
         compat::source_alert(*this, pool, message, site, {13, 23, 36});
         c.put8(running, 0);
     }
+    void freePath(Word file, Word back) {
+        auto& s = c.s;
+        c.set(3, file);
+        service<0x10773610, try_modern_cpp_object_storage, cpp_object_storage_entries>(
+            back, s.cpp_object_storage_original, s.cpp_object_storage_entry_original,
+            s.cpp_object_storage_original_resume, s.cpp_object_storage_observer);
+    }
     void choose(Word file, FileAction action, Word splitBack) {
         if (action == FileAction::quick) {
             c.put8(quick, 1);
@@ -82,6 +93,33 @@ struct Launch : compat::NativeCall {
             invoke<0x10739890>(splitBack, {file, 0, 0, c.u32(preferences) + 0x10c, 0});
             c.put8(c.toc(-0x62ac), 1);
         }
+    }
+    // The startup and host dialogs use different titles and frames,
+    // but share the file browser's colours, filters and option words.
+    void showBrowser(FileAction action, Word folder, Word filename, Word position, Word titleBuffer,
+                     Word subtitle, BrowserOrigin origin) {
+        const bool host = origin == BrowserOrigin::host;
+        const unsigned saved = host ? 21 : 19;
+        const bool isQuick = action == FileAction::quick;
+        const Word x = keep(saved, Word(std::int16_t(invoke<0x10355d30>(position, {0}))));
+        const Word y = keep(saved - 1, Word(std::int16_t(invoke<0x10355d30>(position + 12, {1}))));
+        const Word title = keep(saved - 2, invoke<0x10727890>(position + 28, {titleBuffer, pool + 0x131}));
+        invoke<0x10727890>(position + 44, {titleBuffer + 0xc8, pool + subtitle});
+        c.put32(c.sp() + 0x38, x);
+        c.put32(c.sp() + 0x3c, Word(action));
+        c.put32(c.sp() + 0x40, 0);
+        c.put32(c.sp() + 0x44, isQuick);
+        c.put32(c.sp() + 0x48, 0);
+        c.put32(c.sp() + 0x4c, 1);
+        c.set({{4, title},
+               {5, action == FileAction::remove ? 2u : 0u},
+               {6, folder},
+               {7, pool + (isQuick ? 0x13d : 0x142)},
+               {8, filename},
+               {9, isQuick ? c.toc(-0x4e38) : host ? c.toc(-0x63c4) : c.r(24)},
+               {10, y},
+               {11, 0}});
+        owned<try_modern_file_screens>(0x100edf20, position + 0x70);
     }
     void reconfigure(FileAction action, Word back) {
         invoke<0x1013feb0>(back, {c.u32(preferences)});

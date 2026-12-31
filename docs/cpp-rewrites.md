@@ -667,9 +667,10 @@ routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
-appointment, manager status and resuming control](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+appointment, manager status, resuming control and network setup](../native/compat/setup_start)
+use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 41 routines still run generated code.
+routes. The other 31 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -678,6 +679,15 @@ initializes the leagues. The selector clears each nation's selection byte
 and sets one to 2 based on the interface language. Both English variants
 select England. Portuguese selects Portugal. The choice precedes manager
 creation. Preferences and season switching call the same selector.
+
+The [network menu](../native/compat/setup_start/network_menu.hpp) opens a
+host name form for New Game, Quick Start and Load, or a separate game list
+for Join. The [list](../native/compat/setup_start/network_games.hpp) copies
+ten 50-byte names and pads to at least six rows. It checks the advertised
+count before acting on a click. Without a session, the original can inherit
+the count from r20. The [offline check](../native/adaptive_network_setup_checks.hpp)
+populates the session in memory and compares selections and lost-session
+warnings without a transport.
 
 The [league builder](../native/compat/setup_start/league_screen.hpp) counts
 playable nations before applying the historical season filter to the display.

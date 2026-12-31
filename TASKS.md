@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 41 generated routines with Network Play
-  (0x10337850 to 0x10338a90, exclusive). Compare the four menu choices,
-  the session name and the game list, including cancellation, polling,
-  empty replies and errors on controlled offline services.
+- [ ] Continue the remaining 31 generated routines with the manager
+  callbacks and assignment after loading (0x10354eb0, 0x103551f0,
+  0x10355450 and 0x103557e0). Compare reserved slots, assignment,
+  screen history and holiday or away transitions on disposable copies.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -128,6 +128,13 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
 - [ ] A broadcast with no recipients returns the caller's previous r29.
   With identical empty slots and no writes to the transport, two callers
   received zero and a value ending in 0x01. The display tests the low byte.
+
+- [ ] When creating a network session leaves the session pointer null,
+  the game list uses the caller's signed low half of r20 as its row
+  count. With an empty name buffer, inputs 0 and 3 gave zero and three
+  selectable blank rows respectively on both routes in the
+  [controlled test](Tests/setup_start/network.hpp). Verify that a real
+  session failure can reach this builder before changing the fallback.
 
 ### Network setup before Open Transport
 

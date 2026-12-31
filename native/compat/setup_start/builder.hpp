@@ -87,8 +87,8 @@ struct Builder : Launch {
         caption(erase, 0x7c, 0x10334728);
         selectable(erase, flag(hasSave));
         keep(24, 4 * Choice::bytes);
-        caption(network, 0x8e, 0x10334778);
-        selectable(network, flag(c.u8(c.r(2) - 0x38b8)));
+        caption(start_screen::network, 0x8e, 0x10334778);
+        selectable(start_screen::network, flag(c.u8(c.r(2) - 0x38b8)));
 
         caption(options, 0x9b, 0x103347cc);
         auto next = [&](start_screen::Choice previous, start_screen::Choice action, Word text, Word back) {

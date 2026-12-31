@@ -1,6 +1,5 @@
 #pragma once
 #include "launch.hpp"
-#include "cpp_object_storage_adapter.hpp"
 #include "file_controller_adapter.hpp"
 #include "file_screens_adapter.hpp"
 #include "preferences_actions_adapter.hpp"
@@ -48,13 +47,6 @@ struct Handler : Launch {
         }
         if (preparing) invoke<0x1076f7d0>(0x10334ac0, {0});
         return false;
-    }
-    void freePath(Word file, Word back) {
-        auto& s = c.s;
-        c.set(3, file);
-        service<0x10773610, try_modern_cpp_object_storage, cpp_object_storage_entries>(
-            back, s.cpp_object_storage_original, s.cpp_object_storage_entry_original,
-            s.cpp_object_storage_original_resume, s.cpp_object_storage_observer);
     }
     Word open(Word file, FileAction action) {
         choose(file, action, 0x10334bbc);
@@ -156,26 +148,8 @@ struct Handler : Launch {
             }
         }
         const Word position = isQuick ? 0x10334e84 : resume ? 0x10334f50 : 0x1033501c;
-        const Word x = keep(19, Word(std::int16_t(invoke<0x10355d30>(position, {0}))));
-        const Word y = keep(18, Word(std::int16_t(invoke<0x10355d30>(position + 12, {1}))));
         const Word titleBuffer = c.sp() + (isQuick ? 0x4d8 : resume ? 0x348 : 0x1b8);
-        const Word title = keep(17, invoke<0x10727890>(position + 28, {titleBuffer, pool + 0x131}));
-        invoke<0x10727890>(position + 44, {titleBuffer + 0xc8, pool + (isQuick ? 0x58 : resume ? 0x69 : 0x7c)});
-        c.put32(c.sp() + 0x38, x);
-        c.put32(c.sp() + 0x3c, Word(action));
-        c.put32(c.sp() + 0x40, 0);
-        c.put32(c.sp() + 0x44, isQuick);
-        c.put32(c.sp() + 0x48, 0);
-        c.put32(c.sp() + 0x4c, 1);
-        c.set({{4, title},
-               {5, action == FileAction::remove ? 2u : 0u},
-               {6, folder},
-               {7, pool + (isQuick ? 0x13d : 0x142)},
-               {8, filename},
-               {9, isQuick ? c.toc(-0x4e38) : c.r(24)},
-               {10, y},
-               {11, 0}});
-        owned<try_modern_file_screens>(0x100edf20, isQuick ? 0x10334ef4 : resume ? 0x10334fc0 : 0x1033508c);
+        showBrowser(action, folder, filename, position, titleBuffer, isQuick ? 0x58 : resume ? 0x69 : 0x7c, BrowserOrigin::startup);
     }
     void connect() {
         if (flag(invoke<0x1073f450>(0x103350e8, {manager.base, 0, 0}))) {
@@ -223,7 +197,7 @@ struct Handler : Launch {
         case erase:
             browser(FileAction::remove);
             break;
-        case network:
+        case start_screen::network:
             connect();
             break;
         case options:

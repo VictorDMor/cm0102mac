@@ -9,13 +9,14 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 8633
+    instruction_count = 9917
     padding_after_returns = {0x1034178c}
-    gaps = 64, 11
-    call_counts = 189, 78, 707
-    incoming_digest = "32a3bc6afb2324423ea2e762433d2115ea16a8879abad5660e508cfdbec08e44"
-    outgoing_digest = "fee1c5a914c20cdba61879da22ae46611f94ad4aa72580ca9c9d6453862a83c2"
+    gaps = 80, 11
+    call_counts = 199, 108, 815
+    incoming_digest = "6868f800772ac970cda729704c5bc43132560a941926c7797e3ff92aa9e11005"
+    outgoing_digest = "200991de257589233e7b9f1c1baab25fb78274681966cb128b328ceba225167b"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
+                                0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
                                 0x1033b370, 0x1033bb70, 0x1033bdc0, 0x1033bfd0, 0x1033c330, 0x1033c5b0,
                                 0x1033c970, 0x1033cc20), {"pointer"})
@@ -31,6 +32,9 @@ class StartScreen(ProductionChecks, unittest.TestCase):
                       0x108b9144: 0x1033bb70, 0x108b914c: 0x1033b370,
                       0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
                       0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
+                      0x108b917c: 0x10338750, 0x108b9184: 0x10338370,
+                      0x108b919c: 0x10337e20, 0x108b91a4: 0x10337ca0,
+                      0x108b91ac: 0x103379f0, 0x108b91b4: 0x10337890,
                       0x108b91bc: 0x10337620, 0x108b91c4: 0x103373a0,
                       0x108b91cc: 0x103366f0, 0x108b91d4: 0x10335500,
                       0x108b91ec: 0x10334940, 0x108b91f4: 0x10334550,
@@ -50,11 +54,16 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x10334cdc], 0x10338a90)
         self.assertEqual(self.export.target[0x10339958], 0x103554f0)
         self.assertEqual(self.export.target[0x10341b54], 0x103556e0)
+        self.assertEqual(self.export.target[0x103350f8], 0x10337850)
+        self.assertEqual(self.export.target[0x10337a64], 0x10337c00)
+        self.assertEqual(self.export.target[0x10337b64], 0x10338300)
+        self.assertEqual(self.export.target[0x10338984], 0x10354fe0)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730, 0x103373cc,
-                          0x1033763c, 0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0,
-                          0x1033bde0, 0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c,
-                          0x103414ec, 0x103417b8, 0x1034324c, 0x10355510, 0x103556fc, 0x10355d00})
+                          0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394, 0x10338768,
+                          0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0, 0x1033bde0,
+                          0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c, 0x103414ec,
+                          0x103417b8, 0x1034324c, 0x10355004, 0x10355510, 0x103556fc, 0x10355d00})
 
 
 if __name__ == "__main__":

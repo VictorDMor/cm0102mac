@@ -553,9 +553,12 @@ inline void compare_club_confirmation(const char* path, const std::filesystem::p
     std::cout << "Club confirmation matched for No, occupied, scheduled and hiring with masking off and on\n";
 }
 
+#include "adaptive_network_setup_checks.hpp"
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
+    compare_network_setup(path, temp.path);
     compare_identity(path, temp.path);
     compare_nationality(path, temp.path);
     const auto nation_of_club = [](unsigned club) {

@@ -3,6 +3,9 @@
 #include "compat/setup_start/control.hpp"
 #include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/manager_rows.hpp"
+#include "compat/setup_start/network_host.hpp"
+#include "compat/setup_start/network_games.hpp"
+#include "compat/setup_start/network_session.hpp"
 #include "compat/setup_start/appointment.hpp"
 #include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/identity_form.hpp"
@@ -567,6 +570,7 @@ void newGames() {
 #include "confirmation.hpp"
 #include "control.hpp"
 #include "managers.hpp"
+#include "network.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -580,8 +584,22 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{38, 8633, 8629, 497, 988, 785},
+                CoverageTotals{48, 9917, 9913, 579, 1152, 923},
             "Startup coverage");
+    const auto networkCase = [&](Word entry, unsigned returned, unsigned stops) {
+        const auto& stats = suite.totals.at(entry);
+        require(stats.returned == returned && stats.interrupted == stops, "Network setup case count");
+    };
+    networkCase(0x10337850, 4, 0);
+    networkCase(0x10337890, 4, 1);
+    networkCase(0x103379f0, 24, 0);
+    networkCase(0x10337c00, 4, 0);
+    networkCase(0x10337ca0, 4, 1);
+    networkCase(0x10337e20, 47, 2);
+    networkCase(0x10338300, 4, 0);
+    networkCase(0x10338370, 11, 1);
+    networkCase(0x10338750, 39, 0);
+    networkCase(0x10354fe0, 20, 4);
     require(suite.totals.at(0x10338a90).returned == 4 && suite.totals.at(0x10338b40).returned == 11 &&
                 suite.totals.at(0x10338b40).interrupted == 1 && suite.totals.at(0x10339690).returned == 29 &&
                 suite.totals.at(0x103554f0).returned == 18 && suite.totals.at(0x103554f0).interrupted == 1 &&
@@ -663,6 +681,13 @@ int main() try {
     managerSlots();
     managerCommands();
     managerRows();
+    networkOpeners();
+    networkForms();
+    networkChoices();
+    networkGames();
+    networkGameCommands();
+    networkSessions();
+    hostCommands();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
