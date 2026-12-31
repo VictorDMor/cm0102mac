@@ -47,14 +47,6 @@ struct ManagerRows : ManagerMenu {
         extra({c.u16(colour), message});
         invoke<0x107445a0>(back, {manager.base, panel, column, row, 1, 0, 1, 3});
     }
-    void formatted(Word back, Word format, Word first, Word second = 0) {
-        c.set({{3, message}, {4, pool + format}, {5, first}});
-        if (second) c.set(6, second);
-        auto& s = c.s;
-        service<0x1077b720, try_modern_formatted_output, formatted_output_entries>(
-            back, s.formatted_output_original, s.formatted_output_entry_original,
-            s.formatted_output_original_resume, s.formatted_output_observer);
-    }
     void clubName(Word club, Word out, Word size, Word back) {
         c.set({{3, club}, {4, 0}, {5, out}, {6, size}, {7, 1}, {8, 1}});
         owned<try_modern_database>(0x100d0940, back);

@@ -667,10 +667,11 @@ routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
-appointment, manager status, resuming control, assignment and network setup](../native/compat/setup_start)
+appointment, manager status, resuming control, assignment, Hall of Fame
+and network setup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 27 routines still run generated code.
+routes. The other 24 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -773,6 +774,15 @@ one of these managers was away or if the shared holiday count is nonzero.
 Closing a group releases a reservation or marks a confirmed manager
 away once. The [paired check](../native/adaptive_manager_assignment_checks.hpp)
 also compares the links on the resulting status screen.
+
+The [Hall of Fame](../native/compat/setup_start/fame_rows.hpp) shows at
+least 20 ranks. It stops at the first zero score after those 20 or at
+100 rows. The global ranking comes first, followed by two groups of 13
+categories in localized order. The [handler](../native/compat/setup_start/fame_events.hpp)
+keeps the scroll position between categories. It exports text and, outside
+a career, offers to merge a binary ranking. A returning file error dialog
+can lead to a second release of the same path. The [paired check](../native/adaptive_hall_of_fame_checks.hpp)
+compares menu actions, report bytes, table files and all 324,000 table bytes.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label
@@ -3174,18 +3184,16 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
   panel. Job Information lists the clubs of the chosen nation whose manager's job is insecure: a club enters
   the list when a short at +6 of its 0x4c-byte statistics row is below 4050, so a capture without vacancies is
   given some by writing that short for clubs the original "has a manager" test accepts; the table then grows a
-  scrollbar from the seventeenth job (history slot 1 is its offset). `--uefa-coefficients` (top, offset 17, offset 35), `--hall-of-fame` (an empty table, and twenty or seven
-  managers written into the live ranking table of the disposable capture copy, then read by the original builder;
-  the 324,000 bytes of the table are compared before and after the layout) `--manager-status` (the capture's one
+  scrollbar from the seventeenth job (history slot 1 is its offset). `--uefa-coefficients` (top, offset 17, offset 35), `--hall-of-fame` (the reference table, an empty table and
+  twenty or seven managers in the disposable capture copy, with the full table checked before and after layout), `--manager-status` (the capture's one
   human manager) and `--job-information` (no jobs, five, sixteen, twenty and twenty scrolled, the written rows
   compared before and after) check, at six canvases, centering, height, footer equality and alignment, toolbar sides, column
   widths, the scrollbar gutter and scroll state, text bounds, picker hits, in-place redraw, Off and the original Back
   result and RNG, with mutants (footer drift, classic panel, classic toolbar control or subtitle, a cell under the
-  scrollbar, a row link at its classic span). Unexercised: the nation chosen through the Hall of Fame's and Job Information's menus (the popups
-  open at 0,0 and are placed when they open), the Hall of Fame's "Gravar como texto"/"Carregar" file commands,
-  a Manager Status with several managers (a capture has one), UEFA coefficients with real values (a new world
-  has zeros) and the sort links' effect. The Hall of Fame's date column shows 1970 for the fixture's synthetic
-  rows: only the geometry is compared.
+  scrollbar, a row link at its classic span). The adaptive layout fixtures leave popup placement, the
+  Job Information country selection, a Manager Status with several managers in a resized window,
+  UEFA coefficients with real values (a new world
+  has zeros) and the sort links' effect unchecked. The synthetic ranking dates show 1970.
 - The manager's job confirmations and the holiday dialog (Manager menu). Applying for a job (builder 0x101c8730,
   opener 0x101c8650, called from a CLUB_SCREENS routine at 0x1005ea84; the menu path was not traced), rescinding the contract (0x101c8b60, opener 0x101c8a80 through the wrapper 0x101aa650, dispatcher
   actions 0x41c/0x41d, argument the club) and retiring (0x101c98c0, opener 0x101c9880, action 0x3f2) are message

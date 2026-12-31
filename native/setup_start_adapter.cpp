@@ -14,6 +14,8 @@
 #include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/manager_rows.hpp"
 #include "compat/setup_start/manager_assignment.hpp"
+#include "compat/setup_start/fame_events.hpp"
+#include "compat/setup_start/fame_rows.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"

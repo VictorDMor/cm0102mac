@@ -6325,7 +6325,11 @@ if(CM_ORACLE_DIR)
     add_test(NAME hall_of_fame_category_fallback COMMAND cm-hall-of-fame-checks --category-fallback "${CM_ORACLE_DIR}")
 endif()
 add_test(NAME hall_of_fame_report COMMAND cm-hall-of-fame-checks --report)
-set_tests_properties(hall_of_fame_persistence hall_of_fame_report PROPERTIES ENVIRONMENT "CM_UTILS_ORIGINAL=1")
+# Keep generated calls to names, ordinals and date formatting on the
+# dispatch probe used by the synthetic Hall of Fame dependency models.
+set_tests_properties(hall_of_fame_equivalence PROPERTIES ENVIRONMENT "CM_DATABASE_ORIGINAL=1")
+set_tests_properties(hall_of_fame_persistence PROPERTIES ENVIRONMENT "CM_UTILS_ORIGINAL=1")
+set_tests_properties(hall_of_fame_report PROPERTIES ENVIRONMENT "CM_UTILS_ORIGINAL=1;CM_DATE_ORIGINAL=1")
 if(Python3_EXECUTABLE)
     add_test(NAME hall_of_fame_audit
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_hall_of_fame_audit.py")

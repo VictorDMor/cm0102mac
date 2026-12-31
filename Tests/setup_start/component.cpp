@@ -4,6 +4,8 @@
 #include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/manager_rows.hpp"
 #include "compat/setup_start/manager_assignment.hpp"
+#include "compat/setup_start/fame_events.hpp"
+#include "compat/setup_start/fame_rows.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -573,6 +575,7 @@ void newGames() {
 #include "managers.hpp"
 #include "network.hpp"
 #include "assignment.hpp"
+#include "fame.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -586,8 +589,11 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{52, 10192, 10188, 602, 1198, 954},
+                CoverageTotals{55, 11262, 11258, 636, 1266, 1051},
             "Startup coverage");
+    require(suite.totals.at(0x1033fc60).returned == 4 && suite.totals.at(0x1033fcf0).returned == 9 &&
+                suite.totals.at(0x103408d0).returned == 58 && suite.totals.at(0x103408d0).interrupted == 2,
+            "Hall of Fame case count");
     require(suite.totals.at(0x10354eb0).returned == 11 && suite.totals.at(0x10354eb0).interrupted == 1 &&
                 suite.totals.at(0x103551f0).returned == 14 && suite.totals.at(0x10355450).returned == 15 &&
                 suite.totals.at(0x103557e0).returned == 5, "Manager assignment case count");
@@ -696,6 +702,8 @@ int main() try {
     restoreManagerCases();
     managerGroupOpenCases();
     managerGroupCloseCases();
+    fameScreens();
+    fameEvents();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

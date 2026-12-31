@@ -9,9 +9,9 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the 27 generated routines with the Hall of Fame opener,
-  builder and handler (0x1033fc60, 0x1033fcf0 and 0x103408d0).
-  Compare table selection, scrolling, links and empty results.
+- [ ] Continue the 24 generated routines with the two setup warnings
+  (0x10340d40 to 0x10341340). Check dismissal and retries after disk
+  and memory failures for local startup, league setup and network games.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -89,6 +89,17 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Hall of Fame file errors after the 31 December review
+
+- [ ] When export or import reports failure at 0x103408d0, the handler
+  releases the selected path before its alert and again if it returns.
+  A failed import also asks to save the current table after clearing
+  the running flag. The [controlled test](Tests/setup_start/fame.hpp)
+  counted both calls with simulated file, alert and release services.
+  The successful [file comparison](native/adaptive_hall_of_fame_checks.hpp)
+  used a real temporary directory. Verify the effect of the error on
+  the guest allocator and the auxiliary file before changing recovery.
 
 ### Language findings after the 29 December review
 

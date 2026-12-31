@@ -79,6 +79,14 @@ struct Launch : compat::NativeCall {
         compat::source_alert(*this, pool, message, site, {13, 23, 36});
         c.put8(running, 0);
     }
+    void formatted(Word back, Word format, Word first, Word second = 0) {
+        c.set({{3, message}, {4, pool + format}, {5, first}});
+        if (second) c.set(6, second);
+        auto& s = c.s;
+        service<0x1077b720, try_modern_formatted_output, formatted_output_entries>(
+            back, s.formatted_output_original, s.formatted_output_entry_original,
+            s.formatted_output_original_resume, s.formatted_output_observer);
+    }
     void freePath(Word file, Word back) {
         auto& s = c.s;
         c.set(3, file);
