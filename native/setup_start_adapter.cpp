@@ -9,6 +9,8 @@
 #include "compat/setup_start/identity_form.hpp"
 #include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/team.hpp"
+#include "compat/setup_start/confirmation.hpp"
+#include "compat/setup_start/appointment.hpp"
 
 namespace cm::aot {
 namespace {

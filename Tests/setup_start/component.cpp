@@ -1,4 +1,6 @@
 #include "compat/setup_start/team.hpp"
+#include "compat/setup_start/confirmation.hpp"
+#include "compat/setup_start/appointment.hpp"
 #include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/identity_form.hpp"
 #include "compat/setup_start/season.hpp"
@@ -559,8 +561,11 @@ void newGames() {
 #include "identity.hpp"
 #include "nationality.hpp"
 #include "team.hpp"
+#include "confirmation.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
-constexpr bool canTake(Word pc) { return pc != 0x1033a564; }
+// Appointment rejects a null club at entry. The second null check uses
+// the same pointer in a preserved register after the hire.
+constexpr bool canTake(Word pc) { return pc != 0x1033a564 && pc != 0x103416f4; }
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
@@ -570,8 +575,12 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{23, 6290, 6286, 373, 741, 540},
+                CoverageTotals{27, 6778, 6774, 398, 790, 592},
             "Startup coverage");
+    const auto& confirmation = suite.totals.at(0x1033bdc0);
+    require(suite.totals.at(0x1033bd50).returned == 4 && confirmation.returned == 2 && confirmation.interrupted == 1 &&
+                suite.totals.at(0x1033bfd0).returned == 10 && suite.totals.at(0x103414d0).returned == 10,
+            "Club confirmation case count");
     const auto& teams = suite.totals.at(0x1033b370);
     require(teams.returned == 11 && teams.interrupted == 1 && suite.totals.at(0x1033bb70).returned == 21,
             "Team selection case count");
@@ -631,6 +640,9 @@ int main() try {
     nationalityScreens();
     teamEvents();
     teamScreens();
+    confirmationScreens();
+    confirmationEvents();
+    appointments();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

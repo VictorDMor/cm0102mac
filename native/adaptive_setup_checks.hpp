@@ -459,6 +459,100 @@ inline void compare_teams(const char* path, const std::filesystem::path& temp) {
     std::cout << "Team selection matched for missing primary (0), Spain (42) and Germany (36) to Spain (42)\n";
 }
 
+// Confirm the choice on separate copies of the reference week. The real
+// dismissal, hire and knowledge-table routines run on both sides.
+inline void compare_club_confirmation(const char* path, const std::filesystem::path& temp) {
+    enum class Case { occupied, scheduled, accept, masked };
+    const auto run = [&](bool original, Case test) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        unsigned club = test == Case::occupied ? t.managed : 0;
+        const auto clubs = c.u32(c.toc(-0x7be8));
+        for (unsigned i = 0; !club && i < c.u32(c.toc(-0x7b50)); ++i) {
+            const auto at = clubs + i * 0x248;
+            if (at != t.managed && c.u32(at + 0x30) == c.u32(t.managed + 0x30) && c.u32(at + 0x90)) club = at;
+        }
+        require(club && c.u32(club + 0x90), "Confirmation needs an incumbent");
+        const auto incumbent = c.u32(club + 0x90);
+        c.put32(t.manager + 4, 0);
+        t.invoke(0x10339920, {});
+        const auto staff = c.u32(t.manager + 4);
+        require(staff && c.u32(staff + 0x1c) && !c.u32(staff + 0x24), "New manager record");
+        c.put16(c.u32(staff + 0x28), 0x4300);
+        c.put16(c.u32(staff + 0x2c), 0x4400);
+        const auto job = c.u32(staff + 0x1c);
+        const bool hire = test == Case::accept || test == Case::masked;
+        const bool masked = test == Case::masked;
+        if (test == Case::scheduled) {
+            const auto queue = allocate(t.s, 0x40, true), match = allocate(t.s, 0x6c, true);
+            c.put32(c.toc(-0x7420), queue);
+            c.put32(queue + 0x1c, match);
+            c.put32(queue + 0x24, 1);
+            c.put32(match + 0x24, club);
+        }
+        c.put8(c.toc(-0x797c), masked);
+        if (masked) {
+            // The snapshot has neither host cursor handles for the progress
+            // gauge nor an open history archive. Use the no-history sentinel.
+            c.put8(c.toc(-0x5b14), 0);
+            const auto stats = c.u32(c.toc(-0x7b3c));
+            const auto players = c.u32(stats + 0x30), count = c.u32(stats + 0x34);
+            require(players && count && count == c.u32(c.toc(-0x74d4)), "Player history table");
+            for (unsigned i = 0; i < count; ++i) c.put32(players + i * 0x28 + 0x1c, unsigned(-1));
+        }
+        auto& routes = setup_start_diagnostics(t.s);
+        constexpr unsigned entries[] = {0x1033bd50, 0x1033bdc0, 0x1033bfd0, 0x103414d0};
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        t.invoke(entries[0], {club});
+        require(t.builder() == entries[1] && t.value(0) == club, "Club confirmation history");
+        t.rebuild({800, 600});
+        const auto controls = t.meanings();
+        const auto no = t.find(32), yes = t.find(33);
+        require(no >= 0 && yes >= 0, "Missing confirmation buttons");
+        const auto records = [&] {
+            return t.records({{club, 0x248}, {staff, 0x70}, {job, 0x3e}, {incumbent, 0x70},
+                              {t.manager + 0x2581a0, 8}});
+        };
+        const auto initial = records();
+        // Observe No without dispatching the return to the previous screen.
+        require(t.invoke(entries[2], {unsigned(no)}) == unsigned(-2) && initial == records(), "No changed records");
+        // Initialising knowledge visits every person and draws a progress gauge.
+        t.s.budget = t.s.executed + (masked ? 2000000000u : 400000000u);
+        c.set(3, yes);
+        c.call(entries[2], return_sentinel);
+        require(c.r(3) == (hire ? unsigned(-10) : unsigned(-4)), "Confirmation result");
+        if (hire) {
+            require(c.u32(club + 0x90) == staff && c.u32(staff + 0x24) == club && c.u8(staff + 0x6b) == 1 &&
+                    c.u32(incumbent + 0x24) != club && !c.u32(t.manager + 0x2581a4), "Appointment links");
+        } else {
+            require(c.u32(club + 0x90) == incumbent && !c.u32(staff + 0x24) && c.u8(staff + 0x6b) == 5,
+                    "Refused appointment changed manager");
+        }
+        auto result = records();
+        if (masked) {
+            const auto count = c.u32(c.toc(-0x7be4));
+            const auto table = c.u32(c.toc(-0x7978));
+            const auto knowledge = c.u32(table + (count - 1 - c.u32(staff)) * 4);
+            require(knowledge && c.u32(knowledge + 4) == staff && c.u32(knowledge), "New manager knowledge");
+            const auto levels = t.s.memory.copy_out(c.u32(knowledge), count * 12);
+            result.insert(result.end(), levels.begin(), levels.end());
+        }
+        const unsigned expected[] = {1, 1, 2, unsigned(hire)};
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto index = setup_start::Index::find(entries[i]);
+            require(counts[index] == before[index] + expected[i], "Club confirmation route");
+        }
+        return std::pair{controls, result};
+    };
+    for (auto test : {Case::occupied, Case::scheduled, Case::accept, Case::masked}) {
+        const auto reference = run(true, test);
+        require(run(false, test) == reference, "Club confirmation controls, records, knowledge or RNG changed");
+    }
+    std::cout << "Club confirmation matched for No, occupied, scheduled and hiring with masking off and on\n";
+}
+
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");

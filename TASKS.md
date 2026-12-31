@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 56 generated routines with the confirmation
-  to take control of a club (0x1033bd50, 0x1033bdc0 and 0x1033bfd0).
-  Compare refusal, warnings for a club already managed by a human and
-  successful acceptance, including the manager and club writes.
+- [ ] Continue the remaining 52 generated routines with the manager
+  password dialog (0x1033c2a0, 0x1033c330 and 0x1033c5b0). Compare
+  opening, input, cancellation, wrong and correct passwords and the
+  transition back to manager control on disposable worlds.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)

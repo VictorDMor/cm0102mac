@@ -666,9 +666,10 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game, league, season, manager identity, nationality and team selection routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league, season, manager identity, nationality, team selection and
+appointment routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 56 routines still run generated code.
+routes. The other 52 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -723,6 +724,17 @@ for a null primary. On the temporary multi-country world, moving Germany
 to background with Spain playable including lower divisions leaves the
 list empty. Setting only the primary to Spain restores 42 clubs. The
 paired check connects the league command directly to the team opener.
+
+The [confirmation](../native/compat/setup_start/confirmation.hpp) first
+checks for an existing human manager, then for either side of a queued
+match. The latter check passes zero for the flag that would require a
+match record at +0x5c. The [appointment](../native/compat/setup_start/appointment.hpp)
+ends the previous tenure and seeds three ratings from club reputation R.
+The first two get 3000 + R / 10 using signed integer division. The world
+rating gets 750 + R / 2.5 truncated after addition. Hiring can change
+these values. In the reference week a club rated 6000 gives initial
+ratings of 3600, 3600 and 3150 and final ratings of 3600, 4326 and 3292.
+With attribute masking enabled, knowledge is initialized after hiring.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

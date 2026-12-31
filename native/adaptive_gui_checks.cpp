@@ -1569,6 +1569,11 @@ int main(int argc, char** argv) {
         else if (argc == 3 && std::string_view(argv[2]) == "--report-requests") report_requests_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--proposal-players") proposal_players_builder(argv[1]);
         else if (argc == 3 && std::string_view(argv[2]) == "--save-info") save_info_builder(argv[1]);
+        else if (argc == 3 && std::string_view(argv[2]) == "--club-confirmation") {
+            Temporary temp;
+            initialize_new_screens(temp.path / "Screens.plist");
+            compare_club_confirmation(argv[1], temp.path);
+        }
         else if (argc == 3 && std::string_view(argv[2]) == "--team-selection") {
             Temporary temp;
             initialize_new_screens(temp.path / "Screens.plist");
