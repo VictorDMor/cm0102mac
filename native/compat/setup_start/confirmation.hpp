@@ -1,9 +1,6 @@
 #pragma once
-#include "identity.hpp"
-#include "database_adapter.hpp"
-#include "display_adapter.hpp"
+#include "manager_dialog.hpp"
 #include "fog_of_war_adapter.hpp"
-#include "gui_utils_adapter.hpp"
 #include "match_day_adapter.hpp"
 
 namespace cm::aot::setup_start {
@@ -21,17 +18,8 @@ inline void openClubConfirmation(State& s, Port* port) {
     call.restore<30>(0x40);
 }
 
-struct ClubConfirmation : Identity {
-    using Identity::Identity;
-    Word ink{}, style{};
-    void button(Word panel, bool yes) {
-        invoke<0x10727890>(yes ? 0x1033bf78 : 0x1033bf2c, {message, pool + (yes ? 0x239 : 0x23d)});
-        c.put32(c.sp() + 0x38, c.u16(ink));
-        c.put32(c.sp() + 0x3c, message);
-        c.put32(c.sp() + 0x40, yes ? 33 : 32);
-        c.put32(c.sp() + 0x44, 0);
-        invoke<0x107444e0>(yes ? 0x1033bfb8 : 0x1033bf6c, {manager.base, panel, yes, 0, 48, c.u16(style), 12, 3});
-    }
+struct ClubConfirmation : ManagerDialog {
+    using ManagerDialog::ManagerDialog;
     void build() {
         save<24>();
         manager.base = load(30, -0x7bb0);
@@ -46,30 +34,11 @@ struct ClubConfirmation : Identity {
         const auto screen = current();
         const auto staff = keep(26, c.u32(screen + 4));
         invoke<0x10713050>(0x1033be1c, {club, 0, 0, screen});
-        c.set({{3, staff}, {4, message}, {5, 2000}, {6, 1}});
-        owned<try_modern_database>(0x100caeb0, 0x1033be30);
-        const auto highlight = keep(26, invoke<0x10355d30>(0x1033be38, {1}));
-        const auto normal = invoke<0x10355d30>(0x1033be44, {0});
-        invoke<0x10744250>(0x1033be58, {manager.base, normal, highlight, message});
-        invoke<0x102a1070>(0x1033be64, {4, 0});
-        invoke<0x10727890>(0x1033be70, {message, pool + 0x68a});
-        invoke<0x107442f0>(0x1033be7c, {manager.base, message});
+        name(staff, 0x1033be30);
+        title(26, 0x1033be38, 0x68a);
         const Word grammar = c.i8(club + 0x242);
         invoke<0x10727890>(0x1033be98, {message, pool + 0x699, grammar, grammar, club + 0x1ee});
-        c.put32(c.sp() + 0x38, c.u16(ink));
-        c.put32(c.sp() + 0x3c, message);
-        c.put32(c.sp() + 0x40, 0);
-        c.set({{3, 110}, {4, 145}, {5, 780}, {6, 535}, {7, 2}, {8, 0}, {9, 16}, {10, 4}});
-        owned<try_modern_gui_utils>(0x1074a350, 0x1033bed0);
-        c.put32(c.sp() + 0x38, 0);
-        c.put32(c.sp() + 0x3c, 1);
-        c.put32(c.sp() + 0x40, 0);
-        c.put32(c.sp() + 0x44, Word(-1));
-        c.set({{3, c.u32(current() + 0x24)}, {4, 100}, {5, 555}, {6, 790}, {7, 590}, {8, 2}, {9, c.sp() + 0x48}, {10, 1}});
-        owned<try_modern_display>(0x107198c0, 0x1033bf1c);
-        const auto panel = keep(25, c.r(3));
-        button(panel, false);
-        button(panel, true);
+        question(32, 0x1033bed0);
         finish<24>(0x70, c.r(3));
     }
 };

@@ -14,8 +14,8 @@ struct Identity : Launch {
 
     // While entering the name, the two temporary human-record buffers
     // hold the password and its confirmation. The names live on the staff.
-    Word password(Word back, bool confirmation = false) {
-        c.set({{3, c.u32(humans)}, {4, 0}});
+    Word password(Word back, bool confirmation = false, Word staff = 0) {
+        c.set({{3, c.u32(humans)}, {4, staff}});
         owned<try_modern_human_manager>(confirmation ? 0x10149010 : 0x10148eb0, back);
         return c.r(3);
     }

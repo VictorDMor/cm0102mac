@@ -666,10 +666,10 @@ The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
-New Game, league, season, manager identity, nationality, team selection and
-appointment routines](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
+New Game, league, season, manager identity, nationality, team selection,
+appointment and resuming control](../native/compat/setup_start) use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 52 routines still run generated code.
+routes. The other 46 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -735,6 +735,15 @@ rating gets 750 + R / 2.5 truncated after addition. Hiring can change
 these values. In the reference week a club rated 6000 gives initial
 ratings of 3600, 3600 and 3150 and final ratings of 3600, 4326 and 3292.
 With attribute masking enabled, knowledge is initialized after hiring.
+
+The [resume dialogs](../native/compat/setup_start/control.hpp) use the
+selected manager's record. Opening the password form clears only the
+input buffer. The [handlers](../native/compat/setup_start/control_events.hpp)
+check for an active screen group before testing input. Resuming clears
+holiday first and away second, then rechecks the current slot. A free
+slot takes the manager and both callbacks directly. An occupied slot
+goes through the screen manager. The [paired test](../native/adaptive_setup_checks.hpp)
+checks both paths and the individual flags and shared counters.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

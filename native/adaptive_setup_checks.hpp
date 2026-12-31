@@ -910,13 +910,89 @@ void game_settings_builder(const char* path) {
     initialize_new_screens();
 }
 
-// Enter Password (0x1033c330) is the text entry dialog of the person screens (input 150,310-740,370 and a Cancel/Ok footer, read
-// from its decompiled builder): it opts into that layout (checked by --text-entry) and, unlike the dialogs of a career, also before
-// any career exists. Its builder is not run here: the history value it reads (the record of a manager slot, from the Enter Name handler
-// 0x103397f0) has no fixture, so only the template, the gate and the fallbacks are checked.
+// Exercise only synthetic input in temporary copies. Keep both the holiday
+// counters and the manager's individual flags visible across the commands.
+inline void compare_manager_control(const char* path, const std::filesystem::path& temp) {
+    enum class Case { cancel, active, retry, accept, switchGroup };
+    const auto run = [&](bool original, bool entry, Case test) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        auto& routes = setup_start_diagnostics(t.s);
+        const unsigned entries[] = {entry ? 0x1033c2a0u : 0x1033c900u, entry ? 0x1033c330u : 0x1033c970u,
+                                    entry ? 0x1033c5b0u : 0x1033cc20u};
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        if (test != Case::active) c.put32(t.manager + 4, 0);
+        if (test == Case::switchGroup) {
+            t.invoke(0x10339920, {});
+            require(c.u32(t.manager + 4) && c.u32(t.manager + 4) != t.instance, "Second human manager");
+        }
+        const auto humans = c.u32(c.toc(-0x7a54));
+        const auto stored = t.invoke(0x10148eb0, {humans, t.instance});
+        const auto input = t.invoke(0x10149010, {humans, t.instance});
+        require(stored && input == stored + 50, "Manager record buffers");
+        const auto record = stored - 0x9a01;
+        for (unsigned i = 0; i < 100; ++i) c.put8(stored + i, 0);
+        if (entry) c.put16(stored, 0x4100);
+        c.put16(input, 0x4200);
+        c.put8(record + 0x9984, 1);
+        c.put8(record + 0x9a65, 1);
+        c.put32(humans + 8, 1);
+        c.put32(humans + 12, 1);
+        t.invoke(entries[0], {t.instance});
+        require(t.builder() == entries[1] && t.value(0) == t.instance && c.u8(input) == (entry ? 0 : 0x42),
+                "Manager control opener");
+        std::vector<std::vector<std::uint8_t>> pages;
+        const auto build = [&] {
+            t.rebuild({800, 600});
+            pages.push_back(t.meanings());
+        };
+        build();
+        if (entry) {
+            const auto edit = t.find(34);
+            require(edit >= 0 && c.u32(t.control(edit) + 0x40) == 50 && t.find(36) < 0, "Empty password editor");
+            c.put16(input, test == Case::retry ? 0x4200 : 0x4100);
+            require(t.invoke(entries[2], {unsigned(edit)}) == unsigned(-11), "Password edit command");
+            build();
+        }
+        const auto cancel = t.find(entry ? 35 : 37), accept = t.find(entry ? 36 : 38);
+        require(cancel >= 0 && accept >= 0, "Manager control actions");
+        const auto result = t.invoke(entries[2], {unsigned(test == Case::cancel ? cancel : accept)});
+        const bool warning = test == Case::active || test == Case::retry;
+        const bool resumed = test == Case::accept || test == Case::switchGroup;
+        require(result == (warning ? unsigned(-4) : unsigned(-9)), "Manager control result");
+        require(c.u8(record + 0x9984) == !resumed && c.u8(record + 0x9a65) == !resumed &&
+                c.u32(humans + 8) == !resumed && c.u32(humans + 12) == !resumed, "Manager availability");
+        if (test == Case::retry) require(!c.u8(input) && c.u8(stored) == 0x41, "Retry cleared the wrong buffer");
+        if (test == Case::accept) require(c.u32(t.manager + 4) == t.instance, "Missing manager key");
+        if (test == Case::switchGroup) require(c.u32(t.manager + 0x30) == t.instance, "Missing queued manager");
+        if (resumed) require(c.u32(t.manager + 0x2581b0) == c.toc(-0x63d4) &&
+                             c.u32(t.manager + 0x2581b4) == c.toc(-0x63d8), "Manager callbacks");
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto index = setup_start::Index::find(entries[i]);
+            require(counts[index] == before[index] + (entry && i ? 2u : 1u), "Manager control route");
+        }
+        pages.push_back(t.records({{t.instance, 0x70}, {record + 0x9984, 0xe2}, {humans, 16},
+                                  {t.manager, 0x58}, {t.manager + 0x2581a0, 24}}));
+        return pages;
+    };
+    for (bool entry : {false, true}) {
+        for (auto test : {Case::cancel, Case::active, Case::retry, Case::accept, Case::switchGroup}) {
+            if (!entry && test == Case::retry) continue;
+            const auto reference = run(true, entry, test);
+            require(run(false, entry, test) == reference, "Manager control records, commands or text changed");
+        }
+    }
+    std::cout << "Manager control matched for cancellation, active group, retry and both resume paths\n";
+}
+
+// The password form also uses the text-entry layout before any career
+// exists. Check that preference separately from the two live dialog paths.
 void setup_password_builder(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
+    compare_manager_control(path, temp.path);
     require(screen_template(0x1033c330) == ScreenTemplate::text_entry, "Enter Password is not mapped to the text entry layout");
     for (bool adaptive : {false, true}) {
         select_new_screens(adaptive);

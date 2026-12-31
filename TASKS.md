@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 52 generated routines with the manager
-  password dialog (0x1033c2a0, 0x1033c330 and 0x1033c5b0). Compare
-  opening, input, cancellation, wrong and correct passwords and the
-  transition back to manager control on disposable worlds.
+- [ ] Continue the remaining 46 generated routines with the manager
+  selection screen (0x10338a90, 0x10338b40 and 0x10339690), allocation
+  of a free human slot and counts (0x103554f0 and 0x103556e0). Compare
+  the list, cached totals, available actions and both resume dialogs.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -154,6 +154,14 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   layout introduced no additional cuts in comparable cells. Another 70 News
   observations had no reference cell. See `adaptive_gui_news_state` and
   `adaptive_gui_message_screens_state`.
+
+### Manager control after the 31 December review
+
+- [ ] The original manager dialog includes an additional comparison
+  after a mismatch with the manager's own password. A synthetic test
+  with placeholder data confirms that either match resumes control.
+  Keep any actual value private. Decide separately whether to require
+  the manager's own password and how to handle legacy saves.
 
 ### Nationality selection after the 31 December review
 

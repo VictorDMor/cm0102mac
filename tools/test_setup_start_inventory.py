@@ -1,4 +1,4 @@
-"""Pin the startup, league, season, identity, nationality, team and appointment descriptors and their callers."""
+"""Pin the startup, New Game and manager control descriptors and their callers."""
 import unittest
 
 import setup_start_audit as audit
@@ -9,22 +9,24 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 6778
+    instruction_count = 7522
     padding_after_returns = {0x1034178c}
-    gaps = 44, 10
-    call_counts = 157, 50, 542
-    incoming_digest = "52f27b774b0a139282f540690033accde915b9cbc4cab8d61923e80de9323abf"
-    outgoing_digest = "42a2586b2db0a65f84d3d486f357922d095cd1692e74a6bfe84b3c973aa5b964"
+    gaps = 56, 10
+    call_counts = 159, 61, 615
+    incoming_digest = "c109745c23a74c04c8c287cab3270bfb8b86a4e33485aa90c46a4ffac8184c5f"
+    outgoing_digest = "ead0655852e3ab9011e47d523330b162b5d0abfa585c6decaf2c8589df4a77f6"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0, 0x1033b370, 0x1033bb70,
-                                0x1033bdc0, 0x1033bfd0), {"pointer"})
+                                0x1033bdc0, 0x1033bfd0, 0x1033c330, 0x1033c5b0, 0x1033c970, 0x1033cc20), {"pointer"})
 
     def test_dispatch(self):
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
         targets = [0x10343324 + i * 60 for i in range(11)]
         defaults = [0x103399cc] + [0x103399e4 + i * 28 for i in range(10)]
         self.assertEqual(self.tables, {0x103399c8: defaults, 0x10343320: targets})
-        references = {0x108b9134: 0x1033bfd0, 0x108b913c: 0x1033bdc0,
+        references = {0x108b9114: 0x1033cc20, 0x108b911c: 0x1033c970,
+                      0x108b9124: 0x1033c5b0, 0x108b912c: 0x1033c330,
+                      0x108b9134: 0x1033bfd0, 0x108b913c: 0x1033bdc0,
                       0x108b9144: 0x1033bb70, 0x108b914c: 0x1033b370,
                       0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
                       0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
@@ -41,10 +43,12 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x10342c54], 0x103414d0)
         self.assertEqual(self.export.target[0x1034398c], 0x1034e8a0)
         self.assertEqual(self.export.target[0x103349b8], 0x103417b0)
+        self.assertEqual(self.export.target[0x1033980c], 0x1033c2a0)
+        self.assertEqual(self.export.target[0x1033981c], 0x1033c900)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
-                         {0x10334574, 0x1033497c, 0x10335358, 0x10335540,
-                          0x10336730, 0x103373cc, 0x1033763c, 0x10339ba4, 0x1033a2fc, 0x1033a7a4,
-                          0x1033b3a0, 0x1033bde0, 0x1033bfe4, 0x103414ec,
+                         {0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730, 0x103373cc,
+                          0x1033763c, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0, 0x1033bde0,
+                          0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c, 0x103414ec,
                           0x103417b8, 0x1034324c, 0x10355d00})
 
 

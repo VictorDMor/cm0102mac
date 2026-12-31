@@ -1,5 +1,7 @@
 #include "compat/setup_start/team.hpp"
 #include "compat/setup_start/confirmation.hpp"
+#include "compat/setup_start/control.hpp"
+#include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/appointment.hpp"
 #include "compat/setup_start/nationality.hpp"
 #include "compat/setup_start/identity_form.hpp"
@@ -562,6 +564,7 @@ void newGames() {
 #include "nationality.hpp"
 #include "team.hpp"
 #include "confirmation.hpp"
+#include "control.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -575,8 +578,13 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{27, 6778, 6774, 398, 790, 592},
+                CoverageTotals{33, 7522, 7518, 432, 858, 676},
             "Startup coverage");
+    const auto& formInput = suite.totals.at(0x1033c330);
+    require(suite.totals.at(0x1033c2a0).returned == 4 && formInput.returned == 3 && formInput.interrupted == 1 &&
+                suite.totals.at(0x1033c5b0).returned == 30 && suite.totals.at(0x1033c900).returned == 4 &&
+                suite.totals.at(0x1033c970).returned == 4 && suite.totals.at(0x1033cc20).returned == 24,
+            "Manager control case count");
     const auto& confirmation = suite.totals.at(0x1033bdc0);
     require(suite.totals.at(0x1033bd50).returned == 4 && confirmation.returned == 2 && confirmation.interrupted == 1 &&
                 suite.totals.at(0x1033bfd0).returned == 10 && suite.totals.at(0x103414d0).returned == 10,
@@ -643,6 +651,8 @@ int main() try {
     confirmationScreens();
     confirmationEvents();
     appointments();
+    controlScreens();
+    controlEvents();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
