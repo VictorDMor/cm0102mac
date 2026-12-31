@@ -9,9 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the 18 generated routines with the initial setup loop
-  and the start menu opener (0x103342b0 and 0x103344c0). Check seed
-  selection, launch flags, screen history and cleanup after a warning.
+- [ ] Continue the 16 generated routines with the two archive filters
+  and the two-byte settings transfer (0x10355820, 0x103558e0, 0x10355d60,
+  0x10355f70). Check real temporary members, short transfers and the
+  read-time override before routing them.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)

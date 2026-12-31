@@ -229,11 +229,12 @@ void checks() {
 }
 struct Clock final : CodeFragmentBoundaryObserver {
     std::uint64_t microseconds = 1000000000ULL, step_us = 0;
+    std::uint32_t seconds = 3000000000u;
     bool idle_input = false;
     void enter(const State&, std::uint32_t, bool) override {}
     void leave(State&, std::uint32_t, bool) override {}
     bool import_fixture(State& s, const char* name) override {
-        if (std::string_view(name) == "CarbonLib::GetDateTime") s.memory.write<4>(s.r<4>(12), 3000000000u);
+        if (std::string_view(name) == "CarbonLib::GetDateTime") s.memory.write<4>(s.r<4>(12), seconds);
         // Calendar construction pumps events while collecting fixtures. There
         // is no live window or input in this controlled-state check.
         else if (idle_input && std::string_view(name) == "CarbonLib::GetMouse") s.memory.write<4>(s.r<4>(12), 0);

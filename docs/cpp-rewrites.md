@@ -664,14 +664,22 @@ consumes this seventh argument even though decompilation omits it.
 
 The 34 calendar callbacks and the competition index builder and release
 routine use the [setup adapter](../native/compat/setup). The selector
-`CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
-builder, handler, command-line loader, shared appearance helpers,
+`CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [initial setup
+loop, start-screen opener, builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup and resource warnings](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 18 routines still run generated code.
+routes. The other 16 routines still run generated code.
+
+[Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
+milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
+The RNG initializer takes its own time sample for zero, missing or invalid
+input. On a disk or memory error the game cleans up and reopens the menu
+without reseeding. The [paired startup test](../native/adaptive_boot_checks.hpp)
+compares the first eight draws and the menu history on disposable copies
+with a controlled clock and screen loop.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,

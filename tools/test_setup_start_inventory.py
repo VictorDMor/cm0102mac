@@ -9,12 +9,12 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 11737
+    instruction_count = 11905
     padding_after_returns = {0x1034178c}
     gaps = 106, 13
-    call_counts = 241, 141, 957
-    incoming_digest = "688b36a524b6f2aad8532e5c8e2a0e32280c9aba7c6213721e1650febe9f0f90"
-    outgoing_digest = "4cb89702a4cd86af7d23e9d6c1ef06577f77c33280fcf984f4c85d381f670a78"
+    call_counts = 243, 142, 980
+    incoming_digest = "3dd53652a6350bf75e7a5fbba7e05a9f8dacbf47bfd806231d60adfbf4ff49c9"
+    outgoing_digest = "201e0c6ae88ea50900ec6229b978637d184ed634e11b6cff519ba0f7a29d8966"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
@@ -80,13 +80,15 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x10337764], 0x103410b0)
         self.assertEqual(self.export.target[0x10337f38], 0x10340d40)
         self.assertEqual(self.export.target[0x10337f70], 0x103410b0)
+        self.assertEqual(self.export.target[0x101195a0], 0x103342b0)
+        self.assertEqual(self.export.target[0x10334440], 0x103344c0)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
-                         {0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730, 0x103373cc,
-                          0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394, 0x10338768,
-                          0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0, 0x1033bde0,
-                          0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c, 0x1033fd24,
-                          0x103408f8, 0x10340dcc, 0x10341140, 0x103414ec, 0x103417b8, 0x1034324c,
-                          0x10355004, 0x10355510, 0x103556fc, 0x10355d00})
+                         {0x103342b8, 0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730,
+                          0x103373cc, 0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394,
+                          0x10338768, 0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0,
+                          0x1033bde0, 0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c,
+                          0x1033fd24, 0x103408f8, 0x10340dcc, 0x10341140, 0x103414ec, 0x103417b8,
+                          0x1034324c, 0x10355004, 0x10355510, 0x103556fc, 0x10355d00})
 
 
 if __name__ == "__main__":

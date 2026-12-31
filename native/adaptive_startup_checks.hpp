@@ -1,3 +1,5 @@
+#include "adaptive_boot_checks.hpp"
+
 // The capture starts after construction. Rebuild from the same cleared
 // display in independent instances. The macOS text services used here
 // need a live process, so do not fork around these calls.
@@ -22,6 +24,7 @@ void rebuild_startup(State& s, bool original) {
 
 // Initialized startup capture; no game creation, save loading or file actions.
 void startup_builder(const char* path) {
+    compare_boot(path);
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist"); select_new_screens(true);
     const std::array canvases{GuiCanvas{800,600}, GuiCanvas{801,601}, GuiCanvas{800,900},
