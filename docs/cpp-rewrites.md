@@ -667,11 +667,11 @@ routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
-appointment, manager status, resuming control, assignment, Hall of Fame
-and network setup](../native/compat/setup_start)
+appointment, manager status, resuming control, assignment, Hall of Fame,
+network setup and resource warnings](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 24 routines still run generated code.
+routes. The other 18 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -680,6 +680,13 @@ initializes the leagues. The selector clears each nation's selection byte
 and sets one to 2 based on the interface language. Both English variants
 select England. Portuguese selects Portugal. The choice precedes manager
 creation. Preferences and season switching call the same selector.
+
+The [disk and memory warnings](../native/compat/setup_start/warnings.hpp)
+store the low byte of the mode in screen history. Modes 0 to 2 have
+distinct messages. Higher values use the fourth text. Only memory
+modes 2 and 3 offer Quit. Confirming either warning returns -9 for an
+active history entry and -5 otherwise. The [paired check](../native/adaptive_message_screens_checks.hpp)
+clicks the confirmation through the picker in both contexts.
 
 The [network menu](../native/compat/setup_start/network_menu.hpp) opens a
 host name form for New Game, Quick Start and Load, or a separate game list

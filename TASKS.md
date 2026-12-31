@@ -9,9 +9,9 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the 24 generated routines with the two setup warnings
-  (0x10340d40 to 0x10341340). Check dismissal and retries after disk
-  and memory failures for local startup, league setup and network games.
+- [ ] Continue the 18 generated routines with the initial setup loop
+  and the start menu opener (0x103342b0 and 0x103344c0). Check seed
+  selection, launch flags, screen history and cleanup after a warning.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)

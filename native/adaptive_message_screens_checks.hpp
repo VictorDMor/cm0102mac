@@ -1,3 +1,48 @@
+// Start the real warning screens in a disposable reference week. The
+// separate fixture handles the exit command and refused history pushes.
+inline void compare_setup_warnings(const char* path, const std::filesystem::path& temp) {
+    const auto run = [&](bool original, bool memory, unsigned mode, bool career) {
+        TransferScene t(path, temp);
+        auto& c = t.c;
+        auto& routes = setup_start_diagnostics(t.s);
+        const auto& counts = original ? routes.original_calls : routes.returns;
+        const auto before = counts;
+        const unsigned entries[] = {memory ? 0x103410b0u : 0x10340d40u, memory ? 0x10341120u : 0x10340db0u,
+                                    memory ? 0x10341340u : 0x10340f90u};
+        for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        c.put8(c.toc(-0x745c), career);
+        t.invoke(entries[0], {mode});
+        require(t.builder() == entries[1] && c.u32(c.u32(t.history() + 8)) == entries[2] &&
+                t.value(0) == std::uint8_t(mode) && c.u8(t.history() + 0x10) == career, "Setup warning opener");
+        t.rebuild({800, 600});
+        const auto ok = t.find(memory ? 52 : 51);
+        const auto kind = std::uint8_t(mode);
+        require(ok >= 0 && (t.find(61) >= 0) == (memory && (kind == 2 || kind == 3)), "Setup warning actions");
+        const int hit = t.hit(ok);
+        require(hit == ok, "Setup warning dismissal hit");
+        const auto result = t.invoke(entries[2], {unsigned(hit)});
+        require(result == (career ? unsigned(-9) : unsigned(-5)), "Setup warning dismissal");
+        for (auto pc : entries) {
+            const auto slot = setup_start::Index::find(pc);
+            require(counts[slot] - before[slot] == 1, "Setup warning route");
+        }
+        return std::pair{t.meanings(), t.records({{t.manager, 0x2c}, {t.manager + 0x25819e, 12}})};
+    };
+    for (bool memory : {false, true}) {
+        for (bool career : {false, true}) {
+            std::vector<std::uint8_t> normal;
+            for (unsigned mode : {0u, 1u, 2u, 3u, 4u, 0x102u}) {
+                const auto reference = run(true, memory, mode, career);
+                const auto actual = run(false, memory, mode, career);
+                require(actual == reference, "Setup warning text, actions, history or RNG changed");
+                if (mode == 2) normal = actual.first;
+                if (mode == 0x102) require(actual.first == normal, "Upper bits changed the setup warning");
+            }
+        }
+    }
+    std::cout << "Setup warnings matched for disk and memory, four messages, fallback and truncated input\n";
+}
+
 // The six message screens (offer decision from the news, transfer completion, transfer-list confirmation,
 // an offer's restriction and feedback messages, staff release), opened through their original openers on
 // real records of an existing capture. Built with New Screens off and on; the adaptive run must keep every
@@ -20,6 +65,7 @@
 // Needs TransferScene from adaptive_transfer_status_checks.hpp.
 void message_screens_builder(const char* path) {
     Temporary temp;
+    compare_setup_warnings(path, temp.path);
     initialize_new_screens(temp.path / "Screens.plist");
     constexpr unsigned scenarios = 53;
     const char* names[scenarios]{"offer decision", "completion", "listing", "listing (loan)", "restriction", "feedback", "staff release", "apply for job", "rescind contract", "retire",
