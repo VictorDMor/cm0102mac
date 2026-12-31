@@ -127,6 +127,11 @@ struct Launch : compat::NativeCall {
         if (action == FileAction::quick) c.put8(c.toc(-0x63c0), 0);
     }
     void history(Word index, Word value, Word back) { invoke<0x1073f1e0>(back, {manager.base, index, value, 0}); }
+    void managerList(Word builder, Word handler, Word back) {
+        if (flag(invoke<0x1073e4b0>(back, {manager.base, builder, handler, 0, 0, 0})))
+            for (Word i = 0; i < 5; ++i)
+                history(i, 0, back + 0x1c + i * 20);
+    }
 };
 
 struct Command : Launch {
@@ -185,9 +190,7 @@ struct Command : Launch {
             history(0, !isQuick, site + 0x1c);
     }
     void resetHistory(Word back) {
-        if (flag(invoke<0x1073e4b0>(back, {manager.base, c.r(26), c.r(25), 0, 0, 0})))
-            for (Word i = 0; i < 5; ++i)
-                history(i, 0, back + 0x1c + i * 20);
+        managerList(c.r(26), c.r(25), back);
     }
     Word run() {
         const Word option = invoke<0x1077dda0>(0x103417fc);

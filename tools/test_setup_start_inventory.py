@@ -9,17 +9,17 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 9917
+    instruction_count = 10192
     padding_after_returns = {0x1034178c}
-    gaps = 80, 11
-    call_counts = 199, 108, 815
-    incoming_digest = "6868f800772ac970cda729704c5bc43132560a941926c7797e3ff92aa9e11005"
-    outgoing_digest = "200991de257589233e7b9f1c1baab25fb78274681966cb128b328ceba225167b"
+    gaps = 89, 11
+    call_counts = 214, 115, 839
+    incoming_digest = "18ec60568f3cbe7b3705583c69d2d5527a3cf0e8f27147187db51089bf7ecdfd"
+    outgoing_digest = "98de2d3250f3b5db3e84de548661e98ac4147aa984cb4f540e89ab361707d894"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
                                 0x1033b370, 0x1033bb70, 0x1033bdc0, 0x1033bfd0, 0x1033c330, 0x1033c5b0,
-                                0x1033c970, 0x1033cc20), {"pointer"})
+                                0x1033c970, 0x1033cc20, 0x103551f0, 0x10355450), {"pointer"})
 
     def test_dispatch(self):
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
@@ -33,6 +33,7 @@ class StartScreen(ProductionChecks, unittest.TestCase):
                       0x108b915c: 0x1033b0a0, 0x108b9164: 0x1033a780,
                       0x108b916c: 0x1033a2d0, 0x108b9174: 0x10339b80,
                       0x108b917c: 0x10338750, 0x108b9184: 0x10338370,
+                      0x108b918c: 0x10355450, 0x108b9194: 0x103551f0,
                       0x108b919c: 0x10337e20, 0x108b91a4: 0x10337ca0,
                       0x108b91ac: 0x103379f0, 0x108b91b4: 0x10337890,
                       0x108b91bc: 0x10337620, 0x108b91c4: 0x103373a0,
@@ -58,6 +59,10 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x10337a64], 0x10337c00)
         self.assertEqual(self.export.target[0x10337b64], 0x10338300)
         self.assertEqual(self.export.target[0x10338984], 0x10354fe0)
+        self.assertEqual(self.export.target[0x10334cec], 0x10354eb0)
+        self.assertEqual(self.export.target[0x1033802c], 0x10354eb0)
+        self.assertEqual(self.export.target[0x10341bf4], 0x10354eb0)
+        self.assertEqual(self.export.target[0x102a149c], 0x103557e0)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730, 0x103373cc,
                           0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394, 0x10338768,

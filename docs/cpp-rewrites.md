@@ -667,10 +667,10 @@ routine use the [setup adapter](../native/compat/setup). The selector
 `CM_AOT_SETUP_ORIGINAL=1` covers only these 36 entries. The [start-screen
 builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
-appointment, manager status, resuming control and network setup](../native/compat/setup_start)
+appointment, manager status, resuming control, assignment and network setup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 31 routines still run generated code.
+routes. The other 27 routines still run generated code.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
@@ -764,6 +764,15 @@ holiday first and away second, then rechecks the current slot. A free
 slot takes the manager and both callbacks directly. An occupied slot
 goes through the screen manager. The [paired test](../native/adaptive_setup_checks.hpp)
 checks both paths and the individual flags and shared counters.
+
+[Restoring managers](../native/compat/setup_start/manager_assignment.hpp)
+assigns unprotected local managers in reverse staff order. This can leave
+an existing away flag set. Protected managers and network hosts go on
+holiday unless already away. The return value requests the list if
+one of these managers was away or if the shared holiday count is nonzero.
+Closing a group releases a reservation or marks a confirmed manager
+away once. The [paired check](../native/adaptive_manager_assignment_checks.hpp)
+also compares the links on the resulting status screen.
 
 The start-screen builder keeps nine choices in order. One search controls Quick Start,
 another controls both Resume and Delete. A disabled choice keeps its label

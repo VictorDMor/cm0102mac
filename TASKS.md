@@ -9,10 +9,9 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the remaining 31 generated routines with the manager
-  callbacks and assignment after loading (0x10354eb0, 0x103551f0,
-  0x10355450 and 0x103557e0). Compare reserved slots, assignment,
-  screen history and holiday or away transitions on disposable copies.
+- [ ] Continue the 27 generated routines with the Hall of Fame opener,
+  builder and handler (0x1033fc60, 0x1033fcf0 and 0x103408d0).
+  Compare table selection, scrolling, links and empty results.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -173,6 +172,14 @@ bridge reports Open Transport unavailable, so these are dormant in local play.
   considering a change.
 
 ### Manager control after the 31 December review
+
+- [ ] An unprotected local manager already marked away can be assigned
+  directly by 0x10354eb0 without clearing the absence. In the
+  [paired case](native/adaptive_manager_assignment_checks.hpp), the
+  manager query still returned away and the list offered Continue and
+  a club link but no resume link. The test supplied the flag and opened
+  the list explicitly. Check whether a normal load can keep the flag
+  through to play and whether it affects decisions for the club.
 
 - [ ] The original manager dialog includes an additional comparison
   after a mismatch with the manager's own password. A synthetic test

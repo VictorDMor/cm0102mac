@@ -13,6 +13,7 @@
 #include "compat/setup_start/control.hpp"
 #include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/manager_rows.hpp"
+#include "compat/setup_start/manager_assignment.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"

@@ -64,15 +64,7 @@ template <bool Entry> struct ControlEvents : Identity {
         c.set({{3, c.u32(humans)}, {4, 0}, {5, staff}});
         owned<try_modern_human_manager>(0x10147fd0, Entry ? 0x1033c870 : 0x1033cddc);
         // Both calls can change the active group. Read its key only now.
-        const auto key = current() + 4;
-        if (!present(c.u32(key))) {
-            c.put32(key, staff);
-            c.put32(manager.base + 0x2581b0, opened);
-            c.put32(manager.base + 0x2581b4, closed);
-        } else {
-            c.set({{3, manager.base}, {4, opened}, {5, closed}, {6, staff}});
-            owned<try_modern_screen_manager>(0x1073f860, Entry ? 0x1033c8b0 : 0x1033ce1c);
-        }
+        assignManager(staff, opened, closed, Entry ? 0x1033c8b0 : 0x1033ce1c);
         return close;
     }
     Word run() {

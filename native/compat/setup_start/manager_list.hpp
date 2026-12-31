@@ -12,10 +12,7 @@ struct ManagerMenu : ManagerDialog {
         spill(31);
         manager.base = load(31, -0x7bb0);
         push(0x40);
-        if (flag(invoke<0x1073e4b0>(0x10338ac0, {manager.base, c.toc(-0x4e20), c.toc(-0x4e24), 0, 0, 0}))) {
-            for (Word i = 0; i < 5; ++i)
-                history(i, 0, 0x10338adc + i * 20);
-        }
+        managerList(c.toc(-0x4e20), c.toc(-0x4e24), 0x10338ac0);
         restore<31>(0x40);
     }
 

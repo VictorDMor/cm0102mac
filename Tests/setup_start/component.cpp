@@ -3,6 +3,7 @@
 #include "compat/setup_start/control.hpp"
 #include "compat/setup_start/control_events.hpp"
 #include "compat/setup_start/manager_rows.hpp"
+#include "compat/setup_start/manager_assignment.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -571,6 +572,7 @@ void newGames() {
 #include "control.hpp"
 #include "managers.hpp"
 #include "network.hpp"
+#include "assignment.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -579,13 +581,16 @@ void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
                   << " calls " << stats.continuations.size() << " stops " << stats.interrupted << '\n';
-        require(stats.result_control &&
-                    ((pc == 0x10355d30 || pc == 0x10341730) ? stats.continuations.empty() : stats.call_control),
+        const bool leaf = pc == 0x10355d30 || pc == 0x10341730 || pc == 0x103557e0;
+        require(stats.result_control && (leaf ? stats.continuations.empty() : stats.call_control),
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{48, 9917, 9913, 579, 1152, 923},
+                CoverageTotals{52, 10192, 10188, 602, 1198, 954},
             "Startup coverage");
+    require(suite.totals.at(0x10354eb0).returned == 11 && suite.totals.at(0x10354eb0).interrupted == 1 &&
+                suite.totals.at(0x103551f0).returned == 14 && suite.totals.at(0x10355450).returned == 15 &&
+                suite.totals.at(0x103557e0).returned == 5, "Manager assignment case count");
     const auto networkCase = [&](Word entry, unsigned returned, unsigned stops) {
         const auto& stats = suite.totals.at(entry);
         require(stats.returned == returned && stats.interrupted == stops, "Network setup case count");
@@ -688,6 +693,9 @@ int main() try {
     networkGameCommands();
     networkSessions();
     hostCommands();
+    restoreManagerCases();
+    managerGroupOpenCases();
+    managerGroupCloseCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

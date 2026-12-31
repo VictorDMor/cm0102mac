@@ -1,3 +1,5 @@
+#include "adaptive_manager_assignment_checks.hpp"
+
 // Use disposable copies of ref-week, with synthetic manager input and
 // both the setup footer and the existing career's navigation controls.
 inline void compare_manager_list(const char* path, const std::filesystem::path& temp) {
@@ -100,6 +102,7 @@ inline void compare_manager_list(const char* path, const std::filesystem::path& 
 void manager_status_builder(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
+    compare_manager_assignment(path, temp.path);
     compare_manager_list(path, temp.path);
     paged_screen_fixture(path, "Manager status", 0x10338b40, ScreenRect{110, 145, 780, 535}, false, {
         {"one manager", [](TransferScene& t) { t.invoke(0x10338a90, {}); }},

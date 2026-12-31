@@ -12,6 +12,20 @@ struct Identity : Launch {
     Word slot() const { return Word(c.i16(manager.base + 0x2c58)); }
     Word current() const { return manager.base + slot() * 0x2c0; }
 
+    // The first manager goes directly into the current slot. Queue any
+    // additional manager through the screen manager's group protocol.
+    void assignManager(Word staff, Word opened, Word closed, Word back) {
+        const auto key = current() + 4;
+        if (!present(c.u32(key))) {
+            c.put32(key, staff);
+            c.put32(manager.base + 0x2581b0, opened);
+            c.put32(manager.base + 0x2581b4, closed);
+        } else {
+            c.set({{3, manager.base}, {4, opened}, {5, closed}, {6, staff}});
+            owned<try_modern_screen_manager>(0x1073f860, back);
+        }
+    }
+
     // While entering the name, the two temporary human-record buffers
     // hold the password and its confirmation. The names live on the staff.
     Word password(Word back, bool confirmation = false, Word staff = 0) {
