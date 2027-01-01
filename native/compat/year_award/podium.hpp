@@ -1,5 +1,6 @@
 #pragma once
 #include "archive.hpp"
+#include "staff_records_adapter.hpp"
 #include "award_base_adapter.hpp"
 #include "guest_fpu.hpp"
 
@@ -79,7 +80,7 @@ struct Podium : Call {
         }
         c.set({{3, c.u32(c.r(29))}, {4, person}, {6, c.u32(object + 8)}, {5, club},
                {7, c.u16(result)}, {9, place.rank}, {8, c.u8(object + 0x20)}});
-        external(0x10384950, place.recorded);
+        owned<try_modern_staff_records>(0x10384950, place.recorded);
     }
 
     void run() {

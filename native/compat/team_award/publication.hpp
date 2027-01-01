@@ -1,5 +1,6 @@
 #pragma once
 #include "team.hpp"
+#include "staff_records_adapter.hpp"
 #include "award_base_adapter.hpp"
 #include "award_manager_adapter.hpp"
 #include "cpp_object_storage_adapter.hpp"
@@ -39,7 +40,7 @@ struct Registration : Method {
         }
         c.set({{3, c.u32(c.r(27))}, {4, c.r(25)}, {6, c.u32(team.base + 8)}, {5, c.r(24)},
                {7, c.u16(team.base + Team::from + 2)}, {8, c.u8(team.base + Team::period)}});
-        external(0x103853d0, 0x1044b574);
+        owned<try_modern_staff_records>(0x103853d0, 0x1044b574);
     }
 
     void run() {

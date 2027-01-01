@@ -1,5 +1,6 @@
 #pragma once
 #include "launch.hpp"
+#include "staff_records_adapter.hpp"
 #include "award_manager_adapter.hpp"
 #include "awol_adapter.hpp"
 #include "club_history_adapter.hpp"
@@ -51,7 +52,7 @@ inline constexpr Object<try_modern_news> news{0x14, -0x7bf0, 0x102cb930};
 inline constexpr Object<> friendlies{0x28a4, -0x7b54, 0x1048ebb0, Input::none};
 inline constexpr Object<> uefa{0x714, -0x7a48, 0x104b3880, Input::none};
 inline constexpr Object<> conmebol{0x8c, -0x62e0, 0x10477d60, Input::none};
-inline constexpr Object<> staffRecords{0x18, -0x7b48, 0x10381110};
+inline constexpr Object<try_modern_staff_records> staffRecords{0x18, -0x7b48, 0x10381110};
 inline constexpr Object<try_modern_match_stats> matchStats{0x20, -0x7b4c, 0x1029e610, Input::capacity};
 inline constexpr Object<try_modern_club_records> clubRecords{0x30, -0x7afc, 0x1000e6b0};
 inline constexpr Object<try_modern_player_stats> playerStats{0x48, -0x7b3c, 0x10301540};

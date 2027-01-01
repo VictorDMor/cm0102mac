@@ -227,6 +227,17 @@ reference = "make_award_base_reference.py"
 checker = "cm-award-base-checks"
 sources = ["award_base_adapter.cpp"]
 
+[family.staff_records]
+audit = "staff_records_audit.ENTRIES"
+bindings = "compat/staff_records/entries.inc"
+production = "cpp"
+implementation = "staff_records"
+symbol = "try_modern_staff_records"
+fallback = "none"
+reference = "make_staff_records_reference.py"
+checker = "cm-staff-records-checks"
+sources = ["staff_records_adapter.cpp"]
+
 [family.year_award]
 audit = "year_award_audit.ENTRIES"
 bindings = "compat/year_award/entries.inc"

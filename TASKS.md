@@ -7,12 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## STAFF_RECORDS.CPP histories and manager results
+## Press and club news
 
-- [ ] Reconstruct the 41 entries from 0x10381110 to 0x10389660. Follow
-  the two linked files, the 220-byte manager rows, updates, selection,
-  text and archive methods through their live callers. Check both
-  recursive calls and the manager comparator independently.
+- [ ] Reconstruct the 14 pairs of senders and renderers and the shared
+  draw from 0x100e92d0 to 0x100edf20. Trace the routes from NEWS.CPP
+  and the player, manager, club and competition records through both
+  message lengths. Keep the source name open until independently verified.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -41,6 +41,34 @@ reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
 
+- [ ] **The visiting manager gets the home score in the annual standings.**
+  The [additions](native/compat/staff_records/result.hpp) at 0x10381b3c
+  and 0x10381b4c reuse the home value for
+  both international and club jobs. In the long replay, 436 results
+  incremented both managers' match counts. Both earned the same points in
+  two. In the other 434 the visitor gained too much in 245 and too little
+  in 189. The Arsenal human manager won 3–0 at Derby and earned 1944
+  points, but the annual score went from 558 to 694 with Derby's 136.
+  With only those 136 replaced by 1944, an isolated English season close
+  submitted 2502 instead of 694 to the national Hall of Fame. The calendar
+  year's separate world table received 4217 in both copies.
+  A controlled prize date after the replay's 18 English top-flight results
+  put Leeds third with 7030. Accounting for each visitor's own points for
+  just these matches moved Chelsea from 4725 to 6403 and Leeds to 5299.
+  Chelsea then took third and gained 1000 board points. This test
+  used the real ranking routine with partial scores.
+  Keep the monthly, calendar and season totals separate when deciding a fix.
+- [ ] **A cup winner can lose its club reputation bonus at full time.**
+  The [final](native/compat/staff_records/finals.hpp) raises club
+  reputation directly at 0x103834f8. The subsequent
+  match report at 0x101ced90 copies the old target from the team summary
+  over that change. In the recorded 4–1 against Bayern, Liverpool was
+  already above the competition threshold and finished at 8517 from 8498.
+  A controlled replay with the same 19-point match gain and the winner at
+  6200 went to 6950 for the cup, then back to 6219. The manager's boost
+  survived because the final put it in the report. Confirm how to combine
+  the two gains and the club cap before changing the winner, runner-up
+  and third-place paths.
 - [ ] **Third prize can shield a manager in the board review.** The
   [common adjustment](native/compat/award_base/reputation.hpp) gives every
   placed manager with a club 1000 extra points and lifts low values to

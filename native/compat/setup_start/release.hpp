@@ -1,5 +1,6 @@
 #pragma once
 #include "launch.hpp"
+#include "staff_records_adapter.hpp"
 #include "allocator_adapter.hpp"
 #include "award_manager_adapter.hpp"
 #include "awol_adapter.hpp"
@@ -90,7 +91,7 @@ struct WorldRelease : Launch {
         release<try_modern_virtual_staff>(-0x7b20, 0x10430030, 0x1034e16c);
         release(-0x7a48, 0x104b3af0, 0x1034e190); // European seeding
         release(-0x62e0, 0x10477ff0, 0x1034e1b4); // South American seeding
-        release(-0x7b48, 0x10381580, 0x1034e1d8); // staff records
+        release<try_modern_staff_records>(-0x7b48, 0x10381580, 0x1034e1d8); // staff records
         release<try_modern_match_stats>(-0x7b4c, 0x1029e970, 0x1034e1fc);
         release<try_modern_player_stats>(-0x7b3c, 0x103023e0, 0x1034e220);
         release<try_modern_host_country>(-0x7424, 0x1049bc00, 0x1034e244);

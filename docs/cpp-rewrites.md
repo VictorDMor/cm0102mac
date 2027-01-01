@@ -2094,6 +2094,40 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## STAFF_RECORDS.CPP histories and manager standings
+
+The [41 entries](../native/compat/staff_records/entries.inc) maintain two
+linked history files and a table of 220-byte manager records. The event
+mask selects four ranges of 50 codes. A zero mask accepts every event,
+including numbers above 199. The [file checks](../Tests/staff_records/world.cpp)
+exercise the byte offsets on temporary files, including the player with
+key zero. A save from before the extra monthly field supplies 216 bytes
+of each manager record. The [reader](../native/compat/staff_records/archive.hpp) initializes
+the last four bytes separately for every such row.
+
+The [result calculation](../native/compat/staff_records/result.hpp) adds
+each manager's own score to the calendar year and the month. The last
+two away paths reuse the home operand for the club season or international
+season. With no home manager the earlier value in the same register can
+survive. At Derby, Arsenal won 3–0 and earned 1944. Their manager's
+season score went from 558 to 694 with Derby's 136. The national Hall of
+Fame receives that season value. The world table uses the calendar year.
+
+The monthly award uses positive monthly league points and accepts a
+two-week appointment. The annual list requires more than 28 weeks and a
+game played. It sorts the eligible rows through the descriptor at
+0x108b9244. The [season scans](../native/compat/staff_records/calendar.hpp)
+skip runs of other countries only while the mapping stays readable without
+observers. The next call can change the count or the table.
+
+A league title uses the truncated product of 0.33 and the match count
+as a strict threshold for the larger player award. With 38 games, 13
+appearances earn it and 12 fall into the smaller award. In a cup final
+even unused substitutes on the sheet can receive a title. The club bonus
+and the manager bonus take different routes through the match report.
+See the [gameplay roadmap](../TASKS.md) for the two score discrepancies.
+Use `CM_AOT_STAFF_RECORDS_ORIGINAL=1` to select the generated family.
+
 ## The shared award class
 
 The [six entries](../native/compat/award_base/entries.inc) between

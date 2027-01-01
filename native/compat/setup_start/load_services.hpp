@@ -1,5 +1,6 @@
 #pragma once
 #include "load_staff.hpp"
+#include "staff_records_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "setup_adapter.hpp"
 
@@ -55,8 +56,8 @@ struct LoadServices : LoadStaff {
         detach<try_modern_contract_manager>(-0x7b7c, 0x10084a80, 0x10349178, person);
         detach<try_modern_contract_manager>(-0x7b7c, 0x10084b10, 0x10349188, person);
         detach<try_modern_national_teams>(-0x7a64, 0x102b8180, 0x10349198, person);
-        detach(-0x7b48, 0x10388cc0, 0x103491a8, person);
-        detach(-0x7b48, 0x10388df0, 0x103491b8, person);
+        detach<try_modern_staff_records>(-0x7b48, 0x10388cc0, 0x103491a8, person);
+        detach<try_modern_staff_records>(-0x7b48, 0x10388df0, 0x103491b8, person);
         c.put8(person + 0x6b, 0);
         for (Word offset : {0x28, 0x2c, 0x30}) c.put8(keep(8, c.u32(person + offset)), 0);
         c.set({{3, person + 0x34}, {4, 1}, {5, 0}, {6, 1966}, {7, Word(-1)}});

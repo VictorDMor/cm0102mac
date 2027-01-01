@@ -19,11 +19,11 @@ class AwardHistory {
         }
     };
 public:
-    enum File : std::size_t { staff, annual, teams };
+    enum File : std::size_t { staff, annual, teams, clubs };
     enum class Access { append, read };
 
 private:
-    static constexpr std::array names{"staff history.tmp", "past_year_awards.tmp", "past_team_awards.tmp"};
+    static constexpr std::array names{"staff history.tmp", "past_year_awards.tmp", "past_team_awards.tmp", "club history.tmp"};
     using Contents = std::array<std::vector<std::uint8_t>, names.size()>;
     std::filesystem::path root;
     std::filesystem::file_time_type baseline;

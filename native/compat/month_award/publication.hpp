@@ -1,5 +1,6 @@
 #pragma once
 #include "calendar.hpp"
+#include "staff_records_adapter.hpp"
 #include "award_base_adapter.hpp"
 #include "database_adapter.hpp"
 #include "month_ratings_adapter.hpp"
@@ -77,7 +78,7 @@ struct Registration : Call {
             c.set({{0, key}, {8, c.r(27)}, {4, c.u32(c.r(31))}, {7, std::uint8_t(c.r(26))}});
             c.set({{0, key * staffSize}, {3, c.u32(c.r(29))}, {6, c.u32(object + 8)}, {5, 0}, {4, c.r(4) + key * staffSize}});
         }
-        external(0x103854f0, club != Word(-1) ? 0x10442f0c : 0x10442f38);
+        owned<try_modern_staff_records>(0x103854f0, club != Word(-1) ? 0x10442f0c : 0x10442f38);
     }
 
     void run() {

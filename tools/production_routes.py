@@ -21,6 +21,7 @@ import file_llist_audit
 import gui_utils_audit
 import team_award_audit
 import award_base_audit
+import staff_records_audit
 import year_award_audit
 import month_award_audit
 import month_ratings_audit
@@ -87,6 +88,7 @@ _ADAPTERS = {
     "gui_utils": _Adapter(gui_utils_audit, probes=True),
     "team_award": _Adapter(team_award_audit, probes=True),
     "award_base": _Adapter(award_base_audit, probes=True),
+    "staff_records": _Adapter(staff_records_audit, probes=True),
     "year_award": _Adapter(year_award_audit, probes=True),
     "month_award": _Adapter(month_award_audit, probes=True),
     "month_ratings": _Adapter(month_ratings_audit, probes=True),

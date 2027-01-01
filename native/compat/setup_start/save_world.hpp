@@ -1,5 +1,6 @@
 #pragma once
 #include "save_archive.hpp"
+#include "staff_records_adapter.hpp"
 #include "award_manager_adapter.hpp"
 #include "awol_adapter.hpp"
 #include "club_history_adapter.hpp"
@@ -71,7 +72,7 @@ struct WorldWriter : SaveArchive {
                databaseTables() &&
                component({6, 0x1034ca8c, 0x1034ca24}, -0x7a48, 0x104b74f0, Argument::none) && // UEFA
                component({7, 0x1034cb1c, 0x1034cab0}, -0x62e0, 0x10478c20, Argument::none) && // CONMEBOL
-               component({8, 0x1034cbac, 0x1034cb40}, -0x7b48, 0x10389270) && // staff records
+               component<try_modern_staff_records>({8, 0x1034cbac, 0x1034cb40}, -0x7b48, 0x10389270) && // staff records
                component<try_modern_match_stats>({9, 0x1034cc3c, 0x1034cbd4}, -0x7b4c, 0x102a0bd0) &&
                component<try_modern_player_stats>({10, 0x1034cccc, 0x1034cc64}, -0x7b3c, 0x103078a0) &&
                component<try_modern_club_history>({11, 0x1034cd5c, 0x1034ccf4}, -0x7ad4, 0x1000e060) &&
