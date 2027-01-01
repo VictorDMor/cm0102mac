@@ -9,7 +9,10 @@ from compile_recomp import (DirectOwnerCalls, direct_owner_entries, generate_pag
                             plain_direct_call, render_direct_owners, direct_owner_table, require_watched_in_place,
                             CPP_IN_PLACE_WATCHED, GUARDED_LIBRARIES)
 
-PAGE = 0x10001
+# Synthetic callers must not overlap real routines whose fragments are audited.
+PAGE = 0x20001
+FIRST = PAGE << 12
+LAST = FIRST + 0xffc
 
 
 def call(address, callee, ops=None):
@@ -39,9 +42,9 @@ class InPlaceOwnerCalls(unittest.TestCase):
 
     def test_production_continues_at_the_return_address_unless_the_dispatcher_stops_there(self):
         calls = DirectOwnerCalls()
-        code = self.generate([call(0x10001000, self.callee), ret(0x10001004)], calls)
-        self.assertIn(f'if (try_modern_{self.family}(s, 0x{self.callee:x}) && continues_after_owner(s, 0x10001004)) '
-                      'goto i_10001004;\nreturn true;', code)
+        code = self.generate([call(FIRST, self.callee), ret(FIRST + 4)], calls)
+        self.assertIn(f'if (try_modern_{self.family}(s, 0x{self.callee:x}) && continues_after_owner(s, {FIRST + 4:#x})) '
+                      f'goto i_{FIRST + 4:x};\nreturn true;', code)
         self.assertIn(f'#include "{self.family}_adapter.hpp"', code)
         self.assertIn('#include "direct_owner_call.hpp"', code)
         self.assertEqual(calls.called, {self.callee: self.family})
@@ -71,11 +74,11 @@ class InPlaceOwnerCalls(unittest.TestCase):
     def check_probes(self, family, entries, watched, probed):
         self.assertEqual(CPP_IN_PLACE_WATCHED.intersection(entries), watched)
         for target in entries:
-            for site in (0x10001000, 0x10001ffc):
+            for site in (FIRST, LAST):
                 with self.subTest(target=hex(target), site=hex(site)):
                     calls = DirectOwnerCalls()
                     body = [call(site, target)]
-                    if site == 0x10001000:
+                    if site == FIRST:
                         body.append(ret(site + 4))
                     code = self.generate(body, calls)
                     owner = f'try_modern_{family}(s, 0x{target:x})'
@@ -97,18 +100,18 @@ class InPlaceOwnerCalls(unittest.TestCase):
 
     def test_a_return_address_off_the_page_goes_back_through_the_dispatcher(self):
         calls = DirectOwnerCalls()
-        code = self.generate([call(0x10001ffc, self.callee)], calls)
+        code = self.generate([call(LAST, self.callee)], calls)
         self.assertIn(f'try_modern_{self.family}(s, 0x{self.callee:x});\nreturn true;', code)
         self.assertNotIn('continues_after_owner', code)
 
     def test_references_and_unusual_call_shapes_keep_the_dispatcher(self):
-        code = self.generate([call(0x10001000, self.callee), ret(0x10001004)], None)
+        code = self.generate([call(FIRST, self.callee), ret(FIRST + 4)], None)
         self.assertNotIn(f'try_modern_{self.family}', code)
-        odd = call(0x10001000, self.callee, [['COPY', ['register', '4128', 4], ['const', str(0x10001004), 4]],
+        odd = call(FIRST, self.callee, [['COPY', ['register', '4128', 4], ['const', str(FIRST + 4), 4]],
                                              ['CALL', None, ['ram', str(self.callee), 4]]])
         self.assertIsNone(plain_direct_call(odd))
         calls = DirectOwnerCalls()
-        self.assertNotIn(f'try_modern_{self.family}', self.generate([odd, ret(0x10001004)], calls))
+        self.assertNotIn(f'try_modern_{self.family}', self.generate([odd, ret(FIRST + 4)], calls))
         self.assertEqual(calls.called, {})
 
     def test_archive_progress_remains_direct_for_unobserved_cpp_calls(self):
@@ -242,8 +245,8 @@ class InPlaceOwnerCalls(unittest.TestCase):
                 if family != "floating_input":
                     call_text += f', s.{family}_entry_original'
                 call_text += ')'
-                for code in (self.generate([call(0x10001000, entry), ret(0x10001004)], DirectOwnerCalls()),
-                             self.generate([call(0x10001ffc, entry)], DirectOwnerCalls()),
+                for code in (self.generate([call(FIRST, entry), ret(FIRST + 4)], DirectOwnerCalls()),
+                             self.generate([call(LAST, entry)], DirectOwnerCalls()),
                              render_direct_owners({entry: family})):
                     self.assertIn('#include "compat/runtime/library_owner.hpp"', code)
                     self.assertEqual(code.count(call_text), 1)

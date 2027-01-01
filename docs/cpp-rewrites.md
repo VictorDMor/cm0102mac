@@ -2283,6 +2283,20 @@ is shared with the monthly table. Each family retains its own transition
 vectors, constants and caller state. Use `CM_AOT_YEAR_RATINGS_ORIGINAL=1`
 to select all sixteen generated entries.
 
+## AWARD_SCREENS.CPP: history and ballots
+
+The [history and nominee callbacks](../native/compat/award_screens/entries.inc)
+share a control index of -1 for commands posted by the active manager. A
+competition switch keeps the ordinal within the current run of awards when
+the destination has that many, otherwise it takes the first prize. Missing
+nominees consume a ballot position but no display row. Inspecting a nominee
+stages the ballot context, leaving the vote itself untouched.
+
+The [team history walker](../native/compat/award_screens/team.hpp) compares
+a signed byte against a full page index. The [archive test](../Tests/award_screens/world.cpp)
+stops both routes after 301 reads on page 128, including 172 reads past the
+last team. Keep this bounded case separate from completed returns.
+
 ## AWARD_MANAGER.CPP: award groups, histories and news
 
 The 21 manager entries (0x10436080–0x10437cc0) include two predicates

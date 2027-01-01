@@ -69,6 +69,13 @@ public:
 
     Word invoke(auto& world, Word entry, std::initializer_list<Word> args, Access access = Access::append,
                 ExpectedCalls expectedCalls = {}) {
+        return invoke_with(world, entry, args, access, [](State&, auto call) { return call(); }, expectedCalls);
+    }
+
+    // Prepare or read the history through the game itself while each
+    // independent world has its own isolated file and fork state.
+    Word invoke_with(auto& world, Word entry, std::initializer_list<Word> args, Access access, auto around,
+                     ExpectedCalls expectedCalls = {}) {
         Contents expected;
         std::vector<std::string> imports;
         unsigned runs = 0;
@@ -79,7 +86,7 @@ public:
             require(!s.platform, "Fresh award world");
             s.platform = std::make_shared<NativePlatform>(root / "game", root / "user",
                                                           AudioMode::offline, EventMode::isolated);
-            const auto value = call();
+            const auto value = around(s, call);
             require(files.inputs.references.empty(), "Unclosed history fork");
             s.platform.reset();
             auto bytes = capture();

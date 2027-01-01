@@ -284,6 +284,11 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_AWARD_BASE_ORIGINAL"),
                          ("award_base", set(award_base_audit.ENTRIES)))
 
+    def test_award_screens_report_includes_all_seventeen_entries(self):
+        import award_screens_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_AWARD_SCREENS_ORIGINAL"),
+                         ("award_screens", set(award_screens_audit.ENTRIES)))
+
     def test_tournament_awards_report_includes_all_nine_entries(self):
         import tournament_awards_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL"),

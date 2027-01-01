@@ -187,6 +187,25 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Scouting, screens and news
 
+- [ ] **Going back to the 129th team can hang the award screen.** The
+  [previous button](native/compat/award_screens/team.hpp) is disabled on
+  the 128th team with 128 records. With one more record it is enabled,
+  and the [handler](native/compat/award_screens/actions.hpp) correctly
+  requests index 128. The loop at 0x1000161c compares that full index
+  with a signed byte. After 127 the counter reads as -128. Even after the
+  cursor empties, the loop keeps asking for a previous record. The
+  [two week fixtures](Tests/award_screens/world.cpp) append 128 and then
+  one more team through the game's file writer. Both implementations
+  walked all 129 and attempted another 172 empty reads before the test
+  stopped them. These are controlled histories. Neither recording showed
+  a career reaching that length on its own. Consider a full-width
+  comparison and a stop at the end of the list, separately from the port.
+- [ ] **An award command without a selection can read address 8.**
+  In the [controlled case](Tests/award_screens/navigation.hpp), control
+  index -1 and pending command 1 make 0x100020b0 use a null award at
+  0x10002154. Both routes fault on its subject. A real button supplies
+  the missing item. No user input sequence known to produce this state.
+
 - [ ] **The scout alert looks for the player in the interested club's team.**
   The [candidate scan](native/shortlist_manager_candidates_value.cpp) at
   0x10360cfc passes the buying club after the age, reputation and seller

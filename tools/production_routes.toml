@@ -227,6 +227,17 @@ reference = "make_award_base_reference.py"
 checker = "cm-award-base-checks"
 sources = ["award_base_adapter.cpp"]
 
+[family.award_screens]
+audit = "award_screens_audit.ENTRIES"
+bindings = "compat/award_screens/entries.inc"
+production = "cpp"
+implementation = "award_screens"
+symbol = "try_modern_award_screens"
+fallback = "none"
+reference = "make_award_screens_reference.py"
+checker = "cm-award-screens-checks"
+sources = ["award_screens_adapter.cpp"]
+
 [family.tournament_awards]
 audit = "tournament_awards_audit.ENTRIES"
 bindings = "compat/tournament_awards/entries.inc"

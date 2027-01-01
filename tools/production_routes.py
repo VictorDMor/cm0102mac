@@ -21,6 +21,7 @@ import file_llist_audit
 import gui_utils_audit
 import team_award_audit
 import award_base_audit
+import award_screens_audit
 import tournament_awards_audit
 import domestic_awards_audit
 import press_news_audit
@@ -91,6 +92,7 @@ _ADAPTERS = {
     "gui_utils": _Adapter(gui_utils_audit, probes=True),
     "team_award": _Adapter(team_award_audit, probes=True),
     "award_base": _Adapter(award_base_audit, probes=True),
+    "award_screens": _Adapter(award_screens_audit, probes=True),
     "tournament_awards": _Adapter(tournament_awards_audit, probes=True),
     "domestic_awards": _Adapter(domestic_awards_audit, probes=True),
     "press_news": _Adapter(press_news_audit, probes=True),

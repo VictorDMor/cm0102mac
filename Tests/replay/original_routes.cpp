@@ -21,6 +21,7 @@
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
+#include "award_screens_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
@@ -119,6 +120,7 @@ constexpr Route routes[] = {
     {"CM_AOT_GUI_UTILS_ORIGINAL", [](const State& s) { return gui_utils_diagnostics(s).original; }},
     {"CM_AOT_TEAM_AWARD_ORIGINAL", [](const State& s) { return team_award_diagnostics(s).original; }},
     {"CM_AOT_AWARD_BASE_ORIGINAL", [](const State& s) { return award_base_diagnostics(s).original; }},
+    {"CM_AOT_AWARD_SCREENS_ORIGINAL", [](const State& s) { return award_screens_diagnostics(s).original; }},
     {"CM_AOT_TOURNAMENT_AWARDS_ORIGINAL", [](const State& s) { return tournament_awards_diagnostics(s).original; }},
     {"CM_AOT_DOMESTIC_AWARDS_ORIGINAL", [](const State& s) { return domestic_awards_diagnostics(s).original; }},
     {"CM_AOT_PRESS_NEWS_ORIGINAL", [](const State& s) { return press_news_diagnostics(s).original; }},
