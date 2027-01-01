@@ -15,7 +15,9 @@ struct State;
 class DatabaseSeasons;
 class CareerRules;
 namespace holiday_digest { class Store; }
-enum class EventMode { interactive, isolated };
+// Isolated worlds return empty input polls. Independent debugger worlds also
+// keep their QuickDraw windows offscreen so they can coexist during a reset.
+enum class EventMode { interactive, isolated, offscreen };
 class NativePlatform {
 public:
     NativePlatform(std::filesystem::path game_directory, std::filesystem::path writable_directory, AudioMode audio = AudioMode::device);

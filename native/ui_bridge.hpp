@@ -116,8 +116,10 @@ public:
     std::string window_request(std::string_view action, int width = 0, int height = 0);
     GuiCanvas adaptive_canvas(bool enabled);
     void commit_canvas(GuiCanvas);
-    std::vector<NativeDisplay> displays() const;
-    std::vector<LegacyRect> desktop_rectangles() const;
+    // Display metadata belongs to the host. Isolated worlds can query it
+    // without creating an AppKit window or claiming the application delegate.
+    static std::vector<NativeDisplay> displays();
+    static std::vector<LegacyRect> desktop_rectangles();
     // A modal dialog (Dialog Manager): its items as AppKit controls. As in
     // the Dialog Manager, a click reports the item and changes no control's
     // value (the application does that).
@@ -132,6 +134,7 @@ public:
     std::int16_t dialog_click(std::uint32_t token, double timeout_seconds);
     bool dialog_item_enabled(std::uint32_t token, std::int16_t item) const;
     void dispose_dialog(std::uint32_t token);
+    static void validate_window(std::uint32_t kind, std::uint32_t attributes, const LegacyRect& bounds);
     void create_window(std::uint32_t token, std::uint32_t kind, std::uint32_t attributes, const LegacyRect& bounds);
     void dispose_window(std::uint32_t token);
     void show_window(std::uint32_t token, bool activate);

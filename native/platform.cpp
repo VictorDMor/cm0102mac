@@ -287,7 +287,7 @@ struct NativePlatform::Impl {
     std::pair<std::uint32_t, LegacyRect> game_screen() {
         std::pair<std::uint32_t, LegacyRect> found{0, {}};
         for (const auto window : windows) {
-            const auto bounds = user_interface().window_bounds(window, true);
+            const auto bounds = window_bounds(window, true);
             if (bounds[2] - bounds[0] == canvas.height && bounds[3] - bounds[1] == canvas.width) found = {window, bounds};
         }
         return found;
@@ -409,6 +409,7 @@ struct NativePlatform::Impl {
     NativePointerState pointer_now() {
         advance_drag();
         if (drag) return drag->state();
+        if (offscreen()) return {};
         const auto now = std::chrono::steady_clock::now();
         if (polls_working && !event_pointer && working_pointer && now - working_pointer_at < std::chrono::milliseconds(50))
             return *working_pointer;
@@ -436,6 +437,12 @@ struct NativePlatform::Impl {
     std::uint32_t desktop_region = 0;
     std::uint32_t next_window = 0x52000000, next_window_handler = 0x53000000;
     std::set<std::uint32_t> windows;
+    struct OffscreenWindow { LegacyRect bounds; bool presented = false; };
+    std::map<std::uint32_t, OffscreenWindow> offscreen_windows;
+    LegacyRect window_bounds(std::uint32_t window, bool content) {
+        if (offscreen()) return offscreen_windows.at(window).bounds;
+        return user_interface().window_bounds(window, content);
+    }
     struct WindowHandler {
         std::uint32_t target, routine, reference;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> types;
@@ -748,7 +755,9 @@ struct NativePlatform::Impl {
         return 0;
     }
 
+    bool offscreen() const { return event_mode == EventMode::offscreen; }
     NativeUI& user_interface() {
+        if (offscreen()) throw std::logic_error("An independent match cannot own the native UI");
         if (!ui) {
             ui = std::make_unique<NativeUI>(writable.parent_path() / "Presentation.plist");
             initialize_parallel_matches(writable.parent_path() / "ParallelMatches.txt");
@@ -803,7 +812,7 @@ struct NativePlatform::Impl {
     }
     std::uint32_t window_port(State& s, std::uint32_t window) {
         if (auto found = window_ports.find(window); found != window_ports.end()) return found->second;
-        const auto global = user_interface().window_bounds(window, true);
+        const auto global = window_bounds(window, true);
         const LegacyRect bounds{0, 0, std::int16_t(global[2] - global[0]), std::int16_t(global[3] - global[1])};
         // A spanning desktop window can be wider than a 32-bit QuickDraw row
         // can encode. RGB555 keeps its original PixMap row valid; Quartz still
@@ -823,6 +832,10 @@ struct NativePlatform::Impl {
     std::uint32_t pending_present = 0;  // the token of the port whose frame is deferred
     void present(State& s, const Port& port) {
         if (!port.window) return;
+        if (offscreen()) {
+            offscreen_windows.at(port.window).presented = true;
+            return;
+        }
         std::uint32_t token = 0;
         for (const auto& [key, item] : ports) if (&item == &port) token = key;
         if (!token) return present_now(s, port);  // not a registered port: nothing to defer by
@@ -899,15 +912,16 @@ struct NativePlatform::Impl {
             }
             painting_window = kind == 1013 ? event.window : 0;
             const auto event_ref = next_carbon_event++;
-            user_interface().begin_event(event_ref, event_class, kind, event);
+            if (!offscreen()) user_interface().begin_event(event_ref, event_class, kind, event);
             carbon_events.emplace(event_ref, CarbonEvent{event_class, kind, event.window});
             const std::array<std::uint32_t, 3> args{token, event_ref, handler.reference};
             try { handled = call_original(s, handler.routine, args) == 0; }
             catch (...) {
-                user_interface().end_event(event_ref); carbon_events.erase(event_ref);
+                if (!offscreen()) user_interface().end_event(event_ref);
+                carbon_events.erase(event_ref);
                 current_port = previous_port; painting_window = previous_window; throw;
             }
-            user_interface().end_event(event_ref);
+            if (!offscreen()) user_interface().end_event(event_ref);
             carbon_events.erase(event_ref);
             current_port = previous_port; painting_window = previous_window;
             if (handled) break;
@@ -921,7 +935,9 @@ struct NativePlatform::Impl {
         }
     }
     std::uint32_t main_device(State& s) {
-        const auto displays = user_interface().displays();
+        // Independent debugger worlds can query displays without claiming AppKit.
+        if (!offscreen()) user_interface();
+        const auto displays = NativeUI::displays();
         std::uint32_t main = 0, previous = 0;
         for (const auto& display : displays) {
             auto found = graphics_devices.find(display.id);
@@ -1005,7 +1021,7 @@ struct NativePlatform::Impl {
         // An isolated engine has no original game window or input source.
         // Original progress polling still receives a valid null EventRecord,
         // with the live system tick, without entering AppKit's event loop.
-        if (event_mode == EventMode::isolated) {
+        if (event_mode != EventMode::interactive) {
             s.memory.clear(address, 16);
             s.memory.write<4>(address + 6, native_tick_count());
             return false;
@@ -2794,7 +2810,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             return_value = std::uint32_t(-3167); // kOTNotSupportedErr, MacErrors.h.
         } else if (name == "CarbonLib::Gestalt" && arg(0) == 0x6d656e75) {
             // Native menu bar, Aqua application-menu layout, duplicate command lookup.
-            impl_->user_interface();
+            if (!impl_->offscreen()) impl_->user_interface();
             s.memory.write<4>(arg(1), 7);
         } else if (name == "CarbonLib::Gestalt" && arg(0) == 0x74747363) {
             // gestaltSpeechMgrPresent (bit 0) only when CM_AOT_SPEECH asks for speech.
@@ -2826,8 +2842,11 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             // routine releases it with ReleaseResource, unlike GetCCursor.
             return_value = impl_->resource_handle(s, resource);
         } else if (name == "CarbonLib::SetCursor") {
-            impl_->user_interface().create_cursor(arg(0), parse_monochrome_cursor(s.memory.copy_out(arg(0), 68)));
-            impl_->user_interface().set_cursor(arg(0));
+            const auto cursor = parse_monochrome_cursor(s.memory.copy_out(arg(0), 68));
+            if (!impl_->offscreen()) {
+                impl_->user_interface().create_cursor(arg(0), cursor);
+                impl_->user_interface().set_cursor(arg(0));
+            }
             return_value = arg(0);
         } else if (name == "CarbonLib::GetCCursor") {
             const auto resource = impl_->resource_manager().get(0x63727372, std::int16_t(arg(0)), false);
@@ -2847,20 +2866,20 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
                     {resource.bytes.begin() + cursor.pixels_offset, resource.bytes.begin() + cursor.pixels_offset + cursor.pixel_bytes});
                 s.memory.copy_in(impl_->handles.at(table).payload,
                     {resource.bytes.begin() + cursor.palette_offset, resource.bytes.end()});
-                impl_->user_interface().create_cursor(record, cursor);
+                if (!impl_->offscreen()) impl_->user_interface().create_cursor(record, cursor);
                 impl_->color_cursors.emplace(record, std::array{map, pixels, table});
                 return_value = record;
             }
         } else if (name == "CarbonLib::DisposeCCursor") {
             const auto found = impl_->color_cursors.find(arg(0));
             if (found == impl_->color_cursors.end()) throw std::runtime_error("Invalid or double DisposeCCursor");
-            impl_->user_interface().dispose_cursor(arg(0));
+            if (!impl_->offscreen()) impl_->user_interface().dispose_cursor(arg(0));
             for (const auto handle : found->second) impl_->dispose_handle(s, handle);
             impl_->dispose_handle(s, arg(0));
             impl_->color_cursors.erase(found);
             return_value = arg(0);
         } else if (name == "CarbonLib::SetCCursor") {
-            impl_->user_interface().set_cursor(arg(0));
+            if (!impl_->offscreen()) impl_->user_interface().set_cursor(arg(0));
             return_value = arg(0);
         } else if (name == "CarbonLib::NewHandle") {
             return_value = impl_->new_handle(s, arg(0));
@@ -2989,7 +3008,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             std::vector<char> bytes(CFStringGetMaximumSizeForEncoding(CFStringGetLength(string), kCFStringEncodingUTF8) + 1);
             if (!CFStringGetCString(string, bytes.data(), bytes.size(), kCFStringEncodingUTF8))
                 throw std::runtime_error("Original window title cannot be represented in UTF-8");
-            impl_->user_interface().set_window_title(arg(0), bytes.data());
+            if (!impl_->offscreen()) impl_->user_interface().set_window_title(arg(0), bytes.data());
         } else if (name == "CarbonLib::GetDateTime") {
             s.memory.write<4>(arg(0), native_local_date_time());
             return_value = arg(0);
@@ -3082,7 +3101,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             std::array<std::int32_t, 4> rect;
             for (unsigned i = 0; i < 4; ++i) rect[i] = std::int16_t(s.memory.read<2>(arg(0) + i * 2));
             if (impl_->painting_window) {
-                const auto global = impl_->user_interface().window_bounds(impl_->painting_window, true);
+                const auto global = impl_->window_bounds(impl_->painting_window, true);
                 for (unsigned i = 0; i < 4; ++i) rect[i] -= global[i % 2];
             }
             rect[0] = std::max<std::int32_t>(rect[0], port.bounds[0]);
@@ -3132,7 +3151,10 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             LegacyRect bounds;
             for (unsigned i = 0; i < 4; ++i) bounds[i] = std::int16_t(s.memory.read<2>(arg(2) + i * 2));
             const auto token = impl_->next_window++;
-            impl_->user_interface().create_window(token, arg(0), arg(1), bounds);
+            if (impl_->offscreen()) {
+                NativeUI::validate_window(arg(0), arg(1), bounds);
+                impl_->offscreen_windows.emplace(token, Impl::OffscreenWindow{bounds});
+            } else impl_->user_interface().create_window(token, arg(0), arg(1), bounds);
             impl_->windows.insert(token);
             s.memory.write<4>(arg(3), token);
         } else if (name == "CarbonLib::GetWindowEventTarget") {
@@ -3170,15 +3192,22 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             impl_->user_interface().dispose_dialog(arg(0));
             if (impl_->front_dialog == arg(0)) impl_->front_dialog = 0;
             deallocate(s, arg(0));
-        } else if (name == "CarbonLib::ShowWindow" && impl_->user_interface().is_dialog(arg(0))) {
+        } else if (name == "CarbonLib::ShowWindow" && !impl_->offscreen() && impl_->user_interface().is_dialog(arg(0))) {
             impl_->user_interface().show_dialog(arg(0));
         } else if (name == "CarbonLib::ShowWindow" || name == "CarbonLib::BringToFront" || name == "CarbonLib::SelectWindow") {
-            impl_->user_interface().show_window(arg(0), name == "CarbonLib::SelectWindow");
-            impl_->paint_events(s);
+            if (impl_->offscreen()) {
+                // ShowWindow queues an initial paint even without a physical
+                // display. Run its guest callback and allocate the same pixels.
+                if (!impl_->offscreen_windows.at(arg(0)).presented)
+                    impl_->window_event(s, {UIEvent::Kind::update, arg(0)});
+            } else {
+                impl_->user_interface().show_window(arg(0), name == "CarbonLib::SelectWindow");
+                impl_->paint_events(s);
+            }
             return_value = arg(0);
         } else if (name == "CarbonLib::GetWindowBounds") {
             if (arg(1) != 32 && arg(1) != 33) throw std::runtime_error("Unsupported original window region selector");
-            const auto bounds = impl_->user_interface().window_bounds(arg(0), arg(1) == 33);
+            const auto bounds = impl_->window_bounds(arg(0), arg(1) == 33);
             for (unsigned i = 0; i < 4; ++i) s.memory.write<2>(arg(2) + i * 2, std::uint16_t(bounds[i]));
         } else if (name == "CarbonLib::DisposeWindow") {
             if (auto found = impl_->window_ports.find(arg(0)); found != impl_->window_ports.end()) {
@@ -3190,7 +3219,8 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
                 if (impl_->current_port == found->second) impl_->current_port = 0;
                 impl_->window_ports.erase(found);
             }
-            impl_->user_interface().dispose_window(arg(0));
+            if (impl_->offscreen()) impl_->offscreen_windows.erase(arg(0));
+            else impl_->user_interface().dispose_window(arg(0));
             impl_->windows.erase(arg(0));
             std::erase_if(impl_->window_handlers, [&](const auto& handler) { return handler.second.target == arg(0); });
             return_value = arg(0);
@@ -3349,7 +3379,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             if (name == "CarbonLib::GetMouse") {
                 const auto& port = impl_->ports.at(impl_->current_port);
                 if (!port.window) throw std::runtime_error("GetMouse on an offscreen port needs a verified global origin");
-                const auto bounds = impl_->user_interface().window_bounds(port.window, true);
+                const auto bounds = impl_->window_bounds(port.window, true);
                 x += std::int32_t(port.bounds[1]) - bounds[1];
                 y += std::int32_t(port.bounds[0]) - bounds[0];
             }
@@ -3369,7 +3399,7 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             s.memory.copy_in(arg(0), {keys.begin(), keys.end()});
             return_value = arg(0);
         } else if (name == "CarbonLib::WaitNextEvent" ||
-                   (name == "CarbonLib::GetNextEvent" && impl_->event_mode == EventMode::isolated)) {
+                   (name == "CarbonLib::GetNextEvent" && impl_->event_mode != EventMode::interactive)) {
             return_value = impl_->next_event(s, arg(0), arg(1), name == "CarbonLib::WaitNextEvent" ? arg(2) : 0,
                 name == "CarbonLib::WaitNextEvent" ? arg(3) : 0);
         } else if (name == "CarbonLib::AEProcessAppleEvent") {
@@ -3432,7 +3462,8 @@ bool NativePlatform::dispatch(State& s, std::string_view name) {
             }
             return_value = arg(0);
         } else if (name == "CarbonLib::GetGrayRgn") {
-            const auto bytes = region_union(impl_->user_interface().desktop_rectangles());
+            if (!impl_->offscreen()) impl_->user_interface();
+            const auto bytes = region_union(NativeUI::desktop_rectangles());
             if (!impl_->desktop_region) impl_->desktop_region = impl_->new_handle(s, bytes.size());
             auto& handle = impl_->handles.at(impl_->desktop_region);
             if (handle.size != bytes.size()) {

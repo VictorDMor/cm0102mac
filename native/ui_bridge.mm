@@ -657,7 +657,7 @@ NSString* menu_text(const std::string& bytes) {
 }
 constexpr std::uint32_t quit_command = 0x71756974;
 }
-std::vector<LegacyRect> NativeUI::desktop_rectangles() const {
+std::vector<LegacyRect> NativeUI::desktop_rectangles() {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("desktop_rectangles", [&] { return desktop_rectangles(); });
     @autoreleasepool {
         // AppKit supplies the current usable desktop, accounting for menu bars
@@ -1364,13 +1364,16 @@ void NativeUI::dispose_dialog(std::uint32_t token) {
     [dialog.panel close];
     impl_->dialogs.erase(token);
 }
+void NativeUI::validate_window(std::uint32_t kind, std::uint32_t attributes, const LegacyRect& bounds) {
+    if (kind != 13 || (attributes & ~0x03220000u))
+        throw std::runtime_error("Original window class or attributes require an additional AppKit mapping");
+    if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) throw std::runtime_error("Invalid original window bounds");
+}
 void NativeUI::create_window(std::uint32_t token, std::uint32_t kind, std::uint32_t attributes, const LegacyRect& bounds) {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::create_window", [&] { return create_window(token, kind, attributes, bounds); });
     @autoreleasepool {
         if (impl_->windows.contains(token)) throw std::runtime_error("Duplicate native window token");
-        if (kind != 13 || (attributes & ~0x03220000u))
-            throw std::runtime_error("Original window class or attributes require an additional AppKit mapping");
-        if (bounds[2] <= bounds[0] || bounds[3] <= bounds[1]) throw std::runtime_error("Invalid original window bounds");
+        validate_window(kind, attributes, bounds);
         const auto height = CGRectGetHeight(CGDisplayBounds(CGMainDisplayID()));
         const NSRect rect = NSMakeRect(bounds[1], height - bounds[2], bounds[3] - bounds[1], bounds[2] - bounds[0]);
         const bool no_activate = (attributes & 0x00020000u) != 0;
@@ -1588,7 +1591,7 @@ std::vector<std::filesystem::path> NativeUI::save_window_images(const std::files
         return paths;
     }
 }
-std::vector<NativeDisplay> NativeUI::displays() const {
+std::vector<NativeDisplay> NativeUI::displays() {
     if (!on_main_thread()) return CM_PROFILE_ON_MAIN("NativeUI::displays", [&] { return displays(); });
     std::uint32_t count = 0;
     std::vector<CGDirectDisplayID> ids(8);
