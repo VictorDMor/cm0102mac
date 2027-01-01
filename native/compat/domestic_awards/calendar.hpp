@@ -1,5 +1,5 @@
 #pragma once
-#include "group.hpp"
+#include "compat/domestic_awards/group.hpp"
 #include "date_adapter.hpp"
 #include "key_nation_adapter.hpp"
 #include "month_award_adapter.hpp"
@@ -103,6 +103,12 @@ struct Daily : Call {
     // number. The other four bytes are copied even on a year mismatch.
     bool due(Word offset, Word back, Occasion later = {}) {
         c.set(6, c.u16(today + 2));
+        return onDate(offset, offset - (offset == 0x60 || offset == 0x58 ? 16 : 8), back, later);
+    }
+
+    // Some groups have already tested the year in r6. The constructor
+    // destination and the eight-byte comparison copy are separate slots.
+    bool onDate(Word offset, Word copyOffset, Word back, Occasion later) {
         c.set(3, c.sp() + offset);
         if (later.day) {
             c.set(4, later.day);
@@ -110,7 +116,7 @@ struct Daily : Call {
             c.set(7, Word(later.weekday));
         }
         owned<try_modern_date>(0x107156f0, back);
-        const auto copy = c.sp() + offset - (offset == 0x60 || offset == 0x58 ? 16 : 8);
+        const auto copy = c.sp() + copyOffset;
         c.set(0, c.u32(c.r(3)));
         c.set(4, 0);
         c.set(5, c.u32(c.r(3) + 4));

@@ -121,6 +121,26 @@ reproduction status together when deciding which behaviour to change.
   weekly sorter visits the highest ratings first. A full pending team
   also attempts an append after failed list allocation. The latter
   requires an induced failure in the component test.
+- [ ] **The World Cup's top scorer can miss the Golden Boot.** The
+  [selector](native/nation_awards_players.cpp) initially requires one
+  start. Later passes lower that minimum without reopening places. In
+  [controlled World Cups](Tests/tournament_awards/cup.hpp) Amoroso scores
+  four in three appearances with 135 minutes. When he comes off the bench
+  every time, three starters take gold, silver and bronze with 3, 2 and 1.
+  Give him one start with the same minutes and he wins. If the one-goal
+  scorer is also always a substitute, the order becomes 3, 2, 4. The same
+  effect occurs with eight goals in seven games. Decide separately whether
+  to count goals regardless of starts for this prize. Other awards share
+  the selector.
+- [ ] **Only the South American award also tests the player's club
+  continent.** The [regional filter](native/compat/year_ratings/selection.hpp)
+  requires a South American club in addition to the nation check. On
+  [the recorded standings](Tests/tournament_awards/podiums.hpp), running
+  June 16 in both international formats gives third place to Rogério Ceni.
+  Move only Amoroso's club pointer from Dortmund to São Paulo and he takes
+  third. Moving Cyril Chapuis from Rennes to São Paulo leaves him first
+  in both European rankings, overall and forward. Review eligibility by
+  prize before treating this distinction as an error.
 - [ ] **Annual winners can depend on a recycled podium.** Both
   [selectors](native/compat/year_ratings/selection.hpp) look for duplicates
   in every requested slot before filling the first one. The

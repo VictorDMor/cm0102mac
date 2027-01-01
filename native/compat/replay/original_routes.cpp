@@ -21,6 +21,7 @@
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
+#include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
 #include "staff_records_adapter.hpp"
@@ -87,6 +88,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     gui_utils_diagnostics(state).original = original_requested("CM_AOT_GUI_UTILS_ORIGINAL");
     team_award_diagnostics(state).original = original_requested("CM_AOT_TEAM_AWARD_ORIGINAL");
     award_base_diagnostics(state).original = original_requested("CM_AOT_AWARD_BASE_ORIGINAL");
+    tournament_awards_diagnostics(state).original = original_requested("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL");
     domestic_awards_diagnostics(state).original = original_requested("CM_AOT_DOMESTIC_AWARDS_ORIGINAL");
     press_news_diagnostics(state).original = original_requested("CM_AOT_PRESS_NEWS_ORIGINAL");
     staff_records_diagnostics(state).original = original_requested("CM_AOT_STAFF_RECORDS_ORIGINAL");

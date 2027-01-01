@@ -80,6 +80,7 @@
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
+#include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
 #include "staff_records_adapter.hpp"
