@@ -1,6 +1,6 @@
 #pragma once
 #include "history.hpp"
-#include "localization_format_adapter.hpp"
+#include "compat/runtime/archive_read_alert.hpp"
 #include "zipdir_adapter.hpp"
 
 namespace cm::aot::month_ratings {
@@ -24,22 +24,8 @@ struct Archive : Call {
     // Read errors use localized file or allocation diagnostics. They leave
     // the running flag alone, even after a partially populated history.
     void readError(compat::AlertSite site, Word detail, bool allocation = false) {
-        const Word source = c.r(31), back = site.split_return;
-        c.set({{3, source}, {4, 0}, {5, 0}, {6, c.sp() + site.name}, {7, c.sp() + site.extension}});
-        owned<try_modern_assertion>(0x10739890, back);
-        external(0x10768810, back + 4);
-        c.set({{5, c.r(3)}, {3, c.r(30)}, {4, source + 0x12}, {6, c.sp() + site.name},
-               {7, c.sp() + site.extension}, {9, source + detail}, {8, site.line}});
-        auto& s = c.s;
-        service<0x1077b720, try_modern_formatted_output, formatted_output_entries>(
-            back + 0x24, s.formatted_output_original, s.formatted_output_entry_original,
-            s.formatted_output_original_resume, s.formatted_output_observer);
-        c.set({{3, c.r(29)}, {4, source + (allocation ? 0x15d : 0x64)}});
-        owned<try_modern_localization_format>(0x10727890, back + 0x30);
-        c.set({{3, c.r(28)}, {5, c.r(30)}, {4, source + (allocation ? 0x175 : 0x74)}});
-        owned<try_modern_localization_format>(0x10727890, back + 0x40);
-        c.set({{3, c.r(29)}, {4, c.r(28)}, {5, 0}});
-        external(0x10769b60, back + 0x50);
+        compat::archive_read_alert(*this, site, {0x12, detail, allocation ? 0x15du : 0x64u,
+                                                  allocation ? 0x175u : 0x74u});
         finish<26>(0x120, 0);
     }
 

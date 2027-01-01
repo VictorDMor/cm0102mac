@@ -2094,6 +2094,31 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## MONTH_AWARD.CPP monthly winners and news
+
+The [nine entries](../native/compat/month_award/entries.inc) cover a
+calendar, a fixed-size archive, selection, registration, publication and
+both news formats. The 180-byte object holds 12 slots and a signed count.
+The archive transfers 12 complete 12-byte slots, including padding, then
+one count byte. Rollover visits active slots and increments each stored
+year once when the first year differs. Registration searches all 12 dates.
+
+The [selector](../native/compat/month_award/publication.hpp) forwards
+the age limit to the rating table. The English and German young-player
+calls pass 20, the Australian call passes 21. The English manager
+award comes from a separate lookup. Registration writes the IDs,
+invokes the base award adjustment for a nonnegative winner, sends a
+type-27 news item and reloads the IDs for staff history. Reading an item
+reuses the stored variation. Player links require matching name indices.
+
+The [world check](../Tests/month_award/world.cpp) puts a captured
+human manager in the candidate division on independent copies. It
+checks the actual inbox, five link destinations per rendering, random
+state, temporary disk records and compressed calendar round trips. The
+two-game tie can put the lower average in both the news and the file.
+Three appearances restore the expected order. No rule changed.
+Use `CM_AOT_MONTH_AWARD_ORIGINAL=1` to select all nine generated entries.
+
 ## MONTH_RATINGS.CPP monthly award histories
 
 The [nine routines](../native/compat/month_ratings/entries.inc) include

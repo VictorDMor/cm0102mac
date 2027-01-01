@@ -70,6 +70,12 @@ public:
 
     State& state() { return *modern.state; }
     Word invoke(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked = {}) {
+        return invoke_with(root, args, stacked, [](State&, auto call) { return call(); });
+    }
+
+    // A disk-backed fixture can restore its file contents at the same
+    // path before each route without sharing the guest or the platform.
+    Word invoke_with(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked, auto around) {
         const auto name = hex_address(root);
         for (auto* run : {&reference, &modern, &plain}) {
             guest::Cpu c(*run->state);
@@ -80,9 +86,12 @@ public:
             }
         }
         const auto prior = reference.count(root);
-        const auto result = reference.invoke(root, args);
+        const auto execute = [&](Run& run) {
+            return around(*run.state, [&] { return run.invoke(root, args); });
+        };
+        const auto result = execute(reference);
         for (auto run : {&modern, &plain}) {
-            require(run->invoke(root, args) == result, name + " result");
+            require(execute(*run) == result, name + " result");
             reference.compare(*run, name);
             require(run->state->registers == reference.state->registers &&
                         run->state->unique == reference.state->unique,

@@ -7,11 +7,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## MONTH_AWARD.CPP reconstruction
+## YEAR_AWARD.CPP reconstruction
 
-- [ ] Follow the selected monthly player from 0x10442d60 into the award,
-  its history and its announcement. Check the related virtual methods and
-  the actual callers before attributing effects to a career.
+- [ ] Trace the annual ranking into the shortlist, winners, bonuses,
+  news and staff records. Check how the yearly and monthly virtual
+  methods and archive layouts differ. Keep the original rules.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -45,9 +45,20 @@ reproduction status together when deciding which behaviour to change.
   Two players on two games each average 9 and 5. Both compare equal and
   repeated selections reverse their order. With three games each, 9 wins
   both times. The monthly match scan does credit substitutes who played.
+  The [award check](Tests/month_award/world.cpp) confirmed the lower
+  average reaches both the inbox and staff history. A forced second
+  selection after a reload replaces the winner, sends another story and
+  keeps both staff records. Verify whether a normal month can trigger a
+  second selection for the same award. English manager awards use a
+  different lookup.
+- [ ] Monthly calendar. In controlled inputs a date outside the active
+  count still receives an award. A request for 2005 with a first slot
+  dated 2001 advances it to 2002. Check the reachability of stale slots
+  and skipped years in the national schedules.
 - [ ] Monthly age limit. With a limit of 21 a lone 20-year-old is rejected.
   One higher-ranked 27-year-old suffices for the younger player to become
   eligible because the same older row is counted across three passes.
+  The English and German junior calls use 20. Australia uses 21.
 - [ ] Monthly division. The first appearance fixes the division on the row.
   When the current club is now in division 12 and the row says 11, neither
   division can select that player. The unrestricted search still can.
@@ -101,6 +112,11 @@ reproduction status together when deciding which behaviour to change.
 
 #### Files and recovery
 
+- [ ] Monthly award recovery. The constructor ignores a failed load.
+  A forced count of 13 in the 145-byte archive makes the next rollover
+  overwrite the count and write past the 180-byte object. A normal
+  constructor caps the count at 12. A forced news variant of 255 causes
+  division by zero on the headline path. Ordinary draws produce 0–2.
 - [ ] Monthly ratings. A failed resize publishes capacity 303 after three
   rows and loses the array pointer. Read errors retain partial data and
   return failure, which the monthly constructor ignores. Trace callers
