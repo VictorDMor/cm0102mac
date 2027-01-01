@@ -63,7 +63,7 @@ inline void compare_writer(const char* path) {
         const bool interrupt = mode == Mode::interrupt;
         const bool quick = mode == Mode::quick || mode == Mode::quickUnobserved;
         Temporary sandbox;
-        TransferScene t(path, sandbox.path);
+        ArchiveScene t(path, sandbox.path);
         auto& c = t.c;
         auto& s = t.s;
         auto& routes = setup_start_diagnostics(s);
@@ -73,53 +73,12 @@ inline void compare_writer(const char* path) {
         const auto first = counts[index];
         routes.entry_original[index] = original;
         const auto settings = c.u32(c.toc(-0x7ac8)) + 4;
-        const auto text = [&](unsigned at) {
-            std::string result;
-            while (at && c.u8(at)) {
-                require(result.size() < 255, "Unterminated archive path");
-                result += char(c.u8(at++));
-            }
-            return result;
-        };
-        const auto root = std::filesystem::canonical(sandbox.path).string() + "/";
-        const auto host = [&](const std::string& name) {
-            auto target = s.platform->guest_file_path(name);
-            require(target && std::filesystem::weakly_canonical(*target).string().starts_with(root),
-                    "Archive path must stay under the temporary root");
-            return *target;
-        };
-        const auto read = [](const auto& source) {
-            std::ifstream stream(source, std::ios::binary);
-            require(bool(stream), "Archive file");
-            std::vector<char> data(std::filesystem::file_size(source));
-            stream.read(data.data(), data.size());
-            require(bool(stream), "Archive read");
-            return data;
-        };
-        const auto strings = c.toc(-0x4e18);
-        const auto buffer = t.invoke(0x107735f0, {256});
-        require(buffer, "Archive path allocation");
-        const auto assign = [&](const std::string& v) {
-            require(v.size() < 256, "Guest path bounds");
-            for (unsigned i = 0; i <= v.size(); ++i) c.put8(buffer + i, v[i]);
-        };
-        const auto duplicate = [&](const std::string& v) {
-            assign(v);
-            return t.invoke(0x107395f0, {buffer});
-        };
-        const auto key = duplicate("temp");
-        const auto folder = duplicate("CM User Data:Temp:");
-        t.invoke(0x1074df30, {c.toc(-0x3e70), key, folder});
-        const auto tmp = text(t.invoke(0x10746280, {strings + 0x1101, strings + 0x130}));
-        require(tmp == "CM User Data:Temp:", "Archive auxiliary volume");
-        auto aux = host(tmp + "Note.tmp");
-        std::filesystem::create_directories(aux.parent_path());
-        { std::ofstream marker(aux); marker << "auxiliary"; }
+        const auto buffer = t.buffer;
         const std::string name = kind == 22 ? "CM User Data:Saved.sav" : "CM User Data:Sample.qst";
-        const auto file = host(name);
+        const auto file = t.host(name);
         std::filesystem::create_directories(file.parent_path());
         if (replace) { std::ofstream prior(file); prior << "old"; }
-        assign(name);
+        t.assign(name);
         c.put32(settings, (c.u32(settings) & ~0x60008000u) | (replace ? 0x20000000u : 0) | (raw ? 0x8000u : 0));
         c.put8(c.toc(-0x63cc), 0);
         c.put8(c.toc(-0x63d0), 0);
@@ -130,20 +89,11 @@ inline void compare_writer(const char* path) {
         c.put16(saved + 2, 1998);
         const auto before = s.memory.copy_out(saved, 5);
         WriterBoundary probe;
-        if (interrupt) probe.disrupt = host("CM User Data:temp_save_file.sav");
+        if (interrupt) probe.disrupt = t.host("CM User Data:temp_save_file.sav");
         bool alerted{};
         s.platform->set_quick_save_alert_observer([&](const auto&) { alerted = true; });
-        const auto write = [&] {
-            c.set(3, buffer);
-            c.set(4, kind);
-            s.budget = s.executed + 8000000000ull;
-            c.call(writer, return_sentinel);
-        };
-        // DATABASE.CPP saves 460 bytes already on the guest stack. Both
-        // second writes must start with the same incoming bytes. A previous
-        // filesystem call can otherwise leave different scratch bytes.
-        const auto indexBlock = c.sp() - 0x1790 - 0x40 - 0xe00 + 0x600;
-        auto incoming = s.memory.copy_out(indexBlock, 0x1cc);
+        const auto write = [&] { t.runArchive(writer, kind); };
+        std::vector<std::uint8_t> incoming;
         write();
         require(c.r(3) == !interrupt && probe.progress == 37 && probe.tables == 24 && probe.moved == interrupt,
                 "Writer outcome");
@@ -151,27 +101,26 @@ inline void compare_writer(const char* path) {
             s.platform->quick_save_note_boundary(s);
             require(s.platform->quick_save_request(s) && s.platform->quick_save_prepare_path_at(s, buffer, true) &&
                         s.platform->quick_save_quiet_progress(), "Begin quiet quick save");
-            host(text(buffer));
-            for (unsigned i = 0; i < incoming.size(); ++i) incoming[i] = std::uint8_t(i * 17 + 11);
-            s.memory.copy_in(indexBlock, incoming);
+            t.host(t.text(buffer));
+            incoming = t.seedIndex();
             probe.progress = 0;
             probe.releaseProbe = mode == Mode::quickUnobserved;
             write();
-            require(c.r(3) == 1 && text(buffer) == name && !s.platform->quick_save_busy() && !probe.progress,
+            require(c.r(3) == 1 && t.text(buffer) == name && !s.platform->quick_save_busy() && !probe.progress,
                     "Quiet replacement and path restore");
         }
         require(!alerted && probe.nested == quick && counts[index] == first + 1 + 2 * quick &&
                     s.platform->quick_save_available() == (kind == 22 && !interrupt),
                 "Archive writer activation or quick-save status");
-        require(host(name) == file && host(tmp + "Note.tmp") == aux && !c.u8(c.toc(-0x63cc)) &&
+        require(t.host(name) == file && t.host(t.tmp + "Note.tmp") == t.aux && !c.u8(c.toc(-0x63cc)) &&
                     !c.u8(c.toc(-0x63d0)), "Writer folder and space flags");
-        auto data = read(file);
-        auto fame = read(host("CM User Data:Files:CM3 Hall Of Fame"));
+        auto data = t.readFile(file);
+        auto fame = t.readFile(t.host("CM User Data:Files:CM3 Hall Of Fame"));
         require(fame.size() == 324012, "Writer Hall of Fame extent");
         if (interrupt) {
             require(data == std::vector<char>{'o', 'l', 'd'} && !c.u8(c.toc(-0x63c0)) && c.u8(c.toc(-0x6434)) &&
                         s.memory.copy_out(saved, 5) == before, "Failed replacement changed original or save markers");
-            data = read(file.parent_path() / "interrupted");
+            data = t.readFile(file.parent_path() / "interrupted");
         } else {
             require(c.u8(c.toc(-0x63c0)) && !c.u8(c.toc(-0x6434)) &&
                         s.memory.copy_out(saved, 5) == s.memory.copy_out(c.toc(-0x7b80), 5), "Save markers");
@@ -181,8 +130,8 @@ inline void compare_writer(const char* path) {
         if (quick) {
             // Check the saved index even when compression changes the
             // physical offset. Use the actual archive reader to recover it.
-            const auto member = duplicate("index.dat");
-            assign(name);
+            const auto member = t.duplicate("index.dat");
+            t.assign(name);
             const auto fileHandle = t.invoke(0x107475b0, {buffer, member, 0, 22, 4});
             constexpr unsigned prefix = 8 + 22 * 68 + 1, length = prefix + 0x1cc;
             const auto bytes = t.invoke(0x107735f0, {length});

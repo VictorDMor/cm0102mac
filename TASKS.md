@@ -9,11 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [x] Reconstruct the archive writer (0x1034ba30), including the
-  37 progress steps, replacement and recovery. Compare both archive
-  kinds and both compression modes on disposable world copies.
-- [ ] Continue with the loader (0x10346bc0) and world builder (0x10343630).
-  Check member order, extraction, failure exits and database hooks.
+- [x] Reconstruct the archive loader (0x10346bc0). Compare real career
+  and quick start round trips, extraction, low resources, allocation
+  failures and recovery in disposable worlds.
+- [ ] Finish the world builder (0x10343630), including database hooks.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -103,12 +102,26 @@ reproduction status together when deciding which behaviour to change.
   transaction already checks that result. Moving the temporary output
   just before replacement returned failure, kept the prior file intact
   and restored the previous date and both saved-state flags.
-- [ ] The writer checks the media service again before saving the manager
-  knowledge table (0x1034d8e4). With only knowledge present it skips
-  the table. With only media present it passes a null table. The [table
-  writer](native/fog_of_war_tables.cpp) reads the slots when masking is
-  enabled. These mismatched lifetimes were injected. Establish whether
-  either can arise during a career before proposing a rule change.
+- [ ] **A successful load can leave the next save unable to finish.**
+  The loader checks media after constructing manager knowledge
+  (0x1034b2f4). The writer checks media again at 0x1034d8e4. In a
+  [paired ref-week round trip](native/adaptive_setup_loader_checks.hpp),
+  refusing just the 64-byte knowledge allocation left media present
+  and the knowledge table null. Both loaders reported success and
+  restored the manager. With attribute masking on, the next save read
+  address zero at step 31 of 37. With masking off, saving finished.
+  The fault was reproduced with both versions of the table writer.
+  Refusing media itself failed the load at step 40. A separate
+  controlled case with only knowledge present skipped that table on
+  save. Allocation failures were injected. Their ordinary frequency
+  is unknown. Decide how to abort an incomplete load and protect the
+  next save without erasing knowledge before changing either guard.
+- [ ] The staff converter tests for versions below 0x3e042 before
+  testing for versions below 0x3e038 and 0x3e034. With a stable version
+  it cannot select either 16-byte layout. The [loader checks](Tests/setup_start/load_world.hpp)
+  exercise both using a changed dependency result. Establish which
+  historical releases actually emitted these layouts before altering
+  the thresholds. There is no demonstrated corruption of a real save.
 - [ ] The fines step requires two units of free memory and leaves the
   incomplete archive in place after a disk or memory failure. Other
   steps check one unit and request removal. The [controlled tests](Tests/setup_start/save_world.hpp)

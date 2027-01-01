@@ -3369,6 +3369,12 @@ add_test(NAME adaptive_gui_setup_state COMMAND cm-adaptive-gui-checks "${CM_BENC
 # Keep the legacy screen manager's progress calls observable without a live cursor.
 add_test(NAME setup_archive_writer COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --setup-writer)
 set_tests_properties(setup_archive_writer PROPERTIES ENVIRONMENT "CM_SCREEN_MANAGER_ORIGINAL=1")
+if(EXISTS "${CMAKE_SOURCE_DIR}/../.local/database-packs/si-3968/pack.json" AND EXISTS "${CM_MATCH_DEBUGGER_GAME_DIR}/Data/index.dam")
+    add_test(NAME setup_archive_roundtrip COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-adaptive-gui-checks>"
+        "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" "${CM_MATCH_DEBUGGER_GAME_DIR}" --setup-roundtrip)
+    set_tests_properties(setup_archive_roundtrip PROPERTIES TIMEOUT 180 ENVIRONMENT "CM_SCREEN_MANAGER_ORIGINAL=1")
+endif()
 add_test(NAME adaptive_gui_team_selection COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --team-selection)
 add_test(NAME adaptive_gui_club_confirmation COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --club-confirmation)
 add_test(NAME adaptive_gui_invited_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --invited-clubs)

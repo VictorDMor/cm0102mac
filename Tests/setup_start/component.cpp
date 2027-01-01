@@ -15,6 +15,7 @@
 #include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/club_defaults.hpp"
 #include "compat/setup_start/release.hpp"
+#include "compat/setup_start/load_world.hpp"
 #include "compat/setup_start/save_world.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
@@ -597,6 +598,7 @@ void newGames() {
 #include "automatic.hpp"
 #include "club_defaults.hpp"
 #include "release.hpp"
+#include "load_world.hpp"
 #include "save_world.hpp"
 // A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
 // The second scaled sample in the inlined draw is therefore unreachable.
@@ -622,8 +624,10 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake) ==
-                CoverageTotals{77, 16911, 16688, 1144, 2249, 1799},
+                CoverageTotals{78, 21929, 21706, 1474, 2909, 2465},
             "Startup coverage");
+    const auto& loader = suite.totals.at(0x10346bc0);
+    require(loader.returned == 217 && loader.interrupted == 289 && loader.faults == 6, "Archive loader case count");
     const auto& writer = suite.totals.at(0x1034ba30);
     require(writer.returned == 118 && writer.interrupted == 182 && writer.faults == 3, "Archive writer case count");
     const auto& release = suite.totals.at(0x1034dea0);
@@ -781,6 +785,7 @@ int main() try {
     automaticCases();
     clubDefaultCases();
     releaseCases();
+    loadCases();
     saveCases();
     report();
 } catch (const std::exception& e) {

@@ -669,10 +669,10 @@ loop, start-screen opener, builder, handler, command-line loader, shared appeara
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup, resource warnings, archive helpers, automatic configuration,
-club draws, regional selection, division sizes, club defaults, archive writer and world cleanup](../native/compat/setup_start)
+club draws, regional selection, division sizes, club defaults, archive loading and writing, and world cleanup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. World creation and loading still run generated code.
+routes. World creation still runs generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -719,6 +719,24 @@ restore the caller's table of contents. The last operation resets the
 date to January 1, 2001 and clears three flags, regardless of the season.
 The [paired cleanup test](../native/adaptive_setup_release_checks.hpp)
 checks both screen modes, including a repeated call on the same world.
+
+The [loader](../native/compat/setup_start/load_world.hpp) starts a
+platform transaction before checking disk and memory. It marks the
+database replaced only after the media and path checks, then imports
+the career rules after extraction. Early returns still close the
+transaction. The first pass counts 45 stages. The second issues 46
+updates because both final services report step 45. The [legacy staff
+converters](../native/compat/setup_start/load_staff.hpp) preserve the
+individual field writes to a 100-byte row, including untouched bytes.
+
+The [paired round trip](../native/adaptive_setup_loader_checks.hpp)
+compares the restored club, staff, player and nation tables, three
+auxiliary tables, date, RNG and heap maps. Refusing the knowledge
+allocation leaves a null table while the loader checks media. With
+masking enabled the next save faults on that table. The fixture
+restores the current manager before testing this second save. It
+compares both archives byte for byte, with the same incoming index
+block on the second write as in the quiet save test below.
 
 The [archive writer](../native/compat/setup_start/save_world.hpp) starts
 the database transfer, writes the [header](../native/compat/setup_start/save_archive.hpp)

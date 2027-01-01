@@ -110,6 +110,13 @@ class InPlaceOwnerCalls(unittest.TestCase):
         self.assertNotIn(f'try_modern_{self.family}', self.generate([odd, ret(0x10001004)], calls))
         self.assertEqual(calls.called, {})
 
+    def test_archive_progress_remains_direct_for_unobserved_cpp_calls(self):
+        entry = 0x10743120
+        self.check_probes("screen_manager", (entry,), {entry}, False)
+        hooks = {entry: [f'if (try_modern_screen_manager(s, {entry:#x})) return true;']}
+        plain = f'case {entry:#x}: goto i_{entry:x};'
+        self.assertEqual(direct_owner_table(hooks, lambda page: plain), ({entry: "screen_manager"}, []))
+
     def test_every_callee_must_keep_its_single_standard_hook(self):
         calls = DirectOwnerCalls()
         calls.called[self.callee] = self.family

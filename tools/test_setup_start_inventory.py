@@ -9,13 +9,13 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 16911
+    instruction_count = 21929
     padding_after_returns = {0x1034178c}
     unreachable_branches = {0x103420a0: 0x10342870}
-    gaps = 126, 47
-    call_counts = 269, 161, 1641
-    incoming_digest = "e6921abf5210bf29e23c0e392cfce2dd65708abef7b724979ec637af4f434dd0"
-    outgoing_digest = "64a156ba214a86abe6a86e82ac687f7b48da5dfaf84d798df2fc557105e6eca5"
+    gaps = 127, 48
+    call_counts = 272, 165, 2303
+    incoming_digest = "6dce86a90dd20e8fe3060c7a4e4b7f2e20d1bf1420cc9a437aa14a0ed9f8c3d6"
+    outgoing_digest = "94901b239d85882100a3deb49f939b08b92b6f8772c6643138413ba446ac7a2a"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
@@ -50,6 +50,9 @@ class StartScreen(ProductionChecks, unittest.TestCase):
                       0x108b9204: 0x10338b40}
         references.update({0x108ced54 + 4 * i: pc for i, pc in enumerate(defaults)})
         references.update({0x108ced80 + 4 * i: pc for i, pc in enumerate(targets)})
+        # This data word falls inside the loader, off the instruction boundary.
+        references[0x108e4050] = 0x103498c1
+        self.assertNotIn(0x103498c1, self.export.assembly)
         self.assertEqual(self.data_references(), references)
         self.assertEqual(self.export.target[0x10334e14], 0x10335330)
         self.assertEqual(self.export.target[0x10335420], 0x10343200)
@@ -112,13 +115,62 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x102a5690], 0x1034ba30)
         self.assertEqual(self.export.target[0x102a66bc], 0x1034ba30)
         self.assertEqual(self.export.target[0x10342980], 0x1034ba30)
+        self.assertEqual(self.export.target[0x10334bcc], 0x10346bc0)
+        self.assertEqual(self.export.target[0x10337f04], 0x10346bc0)
+        self.assertEqual(self.export.target[0x10341998], 0x10346bc0)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x103342b8, 0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730,
                           0x103373cc, 0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394,
                           0x10338768, 0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0,
                           0x1033bde0, 0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c,
                           0x1033fd24, 0x103408f8, 0x10340dcc, 0x10341140, 0x103414ec, 0x103417b8,
-                          0x10341cc8, 0x10341f58, 0x1034324c, 0x1034ba7c, 0x1034e4d4, 0x1034e574,
+                          0x10341cc8, 0x10341f58, 0x1034324c, 0x10346c48, 0x10346c4c, 0x10346d2c,
+                          0x10346d3c, 0x10346d6c, 0x10346d8c, 0x10346dac, 0x10346e04, 0x10346e2c,
+                          0x10346e40, 0x10346ed4, 0x10346ef0, 0x10346f10, 0x10346f18, 0x10346f38,
+                          0x10346f48, 0x10346fe8, 0x10347010, 0x10347030, 0x10347038, 0x10347058,
+                          0x10347068, 0x103470b0, 0x103470d0, 0x103470d8, 0x103470f8, 0x10347108,
+                          0x10347194, 0x103471b4, 0x103471bc, 0x103471dc, 0x103471ec, 0x10347248,
+                          0x10347268, 0x10347270, 0x10347290, 0x103472a0, 0x1034730c, 0x1034732c,
+                          0x10347334, 0x10347354, 0x10347364, 0x103473b4, 0x103473d4, 0x103473dc,
+                          0x103473fc, 0x1034740c, 0x1034745c, 0x1034747c, 0x10347484, 0x103474a4,
+                          0x103474b4, 0x10347504, 0x10347524, 0x1034752c, 0x1034754c, 0x1034755c,
+                          0x103475ac, 0x103475cc, 0x103475d4, 0x103475f4, 0x10347604, 0x10347654,
+                          0x10347674, 0x1034767c, 0x1034769c, 0x103476ac, 0x103476fc, 0x1034771c,
+                          0x10347724, 0x10347744, 0x10347754, 0x103477a4, 0x103477c4, 0x103477cc,
+                          0x103477ec, 0x103477fc, 0x1034784c, 0x1034786c, 0x10347874, 0x10347894,
+                          0x103478a4, 0x103478f4, 0x10347914, 0x1034791c, 0x1034793c, 0x1034794c,
+                          0x103479c8, 0x103479e8, 0x103479f0, 0x10347a10, 0x10347a20, 0x10347a70,
+                          0x10347a90, 0x10347ab0, 0x10347b0c, 0x10347b2c, 0x10347b4c, 0x10347b9c,
+                          0x10347bbc, 0x10347bc4, 0x10347be4, 0x10347bf4, 0x10347e78, 0x10347e98,
+                          0x10347eb8, 0x10347f08, 0x10347f28, 0x10347f30, 0x10347f50, 0x10347f60,
+                          0x103481c8, 0x103481e8, 0x10348208, 0x10348258, 0x10348278, 0x10348280,
+                          0x103482a0, 0x103482b0, 0x10348498, 0x103484b8, 0x103484d8, 0x10348528,
+                          0x10348548, 0x10348550, 0x10348570, 0x10348580, 0x10348804, 0x10348824,
+                          0x1034882c, 0x1034884c, 0x1034885c, 0x10348910, 0x10348930, 0x10348950,
+                          0x10348a10, 0x10348a30, 0x10348a50, 0x10348ab0, 0x10348ad0, 0x10348ad8,
+                          0x10348af8, 0x10348b08, 0x10348b5c, 0x10348b7c, 0x10348b9c, 0x10348bf0,
+                          0x10348c10, 0x10348c30, 0x10348d60, 0x10348d80, 0x10348da0, 0x10348e64,
+                          0x10348e84, 0x10348ea4, 0x10348f68, 0x10348f88, 0x10348fa8, 0x1034906c,
+                          0x1034908c, 0x103490ac, 0x103492bc, 0x103492dc, 0x103492fc, 0x103493c0,
+                          0x103493e0, 0x10349400, 0x103494c0, 0x103494e0, 0x10349500, 0x103495c0,
+                          0x103495e0, 0x10349600, 0x103496c0, 0x103496e0, 0x10349700, 0x103497c4,
+                          0x103497e4, 0x10349804, 0x103498cc, 0x103498ec, 0x1034990c, 0x103499d0,
+                          0x103499f0, 0x10349a10, 0x10349ad4, 0x10349af4, 0x10349b14, 0x10349bd8,
+                          0x10349bf8, 0x10349c18, 0x10349cd8, 0x10349cf8, 0x10349d18, 0x10349ddc,
+                          0x10349dfc, 0x10349e1c, 0x10349ee0, 0x10349f00, 0x10349f20, 0x10349fe4,
+                          0x1034a004, 0x1034a024, 0x1034a0e8, 0x1034a108, 0x1034a128, 0x1034a1ec,
+                          0x1034a20c, 0x1034a22c, 0x1034a2f0, 0x1034a310, 0x1034a330, 0x1034a3f4,
+                          0x1034a414, 0x1034a434, 0x1034a4f8, 0x1034a518, 0x1034a538, 0x1034a5f8,
+                          0x1034a618, 0x1034a638, 0x1034a6f8, 0x1034a718, 0x1034a738, 0x1034a808,
+                          0x1034a828, 0x1034a848, 0x1034a8f0, 0x1034a910, 0x1034a930, 0x1034a9d8,
+                          0x1034a9f8, 0x1034aa18, 0x1034aadc, 0x1034aafc, 0x1034ab1c, 0x1034abe0,
+                          0x1034ac00, 0x1034ac20, 0x1034acec, 0x1034ad0c, 0x1034ad2c, 0x1034adf0,
+                          0x1034ae10, 0x1034ae30, 0x1034aef4, 0x1034af14, 0x1034af34, 0x1034aff8,
+                          0x1034b018, 0x1034b038, 0x1034b0fc, 0x1034b11c, 0x1034b13c, 0x1034b200,
+                          0x1034b220, 0x1034b240, 0x1034b30c, 0x1034b32c, 0x1034b34c, 0x1034b410,
+                          0x1034b430, 0x1034b450, 0x1034b514, 0x1034b534, 0x1034b554, 0x1034b614,
+                          0x1034b634, 0x1034b654, 0x1034b718, 0x1034b738, 0x1034b758, 0x1034b874,
+                          0x1034b894, 0x1034b8b4, 0x1034ba08, 0x1034ba7c, 0x1034e4d4, 0x1034e574,
                           0x10355004, 0x10355510, 0x103556fc, 0x1035582c, 0x103558ec, 0x103559a8,
                           0x10355d00, 0x10355d6c, 0x10355f8c, 0x10356250})
 

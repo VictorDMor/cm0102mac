@@ -135,6 +135,8 @@ def adapter_hook(name, entry):
 # original invocation consumes its bypass before the first guest step.
 ORIGINAL_ENTRY_SETUP = {
     0x101cca40: "reset_match_debugging();",
+    0x10346bc0: ("if (s.platform) s.platform->quick_save_load_begin(s); "
+                 "clear_forced_purchases(s); clear_forced_staff_signings(s);"),
     0x1034ba30: ("if (s.platform && !s.platform->quick_save_write_begin(s)) "
                  "{ s.wr<4>(12, 0); s.pc = std::uint32_t(s.r<4>(4128)); return true; }"),
 }

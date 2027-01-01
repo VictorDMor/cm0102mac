@@ -962,6 +962,7 @@ CPP_IN_PLACE_WATCHED = frozenset({
     0x10191cd0,  # database season and Inter-American Cup checks stop before the competition constructors
     0x102d46c0,  # database season checks intercept the Croatian officials rollover
     0x10355820,  # Load browser checks intercept the saved game filter
+    0x10743120,  # Archive round trips intercept the progress display before drawing
     0x10748ce0,  # Database season checks intercept club history writes
     0x10739de0,  # Competition checks intercept the file open before any disk access
     0x10738d10,  # DISPUTE checks the boundary before a null-list append
@@ -2293,7 +2294,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         0x102a5668: ("blt 0x102a5784", "if (s.platform && s.platform->quick_save_pending(s)) goto i_102a566c;"),
         0x102a5688: ("addi r3,r1,0x133c", "if (s.platform && !s.platform->quick_save_prepare_path(s)) goto i_102a5784;"),
         0x102a5690: ("bl 0x1034ba30", "if (s.platform && s.platform->quick_save_call_dispatcher_writer(s)) goto i_102a5694;"),
-        0x10346bc0: ("mfspr r0,LR", "if (s.platform) s.platform->quick_save_load_begin(s);"),
+        0x10346bc0: ("mfspr r0,LR", production_routes.ORIGINAL_ENTRY_SETUP[0x10346bc0]),
         0x1034ba18: ("lwz r0,0x2078(r1)", "if (s.platform) s.platform->quick_save_load_end(s);"),
         # Past the last exit that returns to the running career: the loader
         # frees the current tables next (bl 0x100a4e50) and loads the save's.
@@ -2524,7 +2525,6 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         if a == 0x10345bb0:
             code.append("clear_match_result_debugging(s);")
             code.append("if (s.platform) s.platform->career_load_reset();")
-        if a in (0x10345bb0, 0x10346bc0):
             code.append("clear_forced_purchases(s);")
             code.append("clear_forced_staff_signings(s);")
         if a in forced_purchase_branches:
