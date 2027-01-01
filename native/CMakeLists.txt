@@ -5573,6 +5573,12 @@ target_link_libraries(cm-human-manager-checks PRIVATE cm_aot)
 target_compile_options(cm-human-manager-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/program.json")
     add_test(NAME human_manager_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_human_manager_audit.py")
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        add_test(NAME human_manager_club_control COMMAND cm-human-manager-checks
+            --world "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --only 0x1014c2e0 --corrupt)
+        set_tests_properties(human_manager_club_control PROPERTIES
+            ENVIRONMENT "CM_HUMAN_MANAGER_BLOCK=records;CM_HUMAN_MANAGER_LABEL=manager below the humans")
+    endif()
     if(EXISTS "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
         set(CM_HUMAN_MANAGER_INPUTS --world "${CM_BENCHMARK_DIR}/world/season-day/initial.snapshot")
         add_test(NAME human_manager_equivalence COMMAND cm-human-manager-checks ${CM_HUMAN_MANAGER_INPUTS} --mutate 4 --call-trace --require-all)

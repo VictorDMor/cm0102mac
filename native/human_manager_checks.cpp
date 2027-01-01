@@ -14,6 +14,7 @@
 #include "application_exit.hpp"
 #include "code_fragment_adapter.hpp"
 #include "guest_abi.hpp"
+#include "guest_scratch.hpp"
 #include "human_manager_adapter.hpp"
 #include "match_replay.hpp"
 #include "match_turbo.hpp"
@@ -656,6 +657,9 @@ void run_cases(State& s, std::uint32_t match, std::mt19937& random) {
     for (const auto& item : cases) {
         if (!options.only.empty() && !options.only.count(item.entry)) continue;
         s.registers = saved;
+        // Both week snapshots start at a host import. A synthetic call
+        // bypasses the transition vector that would install the game TOC.
+        if (!c.r(2)) c.set(2, GuestScratch::game_toc);
         // The callers' non-volatile registers, distinct and nonzero, as in a real call: a
         // rewrite that clobbers one before the original would shows at its first call or return.
         for (unsigned n = 13; n < 32; ++n) c.set(n, 0x5a000000u + n * 0x10101u);
