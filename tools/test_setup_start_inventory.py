@@ -9,13 +9,13 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 13965
+    instruction_count = 14604
     padding_after_returns = {0x1034178c}
     unreachable_branches = {0x103420a0: 0x10342870}
-    gaps = 125, 22
-    call_counts = 260, 156, 1178
-    incoming_digest = "966d7dabfefc59aae4227707836632a0421d94ffe8ea3258d1540a0541fb79ea"
-    outgoing_digest = "3e430bf0d5511d35b191a7538e83200edb2bbe0e0740252c412c37f1187c587f"
+    gaps = 126, 22
+    call_counts = 266, 159, 1235
+    incoming_digest = "08375ba6d583c428922000bc0cc3d19f3826780c702911aca394cada038f7290"
+    outgoing_digest = "93cbb16b2c6f6103448b15aa95a9b12a08c56de2263f2e61161c6482a14a0211"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
@@ -103,15 +103,21 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x1034305c], 0x10342c80)
         self.assertEqual(self.export.target[0x10343c7c], 0x10342c80)
         self.assertEqual(self.export.target[0x10343de8], 0x10342c80)
+        self.assertEqual(self.export.target[0x10119000], 0x1034dea0)
+        self.assertEqual(self.export.target[0x101195b0], 0x1034dea0)
+        self.assertEqual(self.export.target[0x10334468], 0x1034dea0)
+        self.assertEqual(self.export.target[0x10342988], 0x1034dea0)
+        self.assertEqual(self.export.target[0x10355120], 0x1034dea0)
+        self.assertEqual(self.export.target[0x10346240], 0x1034e550)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x103342b8, 0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730,
                           0x103373cc, 0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394,
                           0x10338768, 0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0,
                           0x1033bde0, 0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c,
                           0x1033fd24, 0x103408f8, 0x10340dcc, 0x10341140, 0x103414ec, 0x103417b8,
-                          0x10341cc8, 0x10341f58, 0x1034324c, 0x10355004, 0x10355510, 0x103556fc,
-                          0x1035582c, 0x103558ec, 0x103559a8, 0x10355d00, 0x10355d6c, 0x10355f8c,
-                          0x10356250})
+                          0x10341cc8, 0x10341f58, 0x1034324c, 0x1034e4d4, 0x1034e574, 0x10355004,
+                          0x10355510, 0x103556fc, 0x1035582c, 0x103558ec, 0x103559a8, 0x10355d00,
+                          0x10355d6c, 0x10355f8c, 0x10356250})
 
 
 if __name__ == "__main__":

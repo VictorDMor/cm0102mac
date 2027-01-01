@@ -669,10 +669,10 @@ loop, start-screen opener, builder, handler, command-line loader, shared appeara
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup, resource warnings, archive helpers, automatic configuration,
-club draws, regional selection and division sizes](../native/compat/setup_start)
+club draws, regional selection, division sizes, club defaults and world cleanup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. Five routines still run generated code.
+routes. World creation, loading and saving still run generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -701,6 +701,24 @@ correction uses signed 32-bit wrapping before division by 65,535. The
 result fits within ±32,768, so the second large-bound path cannot run.
 The checker keeps its 219 instructions in the reference and rejects
 any execution of them on a completed call.
+
+[Club defaults](../native/compat/setup_start/club_defaults.hpp) fill
+only nonpositive attendance fields. Each one queries the club range
+and reads reputation again. The [formulas](../native/engine/setup/club_defaults.hpp)
+use the square of that rating. An absent rating draws 1 to 4,000 but
+the original sign-extends the low byte into the halfword. The later
+maximum draw adds up to 7,499. Nothing enforces consistent limits.
+The season fixture compares all rows and the RNG on copies of each
+database before filtering. It does not establish the final career list.
+
+[World cleanup](../native/compat/setup_start/release.hpp) releases the
+competition index before the key nations and service tables. It captures
+the first 17 cell addresses before resetting the screen. Later service
+calls reload the address before clearing it. Both virtual destructors
+restore the caller's table of contents. The last operation resets the
+date to January 1, 2001 and clears three flags, regardless of the season.
+The [paired cleanup test](../native/adaptive_setup_release_checks.hpp)
+checks both screen modes, including a repeated call on the same world.
 
 The [saved game and quick start filters](../native/compat/setup_start/archive.hpp)
 return 1 for archive kinds 22 and 23 respectively, and 2 otherwise. This

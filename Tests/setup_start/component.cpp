@@ -13,6 +13,8 @@
 #include "compat/setup_start/divisions.hpp"
 #include "compat/setup_start/draw.hpp"
 #include "compat/setup_start/automatic.hpp"
+#include "compat/setup_start/club_defaults.hpp"
+#include "compat/setup_start/release.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -592,6 +594,8 @@ void newGames() {
 #include "draw.hpp"
 #include "quick_start.hpp"
 #include "automatic.hpp"
+#include "club_defaults.hpp"
+#include "release.hpp"
 // A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
 // The second scaled sample in the inlined draw is therefore unreachable.
 constexpr bool setupSite(Word pc) {
@@ -600,7 +604,11 @@ constexpr bool setupSite(Word pc) {
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
-constexpr bool canTake(Word pc) { return pc != 0x1033a564 && pc != 0x103416f4; }
+// Release repeats a null test on the non-null path without a new comparison.
+constexpr bool canTake(Word pc) {
+    return pc != 0x1033a564 && pc != 0x103416f4 && pc != 0x1034e10c &&
+           pc != 0x1034e2f0 && pc != 0x1034e314;
+}
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
         std::cout << hex_address(pc) << " returned " << stats.returned << " sites " << stats.sites.size()
@@ -610,8 +618,13 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake) ==
-                CoverageTotals{74, 13965, 13742, 846, 1658, 1331},
+                CoverageTotals{76, 14604, 14381, 917, 1797, 1391},
             "Startup coverage");
+    const auto& release = suite.totals.at(0x1034dea0);
+    const auto& defaults = suite.totals.at(0x1034e550);
+    require(release.returned == 69 && release.interrupted == 53 && release.faults == 2 &&
+                defaults.returned == 132 && defaults.interrupted == 6 && defaults.faults == 1,
+            "World release and club defaults case count");
     for (auto [pc, returns] : {std::pair{0x10341cb0, 14}, {0x10341f50, 35}, {0x10342c80, 343}}) {
         const auto& cases = suite.totals.at(pc);
         require(cases.returned == unsigned(returns) && cases.interrupted == 2 &&
@@ -760,6 +773,8 @@ int main() try {
     setupDraws();
     quickStartCases();
     automaticCases();
+    clubDefaultCases();
+    releaseCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

@@ -13,6 +13,9 @@ static_assert(league_minimum(12) == 6000 && league_minimum(13) == 8000);
 static_assert(Form{3, 8, 0, 0}.multiplier(15) == 50 && Form{7, 2, 0, 0}.multiplier(12) == 150);
 static_assert(Form{7, 2, 0, 0}.multiplier(11) == 50 && Form{1, 0, 3, 0}.multiplier(12) == -25);
 static_assert(Position{2, 2, 1}.shift() == 2 && Position{3, 4, 1}.discounted());
+// The original tests the maximum first. An inverted pair in the 2001
+// database makes one extra supporter reduce this intermediate result.
+static_assert(club_bounds(1000, 8000, 1000) == 8000 && club_bounds(1001, 8000, 1000) == 1000);
 static_assert(club_bounds(500, 300, 400) == 400 && club_bounds(10, 300, 400) == 300);
 
 static void city_distances() {

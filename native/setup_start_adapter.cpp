@@ -23,6 +23,8 @@
 #include "compat/setup_start/divisions.hpp"
 #include "compat/setup_start/draw.hpp"
 #include "compat/setup_start/automatic.hpp"
+#include "compat/setup_start/club_defaults.hpp"
+#include "compat/setup_start/release.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"

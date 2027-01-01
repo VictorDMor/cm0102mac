@@ -9,11 +9,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the five generated routines with club defaults and world
-  teardown (0x1034e550 and 0x1034dea0). Check narrow random values,
-  partial worlds, release order and repeated cleanup. Then finish the
-  world builder and both archive directions with their native hooks.
-  Keep the preferences and calendar initializer contracts in the final review.
+- [ ] Continue the three generated routines with the archive writer
+  (0x1034ba30), loader (0x10346bc0) and world builder (0x10343630).
+  Check member order, exact bytes and failure exits, including native
+  staging, recovery and database hooks. Keep the preferences and
+  calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -90,6 +90,26 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Club defaults and attendance after the 31 December review
+
+- [ ] The 2001 database gave Kettering Town a minimum of 8,000 and
+  a maximum of 1,000. The [club bounds test](Tests/match/attendance.cpp)
+  shows the intermediate crowd dropping from 8,000 to 1,000 when
+  demand rises from 1,000 to 1,001. Coritiba had an average of 55,000
+  above its 50,000 maximum. Both triplets already existed. Check the
+  source data and downstream attendance before deciding on a fix.
+- [ ] At 0x1034e550 the initialiser fills only missing values. Meda
+  in Italy had a minimum of 1,500 and got an average of 500. In the
+  [pack comparison](native/database_seasons_checks.cpp), 108 ordinary
+  clubs in 2001 ended with averages outside the limits, 89 after at
+  least one default. This was before filtering for playable divisions.
+  Recheck the final career versions and identify the affected leagues.
+- [ ] A draw from 1 to 4,000 for missing reputation is narrowed to
+  a signed byte. Each of the three packs had eight missing ratings
+  in the second national-team table and none among ordinary clubs.
+  Some draws became negative. Check team eligibility and in-season
+  effects before changing the rating or consuming different draws.
 
 ### Regional selection and division sizes after the 31 December review
 

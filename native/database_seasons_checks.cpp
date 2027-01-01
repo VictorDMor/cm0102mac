@@ -855,6 +855,56 @@ void check_2002_history(State& s, bool expected) {
     }
     require(awards_found==(expected?1u:0u),"2002 Golden Shoe missing/duplicated or leaked into 2001 base");
 }
+// The pack still contains every club here, before career filtering.
+// Work on copies so the real selection and archive checks see their
+// original database and RNG, even when defaults consume thousands of draws.
+void check_club_defaults(State& source, unsigned year) {
+    guest::Cpu base(source);
+    const auto table = base.u32(base.toc(-0x7be8)), rows = base.u32(base.toc(-0x7b50));
+    const auto countries = base.u32(base.toc(-0x7b04));
+    require(table && rows > 2 * countries && countries == 213, "Club defaults database");
+    const auto clubs = rows - 2 * countries;
+    const auto run = [&](bool original) {
+        auto state = cm::semantic_io_checks::clone(source);
+        auto& s = *state;
+        guest::Cpu c(s);
+        auto& routes = setup_start_diagnostics(s);
+        constexpr auto entry = 0x1034e550u;
+        const auto index = setup_start::Index::find(entry);
+        routes.entry_original[index] = original;
+        require(invoke(s, entry) == 1 && (original ? routes.original_calls : routes.returns)[index] == 1,
+                "Club defaults route");
+        unsigned ratings{}, narrow{}, incomplete{}, outside{}, already{};
+        for (unsigned i = 0; i < rows; ++i) {
+            const auto at = table + i * 0x248;
+            if (base.i16(at + 0x1ec) <= 0) {
+                ++ratings;
+                narrow += c.i16(at + 0x1ec) <= 0;
+                require(i >= rows - countries, "Unexpected missing reputation outside the second national table");
+            } else require(c.i16(at + 0x1ec) == base.i16(at + 0x1ec), "Changed known reputation");
+            bool missing = false;
+            for (auto offset : {8, 12, 16}) {
+                if (base.i32(at + offset) > 0)
+                    require(c.i32(at + offset) == base.i32(at + offset), "Changed known attendance");
+                else missing = true;
+            }
+            if (i >= clubs) continue;
+            incomplete += missing;
+            if (c.i32(at + 8) < c.i32(at + 12) || c.i32(at + 8) > c.i32(at + 16)) {
+                ++outside;
+                already += !missing;
+            }
+        }
+        if (original)
+            std::cout << "Club defaults " << year << " rows " << rows << " clubs " << clubs << " incomplete "
+                      << incomplete << " averages outside limits " << outside << " previously complete " << already
+                      << " missing ratings " << ratings << " nonpositive after draw " << narrow << '\n';
+        return std::pair{s.memory.copy_out(table, rows * 0x248), random_state(s)};
+    };
+    const auto reference = run(true);
+    require(reference == run(false), "Club defaults and RNG");
+}
+
 // Use the original league order and dates of each installed pack. The
 // season menu sorts names separately, so a missing primary must not use
 // the first displayed choice. Exercise the actual four-week subtraction.
@@ -1231,6 +1281,7 @@ int main(int argc,char**argv) {
             }
             std::cout<<seasons.packs()[index].label<<": clubs="<<club_count<<" staff="<<staff_count<<" year="<<c.u16(c.toc(-0x7b80)+2)<<std::endl;
             if(argc==4 && std::ranges::find(checked_dates,year)==checked_dates.end()) {
+                check_club_defaults(s,year);
                 check_start_dates(s,year);
                 checked_dates.push_back(year);
             }
