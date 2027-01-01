@@ -35,6 +35,18 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Matches, squads and contracts
 
+- [ ] **Portugal can count the departing player once per occupied slot.**
+  In the [outgoing exchange check](native/compat/national_transfer_rules/exchanges.hpp)
+  each valid squad ID triggers the nationality and exemption tests on
+  the same offered player. The other club's division sets the cap.
+  [Both captured worlds](Tests/national_transfer_rules/world.cpp) have
+  Portuguese clubs with suitable contracts. With a cap of four, two
+  restricted players coming back for one, and the departing player
+  alongside two locals, the offer passes. Adding one local returns
+  reason 21. Returning only one player makes it pass again. Both
+  original and C++ give those results on the controlled rosters.
+  Check the other stages of a real bid before deciding on a correction.
+
 - [ ] **The first squad slot can change a zero-quota registration.** The
   [common rule](native/compat/transfer_rule_base/registration.hpp) tests
   equality after each slot. In both [captured worlds](Tests/transfer_rule_base/world.cpp),

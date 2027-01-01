@@ -294,6 +294,11 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_TRANSFER_RULE_BASE_ORIGINAL"),
                          ("transfer_rule_base", set(transfer_rule_base_audit.ENTRIES)))
 
+    def test_national_transfer_rules_report_includes_all_entries(self):
+        import national_transfer_rules_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_NATIONAL_TRANSFER_RULES_ORIGINAL"),
+                         ("national_transfer_rules", set(national_transfer_rules_audit.ENTRIES)))
+
     def test_tournament_awards_report_includes_all_nine_entries(self):
         import tournament_awards_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL"),

@@ -98,7 +98,7 @@ void verify(State& initial, bool league) {
     require(w.invoke(0x105c4230, {rules, club, player, 0, today, error}) == 1, "Domestic player");
     require(w.invoke(0x105c4550, {rules, proposal, club, today, error}) == 1, "Domestic offer");
     w.invoke(0x105c47d0, {rules, player, match});
-    w.invoke(0x105c49b0, {rules, player, 0, dates, dates + 2, dates + 4, dates + 6});
+    w.invoke(0x105c49b0, {rules, club, 0, dates, dates + 2, dates + 4, dates + 6, player});
     require(c.u8(dates) < 12 && c.u8(dates + 4) < 12 && c.u16(dates + 2) >= year &&
             c.u16(dates + 6) >= year, "Contract dates");
     w.compare("Club, contract and fixture");

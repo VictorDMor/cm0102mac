@@ -4194,6 +4194,21 @@ equality after each squad slot. The offer test includes the net change in
 players first, then tests for an excess. A zero limit makes the slot order
 observable in the [controlled club example](../Tests/transfer_rule_base/world.cpp).
 
+### National transfer rules
+
+The [27 constructors and their methods](../native/compat/national_transfer_rules/entries.inc)
+cover 24 named source units and three sets of overrides without a filename
+(Europe, Denmark and Sweden). Each region supplies its own table. An
+inherited slot still points at the shared class. The original selector is
+`CM_AOT_NATIONAL_TRANSFER_RULES_ORIGINAL=1`.
+
+The [paired world tests](../Tests/national_transfer_rules/world.cpp)
+exercise both the manager's sorted date index and the methods through
+the original table entries. Spain's same-division loan check uses the
+season's starts, with a strict cutoff above five. Portugal's outgoing
+swap tests the departing player again for each valid squad member.
+It takes the quota from the destination's division on both sides.
+
 ## TRANSFER_MANAGER.CPP: the native-first family
 
 The module's first 87 routines (`native/transfer_manager_*.cpp`, `transfer_manager_routines.inc`) were transcribed

@@ -1,7 +1,7 @@
 void monthBounds() {
     auto s = input(0x105c49b0, random);
     Cpu c(*s);
-    c.set({{4, staff}, {6, marked}, {7, marked + 2}, {8, marked + 4}, {9, marked + 6}});
+    c.set({{4, clubs}, {6, marked}, {7, marked + 2}, {8, marked + 4}, {9, marked + 6}, {10, staff}});
     c.put16(today + 2, 2001);
     const auto fn = owner::contractMonths;
     for (const auto& [now, expires] : {std::pair{5, 7}, {6, 7}, {10, 5}, {11, 0}, {11, 6}, {0, -1}}) {
@@ -11,7 +11,7 @@ void monthBounds() {
                 require(target == 0x10718360 && cpu.r(3) == today, "Read the current month");
                 return now;
             }
-            require(n == 2 && target == 0x10089e40 && cpu.r(3) == contracts && cpu.r(4) == staff, "Contract month");
+            require(n == 2 && target == 0x10089e40 && cpu.r(3) == contracts && cpu.r(4) == clubs, "Contract month by club");
             return expires;
         };
         auto result = suite.runCase(*s, fn, dates);

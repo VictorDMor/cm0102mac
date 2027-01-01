@@ -23,6 +23,7 @@ import team_award_audit
 import award_base_audit
 import award_screens_audit
 import transfer_rule_base_audit
+import national_transfer_rules_audit
 import tournament_awards_audit
 import domestic_awards_audit
 import press_news_audit
@@ -95,6 +96,7 @@ _ADAPTERS = {
     "award_base": _Adapter(award_base_audit, probes=True),
     "award_screens": _Adapter(award_screens_audit, probes=True),
     "transfer_rule_base": _Adapter(transfer_rule_base_audit, probes=True),
+    "national_transfer_rules": _Adapter(national_transfer_rules_audit, probes=True),
     "tournament_awards": _Adapter(tournament_awards_audit, probes=True),
     "domestic_awards": _Adapter(domestic_awards_audit, probes=True),
     "press_news": _Adapter(press_news_audit, probes=True),
