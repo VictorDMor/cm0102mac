@@ -207,6 +207,37 @@
 using namespace cm::aot;
 
 namespace {
+// Every legacy probe here first looks up the current PC, then tests
+// wants() before it can act. Apply that same filter once up front so a
+// narrow --only run skips the unrelated tables. Synthetic triggers still
+// run before this path and a suspended checker keeps the original chain.
+bool checked_dispatch(State& s) {
+    if (routine_checker && !routine_checker->wants(s.pc)) return false;
+    return awol_dispatch_probe(s) || database_dispatch_probe(s) || match_man_dispatch_probe(s) ||
+           manager_manager_dispatch_probe(s) || transfer_offer_unit_dispatch_probe(s) ||
+           transfer_manager_native_dispatch_probe(s) || injury_unit_dispatch_probe(s) || finance_dispatch_probe(s) ||
+           human_manager_dispatch_probe(s) || fog_of_war_dispatch_probe(s) || comp_dispatch_probe(s) ||
+           league_base_dispatch_probe(s) || cup_base_dispatch_probe(s) || comp_util_dispatch_probe(s) ||
+           player_regen_dispatch_probe(s) || game_unit_dispatch_probe(s) || font_engine_dispatch_probe(s) ||
+           font_cpp_dispatch_probe(s) || graph_carbon_dispatch_probe(s) || assertion_dispatch_probe(s) ||
+           display_dispatch_probe(s) || discipline_dispatch_probe(s) || bra_reg_central_dispatch_probe(s) ||
+           bra_reg_parana_dispatch_probe(s) || bra_reg_gaucho_dispatch_probe(s) || european_cup_dispatch_probe(s) ||
+           media_dispatch_probe(s) || utils_dispatch_probe(s) || file_screens_dispatch_probe(s) ||
+           siprint_dispatch_probe(s) || cup_stage_dispatch_probe(s) || db_files_dispatch_probe(s) ||
+           match_pl_dispatch_probe(s) || match_eng_dispatch_probe(s) || tactics_dispatch_probe(s) ||
+           main_program_dispatch_probe(s) || player_stats_dispatch_probe(s) || club_history_dispatch_probe(s) ||
+           club_records_dispatch_probe(s) || league_engine_dispatch_probe(s) || cup_engine_dispatch_probe(s) ||
+           match_official_dispatch_probe(s) || match_stats_dispatch_probe(s) || weather_dispatch_probe(s) ||
+           comp_stats_dispatch_probe(s) || fix_man_dispatch_probe(s) || qsort4x_dispatch_probe(s) ||
+           date_dispatch_probe(s) || game_config_dispatch_probe(s) || transfer_screens_dispatch_probe(s) ||
+           dispute_dispatch_probe(s) || award_manager_dispatch_probe(s) || award_shortlist_dispatch_probe(s) ||
+           international_awards_dispatch_probe(s) || nation_awards_dispatch_probe(s) || cash_dispatch_probe(s) ||
+           fifa_rankings_dispatch_probe(s) || news_dispatch_probe(s) || news_screens_dispatch_probe(s) ||
+           inter_amer_cup_dispatch_probe(s) || euro_champ_qual_dispatch_probe(s) || pol_cup_dispatch_probe(s) ||
+           oceania_nations_dispatch_probe(s) || screen_manager_dispatch_probe(s) ||
+           contract_manager_dispatch_probe(s) || shortlist_manager_dispatch_probe(s);
+}
+
 // Every club of the snapshot against the original, with and without the
 // option checks, with r6 null, the club's own manager and the managers of
 // the clubs humans control (which differ from most clubs' own).
@@ -354,10 +385,7 @@ int replay_main(int argc, char** argv) {
             checker->strict_volatile = strict_volatile;
             checker->compare_f1 = compare_f1;
             routine_checker = &*checker;
-            dispatch_probe = [](State& s) {
-                return awol_dispatch_probe(s) || database_dispatch_probe(s) || match_man_dispatch_probe(s) || manager_manager_dispatch_probe(s) || transfer_offer_unit_dispatch_probe(s) || transfer_manager_native_dispatch_probe(s) || injury_unit_dispatch_probe(s) || finance_dispatch_probe(s) || human_manager_dispatch_probe(s) || fog_of_war_dispatch_probe(s) || comp_dispatch_probe(s) || league_base_dispatch_probe(s) || cup_base_dispatch_probe(s) || comp_util_dispatch_probe(s) || player_regen_dispatch_probe(s) || game_unit_dispatch_probe(s) || font_engine_dispatch_probe(s) || font_cpp_dispatch_probe(s) || graph_carbon_dispatch_probe(s) || assertion_dispatch_probe(s) || display_dispatch_probe(s) || discipline_dispatch_probe(s) || bra_reg_central_dispatch_probe(s) || bra_reg_parana_dispatch_probe(s) || bra_reg_gaucho_dispatch_probe(s) || european_cup_dispatch_probe(s) || media_dispatch_probe(s) || utils_dispatch_probe(s) || file_screens_dispatch_probe(s) || siprint_dispatch_probe(s) || cup_stage_dispatch_probe(s) || db_files_dispatch_probe(s) || match_pl_dispatch_probe(s) || match_eng_dispatch_probe(s) || tactics_dispatch_probe(s) || main_program_dispatch_probe(s) || player_stats_dispatch_probe(s) || club_history_dispatch_probe(s) || club_records_dispatch_probe(s) || league_engine_dispatch_probe(s) || cup_engine_dispatch_probe(s) || match_official_dispatch_probe(s) || match_stats_dispatch_probe(s) || weather_dispatch_probe(s) || comp_stats_dispatch_probe(s) || fix_man_dispatch_probe(s) || qsort4x_dispatch_probe(s) || date_dispatch_probe(s) || game_config_dispatch_probe(s) || transfer_screens_dispatch_probe(s) || dispute_dispatch_probe(s) || award_manager_dispatch_probe(s) || award_shortlist_dispatch_probe(s) || international_awards_dispatch_probe(s) || nation_awards_dispatch_probe(s) || cash_dispatch_probe(s) || fifa_rankings_dispatch_probe(s) || news_dispatch_probe(s) || news_screens_dispatch_probe(s) || inter_amer_cup_dispatch_probe(s) || euro_champ_qual_dispatch_probe(s) || pol_cup_dispatch_probe(s) || oceania_nations_dispatch_probe(s) || screen_manager_dispatch_probe(s) || contract_manager_dispatch_probe(s) ||
-                       shortlist_manager_dispatch_probe(s);
-            };
+            dispatch_probe = checked_dispatch;
             if (!synthetic.empty())
                 dispatch_probe = [](State& s) {
                     // Each synthetic call runs in the family that lists its target.
@@ -501,8 +529,7 @@ int replay_main(int argc, char** argv) {
                                                               : tactics_run_rewrite)(t, entry);
                         },
                         routine_checker && routine_checker->strict_volatile);
-                    return awol_dispatch_probe(s) || database_dispatch_probe(s) || match_man_dispatch_probe(s) || manager_manager_dispatch_probe(s) || transfer_offer_unit_dispatch_probe(s) || transfer_manager_native_dispatch_probe(s) || injury_unit_dispatch_probe(s) || finance_dispatch_probe(s) || human_manager_dispatch_probe(s) || fog_of_war_dispatch_probe(s) || comp_dispatch_probe(s) || league_base_dispatch_probe(s) || cup_base_dispatch_probe(s) || comp_util_dispatch_probe(s) || player_regen_dispatch_probe(s) || game_unit_dispatch_probe(s) || font_engine_dispatch_probe(s) || font_cpp_dispatch_probe(s) || graph_carbon_dispatch_probe(s) || assertion_dispatch_probe(s) || display_dispatch_probe(s) || discipline_dispatch_probe(s) || bra_reg_central_dispatch_probe(s) || bra_reg_parana_dispatch_probe(s) || bra_reg_gaucho_dispatch_probe(s) || european_cup_dispatch_probe(s) || media_dispatch_probe(s) || utils_dispatch_probe(s) || file_screens_dispatch_probe(s) || siprint_dispatch_probe(s) || cup_stage_dispatch_probe(s) || db_files_dispatch_probe(s) || match_pl_dispatch_probe(s) || match_eng_dispatch_probe(s) || tactics_dispatch_probe(s) || main_program_dispatch_probe(s) || player_stats_dispatch_probe(s) || club_history_dispatch_probe(s) || club_records_dispatch_probe(s) || league_engine_dispatch_probe(s) || cup_engine_dispatch_probe(s) || match_official_dispatch_probe(s) || match_stats_dispatch_probe(s) || weather_dispatch_probe(s) || comp_stats_dispatch_probe(s) || fix_man_dispatch_probe(s) || qsort4x_dispatch_probe(s) || date_dispatch_probe(s) || game_config_dispatch_probe(s) || transfer_screens_dispatch_probe(s) || dispute_dispatch_probe(s) || award_manager_dispatch_probe(s) || award_shortlist_dispatch_probe(s) || international_awards_dispatch_probe(s) || nation_awards_dispatch_probe(s) || cash_dispatch_probe(s) || fifa_rankings_dispatch_probe(s) || news_dispatch_probe(s) || news_screens_dispatch_probe(s) || inter_amer_cup_dispatch_probe(s) || euro_champ_qual_dispatch_probe(s) || pol_cup_dispatch_probe(s) || oceania_nations_dispatch_probe(s) || screen_manager_dispatch_probe(s) || contract_manager_dispatch_probe(s) ||
-                       shortlist_manager_dispatch_probe(s);
+                    return checked_dispatch(s);
                 };
         }
         if (snapshot_file) {

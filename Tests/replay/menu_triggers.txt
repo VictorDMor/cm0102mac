@@ -1,0 +1,5 @@
+# The first two PCs are outside --only. A synthetic call must still fire
+# at each trigger. The third trigger also belongs to a checked routine.
+trigger=0x102a1070 call=0x10718440 r3=2000
+trigger=0x102a83a0#2 call=0x10718440 r3=2001
+trigger=0x102a54b0#3 call=0x10718440 r3=1900

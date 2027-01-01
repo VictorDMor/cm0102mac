@@ -502,6 +502,12 @@ target_link_libraries(cm-original-route-checks PRIVATE cm_aot)
 target_compile_options(cm-original-route-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 add_test(NAME replay_original_routes COMMAND cm-original-route-checks)
 add_test(NAME replay_sweep COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_replay_sweep.py")
+if(EXISTS "${CM_BENCHMARK_DIR}/world/save-load/capture.txt")
+    add_test(NAME replay_filtered_triggers COMMAND cm-world-replay
+             "${CM_BENCHMARK_DIR}/world/save-load" 1 --relax --check-routines 3 0
+             --only 0x102a54b0,0x10718440 --state-digest
+             --synthetic "${CMAKE_SOURCE_DIR}/../Tests/replay/menu_triggers.txt")
+endif()
 add_executable(cm-import-register-checks ../Tests/replay/import_registers.cpp)
 target_include_directories(cm-import-register-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(cm-import-register-checks PRIVATE -Wall -Wextra -Werror -Wpedantic)

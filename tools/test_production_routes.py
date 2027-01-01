@@ -124,6 +124,18 @@ class EmittedTests(unittest.TestCase):
         cls.data = json.loads((GENERATED / "compilation.json").read_text())
         cls.manifest = routes.verified_routes(GENERATED, cls.data)
 
+    def verify_mutation(self, entry):
+        # setUpClass checks the complete emission in production order.
+        # For each damaged copy visit the changed entry first. Keep every
+        # other route so an undetected change still runs the full verifier.
+        entries = self.manifest["entries"]
+        address = hex(entry)
+        reordered = {address: entries[address], **entries}
+        routes.verify_emission({**self.manifest, "entries": reordered}, GENERATED)
+
+    def test_valid_emission_is_independent_of_entry_order(self):
+        self.verify_mutation(int(next(reversed(self.manifest["entries"])), 16))
+
     def test_inventory_preserves_implementations_and_resolves_ownership(self):
         owners, manifest = game_inventory.production_owners(GENERATED, self.data["executableSHA256"])
         old = {int(row["entry"], 16): row["module"].removesuffix("_adapter")
@@ -166,25 +178,27 @@ class EmittedTests(unittest.TestCase):
                 changed = table.replace(route, "")
             with self.subTest(entry=hex(entry)), patch.object(Path, "read_text", lambda p: changed if p == direct else read(p)):
                 with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
-                    routes.verify_emission(self.manifest, GENERATED)
+                    self.verify_mutation(entry)
 
     def test_world_entry_setup_runs_only_after_original_selection(self):
         direct = (GENERATED / "direct_owners.cpp").read_text()
-        for entry, setup in ((0x10343630, "database_season_limit_leagues(s)"),
+        for entry, setup in ((0x102a54b0, "dispatch_debugging_sidebar(s)"),
+                             (0x10343630, "database_season_limit_leagues(s)"),
                              (0x10343630, "new_game_english_conference(s)"),
                              (0x10343630, "s.platform->career_started()"),
                              (0x1034ba30, "s.platform->quick_save_write_begin(s)"),
                              (0x10346bc0, "s.platform->quick_save_load_begin(s)"),
                              (0x10346bc0, "clear_forced_purchases(s)"),
                              (0x10346bc0, "clear_forced_staff_signings(s)")):
+            name = self.manifest["entries"][hex(entry)]
             with self.subTest(setup=setup):
                 page = (GENERATED / f"page_{entry >> 12:x}.cpp").read_text()
                 self.assertEqual(page.count(setup), 1)
-                self.assertIn(setup, routes.adapter_resume("setup_start", entry))
+                self.assertIn(setup, routes.adapter_resume(name, entry))
                 self.assertNotIn(setup, direct)
                 for mutated in (page.replace(setup, "false"), page.replace(setup, setup + " && " + setup)):
-                    with self.assertRaisesRegex(ValueError, "setup_start"):
-                        routes.verify_adapter_hooks(mutated, {entry: "setup_start"})
+                    with self.assertRaisesRegex(ValueError, name):
+                        routes.verify_adapter_hooks(mutated, {entry: name})
 
     def test_only_the_entry_page_consumes_a_resume(self):
         read = Path.read_text
@@ -203,7 +217,7 @@ class EmittedTests(unittest.TestCase):
                         routes.verify_adapter_hooks(changed, {entry: name})
                     with patch.object(Path, "read_text", lambda p: changed if p == page else read(p)):
                         with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
-                            routes.verify_emission(self.manifest, GENERATED)
+                            self.verify_mutation(entry)
 
     def test_wrong_emitted_routes_fail_even_with_correct_metadata(self):
         # Intercept reads only. Never alter a generated unit on disk.
@@ -224,7 +238,7 @@ class EmittedTests(unittest.TestCase):
             corrupted = code.replace(step, wrong + "\n" + step)
             with self.subTest(entry=entry), patch.object(Path, "read_text", lambda p: corrupted if p == page else read(p)):
                 with self.assertRaisesRegex(ValueError, reason):
-                    routes.verify_emission(self.manifest, GENERATED)
+                    self.verify_mutation(entry)
 
 
 if __name__ == "__main__":
