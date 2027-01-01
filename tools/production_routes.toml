@@ -216,6 +216,17 @@ reference = "make_team_award_reference.py"
 checker = "cm-team-award-checks"
 sources = ["team_award_adapter.cpp"]
 
+[family.award_base]
+audit = "award_base_audit.ENTRIES"
+bindings = "compat/award_base/entries.inc"
+production = "cpp"
+implementation = "award_base"
+symbol = "try_modern_award_base"
+fallback = "none"
+reference = "make_award_base_reference.py"
+checker = "cm-award-base-checks"
+sources = ["award_base_adapter.cpp"]
+
 [family.year_award]
 audit = "year_award_audit.ENTRIES"
 bindings = "compat/year_award/entries.inc"

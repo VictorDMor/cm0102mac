@@ -11,6 +11,7 @@
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "year_award_adapter.hpp"
 #include "month_award_adapter.hpp"
 #include "month_ratings_adapter.hpp"
@@ -112,6 +113,7 @@ inline constexpr RouteCounts counters[] = {
     {"file_llist", write_counts<file_llist::entries, file_llist_diagnostics>},
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
     {"team_award", write_counts<team_award::entries, team_award_diagnostics>},
+    {"award_base", write_counts<award_base::entries, award_base_diagnostics>},
     {"year_award", write_counts<year_award::entries, year_award_diagnostics>},
     {"month_award", write_counts<month_award::entries, month_award_diagnostics>},
     {"month_ratings", write_counts<month_ratings::entries, month_ratings_diagnostics>},

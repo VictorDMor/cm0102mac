@@ -81,6 +81,7 @@ CM_DIAGNOSTICS(OfficialsManagerDiagnostics, officials_manager, officials_manager
 CM_DIAGNOSTICS(FileLListDiagnostics, file_llist, file_llist_diagnostics)
 CM_DIAGNOSTICS(GuiUtilsDiagnostics, gui_utils, gui_utils_diagnostics)
 CM_DIAGNOSTICS(TeamAwardDiagnostics, team_award, team_award_diagnostics)
+CM_DIAGNOSTICS(AwardBaseDiagnostics, award_base, award_base_diagnostics)
 CM_DIAGNOSTICS(YearAwardDiagnostics, year_award, year_award_diagnostics)
 CM_DIAGNOSTICS(MonthAwardDiagnostics, month_award, month_award_diagnostics)
 CM_DIAGNOSTICS(MonthRatingsDiagnostics, month_ratings, month_ratings_diagnostics)

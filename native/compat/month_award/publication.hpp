@@ -1,5 +1,6 @@
 #pragma once
 #include "calendar.hpp"
+#include "award_base_adapter.hpp"
 #include "database_adapter.hpp"
 #include "month_ratings_adapter.hpp"
 #include "compat/runtime/award_news.hpp"
@@ -58,7 +59,7 @@ struct Registration : Call {
             c.set(4, c.u32(c.r(30)) + c.r(0));
         } else c.set(4, 0);
         c.set({{5, Word(c.i16(object + 0x18))}, {6, Word(c.i16(object + 0x1a))}, {7, c.u8(object + 0x1c)}});
-        external(0x10435c50, 0x10442ec4);
+        owned<try_modern_award_base>(0x10435c50, 0x10442ec4);
     }
 
     // Publication may replace the winner or his club. Read both again

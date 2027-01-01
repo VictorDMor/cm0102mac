@@ -1,5 +1,6 @@
 #pragma once
 #include "month_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "compat/runtime/native_call.hpp"
 #include "cpp_object_storage_adapter.hpp"
 
@@ -82,7 +83,7 @@ struct Calendar : Call {
                {30, c.u16(sp + 0xa2)}, {0, c.u8(sp + 0xab)}});
         c.put32(sp + 0x38, c.r(0));
         c.set(3, receiver());
-        external(0x10435ba0, 0x1044295c);
+        owned<try_modern_award_base>(0x10435ba0, 0x1044295c);
         initialize();
         c.compare_logical(0, stream, 0);
         if (stream) {
@@ -108,7 +109,7 @@ inline void destroy(State& s, Port* port) {
     if (object) {
         c.set({{0, c.toc(-0x61d4)}, {4, 0}});
         c.put32(object, c.r(0));
-        f.external(0x10435c00, 0x10442ab0);
+        f.owned<try_modern_award_base>(0x10435c00, 0x10442ab0);
         const auto deletion = std::int16_t(c.r(31));
         c.set(0, Word(deletion));
         f.record(Word(deletion));

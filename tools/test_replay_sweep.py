@@ -279,6 +279,11 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_TEAM_AWARD_ORIGINAL"),
                          ("team_award", set(team_award_audit.ENTRIES)))
 
+    def test_award_base_report_includes_all_six_entries(self):
+        import award_base_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_AWARD_BASE_ORIGINAL"),
+                         ("award_base", set(award_base_audit.ENTRIES)))
+
     def test_year_award_report_includes_all_nine_entries(self):
         import year_award_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_YEAR_AWARD_ORIGINAL"),

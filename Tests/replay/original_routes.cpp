@@ -20,6 +20,7 @@
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "year_award_adapter.hpp"
 #include "month_award_adapter.hpp"
 #include "month_ratings_adapter.hpp"
@@ -113,6 +114,7 @@ constexpr Route routes[] = {
     {"CM_AOT_FILE_LLIST_ORIGINAL", [](const State& s) { return file_llist_diagnostics(s).original; }},
     {"CM_AOT_GUI_UTILS_ORIGINAL", [](const State& s) { return gui_utils_diagnostics(s).original; }},
     {"CM_AOT_TEAM_AWARD_ORIGINAL", [](const State& s) { return team_award_diagnostics(s).original; }},
+    {"CM_AOT_AWARD_BASE_ORIGINAL", [](const State& s) { return award_base_diagnostics(s).original; }},
     {"CM_AOT_YEAR_AWARD_ORIGINAL", [](const State& s) { return year_award_diagnostics(s).original; }},
     {"CM_AOT_MONTH_AWARD_ORIGINAL", [](const State& s) { return month_award_diagnostics(s).original; }},
     {"CM_AOT_MONTH_RATINGS_ORIGINAL", [](const State& s) { return month_ratings_diagnostics(s).original; }},

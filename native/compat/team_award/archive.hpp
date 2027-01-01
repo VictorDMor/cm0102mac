@@ -1,5 +1,6 @@
 #pragma once
 #include "team.hpp"
+#include "award_base_adapter.hpp"
 #include "compat/runtime/archive_read_alert.hpp"
 #include "cpp_object_storage_adapter.hpp"
 #include "zipdir_adapter.hpp"
@@ -20,7 +21,7 @@ struct Lifetime : Method {
         c.set({{0, c.u8(c.sp() + 0x93)}, {10, c.r(31)}});
         c.put32(c.sp() + 0x38, c.r(0));
         c.set(3, receiver());
-        external(0x10435ba0, 0x1044a60c);
+        owned<try_modern_award_base>(0x10435ba0, 0x1044a60c);
         c.set(0, c.toc(-0x61b4));
         c.set(3, receiver());
         c.put32(c.r(3), c.r(0));
@@ -61,7 +62,7 @@ struct Lifetime : Method {
         if (team.base) {
             c.set({{0, c.toc(-0x61b4)}, {4, 0}});
             c.put32(team.base, c.r(0));
-            external(0x10435c00, 0x1044a700);
+            owned<try_modern_award_base>(0x10435c00, 0x1044a700);
             c.set(0, Word(std::int16_t(c.r(31))));
             record(c.r(0));
             if (Int(c.r(0)) > 0) {

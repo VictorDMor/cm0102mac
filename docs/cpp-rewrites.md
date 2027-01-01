@@ -2094,6 +2094,34 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## The shared award class
+
+The [six entries](../native/compat/award_base/entries.inc) between
+0x10435ba0 and 0x10436080 share a vtable and a numeric pool. The source
+filename is unknown. Monthly, annual and team awards supply all eleven
+direct calls. The [base object](../native/compat/award_base/lifecycle.hpp)
+stores both weights and a byte selecting the recipient type. A competition
+key of -1 means no competition. The three empty virtual methods preserve
+the incoming registers.
+
+For game-range inputs the [player adjustment](../native/compat/award_base/reputation.hpp)
+adds 10% of the local weight to current reputation and 5% of the global
+weight to world reputation. The home increase is 10% of the local weight
+when the player's first nationality matches the club country. Otherwise
+it is 2.5% of the sum. Results are truncated, stored as signed shorts and
+capped at 10000. The current and world floors are the respective weights.
+The home floor is the local weight for a match, or the sum of the two
+individually truncated halves otherwise. The recruitment service receives
+the player after these changes when it is present.
+
+Managers receive the floors directly. With a club, the board value rises
+by 1000 and ends between 6500 and 10000. The [English league test](../Tests/award_base/league.hpp)
+follows the real award with controlled scores, appointments and starting
+values. The reputation floors fall for second and third, while the same
+board adjustment applies to all three. A separate review checks for the
+first read of the appointment date around the 4275 cutoff.
+Use `CM_AOT_AWARD_BASE_ORIGINAL=1` to select all six generated entries.
+
 ## TEAM_AWARD.CPP selection, team history and news
 
 The [fifteen entries](../native/compat/team_award/entries.inc) cover the

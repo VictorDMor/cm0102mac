@@ -1,5 +1,6 @@
 #pragma once
 #include "year_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "award_manager_adapter.hpp"
 #include "award_shortlist_adapter.hpp"
 #include "compat/runtime/archive_read_alert.hpp"
@@ -55,7 +56,7 @@ struct Lifetime : Call {
         c.set({{10, c.r(30)}, {0, c.u8(sp + 0x97)}});
         c.put32(sp + 0x38, c.r(0));
         c.set(3, receiver());
-        external(0x10435ba0, 0x1044cb14);
+        owned<try_modern_award_base>(0x10435ba0, 0x1044cb14);
 
         c.set({{6, c.toc(-0x61a8)}, {5, 0}, {3, receiver()}, {4, Word(-1)}, {0, 1}});
         c.compare_logical(0, c.r(30), 0);
@@ -102,7 +103,7 @@ struct Lifetime : Call {
                 owned<try_modern_award_shortlist>(0x10437e40, 0x1044cc1c);
             }
             c.set({{3, object}, {4, 0}});
-            external(0x10435c00, 0x1044cc28);
+            owned<try_modern_award_base>(0x10435c00, 0x1044cc28);
             const auto deletion = std::int16_t(c.r(31));
             c.set(0, Word(deletion));
             record(c.r(0));

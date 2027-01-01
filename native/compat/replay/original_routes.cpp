@@ -20,6 +20,7 @@
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "year_award_adapter.hpp"
 #include "month_award_adapter.hpp"
 #include "month_ratings_adapter.hpp"
@@ -82,6 +83,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     file_llist_diagnostics(state).original = original_requested("CM_AOT_FILE_LLIST_ORIGINAL");
     gui_utils_diagnostics(state).original = original_requested("CM_AOT_GUI_UTILS_ORIGINAL");
     team_award_diagnostics(state).original = original_requested("CM_AOT_TEAM_AWARD_ORIGINAL");
+    award_base_diagnostics(state).original = original_requested("CM_AOT_AWARD_BASE_ORIGINAL");
     year_award_diagnostics(state).original = original_requested("CM_AOT_YEAR_AWARD_ORIGINAL");
     month_award_diagnostics(state).original = original_requested("CM_AOT_MONTH_AWARD_ORIGINAL");
     month_ratings_diagnostics(state).original = original_requested("CM_AOT_MONTH_RATINGS_ORIGINAL");

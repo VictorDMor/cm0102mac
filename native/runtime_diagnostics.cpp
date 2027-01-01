@@ -79,6 +79,7 @@
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
+#include "award_base_adapter.hpp"
 #include "year_award_adapter.hpp"
 #include "month_award_adapter.hpp"
 #include "month_ratings_adapter.hpp"

@@ -7,12 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Common award services
+## STAFF_RECORDS.CPP histories and manager results
 
-- [ ] Reconstruct the six entries from 0x10435ba0 to 0x10436080, including
-  the reputation and board adjustments shared by monthly, annual and team
-  results. Verify both players and managers through the existing callers.
-  Keep the source name open until there is evidence of its identity.
+- [ ] Reconstruct the 41 entries from 0x10381110 to 0x10389660. Follow
+  the two linked files, the 220-byte manager rows, updates, selection,
+  text and archive methods through their live callers. Check both
+  recursive calls and the manager comparator independently.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -41,6 +41,27 @@ reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
 
+- [ ] **Third prize can shield a manager in the board review.** The
+  [common adjustment](native/compat/award_base/reputation.hpp) gives every
+  placed manager with a club 1000 extra points and lifts low values to
+  6500, even when both weights are zero. In a controlled
+  [English award](Tests/award_base/league.hpp), all three move from
+  1800 to 6500. The fourth stays at 1800. The [review](native/manager_manager_review.cpp)
+  checks tenure at 4275 and returns before that check at 4276. Other
+  departure paths still apply. On 30 May 2002 an appointment on
+  14 November 2001 wins with the top score. Moving just that appointment
+  to 15 November misses the strict 28-week cutoff and gives the previously
+  fourth-ranked club the last place and bonus. Decide the board effect
+  separately from the reputation weights and the eligibility rule.
+- [ ] **Recognition depends on the first nationality.** In the English
+  weekly team test, 4000 local and 500 global move a player's home
+  reputation from 7450 to 7850. Changing only his nationality to a foreign
+  one yields 7562. Current and world reputation reach 7850 and 3025 in
+  both cases. A manager's foreign home floor also differs. Second place
+  in the English annual vote gives 4124 instead of 5625 from a 1000
+  baseline. The two halves truncate separately. Check the use of second
+  nationality and the intended effect on career mobility before changing
+  any award. The tests measure reputation, not job offers.
 - [ ] **A league team of the year can have only ten starters.** The
   [selector](native/compat/team_award/selection.hpp) can relocate one
   incumbent. A central specialist may need two moves, a central player

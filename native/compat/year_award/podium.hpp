@@ -1,5 +1,6 @@
 #pragma once
 #include "archive.hpp"
+#include "award_base_adapter.hpp"
 #include "guest_fpu.hpp"
 
 namespace cm::aot::year_award {
@@ -74,7 +75,7 @@ struct Podium : Call {
                 c.set({{5, Word(c.i16(object + 0x18))}, {3, person}, {6, Word(c.i16(object + 0x1a))},
                        {4, club}, {7, c.u8(object + 0x1c)}});
             } else scaled(person, club, place.rank == 2);
-            external(0x10435c50, place.adjusted);
+            owned<try_modern_award_base>(0x10435c50, place.adjusted);
         }
         c.set({{3, c.u32(c.r(29))}, {4, person}, {6, c.u32(object + 8)}, {5, club},
                {7, c.u16(result)}, {9, place.rank}, {8, c.u8(object + 0x20)}});
