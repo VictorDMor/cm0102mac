@@ -1,7 +1,7 @@
 #include "preferences_actions_adapter.hpp"
 #include "preferences_screen_adapter.hpp"
-#include "preferences_adapter.hpp"
-#include "money_text_adapter.hpp"
+#include "host_additions.hpp"
+#include "match_debugger_factory.hpp"
 #include "actor_attributes_io_checks.hpp"
 #include "code_fragment_adapter.hpp"
 #include "match_turbo.hpp"
@@ -103,10 +103,37 @@ struct Witness:PreferencesActionsBoundaryObserver,PreferencesScreenBoundaryObser
     void returned(State& s,std::uint32_t root,bool original,bool returned){if(root==negative_root&&!original&&returned)s.wr<4>(12,s.r<4>(12)^1);}
     void leave(State& s,std::uint32_t root,bool original,PreferencesActionsOutcome result)override{returned(s,root,original,result==PreferencesActionsOutcome::returned);}
     void leave(State& s,std::uint32_t root,bool original,PreferencesScreenOutcome result)override{returned(s,root,original,result==PreferencesScreenOutcome::returned);}
-    void before_step(State& s,std::uint32_t pc)override{if(s.executed>=s.budget)return;seen.insert(pc);for(unsigned n=0;n<roots.size();++n)if(roots[n]<=pc&&pc<ends[n])runtime_sites[n].insert(pc);}
+    // GAME_CONFIG and CASH now own these children. Observe the actual call
+    // and its continuation, including repeated currency rows in the list.
+    std::uint32_t back = 0;
+    unsigned* pending = nullptr;
+    unsigned copies = 0, applies = 0, destroys = 0, currencies = 0, videos = 0;
+    void before_dependency(State&,std::uint32_t pc,std::uint32_t target)override{
+        unsigned* count;
+        switch (target) {
+        case 0x1013f410: count=&copies; break;
+        case 0x1013feb0: count=&applies; break;
+        case 0x1013f4d0: count=&destroys; break;
+        case 0x1000b160: count=&currencies; break;
+        case 0x101406e0: count=&videos; break;
+        default: return;
+        }
+        require(!pending,"Nested preference child");
+        back=pc+4;
+        pending=count;
+    }
+    void before_step(State& s,std::uint32_t pc)override{
+        if(s.executed>=s.budget)return;
+        if(pending && pc==back){
+            ++*pending;
+            pending=nullptr;
+        }
+        seen.insert(pc);
+        for(unsigned n=0;n<roots.size();++n)if(roots[n]<=pc&&pc<ends[n])runtime_sites[n].insert(pc);
+    }
 };
 void observe(State& s,Witness* w){preferences_actions_diagnostics(s).observer=w;preferences_screen_diagnostics(s).observer=w;}
-void reset_diagnostics(State& s){preferences_actions_diagnostics(s)={};preferences_screen_diagnostics(s)={};preferences_diagnostics(s)={};money_text_diagnostics(s)={};}
+void reset_diagnostics(State& s){preferences_actions_diagnostics(s)={};preferences_screen_diagnostics(s)={};}
 void select(State& s,unsigned i,Mode mode){if(mode==Mode::original)originals(s);if(mode==Mode::entry_original){if(i<3)preferences_actions_diagnostics(s).entry_original[i]=true;else preferences_screen_diagnostics(s).entry_original[0]=true;}}
 void direct(State& s,unsigned i){if(i<3)try_modern_preferences_actions(s,roots[i]);else try_modern_preferences_screen(s,roots[i]);}
 std::string execute(State& s,unsigned index,Path path,unsigned limit,std::uint64_t& steps){try{
@@ -198,7 +225,14 @@ std::uint64_t compare(const State& input,const Input& request,Path path,Mode mod
  const auto audit=[&](const auto& d,unsigned n){require(!d.original_body&&!d.dispatch_escapes,label+" original scope/dispatch residue");if(mode==Mode::modern){require(d.calls[n]>=1&&!d.original_calls[n]&&!d.profile_original_calls[n],label+" productive root");require(d.calls[n]==d.returns[n]+d.faults[n]+d.budget_stops[n]+d.transfers[n]+d.terminations[n],label+" balanced outcomes");require(expected.empty()?d.returns[n]==d.calls[n]:fault?d.faults[n]>=1&&!d.budget_stops[n]:d.budget_stops[n]>=1&&!d.faults[n],label+" productive outcome");}else{require(!d.calls[n]&&!d.returns[n],label+" original control entered native root");require(mode==Mode::profile?d.profile_original_calls[n]>=1:d.original_calls[n]>=1,label+" missing original control");}};
  if(i<3)audit(preferences_actions_diagnostics(*b),i);else audit(preferences_screen_diagnostics(*b),0);
  for(auto pc:witness.seen)if(expected.empty()&&!negative)for(unsigned n=0;n<roots.size();++n)if(roots[n]<=pc&&pc<ends[n])complete_sites[n].insert(pc);
- if(mode==Mode::modern&&expected.empty()&&!negative){real_currency_children+=money_text_diagnostics(*b).returns[2];real_video_children+=preferences_diagnostics(*b).returns[10];real_copy_children+=preferences_diagnostics(*b).returns[1];real_apply_children+=preferences_diagnostics(*b).returns[9];real_destroy_children+=preferences_diagnostics(*b).returns[2];}
+ if(mode==Mode::modern&&expected.empty()&&!negative){
+  require(!witness.pending,label+" incomplete child return");
+  real_currency_children+=witness.currencies;
+  real_video_children+=witness.videos;
+  real_copy_children+=witness.copies;
+  real_apply_children+=witness.applies;
+  real_destroy_children+=witness.destroys;
+ }
  std::cout<<"case="<<cases<<" root="<<hex_address(roots[i])<<" input_mode="<<request.mode<<" command="<<request.command<<" path="<<unsigned(path)<<" mode="<<unsigned(mode)<<" steps="<<old_steps<<" events="<<x.events<<" result="<<hex_address(std::uint32_t(a->r<4>(12)))<<std::endl;
  root_modern_returns[i]+=expected.empty()&&!negative&&mode==Mode::modern;++cases;returns+=expected.empty();if(expected.empty()&&!negative)++root_returns[i];budgets+=!fault&&!expected.empty();faults+=fault;return old_steps;
 }
@@ -211,6 +245,21 @@ void matrix(const State& input,const Input& request,bool profile){
 struct OwnedBacking{std::filesystem::path path;~OwnedBacking(){std::error_code e;if(!std::filesystem::exists(path,e)||e||std::filesystem::is_symlink(path,e)||e)return;for(const auto& p:std::filesystem::recursive_directory_iterator(path,e))if(e||p.is_symlink(e)||e)return;std::filesystem::remove_all(path,e);}};
 }
 int main(int argc,char** argv){try{
+ // Profile mode switches global initializers to their original bodies, so
+ // prepare one independent input before launching either comparison process.
+ suspend_host_additions(true);
+ if(argc==5&&std::string_view(argv[4])=="--prepare"){
+  const auto output=std::filesystem::path(argv[3]);
+  require(std::filesystem::create_directory(output),"Fresh private preferences fixture");
+  const auto backing=output/"prepared-backing-fresh";
+  auto prepared=match_debugger::prepare_match({argv[1],argv[2],backing},{677,5677,12345,2001,194});
+  save_runtime_snapshot(*prepared.state,output/"prepared.snapshot");
+  std::ofstream pointer(output/"prepared-backing.txt");
+  pointer<<backing.filename().string()<<'\n';
+  pointer.close();
+  require(bool(pointer),"Private preference backing name");
+  return 0;
+ }
  require(argc==5||(argc==6&&(std::string_view(argv[5])=="--profile"||std::string_view(argv[5])=="--probe")),"Expected export,game,private backing,original prepared snapshot and optional profile/probe");const bool profile=argc==6&&std::string_view(argv[5])=="--profile",probe=argc==6&&std::string_view(argv[5])=="--probe";require(profile==match_pc_profile_enabled(),"Preferences UI profile flag mismatch");set_match_turbo_enabled(false);
  const auto directory=std::filesystem::path(argv[3])/std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());require(!std::filesystem::exists(directory),"Fresh private preferences UI backing");OwnedBacking cleanup{directory};const auto snapshots=std::filesystem::path(argv[4]).parent_path();std::ifstream pointer(snapshots/"prepared-backing.txt");std::string name;std::getline(pointer,name);require(std::filesystem::path(name).parent_path().empty()&&name.starts_with("prepared-backing-"),"Retained original backing name");ActorAttributesIoPair::copy(snapshots/name,directory);
  State source;load_program(source,argv[1]);source.platform=std::make_shared<NativePlatform>(argv[2],directory,AudioMode::offline);load_match_snapshot(source,argv[4]);source.memory.map(fixture,0x10000);const auto toc=std::uint32_t(source.r<4>(8));require(toc==cm::semantic_io_checks::toc,"Original loaded TOC");

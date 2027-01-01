@@ -3793,6 +3793,27 @@ target_compile_options(cm-money-presentation-production-checks PRIVATE -Wall -We
 add_executable(cm-preferences-ui-production-checks preferences_ui_production_checks.cpp)
 target_link_libraries(cm-preferences-ui-production-checks PRIVATE cm_match_debugger_factory)
 target_compile_options(cm-preferences-ui-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
+if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite" AND EXISTS "${CM_ORACLE_DIR}/program.json")
+    # The ordered memory comparison includes each instruction address. Link
+    # stepped reference pages into this checker only, ahead of the archive.
+    set(CM_PREFERENCES_UI_PAGES "${CMAKE_BINARY_DIR}/preferences_ui_reference.cpp")
+    add_custom_command(OUTPUT "${CM_PREFERENCES_UI_PAGES}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_preferences_ui_reference.py"
+            "${CM_ORACLE_DIR}" "${CM_PREFERENCES_UI_PAGES}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_preferences_ui_reference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/preferences_actions_audit.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/preferences_screen_audit.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
+            "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"
+        VERBATIM)
+    target_sources(cm-preferences-ui-production-checks PRIVATE "${CM_PREFERENCES_UI_PAGES}")
+    if(EXISTS "${CM_MATCH_DEBUGGER_GAME_DIR}/Data/index.dam")
+        add_test(NAME preferences_ui_fresh_world COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_preferences_ui.py"
+            "$<TARGET_FILE:cm-preferences-ui-production-checks>" "${CM_ORACLE_DIR}"
+            "${CM_MATCH_DEBUGGER_GAME_DIR}" "${CMAKE_BINARY_DIR}")
+    endif()
+endif()
 
 add_executable(cm-localization-production-checks localization_production_checks.cpp)
 target_link_libraries(cm-localization-production-checks PRIVATE cm_match_debugger_factory)
