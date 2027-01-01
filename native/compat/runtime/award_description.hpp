@@ -5,9 +5,9 @@
 #include "news_adapter.hpp"
 
 namespace cm::aot::compat {
-// Both renderers receive the same award, item, document and detail
-// flag. Only the saved register holding the output buffer differs.
-template<unsigned TextRegister>
+// Award renderers receive the same award, item, document and detail
+// flag. The output buffer and format pool use different saved registers.
+template<unsigned TextRegister, unsigned PoolRegister = 29>
 struct AwardDescription : NativeCall {
     using NativeCall::NativeCall;
     using Word = std::uint32_t;
@@ -16,7 +16,7 @@ struct AwardDescription : NativeCall {
     const Word object = c.r(3), item = c.r(4), result = c.r(5), detail = c.r(6);
     Word award() const { return c.u32(object + 8); }
     Word text() const { return c.r(TextRegister); }
-    Word pattern(Word offset) const { return c.r(29) + offset; }
+    Word pattern(Word offset) const { return c.r(PoolRegister) + offset; }
     Word field(Word index, Word back) {
         c.set({{3, item}, {4, index}});
         owned<try_modern_news>(0x102cb570, back);

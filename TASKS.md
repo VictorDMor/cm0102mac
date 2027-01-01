@@ -7,12 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## TEAM_AWARD.CPP selections and publication
+## Common award services
 
-- [ ] Follow the 15 entries at 0x1044a5d0 through 0x1044bce0, including
-  construction, destruction and the formation supplied to the display.
-  Check position masks, repeated selections, team news and saved histories
-  against the original before switching the production routes.
+- [ ] Reconstruct the six entries from 0x10435ba0 to 0x10436080, including
+  the reputation and board adjustments shared by monthly, annual and team
+  results. Verify both players and managers through the existing callers.
+  Keep the source name open until there is evidence of its identity.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -41,6 +41,32 @@ reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
 
+- [ ] **A league team of the year can have only ten starters.** The
+  [selector](native/compat/team_award/selection.hpp) can relocate one
+  incumbent. A central specialist may need two moves, a central player
+  going wide and the winger switching sides. The
+  [English league case](Tests/team_award/midfield.hpp) ranks 18 players
+  with controlled positions and 36 starts in 38 games. Both reserve
+  midfield spots fill first. One wing stays empty, with seven substitutes
+  and ten individual awards recorded. Changing the first midfielder's
+  preferred side allows eleven awards. A separate four-player test fills
+  all four places by changing only the order. Check a second relocation
+  after the existing search fails, without changing earlier successes.
+  The frequency in careers is unknown.
+- [ ] **Team awards lose club zero from individual history.** The
+  [registration loop](native/compat/team_award/publication.hpp) passes a
+  club pointer only for positive keys. In the controlled
+  [weekly team](Tests/team_award/world.cpp), Jens Keller represents
+  1. FC Köln (key zero) in the article and team record. His individual
+  record gets -1. Kieron Dyer at Newcastle (key 1580) retains the club in
+  all three places. Check the nonnegative case separately, keeping negative
+  keys absent. Reservists can appear in news without individual honours.
+- [ ] **Team award follow-ups.** A repeated nomination keeps the first
+  club and shirt even if a higher rating replaces the first one. Check
+  whether callers can supply different clubs for a single player. The
+  weekly sorter visits the highest ratings first. A full pending team
+  also attempts an append after failed list allocation. The latter
+  requires an induced failure in the component test.
 - [ ] **Annual winners can depend on a recycled podium.** Both
   [selectors](native/compat/year_ratings/selection.hpp) look for duplicates
   in every requested slot before filling the first one. The

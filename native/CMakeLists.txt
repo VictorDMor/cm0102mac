@@ -1887,6 +1887,25 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_custom_target(cm-gui-utils-verification DEPENDS cm-gui-utils-checks cm-gui-utils-route-checks
         cm-gui-utils-world-checks cm-file-llist-verification)
 
+    set(CM_TEAM_AWARD_REFERENCE "${CMAKE_BINARY_DIR}/team_award_reference.cpp")
+    cm_adapter_reference(team_award "${CM_TEAM_AWARD_REFERENCE}")
+    add_executable(cm-team-award-checks ../Tests/team_award/component.cpp "${CM_TEAM_AWARD_REFERENCE}")
+    cm_adapter_checker(cm-team-award-checks)
+    add_test(NAME team_award_equivalence COMMAND cm-team-award-checks)
+    add_executable(cm-team-award-route-checks ../Tests/team_award/routes.cpp)
+    cm_adapter_routes(team_award cm-team-award-route-checks)
+    add_executable(cm-team-award-world-checks ../Tests/team_award/world.cpp)
+    cm_adapter_world(team_award cm-team-award-world-checks)
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+        add_test(NAME team_award_league COMMAND cm-team-award-world-checks
+            "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --league)
+        add_test(NAME team_award_league_profile COMMAND cm-team-award-world-checks
+            "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --league)
+        set_tests_properties(team_award_league_profile PROPERTIES ENVIRONMENT "CM_AOT_MATCH_PC_PROFILE=1")
+    endif()
+    add_custom_target(cm-team-award-verification DEPENDS cm-team-award-checks cm-team-award-route-checks
+        cm-team-award-world-checks)
+
     set(CM_YEAR_AWARD_REFERENCE "${CMAKE_BINARY_DIR}/year_award_reference.cpp")
     cm_adapter_reference(year_award "${CM_YEAR_AWARD_REFERENCE}")
     add_executable(cm-year-award-checks ../Tests/year_award/component.cpp "${CM_YEAR_AWARD_REFERENCE}")
@@ -2189,6 +2208,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME file_open_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_file_open_inventory.py")
     add_test(NAME file_llist_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_file_llist_inventory.py")
     add_test(NAME gui_utils_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_gui_utils_inventory.py")
+    add_test(NAME team_award_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_team_award_inventory.py")
     add_test(NAME year_award_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_year_award_inventory.py")
     add_test(NAME month_award_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_month_award_inventory.py")
     add_test(NAME month_ratings_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_month_ratings_inventory.py")
@@ -2206,7 +2226,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_test(NAME training_edit_session_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_edit_session_inventory.py")
     add_test(NAME training_manager_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_manager_inventory.py")
     add_test(NAME training_schedule_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_training_schedule_inventory.py")
-    set_tests_properties(officials_manager_inventory linked_text_inventory record_utils_inventory ruling_body_inventory stadium_inventory host_country_inventory file_open_inventory file_llist_inventory gui_utils_inventory year_ratings_inventory month_ratings_inventory month_award_inventory year_award_inventory area_inventory guio_inventory langlib_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
+    set_tests_properties(officials_manager_inventory linked_text_inventory record_utils_inventory ruling_body_inventory stadium_inventory host_country_inventory file_open_inventory file_llist_inventory gui_utils_inventory year_ratings_inventory month_ratings_inventory month_award_inventory year_award_inventory team_award_inventory area_inventory guio_inventory langlib_inventory match_attendance_inventory fixture_filter_inventory key_nation_inventory squad_manager_inventory virtual_staff_inventory record_list_inventory zipdir_inventory forward_copy_inventory training_edit_session_inventory
         training_manager_inventory training_schedule_inventory PROPERTIES ENVIRONMENT "CM_ORACLE_DIR=${CM_ORACLE_DIR}")
     add_test(NAME match_event_audit COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_audit.py")
     add_test(NAME match_event_inventory COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/../tools/test_match_event_inventory.py")

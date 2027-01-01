@@ -18,8 +18,8 @@ class NativeCall {
 
 protected:
     // Leaf routines can save a register range without moving LR to r0.
-    template<unsigned First, bool Restore> void transfer() {
-        const auto address = cpu.sp() - 4 * (32 - First);
+    template<unsigned First, bool Restore> void transfer(std::uint32_t reserved = 0) {
+        const auto address = cpu.sp() - reserved - 4 * (32 - First);
         if (GuestRegisterFrame::try_transfer<First, Restore>(cpu.s, address)) return;
         constexpr unsigned effective_address = 2432;
         cpu.s.wr<4>(effective_address, address);

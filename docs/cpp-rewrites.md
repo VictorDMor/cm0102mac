@@ -2094,6 +2094,31 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## TEAM_AWARD.CPP selection, team history and news
+
+The [fifteen entries](../native/compat/team_award/entries.inc) cover the
+team object, four formations, nominations, registration, news and display.
+The [selector](../native/compat/team_award/selection.hpp) tries vacant
+positions first and can move a single incumbent to make room. A second
+nomination can improve a player's rating but leaves his club, number and
+position unchanged. The masks used to place players and the formation
+passed to the display have separate checks.
+
+The [archive](../native/compat/team_award/archive.hpp) writes 597 bytes
+in five operations. These carry the date field, all twenty places with
+dates, count and padding, the bench size and two offsets. The constructor
+sets up the position masks even on reload. A short read can leave some
+fields restored. A complete pending team joins the historical list when
+it is queried. Registration itself can write an incomplete team.
+
+The [league fixture](../Tests/team_award/midfield.hpp) follows eighteen
+players from the unsorted table through eligibility, selection and both
+files. The [world checks](../Tests/team_award/world.cpp) also compare
+compressed reloads, reputation, news and links. Starters receive individual
+records. Reserves can feature in the news. A club key of zero survives in
+the team history but becomes a missing club in the individual record.
+Use `CM_AOT_TEAM_AWARD_ORIGINAL=1` to select all fifteen generated entries.
+
 ## YEAR_AWARD.CPP annual results and news
 
 The [nine entries](../native/compat/year_award/entries.inc) receive a
