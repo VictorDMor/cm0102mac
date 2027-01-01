@@ -2,6 +2,7 @@
 #include "engine_initialization_adapter.hpp"
 #include "contract_manager_adapter.hpp"
 #include "screen_manager_adapter.hpp"
+#include "setup_start_adapter.hpp"
 #include "platform.hpp"
 #include <algorithm>
 #include <limits>
@@ -73,6 +74,14 @@ DatabaseWorld DatabaseWorld::load(const std::filesystem::path& original_program,
             if (contracts.date_initialization_calls != 1 || contracts.date_initialization_returns != 1 ||
                 initialization.calls[entry] != 0 || initialization.returns[entry] != 0)
                 throw std::runtime_error("Independent bootstrap did not complete the contract date initializer");
+            continue;
+        }
+        if (engine_initialization::entries[entry] == 0x103563e0) {
+            constexpr auto i = setup_start::Index::find(0x103563e0);
+            const auto& dates = setup_start_diagnostics(state);
+            if (dates.calls[i] != 1 || dates.returns[i] != 1 || dates.exits[i] ||
+                initialization.calls[entry] || initialization.returns[entry])
+                throw std::runtime_error("Independent bootstrap did not complete the setup date initializer");
             continue;
         }
         if (engine_initialization::entries[entry] == 0x10744640) {

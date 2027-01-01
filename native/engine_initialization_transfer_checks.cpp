@@ -126,6 +126,12 @@ void compare(const State& seed, unsigned index, Scenario scenario, unsigned mode
     const auto& d = engine_initialization_diagnostics(*b);
     require(!d.original_body && !d.dispatch_escapes && !a->register_context_unknown_transfers &&
         !b->register_context_unknown_transfers, label + " known transfer without a dispatch escape");
+    if (init::entries[index] == 0x103563e0) {
+        const auto i = cm::engine_initialization_checks::setup_date;
+        const auto& dates = setup_start_diagnostics(*b);
+        require(dates.calls[i] == 1 && dates.exits[i] == 1 && !dates.returns[i] && !dates.original_calls[i],
+            label + " season date initialization interrupted once");
+    }
     if (module_owner(init::entries[index])) frames.check(index);
     else require(d.calls[index] == 1 && !d.returns[index] && !d.original_calls[index] &&
         d.transfers[index] == unsigned(scenario != Scenario::restore_fault) &&
@@ -140,7 +146,7 @@ void engine_initialization_transfer_checks(const std::filesystem::path& input) {
     auto seed = std::make_unique<State>(); load_program(*seed, input); seed->budget = 100000000;
     seed->memory.map(fixture, 0x1000); seed->memory.copy_in(fixture, std::vector<std::uint8_t>(0x1000, 0xa7));
     for (unsigned root = 0; root < init::entries.size(); ++root) {
-        // The date and screen initializers have direct C++ owners; their
+        // The contract date and screen initializers have direct C++ owners; their
         // frames no longer use this adapter's per-instruction checkpoints.
         if (init::entries[root] == 0x100939b0 || init::entries[root] == 0x10744640) continue;
         for (auto kind : {Scenario::jump, Scenario::restore_fault, Scenario::handler_fault})
@@ -152,5 +158,5 @@ void engine_initialization_transfer_checks(const std::filesystem::path& input) {
     }
     for (unsigned mode : {2u, 3u}) compare(*seed, 0, Scenario::jump, mode, false);
     std::cout << cases << " nonlocal initializer comparisons; " << fault_cases
-        << " restore/handler faults; eighteen initializer frames across all four owners and interrupted continuations abandoned\n";
+        << " restore/handler faults; eighteen initializer frames across all five owners and interrupted continuations abandoned\n";
 }

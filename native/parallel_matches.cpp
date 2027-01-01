@@ -66,7 +66,7 @@ void begin_parallel_matches_options() { toggle.begin(parallel_matches_enabled())
 void append_parallel_matches_option(State& s) {
     if (!parallel_matches_available()) return;
     if (!toggle.pending) begin_parallel_matches_options();
-    // The third host row: after Debugging and New Screens, in the order preferences_screen.cpp appends them.
+    // The preferences form appends this host row after Debugging and New Screens.
     toggle.append(s, 14 + unsigned(native_debugging_available()) + unsigned(new_screens_available()),
                   parallel_matches_label(s.memory.read<1>(s.r<4>(8) - 0x35ac)));
 }

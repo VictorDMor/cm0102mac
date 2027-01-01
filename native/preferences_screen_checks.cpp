@@ -1,4 +1,6 @@
-#include "preferences_screen.hpp"
+#include "compat/setup_start/preference_screen.hpp"
+#include "setup_start/preference_contract.hpp"
+#include "host_additions.hpp"
 #include "preferences.hpp"
 #include "money_text.hpp"
 #include "semantic_io_checks.hpp"
@@ -16,7 +18,7 @@ bool preferences_reference(State&);
 }
 namespace {
 using namespace cm::semantic_io_checks;
-namespace screen=cm::aot::preferences_screen;
+constexpr std::uint32_t build_screen_entry = 0x1033d030;
 constexpr std::uint32_t tables=fixture+0x10000,context=fixture+0x30000,prefs=fixture+0x40000,
     buffer=fixture+0x50000,globals=fixture+0x60000,currency_tables=fixture+0x70000,
     widgets=fixture+0x90000,page=fixture+0xa0000;
@@ -37,14 +39,6 @@ struct Trace:SemanticGuestObserver {
     }
 };
 thread_local Trace* original_trace=nullptr;
-struct TimedEffects:MemoryObserver {
-    State& state;Effects effects;std::vector<std::uint32_t> pcs;
-    explicit TimedEffects(State& s):state(s){effects.state=&s;}
-    void mapped(std::uint32_t a,std::uint64_t n)override{pcs.push_back(state.pc);effects.mapped(a,n);}
-    void written(std::uint32_t a,const std::uint8_t* d,std::size_t n)override{pcs.push_back(state.pc);effects.written(a,d,n);}
-    void cleared(std::uint32_t a,std::uint64_t n)override{pcs.push_back(state.pc);effects.cleared(a,n);}
-    void read(std::uint32_t a,const std::uint8_t* d,unsigned n)override{pcs.push_back(state.pc);effects.read(a,d,n);}
-};
 std::string text(State& s,std::uint32_t address){std::string out;for(unsigned i=0;i<4096;++i){const auto byte=s.memory.read<1>(address+i);if(!byte)return out;out+=char(byte);}throw std::runtime_error("Unterminated preferences screen model string");}
 void put(State& s,std::uint32_t address,const std::string& value){require(value.size()<2000,"Bounded presentation model output");for(unsigned i=0;i<value.size();++i)s.memory.write<1>(address+i,std::uint8_t(value[i]));s.memory.write<1>(address+std::uint32_t(value.size()),0);}
 struct Event {
@@ -56,7 +50,7 @@ struct Model:SemanticDependencyDispatch {
     bool original;Options options;Trace& trace;std::vector<Event> calls;
     unsigned language_queries=0,widget_count=0,currency_children=0,video_children=0;
     Model(bool old,Options value,Trace& observed):original(old),options(value),trace(observed){}
-    void reference(State& s,std::uint32_t stop=return_sentinel){while(s.pc!=stop){if(screen::build_screen_entry<=s.pc&&s.pc<0x1033f840)require(preferences_screen_reference(s),"Complete original presentation reference");else call(s,s.pc,std::uint32_t(s.r<4>(4128)));}}
+    void reference(State& s,std::uint32_t stop=return_sentinel){while(s.pc!=stop){if(build_screen_entry<=s.pc&&s.pc<0x1033f840)require(preferences_screen_reference(s),"Complete original presentation reference");else call(s,s.pc,std::uint32_t(s.r<4>(4128)));}}
     void child_reference(State& s,std::uint32_t stop,std::uint32_t first,std::uint32_t end,bool money){while(s.pc!=stop){if(first<=s.pc&&s.pc<end)require(money?money_text_reference(s):preferences_reference(s),"Complete independent presentation child");else call(s,s.pc,std::uint32_t(s.r<4>(4128)));}}
     void call(State& s,std::uint32_t target,std::uint32_t stop)override {
         const auto serial=calls.size();calls.push_back({target,stop,s.registers,{},{},{}});
@@ -108,7 +102,7 @@ struct Model:SemanticDependencyDispatch {
     }
 };
 std::unique_ptr<State> seed(const Options& o={}){
-    auto s=std::make_unique<State>();s->registers.fill(0xa5);s->unique.fill(0xb7);s->memory.map(fixture,0xc0000);s->memory.map(stack-0x2000,0x3000);s->memory.map(toc-0x8000,0x9000);s->pc=screen::build_screen_entry;s->wr<4>(4,stack);s->wr<4>(8,toc);s->wr<4>(4128,return_sentinel);s->budget=1000000;
+    auto s=std::make_unique<State>();s->registers.fill(0xa5);s->unique.fill(0xb7);s->memory.map(fixture,0xc0000);s->memory.map(stack-0x2000,0x3000);s->memory.map(toc-0x8000,0x9000);s->pc=build_screen_entry;s->wr<4>(4,stack);s->wr<4>(8,toc);s->wr<4>(4128,return_sentinel);s->budget=1000000;
     for(unsigned f=1280;f<=1311;++f)s->wr<1>(f,0);
     preferences_screen_fixture_tables(*s,toc,tables);money_text_fixture_tables(*s,toc,currency_tables);
     s->memory.write<4>(toc-0x7bb0,context);s->memory.write<4>(toc-0x7bb8,buffer);s->memory.write<4>(toc-0x7ba8,globals+0x900);s->memory.write<4>(toc-0x7bac,globals+0x980);
@@ -119,29 +113,51 @@ std::unique_ptr<State> seed(const Options& o={}){
     s->memory.write<4>(prefs+4,o.flags);s->memory.write<1>(prefs+8,o.language);s->memory.write<1>(prefs+9,o.currency);s->memory.write<2>(prefs+10,o.interval);s->memory.write<4>(prefs+0x12c,0xfffffffe);put(*s,globals+0x800,"Fixture version");
     return s;
 }
-unsigned cases=0,returns=0,stops=0,negatives=0,currency_returns=0,video_returns=0;
+unsigned budget_prefixes=0,cases=0,returns=0,stops=0,negatives=0,currency_returns=0,video_returns=0;
 std::set<std::uint32_t> complete_sites,all_sites;
 struct Result {std::unique_ptr<State> state;std::vector<Effects::Access> accesses;unsigned calls;std::string outcome;std::vector<Event> dependencies;unsigned language_queries,widgets;};
 Result compare(const State& input,Options options={}){
-    auto a=clone(input),b=clone(input);TimedEffects x(*a),y(*b);Trace ot,nt;nt.effect_negative=options.effect_negative;Model old(true,options,ot),modern(false,options,nt);a->memory.date_observer=&x;b->memory.date_observer=&y;
-    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else screen::build_screen(s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
+    auto a=clone(input),b=clone(input);Effects x, y; x.state = a.get(); y.state = b.get();Trace ot,nt;nt.effect_negative=options.effect_negative;Model old(true,options,ot),modern(false,options,nt);a->memory.date_observer=&x;b->memory.date_observer=&y;
+    const auto run = [&](State& state, Model& model, bool reference) {
+        try {
+            if (reference) {
+                original_trace = &ot;
+                model.reference(state);
+            } else {
+                if (options.effect_negative) nt.before_step(state, state.pc);
+                setup_start::buildPreferences(state, &model);
+            }
+            original_trace = nullptr;
+            return std::string{};
+        } catch (const std::exception& e) {
+            original_trace = nullptr;
+            return std::string(e.what());
+        }
+    };
     const auto expected=run(*a,old,true),actual=run(*b,modern,false);a->memory.date_observer=b->memory.date_observer=nullptr;const auto label="Preferences screen case="+std::to_string(cases);
     require(expected.empty()||expected=="Native instruction budget exhausted"||expected=="Preferences screen fixture interruption"||expected.starts_with("Unmapped data access at "),label+" unexpected reference: "+expected);require(expected==actual,label+" original="+expected+" modern="+actual);
-    const auto negative=options.own_negative||options.effect_negative;if(negative)require(expected.empty(),label+" negative requires full return");if(options.own_negative)b->wr<4>(12,b->r<4>(12)^1);if(options.effect_negative){require(nt.damaged,label+" effect negative executed");Image(*a).compare(*b,label+" restored effect image");}
+    const auto negative=options.own_negative||options.effect_negative;if(negative)require(expected.empty(),label+" negative requires full return");if(options.own_negative)b->wr<4>(12,b->r<4>(12)^1);if(options.effect_negative){require(nt.damaged,label+" effect negative executed");cm::checks::isolated::memory(*a,*b,label+" restored effect image");}
     bool rejected=false;
     try {
-        if(ot.sites!=nt.sites){const auto d=std::mismatch(ot.sites.begin(),ot.sites.end(),nt.sites.begin(),nt.sites.end());throw std::runtime_error(label+" source order at="+std::to_string(d.first-ot.sites.begin())+" old="+(d.first==ot.sites.end()?"end":hex_address(*d.first))+" new="+(d.second==nt.sites.end()?"end":hex_address(*d.second)));}
-        require(old.calls==modern.calls,label+" dependency entry/return ABI, stack words and labels");require(x.effects.bytes==y.effects.bytes&&x.pcs==y.pcs,label+" ordered timed effects");require(a->executed==b->executed,label+" accounting");Image(*a).compare(*b,label);
+        cm::checks::preference_contract::services(old.calls, modern.calls, label);
+        require(x.bytes == y.bytes, label + " ordered access trace");
+        cm::checks::isolated::memory(*a, *b, label, !expected.empty());
+        if (expected.empty()) cm::checks::isolated::abi(a->registers, b->registers, input.pc, false, label);
     } catch(const std::runtime_error&) {if(!negative)throw;rejected=true;}
     require(rejected==negative,label+" discriminating negative");require(old.currency_children==modern.currency_children&&old.video_children==modern.video_children,label+" completed child accounting");++cases;returns+=expected.empty()&&!negative;stops+=!expected.empty();negatives+=negative;
-    if(!negative)for(auto pc:ot.sites)if(screen::build_screen_entry<=pc&&pc<0x1033f840){all_sites.insert(pc);if(expected.empty())complete_sites.insert(pc);}
+    if(!negative)for(auto pc:ot.sites)if(build_screen_entry<=pc&&pc<0x1033f840){all_sites.insert(pc);if(expected.empty())complete_sites.insert(pc);}
     if(expected.empty()&&!negative){require(modern.currency_children==25&&modern.video_children==1,label+" whole currency labels and video getter children");currency_returns+=modern.currency_children;video_returns+=modern.video_children;}
-    return {std::move(a),x.effects.log,unsigned(old.calls.size()),expected,std::move(old.calls),old.language_queries,old.widget_count};
+    return {std::move(a),y.log,unsigned(old.calls.size()),expected,std::move(old.calls),old.language_queries,old.widget_count};
 }
 Result check(Options o={}){return compare(*seed(o),o);}
 void boundaries(Options o={}){
     auto input=seed(o);const auto base=compare(*input,o);require(base.outcome.empty()&&base.state->pc==return_sentinel,"Whole presentation boundary baseline");const auto steps=base.state->executed-input->executed;
-    for(auto cut:std::set<std::uint64_t>{0,1,steps/2,steps-1}){auto s=clone(*input);s->budget=s->executed+cut;compare(*s,o);}
+    for (auto cut : std::set<std::uint64_t>{0, 1, steps / 2, steps - 1}) {
+        Trace trace;
+        Model original(true, o, trace);
+        cm::checks::preference_contract::checkBudget(*input, original, cut, base.accesses);
+        ++budget_prefixes;
+    }
     std::set<std::uint32_t> bytes;for(const auto& access:base.accesses)if(access.size){bytes.insert(access.address);bytes.insert(access.address+std::uint32_t(access.size)-1);}std::set<std::uint32_t> holes;for(unsigned n=0;n<7;++n){auto at=bytes.begin();std::advance(at,std::ptrdiff_t(n*(bytes.size()-1)/6));holes.insert(*at);}
     for(auto hole:holes){auto s=std::make_unique<State>();s->registers=input->registers;s->unique=input->unique;s->pc=input->pc;s->budget=input->budget;s->executed=input->executed;for(auto [at,size]:input->memory.mapped_ranges())for(auto [address,n]:hole<at||std::uint64_t(hole)>=std::uint64_t(at)+size?std::vector<std::pair<std::uint32_t,std::uint64_t>>{{at,size}}:std::vector<std::pair<std::uint32_t,std::uint64_t>>{{at,hole-at},{hole+1,std::uint64_t(at)+size-hole-1}})if(n){s->memory.map(address,n);s->memory.copy_in(address,input->memory.copy_out(address,n));}require(compare(*s,o).outcome.starts_with("Unmapped data access at "),"Removed presentation byte must fault");}
     for(unsigned cut:std::set<unsigned>{1,base.calls/2,base.calls}){auto interrupted=o;interrupted.interrupt=cut;compare(*input,interrupted);}
@@ -149,8 +165,23 @@ void boundaries(Options o={}){
 std::vector<const Event*> calls_to(const Result& r,std::uint32_t target){std::vector<const Event*> out;for(const auto& e:r.dependencies)if(e.target==target)out.push_back(&e);return out;}
 std::uint32_t argument(const Event& e,unsigned n){return std::uint32_t(read_be<4>(e.before.data()+n*4));}
 void corpus(bool probe){
+    suspend_host_additions(true);
     check();if(probe)return;
     {Options o;o.own_negative=true;check(o);o.own_negative=false;o.effect_negative=true;check(o);}
+    // The record accepts 365. The last available menu interval is 360.
+    // A missed match leaves the previous device or currency in the buffer.
+    for (unsigned days : {360u, 365u}) for (int devices : {0, 2}) {
+        Options o;
+        o.flags = 0x2000;
+        o.interval = days;
+        o.devices = devices;
+        const auto result = check(o);
+        const auto caption = std::find_if(result.dependencies.begin(), result.dependencies.end(),
+            [](const Event& event) { return event.stop == 0x1033ef0c; });
+        const auto expected = days == 360 ? "  Every Year" : devices ? "  Fixture device 1" : "  $";
+        require(caption != result.dependencies.end() && caption->label == expected,
+                "Selected autosave interval caption");
+    }
     for(auto mode:{0u,1u,2u,3u,255u,256u,257u,259u})for(auto flag:{0u,0xffffffffu,0x21255329u,0x40000000u}){Options o;o.mode=mode;o.flags=flag;check(o);}
     for(unsigned bit=0;bit<32;++bit){Options o;o.flags=std::uint32_t(1)<<bit;check(o);o.flags=~o.flags;check(o);}
     for(auto warm:{0u,1u,128u,255u,256u}){Options o;o.warm=warm;const auto result=check(o);require(result.state->memory.read<2>(toc-0x3890)==((warm&255)?o.color:0xc0),"Lazy color lookup depends on the stored flag byte");}
@@ -178,6 +209,6 @@ int main(int argc,char** argv){try{
     require(argc==1||argc==2,"Optional whole presentation coverage output or probe");const bool probe=argc==2&&std::string_view(argv[1])=="--probe";corpus(probe);const auto expected=preferences_screen_expected_sites();
     if(argc==2&&!probe){std::ofstream out(argv[1]);for(auto pc:expected)out<<hex_address(pc)<<" "<<all_sites.contains(pc)<<" "<<complete_sites.contains(pc)<<'\n';}
     if(!probe)for(auto pc:expected)if(!complete_sites.contains(pc))std::cerr<<"Uncovered presentation site "<<hex_address(pc)<<std::endl;
-    std::cout<<"Preferences screen comparisons="<<cases<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<" currency_children="<<currency_returns<<" video_children="<<video_returns<<std::endl;
+    std::cout<<"Preferences screen comparisons="<<cases<<" budget_prefixes="<<budget_prefixes<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<" currency_children="<<currency_returns<<" video_children="<<video_returns<<std::endl;
     if(!probe){require(complete_sites.size()==expected.size(),"Whole presentation needs every own site in complete starting-root comparisons");require(negatives==2,"Whole presentation requires result and restored-effect negatives");require(currency_returns==returns*25&&video_returns==returns,"Every returning parent needs completed independent currency/video children");}
 }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}}

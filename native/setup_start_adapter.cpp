@@ -1,6 +1,8 @@
 #include "setup_start_adapter.hpp"
 #include "compat/runtime/family_dispatch.hpp"
 #include "compat/setup_start/handler.hpp"
+#include "compat/setup_start/preference_events.hpp"
+#include "compat/setup_start/preference_screen.hpp"
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/new_game.hpp"
 #include "compat/setup_start/league_screen.hpp"

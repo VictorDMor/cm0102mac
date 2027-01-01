@@ -2,7 +2,6 @@
 #include "launch.hpp"
 #include "file_controller_adapter.hpp"
 #include "file_screens_adapter.hpp"
-#include "preferences_actions_adapter.hpp"
 #include "start_screen.hpp"
 #include "utils_adapter.hpp"
 
@@ -28,7 +27,7 @@ struct Handler : Launch {
     }
     void settings(bool user, Word back) {
         c.set(3, user);
-        owned<try_modern_preferences_actions>(0x1033ce70, back);
+        invoke<0x1033ce70>(back);
     }
     bool configuration() {
         // When both files exist, prepare the quick start before auto setup.

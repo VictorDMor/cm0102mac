@@ -30,6 +30,8 @@
 #include "compat/setup_start/new_game.hpp"
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/handler.hpp"
+#include "compat/setup_start/preference_events.hpp"
+#include "compat/setup_start/preference_screen.hpp"
 #include "support/return_comparison.hpp"
 #include <limits>
 #include <random>
@@ -602,6 +604,7 @@ void newGames() {
 #include "create_world.hpp"
 #include "load_world.hpp"
 #include "save_world.hpp"
+#include "preferences.hpp"
 // A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
 // The second scaled sample in the inlined draw is therefore unreachable.
 constexpr bool setupSite(Word pc) {
@@ -634,7 +637,7 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake, canFallThrough) ==
-                CoverageTotals{79, 25342, 25013, 1790, 3532, 2912},
+                CoverageTotals{84, 28286, 27957, 1912, 3776, 3143},
             "Startup coverage");
     const auto& loader = suite.totals.at(0x10346bc0);
     require(loader.returned == 217 && loader.interrupted == 289 && loader.faults == 6, "Archive loader case count");
@@ -798,6 +801,9 @@ int main() try {
     createCases();
     loadCases();
     saveCases();
+    preferenceOpeningCases();
+    preferenceEventCases();
+    preferenceScreenCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

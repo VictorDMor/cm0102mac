@@ -7,14 +7,20 @@
 #include "guest_frame_observation.hpp"
 #include "routine_check.hpp"
 #include "siprint_adapter.hpp"
+#include "setup_start_adapter.hpp"
+#include "compat/runtime/family_dispatch.hpp"
 #include <unistd.h>
 #include <copyfile.h>
 #include <cstdlib>
 
 namespace cm::engine_initialization_checks {
-// These generated entries call their own modules, including when the
-// engine-initialization adapter is in original or profiling mode. Their
-// adapters have no per-entry counters. Observe the real guest frames.
+// The legacy adapter no longer sees these entries. Observe their native
+// frames and use each module's own route for the reference side.
+inline constexpr auto setup_date = setup_start::Index::find(0x103563e0);
+static_assert(setup_date != setup_start::Index::missing);
+inline void original_dates(State& s, std::uint32_t entry) {
+    compat::original_family_body(s, entry, setup_start_diagnostics(s));
+}
 struct ModuleOwner {
     std::uint32_t entry, end;
     bool (*invoke)(State&, std::uint32_t);
@@ -22,6 +28,7 @@ struct ModuleOwner {
 };
 inline constexpr ModuleOwner owners[] = {
     {0x100de3b0, 0x100de408, try_modern_database, database_run_original},
+    {0x103563e0, 0x1035640c, try_modern_setup_start, original_dates},
     {0x107259a0, 0x107259fc, try_modern_display, display_run_original},
     {0x1074d340, 0x1074d37c, try_modern_siprint, siprint_run_original},
 };
@@ -48,11 +55,11 @@ public:
     ~ModuleFrames() { native_scope_probe = nullptr; active = nullptr; }
     ModuleFrames(const ModuleFrames&) = delete;
     ModuleFrames& operator=(const ModuleFrames&) = delete;
-    void check(unsigned i) const {
+    void check(unsigned i, bool fallback = false) const {
         const auto& d = engine_initialization_diagnostics(state);
-        cm::semantic_io_checks::require(counts[i] == 1 && !d.calls[i] && !d.returns[i] &&
+        cm::semantic_io_checks::require(counts[i] == unsigned(!fallback) && !d.calls[i] && !d.returns[i] &&
             !d.original_calls[i] && !d.profile_original_calls[i] && !d.transfers[i] && !d.faults[i] && !d.budget_stops[i],
-            hex_address(engine_initialization::entries[i]) + " must enter exactly one module frame outside the legacy adapter");
+            hex_address(engine_initialization::entries[i]) + " module frame count outside the legacy adapter");
     }
 };
 

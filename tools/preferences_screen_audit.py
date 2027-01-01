@@ -98,7 +98,8 @@ def require_preferences_screen_words(read):
 
 
 def preferences_screen_hook(entry):
-    return f'if (try_modern_preferences_screen(s, 0x{entry:x})) return true;'
+    from production_routes import adapter_hook
+    return adapter_hook("setup_start", entry)
 
 
 def require_preferences_screen_hooks(page, instructions, code):

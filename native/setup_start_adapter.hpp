@@ -9,7 +9,7 @@ inline constexpr auto entries = std::to_array<std::uint32_t>({
 #undef CM_SETUP_START_ENTRY
 });
 using Index = compat::EntryIndex<entries>;
-static_assert(entries.size() == 79);
+static_assert(entries.size() == 84);
 // Independent matches prepare staff before constructing their own services.
 void prepare_match_staff(State&);
 } // namespace setup_start

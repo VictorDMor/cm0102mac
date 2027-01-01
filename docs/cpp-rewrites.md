@@ -670,10 +670,10 @@ New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup, resource warnings, archive helpers, automatic configuration,
 club draws, regional selection, division sizes, club defaults, archive loading and writing,
-world creation and cleanup](../native/compat/setup_start)
-use `CM_AOT_SETUP_START_ORIGINAL=1`.
-Four preferences routines and the calendar initializer have their own
-routes.
+world creation and cleanup, game settings and season date initialization](../native/compat/setup_start)
+use `CM_AOT_SETUP_START_ORIGINAL=1`. These 84 entries and the 36 above
+cover all 120 entries. The engine initializer reaches the date pair
+through the setup adapter, including at the original startup call site.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -734,8 +734,14 @@ It retains guest drawing, progress and cursor allocations in offscreen
 windows so that another debugger world can remain alive during a reset.
 The [preferences check](../tools/check_preferences_ui.py) uses the same
 fixture to compare opening, editing and closing the original options with
-host additions suspended. Its checker alone links stepped reference pages
-to preserve the program counter on every observed memory access.
+host additions suspended. Stepped pages in the checker measure original
+instructions in the four preference entries and the default-country
+refresh after a language change. Both sides must agree on the ordered
+accesses, saved files, import arguments, return values and service calls.
+The component checks also cover interval captions when the stored value
+has no menu row. The [menu](../native/compat/setup_start/preference_screen.hpp)
+labels 360 days as a year. A 365-day interval keeps the previous caption
+buffer, which may still contain the last font name or currency symbol.
 
 The [loader](../native/compat/setup_start/load_world.hpp) starts a
 platform transaction before checking disk and memory. It marks the

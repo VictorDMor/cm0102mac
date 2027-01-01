@@ -279,9 +279,9 @@ from money_text_audit import (require_money_text_contract, require_money_text_in
 from money_configuration_audit import (require_money_configuration_contract, require_money_configuration_index,
     require_money_configuration_hooks, money_configuration_hook, MONEY_CONFIGURATION_ENTRIES)
 from preferences_actions_audit import (require_preferences_actions_contract, require_preferences_actions_index,
-    require_preferences_actions_hooks, preferences_actions_hook, PREFERENCES_ACTIONS_ENTRIES)
+    require_preferences_actions_hooks, PREFERENCES_ACTIONS_ENTRIES)
 from preferences_screen_audit import (require_preferences_screen_contract, require_preferences_screen_index,
-    require_preferences_screen_hooks, preferences_screen_hook, PREFERENCES_SCREEN_ENTRIES)
+    require_preferences_screen_hooks, PREFERENCES_SCREEN_ENTRIES)
 from localization_lookup_audit import (require_localization_lookup_contract, require_localization_lookup_index,
     require_localization_lookup_hooks, localization_lookup_hook, LOCALIZATION_LOOKUP_ENTRIES)
 from localization_format_audit import (require_localization_format_contract, require_localization_format_index,
@@ -421,6 +421,9 @@ require_unique_semantic_replacements(SEMANTIC_REPLACEMENTS)
 # (native/player_stats_routines.inc) had no older owner. SHORTLIST_MANAGER.CPP
 # (native/shortlist_manager_routines.inc) takes every routine of its module
 # over from the shortlist families' builder owners, which leave production.
+# SETUP.CPP owns both its global date pair and the full preferences session.
+SETUP_START_TAKEOVERS = frozenset(production_routes.ADAPTERS["setup_start"].ENTRIES).intersection(
+    entry for entry, _ in SEMANTIC_REPLACEMENTS)
 OWNER_REPLACEMENTS = (tuple((entry, module) for entry, module in SEMANTIC_REPLACEMENTS
                             if entry not in TACTICS_ENTRIES and entry not in MAIN_PROGRAM_ENTRIES
                             and entry not in PLAYER_STATS_ENTRIES and entry not in SHORTLIST_MANAGER_ENTRIES
@@ -431,7 +434,7 @@ OWNER_REPLACEMENTS = (tuple((entry, module) for entry, module in SEMANTIC_REPLAC
                             and entry not in MATCH_MAN_ENTRIES and entry not in MANAGER_MANAGER_ENTRIES
                             and entry not in DISCIPLINE_ENTRIES and entry not in MATCH_OFFICIAL_HOOKED
                             and entry not in MATCH_ENG_ENTRIES and entry not in TRANSFER_MANAGER_ENTRIES
-                            and entry not in STAFF_CONTRACTS_ENTRIES) +
+                            and entry not in STAFF_CONTRACTS_ENTRIES and entry not in SETUP_START_TAKEOVERS) +
                       tuple((entry, "staff_contracts_adapter") for entry in STAFF_CONTRACTS_ENTRIES) +
                       tuple((entry, "simulated_stats_adapter") for entry in SIMULATED_STATS_ENTRIES) +
                       tuple((entry, "por_second_adapter") for entry in POR_SECOND_ENTRIES) +
@@ -1695,9 +1698,9 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         require_money_text_contract(page, instructions, selected)
     if money_configuration_hooks:
         require_money_configuration_contract(page, instructions, selected)
-    if preferences_actions_hooks:
+    if preferences_actions_hooks and setup_start_hooks:
         require_preferences_actions_contract(page, instructions, selected)
-    if preferences_screen_hooks:
+    if preferences_screen_hooks and setup_start_hooks:
         require_preferences_screen_contract(page, instructions, selected)
     if localization_lookup_hooks:
         require_localization_lookup_contract(page, instructions, selected)
@@ -1798,6 +1801,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   (frozenset(HALL_OF_FAME_ENTRIES) if hall_of_fame_hooks else frozenset()) |
                   (SIPRINT_TAKEOVERS if siprint_hooks else frozenset()) |
                   (DATABASE_TAKEOVERS if database_hooks else frozenset()) |
+                  (SETUP_START_TAKEOVERS if setup_start_hooks else frozenset()) |
                   (MATCH_MAN_TAKEOVERS if match_man_hooks else frozenset()) |
                   (MANAGER_MANAGER_TAKEOVERS if manager_manager_hooks else frozenset()) |
                   (DISCIPLINE_TAKEOVERS if discipline_hooks else frozenset()) |
@@ -1955,10 +1959,6 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "game_config_adapter.hpp"')
     if ruling_bodies_hooks and page_addresses & set(RULING_BODIES_ENTRIES):
         code.insert(1, '#include "ruling_bodies_adapter.hpp"')
-    if preferences_actions_hooks and page_addresses & set(PREFERENCES_ACTIONS_ENTRIES):
-        code.insert(1, '#include "preferences_actions_adapter.hpp"')
-    if preferences_screen_hooks and page_addresses & set(PREFERENCES_SCREEN_ENTRIES):
-        code.insert(1, '#include "preferences_screen_adapter.hpp"')
     if localization_lookup_hooks and page_addresses & set(LOCALIZATION_LOOKUP_ENTRIES):
         code.insert(1, '#include "localization_lookup_adapter.hpp"')
     if localization_format_hooks and page_addresses & set(LOCALIZATION_FORMAT_ENTRIES):
@@ -2587,7 +2587,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(time_runtime_hook(a))
         if import_descriptor_hooks and a in IMPORT_DESCRIPTOR_ENTRIES:
             code.append(import_descriptor_hook(a))
-        if engine_initialization_hooks and a in ENGINE_INITIALIZATION_ENTRIES:
+        if engine_initialization_hooks and a in ENGINE_INITIALIZATION_ENTRIES and a not in adapter_hooks:
             code.append(engine_initialization_hook(a))
         if record_history_hooks and a in RECORD_HISTORY_ENTRIES:
             code.append(record_history_hook(a))
@@ -2700,10 +2700,6 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             code.append(game_config_hook(a))
         if ruling_bodies_hooks and a in RULING_BODIES_ENTRIES:
             code.append(ruling_bodies_hook(a))
-        if preferences_actions_hooks and a in PREFERENCES_ACTIONS_ENTRIES:
-            code.append(preferences_actions_hook(a))
-        if preferences_screen_hooks and a in PREFERENCES_SCREEN_ENTRIES:
-            code.append(preferences_screen_hook(a))
         if localization_lookup_hooks and a in LOCALIZATION_LOOKUP_ENTRIES:
             code.append(localization_lookup_hook(a))
         if localization_format_hooks and a in LOCALIZATION_FORMAT_ENTRIES:
@@ -3515,9 +3511,9 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         require_game_config_hooks(page, instructions, result)
     if ruling_bodies_hooks:
         require_ruling_bodies_hooks(page, instructions, result)
-    if preferences_actions_hooks:
+    if preferences_actions_hooks and setup_start_hooks:
         require_preferences_actions_hooks(page, instructions, result)
-    if preferences_screen_hooks:
+    if preferences_screen_hooks and setup_start_hooks:
         require_preferences_screen_hooks(page, instructions, result)
     if localization_lookup_hooks:
         require_localization_lookup_hooks(page, instructions, result)

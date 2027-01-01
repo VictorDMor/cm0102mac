@@ -86,6 +86,11 @@ void compare(unsigned index, const State& seed, Path path, Mode mode, bool negat
     old.original = true;
     if (mode == Mode::global) modern.original = true;
     if (mode == Mode::entry) modern.entry_original[index] = true;
+    const bool dates = init::entries[index] == 0x103563e0;
+    const auto date_index = cm::engine_initialization_checks::setup_date;
+    auto& setup = setup_start_diagnostics(*b);
+    if (dates && mode == Mode::global) setup.original = true;
+    if (dates && mode == Mode::entry) setup.entry_original[date_index] = true;
     Imports oi, mi; Boundary ob(init::entries[index]), mb(init::entries[index], negative);
     Effects x, y; x.state = a.get(); y.state = b.get();
     a->memory.date_observer = &x; b->memory.date_observer = &y;
@@ -108,10 +113,17 @@ void compare(unsigned index, const State& seed, Path path, Mode mode, bool negat
         Image(*a).compare(*b, label);
         require(x.bytes == y.bytes && oi.events == mi.events, label + " complete ordered guest accesses and import boundaries");
     }
-    const auto original_steps = owner ? (owner->end - owner->entry) / 4 : 0;
+    const bool date_reference = dates && mode != Mode::modern;
+    if (dates) {
+        require(setup.calls[date_index] == unsigned(!date_reference) && setup.returns[date_index] == unsigned(!date_reference) &&
+            setup.original_calls[date_index] == unsigned(mode == Mode::entry || mode == Mode::global) &&
+            setup.profile_original_calls[date_index] == unsigned(mode == Mode::profile) && !setup.exits[date_index] &&
+            !setup.original_body && !setup.resume, label + " season date initializer routing");
+    }
+    const auto original_steps = owner && !date_reference ? (owner->end - owner->entry) / 4 : 0;
     require(a->executed == b->executed + original_steps, label + " exact initializer/dependency accounting");
     const bool original = mode == Mode::entry || mode == Mode::global || mode == Mode::profile;
-    if (owner) frames.check(index);
+    if (owner) frames.check(index, date_reference);
     else require(modern.calls[index] == unsigned(!original) && modern.returns[index] == unsigned(!original) &&
         modern.original_calls[index] == unsigned(mode == Mode::entry || mode == Mode::global) &&
         modern.profile_original_calls[index] == unsigned(mode == Mode::profile) &&

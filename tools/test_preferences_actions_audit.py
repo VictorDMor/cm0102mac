@@ -22,16 +22,20 @@ INPUT = ROOT / '.local/current/export'
 
 
 class PreparedScopeTests(unittest.TestCase):
-    def test_exact_897_prefix_and_four_productive_ui_owners(self):
-        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 963)
-        manifest = [{'entry': hex(e), 'module': m} for e, m in SEMANTIC_REPLACEMENTS[:897]]
+    def test_legacy_prefix_and_four_replaced_ui_routes(self):
+        self.assertEqual(len(SEMANTIC_REPLACEMENTS), 868)
+        manifest = [{'entry': hex(e), 'module': m} for e, m in SEMANTIC_REPLACEMENTS[:789]]
         self.assertEqual(hashlib.sha256(json.dumps(manifest, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         '0977c8a7fdc1b5f94cc74d9a6e641cc62f466e49d1ae3335a7c85ed81d05a8aa')
+                         '94f36fef553d94f5d045d163988eea12dff56041d2cfc4730fa1196708361207')
         from preferences_actions_audit import PREFERENCES_ACTIONS_ENTRIES
         from preferences_screen_audit import PREFERENCES_SCREEN_ENTRIES
         expected = tuple((e, module+'_adapter') for module, entries in (
             ('preferences_actions', PREFERENCES_ACTIONS_ENTRIES), ('preferences_screen', PREFERENCES_SCREEN_ENTRIES)) for e in entries)
-        self.assertEqual(SEMANTIC_REPLACEMENTS[897:901], expected)
+        self.assertEqual(SEMANTIC_REPLACEMENTS[789:793], expected)
+        from compile_recomp import SETUP_START_TAKEOVERS, SEMANTIC_OWNERS
+        self.assertEqual(SETUP_START_TAKEOVERS, {0x103563e0, *(e for e, _ in expected)})
+        for entry, _ in expected:
+            self.assertEqual(SEMANTIC_OWNERS[entry], 'setup_start_adapter')
         require_unique_semantic_replacements(SEMANTIC_REPLACEMENTS)
         for entry, _ in expected:
             with self.assertRaises(ValueError):
@@ -51,15 +55,19 @@ class PreparedScopeTests(unittest.TestCase):
                     require_preferences_actions_edges([(0, target)])
 
     def test_named_session_and_action_stages_without_replay(self):
-        source = ''.join((ROOT / 'native' / name).read_text() for name in (
-            'preferences_actions_opening.cpp', 'preferences_actions_dispatch.cpp'))
+        folder = ROOT / 'native/compat/setup_start'
+        source = ''.join((folder / file).read_text() for file in (
+            'preferences.hpp', 'preference_events.hpp'))
         for token in ('dispatch_page', 'run_until', 'switch (s.pc)', 'goto ', '_reference(s)',
-                      'pcode', 'while(s.pc', 'memory.clear', 'memset'):
+                      'pcode', 'while(s.pc', 'memory.clear', 'memset', 'SemanticGuestCall', 'before_step'):
             self.assertNotIn(token, source)
-        for token in ('open_with_mode', 'open_from_game_state', 'dispatch_action',
-                      'select_action', 'action_is', 'event_value'):
-            self.assertIn(token, source)
-        self.assertIn('preferences_actions_adapter.cpp', (ROOT / 'native/CMakeLists.txt').read_text())
+        for name in ('openPreferences', 'reopenPreferences', 'editPreferences',
+                     'allocateCopy', 'publish', 'selected', 'changeLanguage', 'apply', 'value'):
+            self.assertIn(name, source)
+        cmake = (ROOT / 'native/CMakeLists.txt').read_text()
+        self.assertNotIn('preferences_actions_adapter.cpp', cmake)
+        from production_routes import declarations
+        self.assertEqual(declarations()['family']['setup_start']['sources'], ['setup_start_adapter.cpp'])
 
 
 @unittest.skipUnless((INPUT / 'instructions.sqlite').is_file(), 'Private original source unavailable')
@@ -130,6 +138,7 @@ class OriginalContractTests(unittest.TestCase):
     def test_productive_hooks_precede_original_accounting(self):
         disabled={name:False for name in inspect.signature(generate_page).parameters if name.endswith('_hooks') or name=='guest_context_transfers'}
         disabled['preferences_actions_hooks']=True
+        disabled['setup_start_hooks']=True
         for page in sorted({f[1] for f in FRAGMENTS}):
             rows=[r for r in self.records if r['address']>>12==page]
             source=generate_page(page,rows,{r['address'] for r in self.records},userops=self.userops,**disabled)

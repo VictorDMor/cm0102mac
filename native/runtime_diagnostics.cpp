@@ -55,8 +55,6 @@
 #include "money_text_adapter.hpp"
 #include "money_configuration_adapter.hpp"
 #include "preferences_adapter.hpp"
-#include "preferences_actions_adapter.hpp"
-#include "preferences_screen_adapter.hpp"
 #include "localization_lookup_adapter.hpp"
 #include "localization_format_adapter.hpp"
 #include "localization_catalog_adapter.hpp"

@@ -1,4 +1,6 @@
-#include "preferences_actions.hpp"
+#include "compat/setup_start/preference_events.hpp"
+#include "setup_start/preference_contract.hpp"
+#include "host_additions.hpp"
 #include "semantic_io_checks.hpp"
 #include <bit>
 #include <fstream>
@@ -11,14 +13,14 @@ void preferences_actions_fixture_tables(State&,std::uint32_t,std::uint32_t);
 }
 namespace {
 using namespace cm::semantic_io_checks;
-namespace actions=cm::aot::preferences_actions;
+constexpr std::array entries{0x1033ce70u, 0x1033cf20u, 0x1033f840u};
 constexpr std::array<std::uint32_t,3> ends{0x1033cf14,0x1033d028,0x1033fc60};
 constexpr std::array<unsigned,3> site_counts{41,66,264};
 constexpr std::uint32_t tables=fixture+0x10000,context=fixture+0x20000,primary=fixture+0x30000,
     edit=fixture+0x31000,alternate=fixture+0x32000,cells=fixture+0x40000,screen=fixture+0x50000,other_screen=fixture+0x60000;
-using Function=void(*)(State&,SemanticDependencyDispatch*,SemanticGuestObserver*);
-constexpr Function methods[]{actions::open_with_mode,actions::open_from_game_state,actions::dispatch_action};
-unsigned index(std::uint32_t root){const auto i=std::find(actions::entries.begin(),actions::entries.end(),root);require(i!=actions::entries.end(),"Known preference action root");return unsigned(i-actions::entries.begin());}
+using Function=void(*)(State&,SemanticDependencyDispatch*);
+constexpr Function methods[]{setup_start::openPreferences,setup_start::reopenPreferences,setup_start::editPreferences};
+unsigned index(std::uint32_t root){const auto i=std::find(entries.begin(),entries.end(),root);require(i!=entries.end(),"Known preference action root");return unsigned(i-entries.begin());}
 std::uint32_t event_address(std::uint32_t page,std::uint32_t row){return page+0xba86c+std::uint32_t(std::int32_t(std::int16_t(row))*0x17c);}
 struct Options {
     std::uint32_t open_result=1,apply_result=1,setter_result=1;
@@ -34,14 +36,6 @@ struct Trace:SemanticGuestObserver {
     }
 };
 thread_local Trace* original_trace=nullptr;
-struct TimedEffects:MemoryObserver {
-    State& state;Effects effects;std::vector<std::uint32_t> pcs;
-    explicit TimedEffects(State& s):state(s){effects.state=&s;}
-    void mapped(std::uint32_t a,std::uint64_t n)override{pcs.push_back(state.pc);effects.mapped(a,n);}
-    void written(std::uint32_t a,const std::uint8_t* d,std::size_t n)override{pcs.push_back(state.pc);effects.written(a,d,n);}
-    void cleared(std::uint32_t a,std::uint64_t n)override{pcs.push_back(state.pc);effects.cleared(a,n);}
-    void read(std::uint32_t a,const std::uint8_t* d,unsigned n)override{pcs.push_back(state.pc);effects.read(a,d,n);}
-};
 struct Event {std::uint32_t target,stop;decltype(State::registers) before,after;bool operator==(const Event&)const=default;};
 struct Model:SemanticDependencyDispatch {
     Options options;std::vector<Event> calls;
@@ -91,7 +85,7 @@ struct Model:SemanticDependencyDispatch {
 };
 std::unique_ptr<State> seed(unsigned n,std::uint32_t argument=0,std::uint32_t action=39,std::uint32_t value=7,std::uint32_t mode=0){
     auto s=std::make_unique<State>();s->registers.fill(0xa5);s->unique.fill(0xb7);s->memory.map(fixture,0x80000);s->memory.map(fixture+0x108000,0x16000);s->memory.map(fixture+0x278000,0x1000);s->memory.map(stack-0x2000,0x3000);s->memory.map(toc-0x8000,0x9000);
-    s->pc=actions::entries[n];s->wr<4>(4,stack);s->wr<4>(8,toc);s->wr<4>(12,argument);s->wr<4>(4128,return_sentinel);s->budget=100000;
+    s->pc=entries[n];s->wr<4>(4,stack);s->wr<4>(8,toc);s->wr<4>(12,argument);s->wr<4>(4128,return_sentinel);s->budget=100000;
     for(unsigned f=1280;f<=1311;++f)s->wr<1>(f,0);
     preferences_actions_fixture_tables(*s,toc,tables);s->memory.write<4>(toc-0x7bb0,context);s->memory.write<4>(toc-0x7ac8,cells);s->memory.write<4>(toc-0x7b98,cells+0x100);
     s->memory.write<4>(cells,primary);s->memory.write<4>(cells+4,alternate);s->memory.write<4>(cells+0x100,1);s->memory.write<4>(cells+0x104,1);s->memory.write<4>(cells+0x200,edit);s->memory.write<4>(cells+0x204,mode);
@@ -101,33 +95,54 @@ std::unique_ptr<State> seed(unsigned n,std::uint32_t argument=0,std::uint32_t ac
     for(auto page:{screen,other_screen}){s->memory.write<4>(event_address(page,row),action);s->memory.write<4>(event_address(page,row)+0x40,value);}
     return s;
 }
-unsigned cases=0,returns=0,stops=0,negatives=0;
+unsigned budget_prefixes=0,cases=0,returns=0,stops=0,negatives=0;
 std::array<unsigned,3> root_returns{},root_stops{},root_negatives{};
 std::array<std::set<std::uint32_t>,3> root_complete_sites;
 std::set<std::uint32_t> complete_sites,all_sites;
 struct Result {std::unique_ptr<State> state;std::vector<Effects::Access> accesses;unsigned calls;std::string outcome;std::vector<Event> dependencies;};
 Result compare(const State& input,Options options={}) {
-    auto a=clone(input),b=clone(input);TimedEffects x(*a),y(*b);Trace ot,nt;nt.effect_negative=options.effect_negative;Model old(options),modern(options);a->memory.date_observer=&x;b->memory.date_observer=&y;
-    const auto run=[&](State& s,Model& d,bool reference){try{if(reference){original_trace=&ot;d.reference(s);}else methods[index(s.pc)](s,&d,&nt);original_trace=nullptr;return std::string{};}catch(const std::exception& e){original_trace=nullptr;return std::string(e.what());}};
+    auto a=clone(input),b=clone(input);Effects x, y; x.state = a.get(); y.state = b.get();Trace ot,nt;nt.effect_negative=options.effect_negative;Model old(options),modern(options);a->memory.date_observer=&x;b->memory.date_observer=&y;
+    const auto run = [&](State& state, Model& model, bool reference) {
+        try {
+            if (reference) {
+                original_trace = &ot;
+                model.reference(state);
+            } else {
+                if (options.effect_negative) nt.before_step(state, state.pc);
+                methods[index(state.pc)](state, &model);
+            }
+            original_trace = nullptr;
+            return std::string{};
+        } catch (const std::exception& e) {
+            original_trace = nullptr;
+            return std::string(e.what());
+        }
+    };
     const auto expected=run(*a,old,true),actual=run(*b,modern,false);a->memory.date_observer=b->memory.date_observer=nullptr;
     const auto label="Preference actions root="+hex_address(input.pc)+" case="+std::to_string(cases);
     require(expected.empty()||expected=="Native instruction budget exhausted"||expected=="Preference action fixture interruption"||expected.starts_with("Unmapped data access at "),label+" unexpected reference: "+expected);require(expected==actual,label+" original="+expected+" modern="+actual);
     const auto negative=options.own_negative||options.effect_negative;
     if(negative)require(expected.empty(),label+" negative needs a complete return");
     if(options.own_negative)b->wr<4>(12,b->r<4>(12)^1);
-    if(options.effect_negative){require(nt.damaged,label+" effect negative executed");Image(*a).compare(*b,label+" restored effect image");}
+    if(options.effect_negative){require(nt.damaged,label+" effect negative executed");cm::checks::isolated::memory(*a,*b,label+" restored effect image");}
     bool rejected=false;
     try {
-        if(ot.sites!=nt.sites){const auto delta=std::mismatch(ot.sites.begin(),ot.sites.end(),nt.sites.begin(),nt.sites.end());throw std::runtime_error(label+" source order at="+std::to_string(delta.first-ot.sites.begin())+" old="+(delta.first==ot.sites.end()?"end":hex_address(*delta.first))+" new="+(delta.second==nt.sites.end()?"end":hex_address(*delta.second)));}
-        require(old.calls==modern.calls,label+" dependency entry/return ABI");require(x.effects.bytes==y.effects.bytes&&x.pcs==y.pcs,label+" ordered timed effects");require(a->executed==b->executed,label+" instruction accounting");Image(*a).compare(*b,label);
+        cm::checks::preference_contract::services(old.calls, modern.calls, label);
+        require(x.bytes == y.bytes, label + " ordered access trace");
+        cm::checks::isolated::memory(*a, *b, label, !expected.empty());
+        if (expected.empty()) cm::checks::isolated::abi(a->registers, b->registers, input.pc, false, label);
     } catch(const std::runtime_error&) {if(!negative)throw;rejected=true;}
     require(rejected==negative,label+" discriminating negative");const auto n=index(input.pc);++cases;returns+=expected.empty()&&!negative;root_returns[n]+=expected.empty()&&!negative;stops+=!expected.empty();root_stops[n]+=!expected.empty();negatives+=negative;root_negatives[n]+=negative;
-    if(!negative)for(auto pc:ot.sites)if(actions::entries[n]<=pc&&pc<ends[n]){all_sites.insert(pc);if(expected.empty()){complete_sites.insert(pc);root_complete_sites[n].insert(pc);}}
-    return {std::move(a),x.effects.log,unsigned(old.calls.size()),expected,std::move(old.calls)};
+    if(!negative)for(auto pc:ot.sites)if(entries[n]<=pc&&pc<ends[n]){all_sites.insert(pc);if(expected.empty()){complete_sites.insert(pc);root_complete_sites[n].insert(pc);}}
+    return {std::move(a),y.log,unsigned(old.calls.size()),expected,std::move(old.calls)};
 }
 void boundaries(const State& input) {
     const auto base=compare(input);require(base.outcome.empty()&&base.state->pc==return_sentinel,"Complete action boundary baseline");const auto steps=base.state->executed-input.executed;
-    for(auto cut:std::set<std::uint64_t>{0,1,steps/2,steps-1}){auto s=clone(input);s->budget=s->executed+cut;compare(*s);}
+    for (auto cut : std::set<std::uint64_t>{0, 1, steps / 2, steps - 1}) {
+        Model original({});
+        cm::checks::preference_contract::checkBudget(input, original, cut, base.accesses);
+        ++budget_prefixes;
+    }
     std::set<std::uint32_t> bytes;for(const auto& access:base.accesses)if(access.size){bytes.insert(access.address);bytes.insert(access.address+std::uint32_t(access.size)-1);}
     std::set<std::uint32_t> holes;for(unsigned n=0;n<5;++n){auto at=bytes.begin();std::advance(at,std::ptrdiff_t(n*(bytes.size()-1)/4));holes.insert(*at);}
     for(auto hole:holes){auto s=std::make_unique<State>();s->registers=input.registers;s->unique=input.unique;s->pc=input.pc;s->budget=input.budget;s->executed=input.executed;for(auto [at,size]:input.memory.mapped_ranges())for(auto [address,n]:hole<at||std::uint64_t(hole)>=std::uint64_t(at)+size?std::vector<std::pair<std::uint32_t,std::uint64_t>>{{at,size}}:std::vector<std::pair<std::uint32_t,std::uint64_t>>{{at,hole-at},{hole+1,std::uint64_t(at)+size-hole-1}})if(n){s->memory.map(address,n);s->memory.copy_in(address,input.memory.copy_out(address,n));}require(compare(*s).outcome.starts_with("Unmapped data access at "),"Missing required action byte must fault");}
@@ -136,6 +151,7 @@ void boundaries(const State& input) {
 std::vector<const Event*> calls_to(const Result& result,std::uint32_t target){std::vector<const Event*> out;for(const auto& call:result.dependencies)if(call.target==target)out.push_back(&call);return out;}
 std::uint32_t argument(const Event& call,unsigned n){return std::uint32_t(read_be<4>(call.before.data()+n*4));}
 void corpus(bool probe) {
+    suspend_host_additions(true);
     for(unsigned n=0;n<3;++n){auto s=seed(n);compare(*s);if(!probe){Options o;o.own_negative=true;compare(*s,o);o.own_negative=false;o.effect_negative=true;compare(*s,o);boundaries(*s);}}
     if(probe)return;
     for(unsigned n=0;n<2;++n)for(unsigned byte=0;byte<256;++byte)for(auto upper:{0u,0x12340000u}){
@@ -168,7 +184,7 @@ int main(int argc,char** argv){try{
     require(argc==1||argc==2,"Optional preference action coverage output or probe");const bool probe=argc==2&&std::string_view(argv[1])=="--probe";corpus(probe);const auto expected=preferences_actions_expected_sites();
     if(argc==2&&!probe){std::ofstream out(argv[1]);for(auto pc:expected)out<<hex_address(pc)<<" "<<all_sites.contains(pc)<<" "<<complete_sites.contains(pc)<<'\n';}
     if(!probe)for(auto pc:expected)if(!complete_sites.contains(pc))std::cerr<<"Uncovered preference action site "<<hex_address(pc)<<std::endl;
-    std::cout<<"Preference actions comparisons="<<cases<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<std::endl;
-    for(unsigned n=0;n<3;++n)std::cout<<"Root "<<hex_address(actions::entries[n])<<" returns="<<root_returns[n]<<" stops="<<root_stops[n]<<" negatives="<<root_negatives[n]<<" completed_sites="<<root_complete_sites[n].size()<<std::endl;
+    std::cout<<"Preference actions comparisons="<<cases<<" budget_prefixes="<<budget_prefixes<<" returns="<<returns<<" stops="<<stops<<" negatives="<<negatives<<" completed_sites="<<complete_sites.size()<<"/"<<expected.size()<<std::endl;
+    for(unsigned n=0;n<3;++n)std::cout<<"Root "<<hex_address(entries[n])<<" returns="<<root_returns[n]<<" stops="<<root_stops[n]<<" negatives="<<root_negatives[n]<<" completed_sites="<<root_complete_sites[n].size()<<std::endl;
     if(!probe){require(complete_sites.size()==expected.size(),"Every action instruction needs a complete-return witness");for(unsigned n=0;n<3;++n){require(root_complete_sites[n].size()==site_counts[n],"Every action entry needs its own complete-return coverage");require(root_negatives[n]==2,"Every action entry needs result and restored-effect negatives");}}
 }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}}

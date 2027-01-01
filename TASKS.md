@@ -7,12 +7,8 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## SETUP.CPP reconstruction
+## YEAR_RATINGS.CPP reconstruction
 
-- [ ] Move the remaining preferences openers, commands and screen
-  (0x1033ce70, 0x1033cf20, 0x1033f840, 0x1033d030) and the calendar
-  initializer (0x103563e0) to direct owners. Retain both the fresh
-  preferences comparison and the separate host options checks.
 - [ ] Confirm the YEAR_RATINGS.CPP boundaries around 0x1044e6c0 next.
   It had the highest layer-zero self count in six ref-week replays.
   Only five samples. This ranking is a selection aid, not a speed claim.
@@ -92,6 +88,25 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Game settings
+
+- [ ] A custom autosave period can display the wrong caption. The setter
+  accepts every period from 7 to 365 days. The menu only names 7, 14,
+  30, 90, 180 and 360. When no row matches, the label at 0x1033ef08
+  uses the last font name or currency symbol. With the [original
+  services](native/preferences_ui_production_checks.cpp) the 360-day
+  caption was "Every Year" and the 365-day caption was "$". With two
+  [simulated devices](native/preferences_screen_checks.cpp) the latter
+  was the second device's name. Both periods were supplied through the
+  setter. The ordinary menu does not offer 365. No evidence of a change
+  to the actual saving schedule.
+- [ ] Both opening paths publish the edit slot and mode even when the
+  336-byte allocation returns null. Accept and Cancel also close and
+  destroy the edit after a failed apply. The [controlled preference
+  checks](native/preferences_actions_checks.cpp) force these failures.
+  Check actual allocation and write failure handling before deciding
+  how to report errors or retain the user's edits.
 
 ### Career and quick start archives
 

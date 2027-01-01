@@ -19,16 +19,16 @@ INPUT = Path(os.environ.get('CM_ENGINE_INITIALIZATION_INPUT', ROOT / '.local/cur
 
 
 class ScopeTests(unittest.TestCase):
-    def test_complete_scope_and_preserved_539_entry_prefix(self):
+    def test_complete_scope_and_legacy_prefix(self):
         self.assertEqual(len(CONTRACTS), 20)
         self.assertEqual(sum(n for _, _, n, _ in CONTRACTS), 327)
         self.assertEqual(ENGINE_INITIALIZATION_ENTRIES, tuple(sorted(set(ENGINE_INITIALIZATION_ENTRIES))))
         baseline = [{'entry': f'0x{a:x}', 'module': m} for a, m in SEMANTIC_REPLACEMENTS]
-        self.assertEqual(len(baseline), 963)
-        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), 963)
-        self.assertEqual(hashlib.sha256(json.dumps(baseline[:539], sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
-                         'dd0b654f24290a715e0fbe252d807513955ad3827cf5eed0b7baad0d21291fbd')
-        self.assertEqual(SEMANTIC_REPLACEMENTS[539:559], tuple((a, 'engine_initialization_adapter') for a in ENGINE_INITIALIZATION_ENTRIES))
+        self.assertEqual(len(baseline), 868)
+        self.assertEqual(len({a for a, _ in SEMANTIC_REPLACEMENTS}), 868)
+        self.assertEqual(hashlib.sha256(json.dumps(baseline[:507], sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+                         'ccd2723f05866c371cdc2fe045733d9a8d64c8b0a72af00d88f3aca010c0354f')
+        self.assertEqual(SEMANTIC_REPLACEMENTS[507:527], tuple((a, 'engine_initialization_adapter') for a in ENGINE_INITIALIZATION_ENTRIES))
 
     def test_only_roots_are_exterior_entrances(self):
         for start, end, _, _ in CONTRACTS:
@@ -80,9 +80,12 @@ class ContractTests(unittest.TestCase):
     def test_generated_hooks_precede_original_operations_at_every_root(self):
         for page in (65536, 65636, 65683, 65758, 65855, 65859, 65939, 66218, 66317, 66325, 66390, 66433, 66702, 67254, 67259, 67365, 67385, 67396, 67405, 67438):
             records = [r for r in self.records if r['address'] >> 12 == page]
-            # Check this retained reference owner in isolation. SIPRINT's and
-            # DATABASE.CPP's production takeovers are checked by their audits.
-            code = generate_page(page, records, {r['address'] for r in self.records}, userops=self.userops, screen_manager_hooks=False, contract_manager_hooks=False, siprint_hooks=False, database_hooks=False, display_hooks=False)
+            # Other modules check their own production takeovers. Keep
+            # the independent initializer oracle isolated from all of them.
+            code = generate_page(page, records, {r['address'] for r in self.records}, userops=self.userops,
+                                 screen_manager_hooks=False, contract_manager_hooks=False, siprint_hooks=False,
+                                 database_hooks=False, display_hooks=False, setup_start_hooks=False,
+                                 staff_contracts_hooks=False)
             require_engine_initialization_hooks(page, records, code)
             for entry in (a for a in ENGINE_INITIALIZATION_ENTRIES if a >> 12 == page):
                 hook, step = engine_initialization_hook(entry), f's.step(0x{entry:x});'

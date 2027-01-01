@@ -187,8 +187,6 @@ target_sources(cm_aot PRIVATE contract_display.cpp contract_display_adapter.cpp
     money_text.cpp money_text_digits.cpp money_text_grouped.cpp money_text_compact.cpp money_text_adapter.cpp)
 target_sources(cm_aot PRIVATE money_configuration.cpp money_configuration_profiles.cpp money_configuration_adapter.cpp
     preferences_lifecycle.cpp preferences_options.cpp preferences_setters.cpp preferences_apply.cpp preferences_adapter.cpp)
-target_sources(cm_aot PRIVATE preferences_actions_opening.cpp preferences_actions_dispatch.cpp preferences_actions_adapter.cpp
-    preferences_screen.cpp preferences_screen_lists.cpp preferences_screen_options.cpp preferences_screen_adapter.cpp)
 target_sources(cm_aot PRIVATE range_sampling_match.cpp range_sampling_general.cpp range_sampling_adapter.cpp)
 target_sources(cm_aot PRIVATE match_target_policy.cpp match_target_queries.cpp match_target_nearest.cpp match_target_adapter.cpp)
 target_sources(cm_aot PRIVATE match_selection_attributes.cpp match_selection_role.cpp match_selection_profile.cpp match_selection_targets.cpp match_selection_adapter.cpp)
@@ -1512,6 +1510,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
         VERBATIM)
     add_executable(cm-preferences-actions-checks preferences_actions_checks.cpp "${CM_PREFERENCES_ACTIONS_REFERENCE}")
     target_link_libraries(cm-preferences-actions-checks PRIVATE cm_aot)
+    target_include_directories(cm-preferences-actions-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
     target_compile_options(cm-preferences-actions-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_test(NAME preferences_actions_component_equivalence COMMAND cm-preferences-actions-checks
         "${CMAKE_BINARY_DIR}/preferences_actions_coverage.txt")
@@ -1528,6 +1527,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_executable(cm-preferences-screen-checks preferences_screen_checks.cpp
         "${CM_PREFERENCES_SCREEN_REFERENCE}" "${CM_MONEY_TEXT_REFERENCE}" "${CM_PREFERENCES_REFERENCE}")
     target_link_libraries(cm-preferences-screen-checks PRIVATE cm_aot)
+    target_include_directories(cm-preferences-screen-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
     target_compile_options(cm-preferences-screen-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
     add_test(NAME preferences_screen_component_equivalence COMMAND cm-preferences-screen-checks
         "${CMAKE_BINARY_DIR}/preferences_screen_coverage.txt")
@@ -3798,6 +3798,7 @@ target_compile_options(cm-money-presentation-production-checks PRIVATE -Wall -We
 
 add_executable(cm-preferences-ui-production-checks preferences_ui_production_checks.cpp)
 target_link_libraries(cm-preferences-ui-production-checks PRIVATE cm_match_debugger_factory)
+target_include_directories(cm-preferences-ui-production-checks PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../Tests")
 target_compile_options(cm-preferences-ui-production-checks PRIVATE -Wall -Wextra -Werror -Wpedantic -ffp-contract=off)
 if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite" AND EXISTS "${CM_ORACLE_DIR}/program.json")
     # The ordered memory comparison includes each instruction address. Link
@@ -3808,6 +3809,7 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite" AND EXISTS "${CM_ORACLE_DIR}/pr
             "${CM_ORACLE_DIR}" "${CM_PREFERENCES_UI_PAGES}"
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/make_preferences_ui_reference.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/preferences_actions_audit.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/setup_start_audit.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/preferences_screen_audit.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_recomp.py"
             "${CM_ORACLE_DIR}/instructions.sqlite" "${CM_ORACLE_DIR}/program.json"

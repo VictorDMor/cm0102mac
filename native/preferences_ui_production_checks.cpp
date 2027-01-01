@@ -1,5 +1,7 @@
-#include "preferences_actions_adapter.hpp"
-#include "preferences_screen_adapter.hpp"
+#include "setup_start_adapter.hpp"
+#include "routine_check.hpp"
+#include "support/return_comparison.hpp"
+#include <optional>
 #include "host_additions.hpp"
 #include "match_debugger_factory.hpp"
 #include "actor_attributes_io_checks.hpp"
@@ -20,7 +22,7 @@ constexpr std::array<std::uint32_t,4> ends{0x1033cf14,0x1033d028,0x1033fc60,0x10
 constexpr unsigned full_limit=50000000;
 enum class Path {direct,generated,cfm};
 enum class Mode {modern,original,entry_original,profile};
-void originals(State& s,bool selected=true){preferences_actions_diagnostics(s).original=selected;preferences_screen_diagnostics(s).original=selected;}
+void originals(State& s,bool selected=true){setup_start_diagnostics(s).original=selected;}
 // Resource-file numbers, like native data-fork numbers, belong to the host
 // process. Translate only these opaque input/output identifiers; dispatch every
 // resource operation to the ordinary native platform.
@@ -75,14 +77,18 @@ struct Clock:CodeFragmentBoundaryObserver {
 // Bound memory while observing the full population: hash the same canonical
 // ordered event bytes as Effects, including payload bytes for reads and writes.
 struct DigestEffects final:MemoryObserver {
-    State& state;CC_SHA256_CTX context{};std::array<std::uint8_t,65536> buffer{};std::size_t used=0;std::uint64_t events=0,bytes=0;
-    explicit DigestEffects(State& s):state(s){CC_SHA256_Init(&context);}
+    std::uint64_t reads = 0, stop = 0;
+    CC_SHA256_CTX context{};std::array<std::uint8_t,65536> buffer{};std::size_t used=0;std::uint64_t events=0,bytes=0;
+    explicit DigestEffects(std::uint64_t cut):stop(cut){CC_SHA256_Init(&context);}
     void append(const std::uint8_t* data,std::size_t size){bytes+=size;while(size){const auto n=std::min(size,buffer.size()-used);std::memcpy(buffer.data()+used,data,n);used+=n;data+=n;size-=n;if(used==buffer.size()){CC_SHA256_Update(&context,buffer.data(),CC_LONG(used));used=0;}}}
-    void event(unsigned kind,std::uint32_t address,std::uint64_t size,const std::uint8_t* data=nullptr){++events;std::array<std::uint8_t,17> head{};head[0]=std::uint8_t(kind);for(unsigned n=0;n<4;++n)head[13+n]=std::uint8_t(state.pc>>((3-n)*8));for(unsigned n=0;n<4;++n)head[1+n]=std::uint8_t(address>>((3-n)*8));for(unsigned n=0;n<8;++n)head[5+n]=std::uint8_t(size>>((7-n)*8));append(head.data(),head.size());if(data)append(data,std::size_t(size));}
+    void event(unsigned kind,std::uint32_t address,std::uint64_t size,const std::uint8_t* data=nullptr){++events;std::array<std::uint8_t,13> head{};head[0]=std::uint8_t(kind);for(unsigned n=0;n<4;++n)head[1+n]=std::uint8_t(address>>((3-n)*8));for(unsigned n=0;n<8;++n)head[5+n]=std::uint8_t(size>>((7-n)*8));append(head.data(),head.size());if(data)append(data,std::size_t(size));}
     void mapped(std::uint32_t a,std::uint64_t n)override{event(1,a,n);}
     void written(std::uint32_t a,const std::uint8_t* d,std::size_t n)override{event(2,a,n,d);}
     void cleared(std::uint32_t a,std::uint64_t n)override{event(3,a,n);}
-    void read(std::uint32_t a,const std::uint8_t* d,unsigned n)override{event(4,a,n,d);}
+    void read(std::uint32_t a,const std::uint8_t* d,unsigned n)override {
+        event(4,a,n,d);
+        if (++reads == stop) throw std::runtime_error("Preference read cut");
+    }
     auto digest()const{auto copy=context;CC_SHA256_Update(&copy,buffer.data(),CC_LONG(used));std::array<std::uint8_t,CC_SHA256_DIGEST_LENGTH> out{};CC_SHA256_Final(out.data(),&copy);return out;}
 };
 std::unique_ptr<ActorAttributesIoPair> paired_backing(const State& input){
@@ -96,52 +102,105 @@ std::unique_ptr<ActorAttributesIoPair> paired_backing(const State& input){
 }
 
 std::array<std::set<std::uint32_t>,roots.size()> runtime_sites,complete_sites;
-struct Witness:PreferencesActionsBoundaryObserver,PreferencesScreenBoundaryObserver {
-    std::uint32_t negative_root=0;
-    std::set<std::uint32_t> seen;
-    void enter(const State&,std::uint32_t,bool)override{}
-    void returned(State& s,std::uint32_t root,bool original,bool returned){if(root==negative_root&&!original&&returned)s.wr<4>(12,s.r<4>(12)^1);}
-    void leave(State& s,std::uint32_t root,bool original,PreferencesActionsOutcome result)override{returned(s,root,original,result==PreferencesActionsOutcome::returned);}
-    void leave(State& s,std::uint32_t root,bool original,PreferencesScreenOutcome result)override{returned(s,root,original,result==PreferencesScreenOutcome::returned);}
-    // GAME_CONFIG and CASH now own these children. Observe the actual call
-    // and its continuation, including repeated currency rows in the list.
-    std::uint32_t back = 0;
-    unsigned* pending = nullptr;
-    unsigned copies = 0, applies = 0, destroys = 0, currencies = 0, videos = 0;
-    void before_dependency(State&,std::uint32_t pc,std::uint32_t target)override{
-        unsigned* count;
-        switch (target) {
-        case 0x1013f410: count=&copies; break;
-        case 0x1013feb0: count=&applies; break;
-        case 0x1013f4d0: count=&destroys; break;
-        case 0x1000b160: count=&currencies; break;
-        case 0x101406e0: count=&videos; break;
-        default: return;
-        }
-        require(!pending,"Nested preference child");
-        back=pc+4;
-        pending=count;
+struct OriginalTrace {
+    std::set<std::uint32_t> sites;
+    std::uint64_t instructions{}, country{};
+};
+thread_local OriginalTrace* trace = nullptr;
+} // namespace
+namespace cm::aot {
+void preference_reference_step(std::uint32_t pc) {
+    if (trace) {
+        if (0x10343200 <= pc && pc < 0x10343628) ++trace->country;
+        else trace->sites.insert(pc);
+        ++trace->instructions;
     }
-    void before_step(State& s,std::uint32_t pc)override{
-        if(s.executed>=s.budget)return;
-        if(pending && pc==back){
-            ++*pending;
-            pending=nullptr;
+}
+} // namespace cm::aot
+namespace {
+struct Witness : compat::RoutineObserver {
+    std::uint32_t negative_root{};
+    unsigned copies{}, applies{}, destroys{}, currencies{}, videos{};
+    std::string autosave;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> services;
+    void enter(const State&, std::uint32_t, bool) override {}
+    void leave(State& s, std::uint32_t root, bool original, bool returned) override {
+        if (root == negative_root && !original && returned) s.wr<4>(12, s.r<4>(12) ^ 1);
+    }
+    // Observe real service entries on the generated path. Direct and CFM
+    // runs leave dispatch untouched. Only count children of completed roots.
+    static inline Witness* active = nullptr;
+    static bool service(State& s) {
+        const auto back = std::uint32_t(s.r<4>(4128));
+        bool preference = false;
+        for (unsigned i = 0; i < roots.size(); ++i)
+            if (roots[i] < back && back < ends[i]) preference = true;
+        if (!preference) return false;
+        auto& w = *active;
+        switch (s.pc) {
+        case 0x1013f410: ++w.copies; break;
+        case 0x1013feb0: ++w.applies; break;
+        case 0x1013f4d0: ++w.destroys; break;
+        case 0x1000b160: ++w.currencies; break;
+        case 0x101406e0: ++w.videos; break;
+        case 0x107445a0:
+            if (back == 0x1033ef0c) {
+                const auto text = std::uint32_t(read_be<4>(s.memory.copy_out(s.r<4>(4) + 0x3c, 4).data()));
+                for (unsigned i = 0; i < 200; ++i) {
+                    const auto ch = s.memory.copy_out(text + i, 1)[0];
+                    if (!ch) break;
+                    w.autosave += char(ch);
+                }
+            }
+            break;
+        default: return false;
         }
-        seen.insert(pc);
-        for(unsigned n=0;n<roots.size();++n)if(roots[n]<=pc&&pc<ends[n])runtime_sites[n].insert(pc);
+        w.services.emplace_back(s.pc, back);
+        return false;
     }
 };
-void observe(State& s,Witness* w){preferences_actions_diagnostics(s).observer=w;preferences_screen_diagnostics(s).observer=w;}
-void reset_diagnostics(State& s){preferences_actions_diagnostics(s)={};preferences_screen_diagnostics(s)={};}
-void select(State& s,unsigned i,Mode mode){if(mode==Mode::original)originals(s);if(mode==Mode::entry_original){if(i<3)preferences_actions_diagnostics(s).entry_original[i]=true;else preferences_screen_diagnostics(s).entry_original[0]=true;}}
-void direct(State& s,unsigned i){if(i<3)try_modern_preferences_actions(s,roots[i]);else try_modern_preferences_screen(s,roots[i]);}
-std::string execute(State& s,unsigned index,Path path,unsigned limit,std::uint64_t& steps){try{
- s.pc=roots[index];s.wr<4>(4128,return_sentinel);s.budget=s.executed+limit;const auto before=s.executed;
- try{if(path==Path::direct)direct(s,index);else{if(path==Path::cfm){s.memory.write<4>(fixture+0x400,roots[index]);s.memory.write<4>(fixture+0x404,s.r<4>(8));s.wr<4>(48,fixture+0x400);s.pc=0x10781320;}run_until(s,return_sentinel);}}catch(...){steps=s.executed-before;throw;}
- steps=s.executed-before;
-}catch(const std::exception& e){return e.what();}return {};}
-unsigned cases=0,returns=0,budgets=0,negatives=0,faults=0;
+struct Probe {
+    explicit Probe(Witness& witness) {
+        require(!dispatch_probe && !Witness::active, "Preference probe already installed");
+        Witness::active = &witness;
+        dispatch_probe = Witness::service;
+    }
+    ~Probe() { dispatch_probe = nullptr; Witness::active = nullptr; }
+    Probe(const Probe&) = delete;
+    Probe& operator=(const Probe&) = delete;
+};
+void reset_diagnostics(State& s) { setup_start_diagnostics(s) = {}; }
+void select(State& s, unsigned i, Mode mode) {
+    if (mode == Mode::original) originals(s);
+    if (mode == Mode::entry_original) setup_start_diagnostics(s).entry_original[setup_start::Index::find(roots[i])] = true;
+}
+std::string execute(State& s, unsigned index, Path path, Witness& witness, std::uint64_t& steps) {
+    std::optional<Probe> probe;
+    if (path == Path::generated) probe.emplace(witness);
+    s.pc = roots[index];
+    s.wr<4>(4128, return_sentinel);
+    s.budget = s.executed + full_limit;
+    const auto before = s.executed;
+    std::string error;
+    try {
+        if (path == Path::direct) {
+            require(try_modern_setup_start(s, roots[index]), "Direct setup preference dispatch");
+        } else {
+            if (path == Path::cfm) {
+                s.memory.write<4>(fixture + 0x400, roots[index]);
+                s.memory.write<4>(fixture + 0x404, s.r<4>(8));
+                s.wr<4>(48, fixture + 0x400);
+                s.pc = 0x10781320;
+            }
+            run_until(s, return_sentinel);
+        }
+    } catch (const std::exception& e) {
+        error = e.what();
+    }
+    steps = s.executed - before;
+    return error;
+}
+unsigned cases=0,returns=0,read_cuts=0,negatives=0,faults=0;
 std::array<unsigned,4> root_returns{},root_modern_returns{};
 std::uint64_t real_currency_children=0,real_video_children=0,real_copy_children=0,real_apply_children=0,real_destroy_children=0;
 void between(ActorAttributesIoPair& io){for(const auto& [guest,native]:io.old_forks.references){(void)guest;require(io.old_forks.forks.close(native)==0,"Release original preference native fork");}io.old_forks.references.clear();io.between();}
@@ -163,7 +222,7 @@ void prepare_display(State& s,ActorAttributesIoPair& io,ResourceInputs& resource
 }
 // All UI allocation, text, layout, device and resource services are actual
 // production dependencies. The fixture only supplies explicit user commands.
-struct Input {unsigned root;std::uint32_t mode=0,command=39,value=0;bool fallback=false;};
+struct Input {unsigned root;std::uint32_t mode=0,command=39,value=0;bool fallback=false;unsigned interval=0;};
 std::uint32_t setup(State& s,std::uint32_t entry,std::initializer_list<std::uint32_t> args){originals(s);unsigned n=3;for(auto v:args)s.wr<4>(n++*4,v);s.pc=entry;s.wr<4>(4128,return_sentinel);s.budget=s.executed+full_limit;run_until(s,return_sentinel);originals(s,false);return std::uint32_t(s.r<4>(12));}
 void prepare(State& s,ActorAttributesIoPair& io,ResourceInputs& resources,bool modern,const Input& input){
  prepare_display(s,io,resources,modern);
@@ -171,6 +230,13 @@ void prepare(State& s,ActorAttributesIoPair& io,ResourceInputs& resources,bool m
  try{
   if(input.root>=2){
    setup(s,roots[0],{input.mode});
+   if (input.root == 3 && input.interval) {
+       const auto context = std::uint32_t(s.memory.read<4>(s.r<4>(8) - 0x7bb0));
+       const auto edit = setup(s, 0x1073ef70, {context, 0});
+       require(edit && setup(s, 0x1013f680, {edit, 0x2000}) &&
+               setup(s, 0x1013fe00, {edit, input.interval}) &&
+               s.memory.read<2>(edit + 10) == input.interval, "Stored autosave interval");
+   }
    if(input.root==2){
     setup(s,roots[3],{});
     const auto context=std::uint32_t(s.memory.read<4>(s.r<4>(8)-0x7bb0));
@@ -187,24 +253,52 @@ void prepare(State& s,ActorAttributesIoPair& io,ResourceInputs& resources,bool m
  }catch(...){s.code_fragment_observer=nullptr;throw;}
  s.code_fragment_observer=nullptr;s.wr<4>(12,input.root<2?input.mode:0);reset_diagnostics(s);
 }
-std::uint64_t compare(const State& input,const Input& request,Path path,Mode mode,unsigned limit=full_limit,bool negative=false,bool fault=false){
+std::uint64_t compare(const State& input,const Input& request,Path path,Mode mode,std::uint64_t cut=0,bool negative=false,bool fault=false){
  const auto i=request.root;auto backing=paired_backing(input);auto& io=*backing;auto a=clone(input),b=clone(input);a->platform=io.original;b->platform=io.modern;
  ResourceInputs old_resources,new_resources;prepare(*a,io,old_resources,false,request);Image prepared(*a);const auto prepared_steps=a->executed;
  const auto inject_fault=[&](State& s){if(fault)s.memory.write<4>(s.r<4>(8)-0x7bb0,0xf0000000);};inject_fault(*a);
- originals(*a);Witness witness;if(negative)witness.negative_root=roots[i];
+ originals(*a);Witness before, witness;if(negative)witness.negative_root=roots[i];
  Clock old_clock,new_clock;old_clock.io=new_clock.io=&io;old_clock.resources=&old_resources;new_clock.resources=&new_resources;new_clock.modern=true;a->code_fragment_observer=&old_clock;
- DigestEffects x{*a},y{*b};a->memory.date_observer=&x;std::uint64_t old_steps=0,new_steps=0;
- const auto expected=execute(*a,i,path,limit,old_steps);a->memory.date_observer=nullptr;a->platform.reset();between(io);
+ DigestEffects x{cut},y{cut};a->memory.date_observer=&x;std::uint64_t old_steps=0,new_steps=0;
+ OriginalTrace reference;
+ trace = &reference;
+ const auto expected=execute(*a,i,path,before,old_steps);
+ trace = nullptr;
+ a->memory.date_observer=nullptr;a->platform.reset();between(io);
  prepare(*b,io,new_resources,true,request);prepared.compare(*b,"Whole original native UI preparations");require(b->executed==prepared_steps,"Native UI preparation accounting");
- inject_fault(*b);select(*b,i,mode);if(mode==Mode::modern)observe(*b,&witness);b->code_fragment_observer=&new_clock;b->memory.date_observer=&y;
- const auto actual=execute(*b,i,path,limit,new_steps);
- a->memory.date_observer=b->memory.date_observer=nullptr;a->code_fragment_observer=b->code_fragment_observer=nullptr;observe(*b,nullptr);
+ inject_fault(*b);select(*b,i,mode);if(mode==Mode::modern)setup_start_diagnostics(*b).observer=&witness;b->code_fragment_observer=&new_clock;b->memory.date_observer=&y;
+ const auto actual=execute(*b,i,path,witness,new_steps);
+ a->memory.date_observer=b->memory.date_observer=nullptr;a->code_fragment_observer=b->code_fragment_observer=nullptr;setup_start_diagnostics(*b).observer=nullptr;
  const auto label="Preferences UI root="+hex_address(roots[i])+" case="+std::to_string(cases)+" path="+std::to_string(unsigned(path))+" mode="+std::to_string(unsigned(mode));
- if(!expected.empty()&&limit==full_limit&&!fault){std::cerr<<label<<" original pc="<<hex_address(a->pc)<<" argument="<<hex_address(std::uint32_t(a->r<4>(12)))<<std::endl;for(auto it=old_clock.events.end()-std::min(std::ptrdiff_t(8),std::ptrdiff_t(old_clock.events.size()));it!=old_clock.events.end();++it)std::cerr<<"Recent actual import "<<it->name<<" leave="<<it->leave<<std::endl;}
- require(expected==actual,label+" original="+expected+" modern="+actual);require(fault?expected.starts_with("Unmapped data access at "):limit==full_limit?expected.empty():expected=="Native instruction budget exhausted",label+" unexpected outcome="+expected+" pc="+hex_address(a->pc));
- require(old_clock.count==new_clock.count&&old_clock.events==new_clock.events,label+" actual import ABI/input order");
- if(negative){bool rejected=false;try{Image(*a).compare(*b,label);}catch(const std::runtime_error&){rejected=true;}require(rejected,label+" negative must discriminate");++negatives;}
- else{Image(*a).compare(*b,label);require(x.events==y.events&&x.bytes==y.bytes&&x.digest()==y.digest()&&a->executed==b->executed&&old_steps==new_steps,label+" ordered timed effects/accounting");}
+ if(!expected.empty()&&!cut&&!fault){std::cerr<<label<<" original pc="<<hex_address(a->pc)<<" argument="<<hex_address(std::uint32_t(a->r<4>(12)))<<std::endl;for(auto it=old_clock.events.end()-std::min(std::ptrdiff_t(8),std::ptrdiff_t(old_clock.events.size()));it!=old_clock.events.end();++it)std::cerr<<"Recent actual import "<<it->name<<" leave="<<it->leave<<std::endl;}
+ require(expected==actual,label+" original="+expected+" modern="+actual);require(fault?expected.starts_with("Unmapped data access at "):!cut?expected.empty():expected=="Preference read cut",label+" unexpected outcome="+expected+" pc="+hex_address(a->pc));
+ require(before.services == witness.services && before.autosave == witness.autosave, label + " real preference services");
+ if (request.interval) {
+     require(!before.autosave.empty(), label + " autosave caption");
+     std::cout << "days=" << request.interval << " caption=[" << before.autosave << "]" << std::endl;
+ }
+ require(old_clock.count == new_clock.count && old_clock.events.size() == new_clock.events.size(), label + " import count");
+ for (unsigned k = 0; k < old_clock.events.size(); ++k) {
+     const auto& left = old_clock.events[k];
+     const auto& right = new_clock.events[k];
+     require(left.leave == right.leave && left.name == right.name && left.pc == right.pc && left.result == right.result,
+             label + " import " + left.name);
+     cm::checks::isolated::abi(left.registers, right.registers, left.pc, true, label + " import " + left.name);
+ }
+ require(x.events == y.events && x.bytes == y.bytes && x.digest() == y.digest(), label + " ordered access trace");
+ cm::checks::isolated::memory(*a, *b, label, !expected.empty());
+ if (expected.empty()) {
+     bool rejected = false;
+     try { cm::checks::isolated::abi(a->registers, b->registers, roots[i], false, label); }
+     catch (const std::runtime_error&) { if (!negative) throw; rejected = true; }
+     require(rejected == negative, label + " discriminating preference result");
+     negatives += negative;
+     require(old_steps == new_steps + (mode == Mode::modern ? reference.instructions : 0),
+             label + " charged dependency instructions reference=" + std::to_string(old_steps) +
+             " actual=" + std::to_string(new_steps) + " setup=" + std::to_string(reference.instructions) +
+             " country=" + std::to_string(reference.country));
+     if (mode != Mode::modern) Image(*a).compare(*b, label);
+ }
  io.compare();
  if(expected.empty()&&!negative){
   const auto context=std::uint32_t(b->memory.read<4>(b->r<4>(8)-0x7bb0));
@@ -222,11 +316,31 @@ std::uint64_t compare(const State& input,const Input& request,Path path,Mode mod
    require(result==(request.command==40||request.command==41?0xfffffff7u:recognized?0xfffffff5u:0u),label+" independent action result");
   }
  }
- const auto audit=[&](const auto& d,unsigned n){require(!d.original_body&&!d.dispatch_escapes,label+" original scope/dispatch residue");if(mode==Mode::modern){require(d.calls[n]>=1&&!d.original_calls[n]&&!d.profile_original_calls[n],label+" productive root");require(d.calls[n]==d.returns[n]+d.faults[n]+d.budget_stops[n]+d.transfers[n]+d.terminations[n],label+" balanced outcomes");require(expected.empty()?d.returns[n]==d.calls[n]:fault?d.faults[n]>=1&&!d.budget_stops[n]:d.budget_stops[n]>=1&&!d.faults[n],label+" productive outcome");}else{require(!d.calls[n]&&!d.returns[n],label+" original control entered native root");require(mode==Mode::profile?d.profile_original_calls[n]>=1:d.original_calls[n]>=1,label+" missing original control");}};
- if(i<3)audit(preferences_actions_diagnostics(*b),i);else audit(preferences_screen_diagnostics(*b),0);
- for(auto pc:witness.seen)if(expected.empty()&&!negative)for(unsigned n=0;n<roots.size();++n)if(roots[n]<=pc&&pc<ends[n])complete_sites[n].insert(pc);
- if(mode==Mode::modern&&expected.empty()&&!negative){
-  require(!witness.pending,label+" incomplete child return");
+ const auto& d = setup_start_diagnostics(*b);
+ const auto n = setup_start::Index::find(roots[i]);
+ require(!d.original_body && !d.resume, label + " original scope residue");
+ if (mode == Mode::modern) {
+     constexpr auto country = setup_start::Index::find(0x10343200);
+     if (reference.country && expected.empty()) {
+         require(d.calls[country] == 1 && d.returns[country] == 1 && !d.original_calls[country],
+                 label + " dependent country refresh");
+         std::cout << "Country refresh reference instructions=" << reference.country << std::endl;
+     }
+     require(d.calls[n] == 1 && !d.original_calls[n] && !d.profile_original_calls[n], label + " productive root");
+     require(d.returns[n] == unsigned(expected.empty()) && d.exits[n] == unsigned(!expected.empty()), label + " balanced outcomes");
+ } else {
+     require(!d.calls[n] && !d.returns[n] && !d.exits[n], label + " original control entered native root");
+     require(mode == Mode::profile ? d.profile_original_calls[n] == 1 : d.original_calls[n] == 1,
+             label + " missing original control");
+ }
+ for (auto pc : reference.sites) {
+     require(roots[i] <= pc && pc < ends[i], label + " reference site outside root");
+     runtime_sites[i].insert(pc);
+     if (mode == Mode::modern && expected.empty() && !negative) complete_sites[i].insert(pc);
+ }
+ if(mode==Mode::modern && expected.empty() && !negative && path==Path::generated) {
+  if (i < 2) require(witness.copies == 1, label + " actual preference copy");
+  if (i == 3) require(witness.currencies == 25 && witness.videos == 1, label + " currency list and device");
   real_currency_children+=witness.currencies;
   real_video_children+=witness.videos;
   real_copy_children+=witness.copies;
@@ -234,13 +348,20 @@ std::uint64_t compare(const State& input,const Input& request,Path path,Mode mod
   real_destroy_children+=witness.destroys;
  }
  std::cout<<"case="<<cases<<" root="<<hex_address(roots[i])<<" input_mode="<<request.mode<<" command="<<request.command<<" path="<<unsigned(path)<<" mode="<<unsigned(mode)<<" steps="<<old_steps<<" events="<<x.events<<" result="<<hex_address(std::uint32_t(a->r<4>(12)))<<std::endl;
- root_modern_returns[i]+=expected.empty()&&!negative&&mode==Mode::modern;++cases;returns+=expected.empty();if(expected.empty()&&!negative)++root_returns[i];budgets+=!fault&&!expected.empty();faults+=fault;return old_steps;
+ root_modern_returns[i]+=expected.empty()&&!negative&&mode==Mode::modern;++cases;returns+=expected.empty();if(expected.empty()&&!negative)++root_returns[i];read_cuts+=!fault&&!expected.empty();faults+=fault;return x.reads;
 }
 void matrix(const State& input,const Input& request,bool profile){
  if(profile){compare(input,request,Path::generated,Mode::profile);compare(input,request,Path::cfm,Mode::profile);return;}
- std::uint64_t steps=0;for(auto path:{Path::direct,Path::generated,Path::cfm}){const auto n=compare(input,request,path,Mode::modern);if(path==Path::generated)steps=n;}
- compare(input,request,Path::generated,Mode::original);compare(input,request,Path::generated,Mode::entry_original);compare(input,request,Path::generated,Mode::modern,full_limit,true);
- for(auto cut:std::set<std::uint64_t>{0,steps/2,steps-1})compare(input,request,Path::generated,Mode::modern,unsigned(cut));compare(input,request,Path::generated,Mode::modern,full_limit,false,true);
+ std::uint64_t reads = 0;
+ for (auto path : {Path::direct, Path::generated, Path::cfm}) {
+     const auto n = compare(input, request, path, Mode::modern);
+     if (path == Path::generated) reads = n;
+ }
+ compare(input, request, Path::generated, Mode::original);
+ compare(input, request, Path::generated, Mode::entry_original);
+ compare(input, request, Path::generated, Mode::modern, 0, true);
+ for (auto cut : std::set<std::uint64_t>{1, reads/2, reads}) compare(input, request, Path::generated, Mode::modern, cut);
+ compare(input, request, Path::generated, Mode::modern, 0, false, true);
 }
 struct OwnedBacking{std::filesystem::path path;~OwnedBacking(){std::error_code e;if(!std::filesystem::exists(path,e)||e||std::filesystem::is_symlink(path,e)||e)return;for(const auto& p:std::filesystem::recursive_directory_iterator(path,e))if(e||p.is_symlink(e)||e)return;std::filesystem::remove_all(path,e);}};
 }
@@ -282,9 +403,10 @@ int main(int argc,char** argv){try{
   for(auto mode:{1u,2u,3u,0x123400ffu})check({0,mode},false);
   for(auto state:{1u,0x100u})check({1,state},false);
   for(auto mode:{1u,2u,3u})check({3,mode},false);
+  for(unsigned days : {360u,365u}) check({3,0,39,0,false,days},false);
   for(auto command:{40u,41u,42u,43u,44u,45u,61u,0u,99u})check({2,0,command,command==43?4u:command==44?1u:command==45?30u:command==61?0xfffffffeu:0u},false);
   check({2,0,39,0,true},false);check({2,0,45,7,true},false);
  }
  if(!profile){std::ofstream out(std::filesystem::path(argv[3]).parent_path()/"preferences-ui-runtime-sites.txt");for(unsigned n=0;n<roots.size();++n){require(root_returns[n]&&root_modern_returns[n]&&!complete_sites[n].empty(),"Every UI root needs a complete actual-service return");for(auto pc:runtime_sites[n])out<<n<<" "<<hex_address(pc)<<" "<<complete_sites[n].contains(pc)<<'\n';std::cout<<"Root "<<hex_address(roots[n])<<" runtime_sites="<<runtime_sites[n].size()<<" complete_sites="<<complete_sites[n].size()<<" returns="<<root_returns[n]<<" productive_returns="<<root_modern_returns[n]<<std::endl;}require(real_copy_children&&real_currency_children&&real_video_children,"Actual complete copy/currency/video child returns");if(!probe)require(real_apply_children&&real_destroy_children,"Actual apply and destroy children");}
- std::cout<<"PASS: preferences UI cases="<<cases<<" returns="<<returns<<" budgets="<<budgets<<" negatives="<<negatives<<" faults="<<faults<<" currency_children="<<real_currency_children<<" video_children="<<real_video_children<<" copy_children="<<real_copy_children<<" apply_children="<<real_apply_children<<" destroy_children="<<real_destroy_children<<std::endl;
+ std::cout<<"PASS: preferences UI cases="<<cases<<" returns="<<returns<<" read_cuts="<<read_cuts<<" negatives="<<negatives<<" faults="<<faults<<" currency_children="<<real_currency_children<<" video_children="<<real_video_children<<" copy_children="<<real_copy_children<<" apply_children="<<real_apply_children<<" destroy_children="<<real_destroy_children<<std::endl;
 }catch(const std::exception& e){std::cerr<<e.what()<<std::endl;return 1;}}

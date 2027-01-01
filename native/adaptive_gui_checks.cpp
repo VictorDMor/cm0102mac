@@ -30,7 +30,7 @@
 #include "debug_localization.hpp"
 #include "match_debugging.hpp"
 #include "debug_match_results.hpp"
-#include "preferences_actions.hpp"
+#include "compat/setup_start/preference_events.hpp"
 #include "parallel_matches.hpp"
 #include "ui_kit_screen.hpp"
 #include <algorithm>
@@ -1407,7 +1407,7 @@ void screen_options(const char* path, unsigned language, bool debugging) {
         s.budget = s.executed + 400000000;
         try {
             if (entry == 0x1033f840) {
-                c.link(return_sentinel); preferences_actions::dispatch_action(s, &services);
+                c.link(return_sentinel); setup_start::editPreferences(s, &services);
             } else c.call(entry, return_sentinel);
         }
         catch (const std::exception& e) { throw std::runtime_error("Settings " + hex_address(entry) + ": " + e.what()); }

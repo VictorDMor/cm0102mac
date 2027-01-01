@@ -826,7 +826,7 @@ void game_settings_builder(const char* path) {
                 const auto dispatch = [&](unsigned control) {
                     t.s.budget = t.s.executed + 400000000;
                     c.set(3, control); c.link(return_sentinel);
-                    preferences_actions::dispatch_action(t.s, &services);
+                    setup_start::editPreferences(t.s, &services);
                     return std::int32_t(c.r(3));
                 };
                 bool on = adaptive;

@@ -29,7 +29,7 @@ class RegistryTests(unittest.TestCase):
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
             "virtual_staff": 15, "squad_manager": 16, "key_nation": 26, "fixture_filter": 3, "match_attendance": 3,
-            "stadium": 16, "host_country": 15, "file_open": 2, "file_llist": 6, "gui_utils": 6, "area": 15, "guio": 8, "langlib": 7, "match_day": 19, "network": 8, "tcpip": 23, "setup": 36, "setup_start": 79, "ruling_body": 23, "record_utils": 14, "linked_text": 8, "officials_manager": 22,
+            "stadium": 16, "host_country": 15, "file_open": 2, "file_llist": 6, "gui_utils": 6, "area": 15, "guio": 8, "langlib": 7, "match_day": 19, "network": 8, "tcpip": 23, "setup": 36, "setup_start": 84, "ruling_body": 23, "record_utils": 14, "linked_text": 8, "officials_manager": 22,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
@@ -81,7 +81,11 @@ class RegistryTests(unittest.TestCase):
         owners = compiler.OWNER_REPLACEMENTS
         for name, audit in routes.ADAPTERS.items():
             for entry in audit.ENTRIES:
-                with self.subTest(entry=hex(entry)), self.assertRaisesRegex(ValueError, "missing audited adapter"):
+                # SETUP checks ownership of its startup entries before the
+                # resolver reaches setup_start in the adapter registry.
+                expected = (f"Unresolved shared owner for setup at {entry:#x}"
+                            if name == "setup_start" else "missing audited adapter")
+                with self.subTest(entry=hex(entry)), self.assertRaisesRegex(ValueError, expected):
                     routes.resolve(routes.declarations(), [(e, m) for e, m in owners if e != entry])
             for field in ("audit", "reference", "checker", "sources", "symbol", "implementation",
                           "production", "takeover", "bindings"):

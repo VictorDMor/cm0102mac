@@ -1,9 +1,8 @@
 """SETUP.CPP from the startup probe to the calendar globals.
 
 The preceding 15-instruction record initializer has only a search caller.
-The final initializer is already owned by engine_initialization. The four
-preferences entries keep their existing owners. Only Production is routed
-through the new adapter.
+The competition callbacks and the remaining startup entries partition
+the complete source unit between two direct adapters.
 """
 from adapter_contract import inspect_index, require_index
 
@@ -200,11 +199,7 @@ def competitions(pc):
 
 
 class Production:
-    SHARED = {
-        0x1033ce70: "preferences_actions", 0x1033cf20: "preferences_actions",
-        0x1033d030: "preferences_screen", 0x1033f840: "preferences_actions",
-        0x103563e0: "engine_initialization",
-    }
+    SHARED = {pc: "setup_start" for pc in ENTRIES if not competitions(pc)}
     RANGES = ((0x1034ea60, 0x10354eb0),)
     ROUTINES = tuple(row for row in ROUTINES if competitions(row[0]))
     ENTRIES = tuple(row[0] for row in ROUTINES)
