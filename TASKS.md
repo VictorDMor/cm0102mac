@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the eight generated routines with quick-start preparation,
-  automatic setup and its bounded draw (0x10341cb0, 0x10341f50, 0x10342c80).
-  Check region fallback through the parser, retained files and RNG order on
-  temporary volumes with controlled game creation, save and cleanup.
+- [ ] Continue the five generated routines with club defaults and world
+  teardown (0x1034e550 and 0x1034dea0). Check narrow random values,
+  partial worlds, release order and repeated cleanup. Then finish the
+  world builder and both archive directions with their native hooks.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -94,9 +94,22 @@ reproduction status together when deciding which behaviour to change.
 ### Regional selection and division sizes after the 31 December review
 
 - [ ] At 0x103559a0, mixed groups such as `ASIA, EUROPE` match the
-  European group only. `FOOTBALL` matches `ALL`. Preserve the substring
-  checks and fixed priority while verifying which inputs reach the
-  fallback in automatic setup. Direct country names use a separate path.
+  European group only. [Paired automatic configuration files](native/adaptive_setup_auto_checks.hpp)
+  selected 14 European leagues and none from Asia. `FOOTBALL` matched
+  `ALL` and enabled all 26 available countries. `OTHER,ENG` selected
+  England but failed to set a primary country, blocking startup.
+- [ ] In automatic setup at 0x10341f50, a second instruction for the
+  same country reverses its mode only if the old flag is exactly 1 or
+  2. Both orders for Brazil confirmed that the last instruction wins
+  with the minimum database and the first with the normal database.
+  Check the intended handling of duplicate entries and lower divisions.
+- [ ] With only a quick-start batch file, a failed save can still lead
+  to a normal exit request. Simulated zero free space in the real
+  writer set the disk flag and requested removal of the new target.
+  The automatic reader still requested teardown and reported success.
+  The batch succeeded and the menu requested exit code 0 without its
+  failure alert. Creation, teardown, removal and exit were intercepted
+  on temporary volumes. Check recovery before changing the contract.
 - [ ] At 0x10356180, active Greece and Australia use fixed targets of
   14 regardless of year. A later season needs an explicit decision on
   these targets. In a temporary ref-week copy with both flags forced,

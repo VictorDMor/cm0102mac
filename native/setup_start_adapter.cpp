@@ -21,6 +21,8 @@
 #include "compat/setup_start/archive.hpp"
 #include "compat/setup_start/regions.hpp"
 #include "compat/setup_start/divisions.hpp"
+#include "compat/setup_start/draw.hpp"
+#include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"

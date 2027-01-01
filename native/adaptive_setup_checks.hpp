@@ -561,6 +561,7 @@ inline void compare_club_confirmation(const char* path, const std::filesystem::p
 #include "adaptive_network_setup_checks.hpp"
 #include "adaptive_setup_archive_checks.hpp"
 #include "adaptive_setup_regions_checks.hpp"
+#include "adaptive_setup_auto_checks.hpp"
 
 inline void setup_screens(const char* path) {
     Temporary temp;
@@ -568,6 +569,7 @@ inline void setup_screens(const char* path) {
     compare_network_setup(path, temp.path);
     compare_setup_archive(path);
     compare_regions(path, temp.path);
+    compare_automatic(path);
     compare_identity(path, temp.path);
     compare_nationality(path, temp.path);
     const auto nation_of_club = [](unsigned club) {

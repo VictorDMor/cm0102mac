@@ -11,6 +11,8 @@
 #include "compat/setup_start/archive.hpp"
 #include "compat/setup_start/regions.hpp"
 #include "compat/setup_start/divisions.hpp"
+#include "compat/setup_start/draw.hpp"
+#include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -24,6 +26,7 @@
 #include "compat/setup_start/builder.hpp"
 #include "compat/setup_start/handler.hpp"
 #include "support/return_comparison.hpp"
+#include <limits>
 #include <random>
 
 namespace cm::aot {
@@ -586,6 +589,14 @@ void newGames() {
 #include "archive.hpp"
 #include "regions.hpp"
 #include "divisions.hpp"
+#include "draw.hpp"
+#include "quick_start.hpp"
+#include "automatic.hpp"
+// A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
+// The second scaled sample in the inlined draw is therefore unreachable.
+constexpr bool setupSite(Word pc) {
+    return returnedSite(pc) && !(pc >= 0x10342de8 && pc < 0x10343154);
+}
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -598,9 +609,15 @@ void report() {
         require(stats.result_control && (leaf ? stats.continuations.empty() : stats.call_control),
                 "Missing negative controls");
     }
-    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{71, 12612, 12608, 737, 1468, 1192},
+    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake) ==
+                CoverageTotals{74, 13965, 13742, 846, 1658, 1331},
             "Startup coverage");
+    for (auto [pc, returns] : {std::pair{0x10341cb0, 14}, {0x10341f50, 35}, {0x10342c80, 343}}) {
+        const auto& cases = suite.totals.at(pc);
+        require(cases.returned == unsigned(returns) && cases.interrupted == 2 &&
+                    cases.faults == (pc == 0x10342c80 ? 7 : 0), "Automatic setup case count");
+    }
+    suite.report(0x10342c80, 131, {0x1077b770});
     for (auto [pc, returns] : {std::pair{0x103559a0, 37}, {0x10355c90, 6}, {0x10356180, 14}, {0x10356220, 17}}) {
         const auto& cases = suite.totals.at(pc);
         require(cases.returned == unsigned(returns) && cases.interrupted == (pc == 0x10356220 ? 2 : 1),
@@ -740,6 +757,9 @@ int main() try {
     nationalityComparisons();
     selectedDivisionCases();
     divisionCases();
+    setupDraws();
+    quickStartCases();
+    automaticCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

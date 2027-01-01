@@ -668,11 +668,11 @@ routine use the [setup adapter](../native/compat/setup). The selector
 loop, start-screen opener, builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
-network setup, resource warnings, archive helpers, regional selection
-and division sizes](../native/compat/setup_start)
+network setup, resource warnings, archive helpers, automatic configuration,
+club draws, regional selection and division sizes](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other eight routines still run generated code.
+routes. Five routines still run generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -681,6 +681,26 @@ input. On a disk or memory error the game cleans up and reopens the menu
 without reseeding. The [paired startup test](../native/adaptive_boot_checks.hpp)
 compares the first eight draws and the menu history on disposable copies
 with a controlled clock and screen loop.
+
+[Automatic setup](../native/compat/setup_start/automatic.hpp) scans 34
+league descriptors. A country code anywhere in the value can enable the
+league. Choosing the primary country requires an initial code match or
+the regional fallback. A later instruction can reverse a selection only
+when the old flag byte is exactly 1 or 2. The lower divisions bit (4)
+therefore makes the first selection stick. The [batch reader](../native/compat/setup_start/quick_start.hpp)
+skips existing destinations, closes each search and continues with the
+next line after a failure. It trusts the automatic reader's success
+result even after a failed archive write. The [temporary file test](../native/adaptive_setup_auto_checks.hpp)
+reaches the real free-space check and observes the menu's exit request.
+
+Club selection retries until a playable club passes the database checks.
+The first sample is inline. A wide draw calls the [setup pool](../native/compat/setup_start/draw.hpp)
+for its correction, including a wrapped zero. The shared pool routine
+reads the bias and divisor from its own coefficient layout. Its next
+correction uses signed 32-bit wrapping before division by 65,535. The
+result fits within ±32,768, so the second large-bound path cannot run.
+The checker keeps its 219 instructions in the reference and rejects
+any execution of them on a completed call.
 
 The [saved game and quick start filters](../native/compat/setup_start/archive.hpp)
 return 1 for archive kinds 22 and 23 respectively, and 2 otherwise. This

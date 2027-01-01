@@ -6,7 +6,7 @@ from setup_start_audit import ROUTINES, require_setup_start_index
 
 def render(db, userops):
     require_setup_start_index(db)
-    return isolated_reference(db, userops, "setup_start", ROUTINES, coverage=True)
+    return isolated_reference(db, userops, "setup_start", ROUTINES, recursive=(0x10342c80,), coverage=True)
 
 
 if __name__ == "__main__":

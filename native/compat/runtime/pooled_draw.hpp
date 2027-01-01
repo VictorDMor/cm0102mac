@@ -4,14 +4,19 @@
 #include "guest_fpu.hpp"
 
 namespace cm::aot::compat {
-template<std::uint32_t Entry> class PooledDraw {
+// The setup code keeps the same four pool slots one register earlier
+// and reads the two coefficients in the opposite order.
+struct DrawLayout {
+    unsigned cursor = 29, constants = 25, divisor = 0, bias = 8;
+};
+template<std::uint32_t Entry, DrawLayout Layout = DrawLayout{}> class PooledDraw {
     PoolCall& call;
     guest::Cpu& c;
 
     std::int32_t sample(std::int32_t limit) {
-        c.set(3, c.u32(c.r(29)));
+        c.set(3, c.u32(c.r(Layout.cursor)));
         c.compare(0, limit, 0);
-        c.set(0, c.u32(c.r(26)));
+        c.set(0, c.u32(c.r(Layout.cursor - 3)));
         const auto sum = c.u16(c.r(3)) + c.r(0);
         c.set(3, sum);
         return engine::random::bounded(sum, limit);
@@ -27,20 +32,20 @@ template<std::uint32_t Entry> class PooledDraw {
         c.set(0, std::uint32_t(limit) ^ 0x80000000);
         c.put32(c.sp() + 0x4c, c.r(0));
         c.set(5, 0x80010000);
-        c.set(3, c.u32(c.r(29)));
+        c.set(3, c.u32(c.r(Layout.cursor)));
         c.set(4, 0x10000);
         c.put32(c.sp() + 0x48, c.r(9));
         c.set(6, 0x80008001);
-        c.set_f(2, c.f64(c.r(25) + 8));
+        c.set_f(2, c.f64(c.r(Layout.constants) + Layout.bias));
         const auto tenfold = std::uint32_t(limit) * 10;
         c.set(0, tenfold);
         c.set_f(1, c.f64(c.sp() + 0x48));
         c.set(5, 65535);
-        c.set_f(0, c.f64(c.r(25)));
+        c.set_f(0, c.f64(c.r(Layout.constants) + Layout.divisor));
         c.set_f(1, fp.fsub(c.f(1), c.f(2)));
         c.set(4, call.high(c.r(6), tenfold));
         c.set(8, c.u16(c.r(3)));
-        c.set(7, c.u32(c.r(26)));
+        c.set(7, c.u32(c.r(Layout.cursor - 3)));
         c.set_f(1, fp.fdiv(c.f(1), c.f(0)));
         c.put32(c.sp() + 0x40, c.r(9));
         const auto sum = c.r(8) + c.r(7);
@@ -63,7 +68,7 @@ template<std::uint32_t Entry> class PooledDraw {
         // 32768. A second scaled sample cannot arise at a real entry.
         std::int32_t extra = 0;
         if (correction) {
-            call.advance<29>(Entry + 0x140, true);
+            call.advance<Layout.cursor>(Entry + 0x140, true);
             c.compare(0, correction, -65535);
             c.set({{3, 0xffff0000}, {0, 0xffff0001}});
             extra = sample(correction);
@@ -81,7 +86,7 @@ public:
     std::int32_t run() {
         const auto limit = std::int32_t(c.r(30));
         if (!limit) return 0;
-        call.advance<29>(Entry + 0x54);
+        call.advance<Layout.cursor>(Entry + 0x54);
         // The first conversion store can fault before r3 is overwritten.
         // Its value then identifies which threshold was compared last.
         const bool above = limit > 65535;

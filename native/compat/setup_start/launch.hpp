@@ -65,7 +65,7 @@ struct Launch : compat::NativeCall {
             owned<try_modern_setup_start>(target, back);
         else if constexpr (target == 0x10739890)
             owned<try_modern_assertion>(target, back);
-        else if constexpr (target == 0x1013feb0)
+        else if constexpr (target == 0x1013feb0 || target == 0x1013f680 || target == 0x1013fb60)
             owned<try_modern_game_config>(target, back);
         else if constexpr (target == 0x10727890)
             owned<try_modern_localization_format>(target, back);
