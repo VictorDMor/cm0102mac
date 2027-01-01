@@ -961,6 +961,7 @@ def owner_entries_in_place(watched=frozenset()):
 CPP_IN_PLACE_WATCHED = frozenset({
     0x10191cd0,  # database season and Inter-American Cup checks stop before the competition constructors
     0x102d46c0,  # database season checks intercept the Croatian officials rollover
+    0x10355820,  # Load browser checks intercept the saved game filter
     0x10748ce0,  # Database season checks intercept club history writes
     0x10739de0,  # Competition checks intercept the file open before any disk access
     0x10738d10,  # DISPUTE checks the boundary before a null-list append

@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the 16 generated routines with the two archive filters
-  and the two-byte settings transfer (0x10355820, 0x103558e0, 0x10355d60,
-  0x10355f70). Check real temporary members, short transfers and the
-  read-time override before routing them.
+- [ ] Continue the 12 generated routines with the region filter, nation
+  ordering and division sizing helpers (0x103559a0, 0x10355c90, 0x10356180
+  and 0x10356220). Check mixed regions, nulls, sort order and the exact
+  clubs selected when a competition has too few or too many entrants.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -90,6 +90,19 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Archive selection and FIFA rules after the 31 December review
+
+- [ ] A file containing only the eight-byte signature passes the saved
+  game filter at 0x10355820 if version and kind match. The picker uses
+  bit zero of this result. Check how far such an entry gets in the load
+  flow. The [paired fixture](native/adaptive_setup_archive_checks.hpp)
+  tested the callbacks directly, outside a full career load.
+- [ ] A truncated compressed FIFA rules member can reuse its first byte
+  at EOF. With the switch and duration saved as 2 and 9, dropping the
+  last byte gave 2 and 2 with no failed read at 0x10355f70. A switch
+  of 1 still forced five years. The values were injected. Check realistic
+  damage and recovery separately before changing archive error handling.
 
 ### Hall of Fame file errors after the 31 December review
 
@@ -563,7 +576,7 @@ ui/tactics-views snapshot).
   - Fixtures (Victor, 2026-12-09: "you can take captures if you want"): the 49 adaptive_gui ctests that pointed at the
     lost ui/tactics-views snapshot all pass on world/ref-week and now point there; startup runs on a new capture of the
     start screen (`.local/benchmarks/ui/start-screen`, taken at 800x600 with tools/game_driver.py). Still without a
-    fixture: load browser (ui/game-load), debugging options
+    fixture: debugging options
     (ui/game-save), archived commentary (Perf-Pre-Match-10Feb.sav), the ui_replay_* sessions.
     - Daily fixtures: done on world/multi-week (also passes on match-states/setup). The check now picks its groups by
       content (two competitive groups with an unplayed fixture of no human club, plus one other) instead of indexes 0, 4
@@ -577,10 +590,12 @@ ui/tactics-views snapshot).
       notice handler for any message (here "only ten outfield players chosen": Ok, then `command best_xi`; then "no
       captain chosen, Proceed to the match?": Sim), and Continue stays disabled while the squad numbers request is
       unanswered (Responder, Auto, Enviar, Sim). Transfer bids also hold Continue until answered (Rejeitar).
-    - Load browser on the start-screen capture: the builder emits a different shape (grids 110,145-780,357 x2 columns,
-      footers 110-280 and 480-780) from the checker's classic one (field 190,195-700,231); not diagnosed.
+    - The load browser now uses the start-screen capture when game-load is missing.
+      The classic grid check needs the original file screens. The native browser
+      builds different controls and has its own Load and Delete checks on the
+      same input, plus all three modes on ref-week. Both use synthetic file lists.
   - [x] List plus pane: `ui::split` (stacked below 1280, side by side from it) and the news inbox on it; `reading_layout`
-    gone. The load browser waits for a fixture.
+    gone.
   - Fixtures still missing, found on the way: `news_screens_equivalence` needs ui/contract-offer (lost); run by hand on
     world/ref-week it reports the same 100 case differences at HEAD and with the split (the fixture's shape, not the
     split; not diagnosed). `adaptive_gui_group_stage_state` needs world/daily-sort and All-Leagues-21Dec.sav (lost).
@@ -588,7 +603,7 @@ ui/tactics-views snapshot).
     bars and the holiday calendar on it; squad numbers and tabbed pages bind, decline and commit through the kit with its
     Back/Next row (300 in place of 340); `place_footer`/`footer_box` gone. `--setup --squad-numbers --tabbed-pages
     --holiday` pass on ref-week.
-  - Step 4 is done but for the load browser (no fixture).
+  - Step 4 has fixtures for both browser layouts.
 - Step 5 (Victor, 2026-12-09: "proceed"). Finish line: the remaining 340 footers on the kit's row; `ui::tabs` in the kit
   and the hand-placed tab bars on it.
   - [x] Footers: competition fixtures, nations and clubs, league selection, startup, training, match report, staff
@@ -623,7 +638,7 @@ ui/tactics-views snapshot).
       club links ("Milan", 39 px for 40) and Next Match's rich-text spans ("Mineirão").
   - [x] Staff profile Info page on `ui::details` (pixel-identical; declines logged).
   - Left of the plan: the two recipe screens (club tables, search) still match by rule, with no binding/decline; the
-    load browser and the other screens without fixtures.
+    remaining screens without fixtures.
   - [x] God Mode's switches, Forced Results and club picker pages were drawn at 800x600 and scaled up (Victor's
     screenshots, 2026-12-10): their builder 0x1033d030 had no template. Now `god_mode_page` for history modes 4-6; Forced Results
     has its own geometry (`forced_results_layout`, classic rectangles at 800x600, rows follow the height).

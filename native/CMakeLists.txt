@@ -3396,7 +3396,16 @@ add_test(NAME adaptive_gui_training_state COMMAND cm-adaptive-gui-checks "${CM_B
 add_test(NAME adaptive_gui_nations_and_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --nations-and-clubs)
 add_test(NAME adaptive_gui_transfer_history_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --transfer-history)
 add_test(NAME adaptive_gui_startup_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/start-screen/initial.snapshot" --startup)
-add_test(NAME adaptive_gui_load_browser_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/ui/game-load/initial.snapshot" --load-browser)
+# Exercise adaptive layout over the original file grids. With the native
+# file screens enabled the same opener builds the new saved-game browser,
+# checked below both before a career and with a human manager.
+set(CM_BROWSER_SNAPSHOT "${CM_BENCHMARK_DIR}/ui/game-load/initial.snapshot")
+if(NOT EXISTS "${CM_BROWSER_SNAPSHOT}")
+    set(CM_BROWSER_SNAPSHOT "${CM_BENCHMARK_DIR}/ui/start-screen/initial.snapshot")
+endif()
+add_test(NAME adaptive_gui_load_browser_state COMMAND cm-adaptive-gui-checks "${CM_BROWSER_SNAPSHOT}" --load-browser)
+set_tests_properties(adaptive_gui_load_browser_state PROPERTIES ENVIRONMENT "CM_FILE_SCREENS_ORIGINAL=1")
+add_test(NAME adaptive_gui_start_browser_state COMMAND cm-adaptive-gui-checks "${CM_BROWSER_SNAPSHOT}" --start-browser)
 add_test(NAME adaptive_gui_save_browser_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --save-browser)
 add_executable(cm-audio-checks audio_checks.cpp)
 target_link_libraries(cm-audio-checks PRIVATE cm_audio)

@@ -668,10 +668,10 @@ routine use the [setup adapter](../native/compat/setup). The selector
 loop, start-screen opener, builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
-network setup and resource warnings](../native/compat/setup_start)
+network setup, resource warnings and archive helpers](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 16 routines still run generated code.
+routes. The other 12 routines still run generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -680,6 +680,23 @@ input. On a disk or memory error the game cleans up and reopens the menu
 without reseeding. The [paired startup test](../native/adaptive_boot_checks.hpp)
 compares the first eight draws and the menu history on disposable copies
 with a controlled clock and screen loop.
+
+The [saved game and quick start filters](../native/compat/setup_start/archive.hpp)
+return 1 for archive kinds 22 and 23 respectively, and 2 otherwise. This
+is a type check. A valid eight-byte signature alone can pass. The file
+browser probe still intercepts the saved game callback. In an unobserved
+C++ call it can use the standard direct owner. The FIFA transfer rules
+member contains the contract limit switch and duration, in that order.
+After both reads succeed, a switch of exactly 1 forces five years. The
+[paired file test](../native/adaptive_setup_archive_checks.hpp) checks
+the bytes, ZIPDIR routes, legacy versions, an unsupported signature and
+EOF during the second compressed byte on disposable volumes.
+
+For the original file grids, `adaptive_gui_load_browser_state` selects
+`CM_FILE_SCREENS_ORIGINAL=1` for that test alone. The native browser has
+separate start-menu and in-career checks. The pre-career checks use the
+start-screen capture if the game-load capture is absent. The synthetic
+file list controls filter results to test the different row colours.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,

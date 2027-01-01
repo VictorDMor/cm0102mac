@@ -57,6 +57,7 @@ class InPlaceOwnerCalls(unittest.TestCase):
         watched = {
             "file_open": {0x10739de0},
             "file_llist": {0x10748ce0},
+            "setup_start": {0x10355820},
             "zipdir": {0x107475b0, 0x10747900, 0x10747a80, 0x10747cc0, 0x10748150, 0x107485f0},
             "record_list": {0x10738d10},
             "key_nation": {0x10191cd0},

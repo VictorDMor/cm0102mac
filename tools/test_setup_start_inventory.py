@@ -9,18 +9,18 @@ class StartScreen(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "setup_start"
     verify = staticmethod(audit.require_setup_start_index)
-    instruction_count = 11905
+    instruction_count = 12256
     padding_after_returns = {0x1034178c}
-    gaps = 106, 13
-    call_counts = 243, 142, 980
-    incoming_digest = "3dd53652a6350bf75e7a5fbba7e05a9f8dacbf47bfd806231d60adfbf4ff49c9"
-    outgoing_digest = "201e0c6ae88ea50900ec6229b978637d184ed634e11b6cff519ba0f7a29d8966"
+    gaps = 115, 13
+    call_counts = 245, 142, 1034
+    incoming_digest = "72ad62a621b262cf0baa269a32b18f9e3d8813d03e160af3cc27bc16183b9aff"
+    outgoing_digest = "e202fdbaf12abeef7c185b9bff4cbf5f925e2d0134178b71216540fd8647d20a"
     root_types = dict.fromkeys((0x10334550, 0x10334940, 0x10335500, 0x103366f0, 0x103373a0, 0x10337620,
                                 0x10337890, 0x103379f0, 0x10337ca0, 0x10337e20, 0x10338370, 0x10338750,
                                 0x10338b40, 0x10339690, 0x10339b80, 0x1033a2d0, 0x1033a780, 0x1033b0a0,
                                 0x1033b370, 0x1033bb70, 0x1033bdc0, 0x1033bfd0, 0x1033c330, 0x1033c5b0,
                                 0x1033c970, 0x1033cc20, 0x1033fcf0, 0x103408d0, 0x10340db0, 0x10340f90,
-                                0x10341120, 0x10341340, 0x103551f0, 0x10355450), {"pointer"})
+                                0x10341120, 0x10341340, 0x103551f0, 0x10355450, 0x10355820, 0x103558e0), {"pointer"})
 
     def test_dispatch(self):
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
@@ -42,6 +42,7 @@ class StartScreen(ProductionChecks, unittest.TestCase):
                       0x108b91ac: 0x103379f0, 0x108b91b4: 0x10337890,
                       0x108b91bc: 0x10337620, 0x108b91c4: 0x103373a0,
                       0x108b91cc: 0x103366f0, 0x108b91d4: 0x10335500,
+                      0x108b91dc: 0x10355820, 0x108b91e4: 0x103558e0,
                       0x108b91ec: 0x10334940, 0x108b91f4: 0x10334550,
                       0x108b91fc: 0x10339690, 0x108b9204: 0x10338b40}
         references.update({0x108ced54 + 4 * i: pc for i, pc in enumerate(defaults)})
@@ -82,13 +83,16 @@ class StartScreen(ProductionChecks, unittest.TestCase):
         self.assertEqual(self.export.target[0x10337f70], 0x103410b0)
         self.assertEqual(self.export.target[0x101195a0], 0x103342b0)
         self.assertEqual(self.export.target[0x10334440], 0x103344c0)
+        self.assertEqual(self.export.target[0x1034dda8], 0x10355d60)
+        self.assertEqual(self.export.target[0x1034b914], 0x10355f70)
         self.assertEqual(self.loads(-0x4e18) & self.addresses,
                          {0x103342b8, 0x10334574, 0x1033497c, 0x10335358, 0x10335540, 0x10336730,
                           0x103373cc, 0x1033763c, 0x103378a4, 0x10337d2c, 0x10337e50, 0x10338394,
                           0x10338768, 0x10338b70, 0x10339ba4, 0x1033a2fc, 0x1033a7a4, 0x1033b3a0,
                           0x1033bde0, 0x1033bfe4, 0x1033c354, 0x1033c5d0, 0x1033c990, 0x1033cc3c,
                           0x1033fd24, 0x103408f8, 0x10340dcc, 0x10341140, 0x103414ec, 0x103417b8,
-                          0x1034324c, 0x10355004, 0x10355510, 0x103556fc, 0x10355d00})
+                          0x1034324c, 0x10355004, 0x10355510, 0x103556fc, 0x1035582c, 0x103558ec,
+                          0x10355d00, 0x10355d6c, 0x10355f8c})
 
 
 if __name__ == "__main__":

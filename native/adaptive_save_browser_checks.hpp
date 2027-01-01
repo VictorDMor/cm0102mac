@@ -69,7 +69,7 @@ inline ClassicDialog classic_dialog(const char* path, const std::filesystem::pat
     return result;
 }
 
-void save_browser_builder(const char* path) {
+void save_browser_builder(const char* path, bool start = false) {
     // The career's own save name, from the original path of its last load or save.
     using cm::aot::file_screens::career_file_name;
     require(career_file_name("Macintosh HD:Games:CM:Saves:Hartlepool-20080909.sav", ".sav") == "Hartlepool-20080909" &&
@@ -83,6 +83,7 @@ void save_browser_builder(const char* path) {
     for (const unsigned files_count : {0u, 3u, 12u, 40u})
     for (const auto canvas : {GuiCanvas{800,600}, GuiCanvas{801,601}, GuiCanvas{800,900},
                               GuiCanvas{1440,600}, GuiCanvas{1280,900}, GuiCanvas{3200,1800}}) {
+        if (start && mode == 1) continue; // No Save command before a career.
         select_new_screens(true);
         Clock clock; clock.idle_input = true;
         auto state = std::make_unique<State>(); auto& s = *state;
@@ -131,7 +132,8 @@ void save_browser_builder(const char* path) {
                 c.u16(c.toc(-0x7bc4))});
         };
         const auto staff = c.u32(ui + 4);
-        const auto staff_bytes = s.memory.copy_out(staff, 0x70);
+        check(start == !staff, "unexpected manager in browser fixture");
+        const auto staff_bytes = staff ? s.memory.copy_out(staff, 0x70) : std::vector<std::uint8_t>{};
         open();
         const auto history = c.u32(ui + 0x10);
         const auto setting = [history](unsigned index) { return history + 0x14 + index * 8; };
@@ -249,7 +251,8 @@ void save_browser_builder(const char* path) {
         check(random_state(s) == rng_built, "picks, the status line or Cancel drew from the RNG");
         if (files_count == 3) check(rng_built == classic.rng,
                                     "the browser's build draws from the RNG unlike the classic dialog's");
-        {
+        check(c.u32(ui + 4) == staff, "the browser changed the active manager");
+        if (staff) {
             const auto now = s.memory.copy_out(staff, 0x70);
             std::string diff;
             for (unsigned k = 0; k < now.size(); ++k) if (now[k] != staff_bytes[k]) diff += " +" + std::to_string(k);
@@ -261,5 +264,6 @@ void save_browser_builder(const char* path) {
         }
     }
     initialize_new_screens();
-    std::cout << "Saved-game browser: structure, default name, picks, status, Cancel/OK routing and Off fallback passed\n";
+    if (start) std::cout << "Start menu browser passed Load and Delete with no manager\n";
+    else std::cout << "Saved-game browser: structure, default name, picks, status, Cancel/OK routing and Off fallback passed\n";
 }
