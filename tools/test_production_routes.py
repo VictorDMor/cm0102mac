@@ -29,7 +29,7 @@ class RegistryTests(unittest.TestCase):
             "match_event": 20, "croatian_cup": 6, "training_manager": 32, "training_schedule": 15,
             "training_edit_session": 12, "forward_copy": 1, "zipdir": 14, "record_list": 7,
             "virtual_staff": 15, "squad_manager": 16, "key_nation": 26, "fixture_filter": 3, "match_attendance": 3,
-            "stadium": 16, "host_country": 15, "file_open": 2, "file_llist": 6, "gui_utils": 6, "area": 15, "guio": 8, "langlib": 7, "match_day": 19, "network": 8, "tcpip": 23, "setup": 36, "setup_start": 78, "ruling_body": 23, "record_utils": 14, "linked_text": 8, "officials_manager": 22,
+            "stadium": 16, "host_country": 15, "file_open": 2, "file_llist": 6, "gui_utils": 6, "area": 15, "guio": 8, "langlib": 7, "match_day": 19, "network": 8, "tcpip": 23, "setup": 36, "setup_start": 79, "ruling_body": 23, "record_utils": 14, "linked_text": 8, "officials_manager": 22,
         })
         for name, audit in routes.ADAPTERS.items():
             self.assertTrue(flags[f"{name}_hooks"])
@@ -164,9 +164,12 @@ class EmittedTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, name.replace("_", " ")):
                     routes.verify_emission(self.manifest, GENERATED)
 
-    def test_archive_entry_setup_runs_only_after_original_selection(self):
+    def test_world_entry_setup_runs_only_after_original_selection(self):
         direct = (GENERATED / "direct_owners.cpp").read_text()
-        for entry, setup in ((0x1034ba30, "s.platform->quick_save_write_begin(s)"),
+        for entry, setup in ((0x10343630, "database_season_limit_leagues(s)"),
+                             (0x10343630, "new_game_english_conference(s)"),
+                             (0x10343630, "s.platform->career_started()"),
+                             (0x1034ba30, "s.platform->quick_save_write_begin(s)"),
                              (0x10346bc0, "s.platform->quick_save_load_begin(s)"),
                              (0x10346bc0, "clear_forced_purchases(s)"),
                              (0x10346bc0, "clear_forced_staff_signings(s)")):

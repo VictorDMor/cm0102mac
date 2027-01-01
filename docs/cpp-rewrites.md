@@ -669,10 +669,11 @@ loop, start-screen opener, builder, handler, command-line loader, shared appeara
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup, resource warnings, archive helpers, automatic configuration,
-club draws, regional selection, division sizes, club defaults, archive loading and writing, and world cleanup](../native/compat/setup_start)
+club draws, regional selection, division sizes, club defaults, archive loading and writing,
+world creation and cleanup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. World creation still runs generated code.
+routes.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -719,6 +720,22 @@ restore the caller's table of contents. The last operation resets the
 date to January 1, 2001 and clears three flags, regardless of the season.
 The [paired cleanup test](../native/adaptive_setup_release_checks.hpp)
 checks both screen modes, including a repeated call on the same world.
+
+The [new career builder](../native/compat/setup_start/create_world.hpp)
+shares object allocation and publication with the loader. It issues 46
+progress updates on a scale of 44, repeating labels 27 and 44. At step 40
+the game publishes manager knowledge but tests media again. Refusing just
+that allocation lets initialization finish with the knowledge table null.
+The [season checks](../native/setup_creation_checks.hpp) compare all three
+starting years at the first day loop, before a human takes a job.
+
+The independent match fixture uses the builder's staff preparation directly.
+It retains guest drawing, progress and cursor allocations in offscreen
+windows so that another debugger world can remain alive during a reset.
+The [preferences check](../tools/check_preferences_ui.py) uses the same
+fixture to compare opening, editing and closing the original options with
+host additions suspended. Its checker alone links stepped reference pages
+to preserve the program counter on every observed memory access.
 
 The [loader](../native/compat/setup_start/load_world.hpp) starts a
 platform transaction before checking disk and memory. It marks the

@@ -1,6 +1,5 @@
 #pragma once
 #include "load_archive.hpp"
-#include "allocator_adapter.hpp"
 #include "time_runtime_adapter.hpp"
 
 namespace cm::aot::setup_start {
@@ -95,13 +94,6 @@ struct LoadHeader : LoadArchive {
         const auto source = c.u32(file());
         c.put32(primary, nation);
         return scalar(c.toc(staffCount), 4, source, 0x103479c0, {0x1f4a, 0x1726, 0x9d8, 0x218, 0x103479e4});
-    }
-    template <Word Entry> Word heap(Word back, Word arg) {
-        auto& s = c.s;
-        c.set(3, arg);
-        service<Entry, try_modern_allocator, allocator_entries>(back, s.allocator_original, s.allocator_entry_original,
-                                                                s.allocator_original_resume, s.allocator_observer);
-        return c.r(3);
     }
     void abortAllocation(Site site) {
         stop(site);

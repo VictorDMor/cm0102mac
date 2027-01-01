@@ -2,6 +2,8 @@
 void prepare_croatian_rollover_services(State& s) {
     const auto registers=s.registers;
     const auto saved_unique=s.unique;
+    // This fixture needs only the generated prologue before its internal entry.
+    setup_start_diagnostics(s).resume = 0x10343630;
     s.wr<4>(4128,return_sentinel); s.pc=0x10343630; s.budget=s.executed+22;
     try { run_until(s,return_sentinel); }
     catch(const std::runtime_error& e) { if(std::string_view(e.what())!="Native instruction budget exhausted")throw; }

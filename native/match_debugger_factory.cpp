@@ -1,6 +1,7 @@
 #include "match_debugger_factory.hpp"
 #include "match_debugger_bootstrap.hpp"
 #include "calendar.hpp"
+#include "setup_start_adapter.hpp"
 #include <array>
 #include <limits>
 #include <stdexcept>
@@ -29,59 +30,6 @@ public:
         : state_(state), previous_(state.memory.observer) { state.memory.observer = &observer; }
     ~ObserverScope() { state_.memory.observer = previous_; }
 };
-struct StaffRecordsReady {};
-class StaffRecordBoundary final : public MemoryObserver {
-    const State& state_;
-    std::uint32_t target_;
-public:
-    explicit StaffRecordBoundary(const State& state)
-        : state_(state), target_(slot(state, -0x62dc)) {}
-    void mapped(std::uint32_t, std::uint64_t) override {}
-    void cleared(std::uint32_t, std::uint64_t) override {}
-    void written(std::uint32_t address, const std::uint8_t*, std::size_t size) override {
-        if (address == target_ && size == 4 && state_.pc == 0x10344074) throw StaffRecordsReady{};
-    }
-};
-
-// The exact instructions this file stops at or watches run alone in generated
-// code, so the PC is theirs: tools/compile_recomp.py finds every PC comparison
-// with a literal address in native/ (regenerate after adding one).
-void initialize_staff_records(State& state) {
-    // This original allocation/date/fitness/random region belongs to the
-    // new-world routine. Its earlier career filters discard unselected clubs;
-    // the independent experiment enters only its staff-record preparation.
-    // Keep this remaining original dependency explicit until reconstruction.
-    const auto previous_budget = state.budget, before = state.executed;
-    state.wr<4>(4128, return_sentinel);
-    state.pc = 0x10343630;
-    state.budget = before + 22;
-    try { run_until(state, return_sentinel); }
-    catch (const std::runtime_error& error) {
-        if (std::string_view(error.what()) != "Native instruction budget exhausted") throw;
-    }
-    if (state.pc != 0x10343688 || state.executed != before + 23)
-        throw std::runtime_error("Original staff preparation did not reach its reserved frame");
-    state.budget = previous_budget;
-    StaffRecordBoundary boundary(state);
-    bool ready = false;
-    {
-        ObserverScope observe(state, boundary);
-        state.pc = 0x10343990;
-        try { run_until(state, return_sentinel); }
-        catch (const StaffRecordsReady&) { ready = true; }
-    }
-    if (!ready) throw std::runtime_error("Original live player records did not initialize");
-    // The dependency stops before career club ranking/services. Restore the
-    // reserved frame after all nested original calls have returned. This is a
-    // host setup boundary, not a return claim for the whole career routine.
-    const auto parent = std::uint32_t(state.r<4>(4)) + 0xc90;
-    for (unsigned reg = 13; reg < 32; ++reg)
-        state.wr<4>(reg * 4, state.memory.read<4>(parent - 0x4c + (reg - 13) * 4));
-    state.wr<4>(0, state.memory.read<4>(parent + 8));
-    state.wr<4>(4, parent);
-    state.wr<4>(4128, state.r<4>(0));
-    state.pc = return_sentinel;
-}
 
 void initialize_match_services(State& state) {
     // Preserve the characterized original construction order. There are no
@@ -179,7 +127,7 @@ MatchPreparation prepare_match(const MatchInputs& inputs, const MatchSetup& setu
     // for each person it adds), and a match sandbox does not need it.
     for (auto date : {-0x7b80, -0x7a9c}) (void)invoke(state, 0x107156b0, {slot(state, date), setup.year, setup.ordinal_day});
     report("Preparing original player condition records");
-    initialize_staff_records(state);
+    setup_start::prepare_match_staff(state);
     report("Preparing original match services");
     initialize_match_services(state);
     // From here on the world has its real dates: today (-7b80) and the game's start date (-7a9c).

@@ -15,6 +15,7 @@
 #include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/club_defaults.hpp"
 #include "compat/setup_start/release.hpp"
+#include "compat/setup_start/create_world.hpp"
 #include "compat/setup_start/load_world.hpp"
 #include "compat/setup_start/save_world.hpp"
 #include "compat/setup_start/network_host.hpp"
@@ -598,12 +599,16 @@ void newGames() {
 #include "automatic.hpp"
 #include "club_defaults.hpp"
 #include "release.hpp"
+#include "create_world.hpp"
 #include "load_world.hpp"
 #include "save_world.hpp"
 // A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
 // The second scaled sample in the inlined draw is therefore unreachable.
 constexpr bool setupSite(Word pc) {
-    return returnedSite(pc) && !(pc >= 0x10342de8 && pc < 0x10343154);
+    // Both inline staff draws first sign-extend their limits from a byte.
+    // Neither can enter the general 32-bit draw's large-range branch.
+    return returnedSite(pc) && !(pc >= 0x10342de8 && pc < 0x10343154) &&
+           !(pc >= 0x10343be0 && pc < 0x10343cb4) && !(pc >= 0x10343d4c && pc < 0x10343e20);
 }
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
@@ -613,7 +618,12 @@ constexpr bool setupSite(Word pc) {
 // two cleanup guards test the same path kept in the preserved r15.
 constexpr bool canTake(Word pc) {
     return pc != 0x1033a564 && pc != 0x103416f4 && pc != 0x1034e10c &&
-           pc != 0x1034e2f0 && pc != 0x1034e314 && pc != 0x1034bc30 && pc != 0x1034bc68;
+           pc != 0x1034e2f0 && pc != 0x1034e314 && pc != 0x1034bc30 && pc != 0x1034bc68 &&
+           pc != 0x10343bcc && pc != 0x10343d38 &&
+           pc != 0x10344afc; // Match history needs 17, 34 or 68 MiB. The zero fallback is unreachable.
+}
+constexpr bool canFallThrough(Word pc) {
+    return pc != 0x10343bdc && pc != 0x10343d48; // Both signed byte limits exceed -65535.
 }
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
@@ -623,8 +633,8 @@ void report() {
         require(stats.result_control && (leaf ? stats.continuations.empty() : stats.call_control),
                 "Missing negative controls");
     }
-    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake) ==
-                CoverageTotals{78, 21929, 21706, 1474, 2909, 2465},
+    require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake, canFallThrough) ==
+                CoverageTotals{79, 25342, 25013, 1790, 3532, 2912},
             "Startup coverage");
     const auto& loader = suite.totals.at(0x10346bc0);
     require(loader.returned == 217 && loader.interrupted == 289 && loader.faults == 6, "Archive loader case count");
@@ -785,6 +795,7 @@ int main() try {
     automaticCases();
     clubDefaultCases();
     releaseCases();
+    createCases();
     loadCases();
     saveCases();
     report();

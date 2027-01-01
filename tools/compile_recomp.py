@@ -2450,9 +2450,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         if a == 0x10343630:
             if item["assembly"] != "mfspr r0,LR":
                 raise ValueError("Fresh-world setup boundary changed")
-            code.append("database_season_limit_leagues(s);")
-            code.append("new_game_english_conference(s);")
-            code.append("if (s.platform) s.platform->career_started();")
+            if a not in adapter_hooks:
+                code.append(production_routes.ORIGINAL_ENTRY_SETUP[a])
             isolated.add(a)
         if a in quick_save_hooks:
             expected, hook = quick_save_hooks[a]

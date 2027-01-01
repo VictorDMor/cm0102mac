@@ -3282,6 +3282,12 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/../.local/database-packs/si-3968/pack.json" AND E
             "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
             "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}")
         set_tests_properties(database_season_conversion_and_persistence PROPERTIES TIMEOUT 180)
+        foreach(pack 2000 2001 2002 missing)
+            add_test(NAME setup_creation_${pack} COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
+                "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --create-world "${pack}")
+            set_tests_properties(setup_creation_${pack} PROPERTIES TIMEOUT 180 ENVIRONMENT "CM_SCREEN_MANAGER_ORIGINAL=1")
+        endforeach()
         add_test(NAME database_season_2000_english_competitions COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/../tools/check_season_databases.py" "$<TARGET_FILE:cm-database-seasons-checks>"
             "${CM_ORACLE_DIR}" "${CM_MATCH_DEBUGGER_GAME_DIR}" --english-2000)

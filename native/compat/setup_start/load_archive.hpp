@@ -1,5 +1,5 @@
 #pragma once
-#include "compat/setup_start/quick_start.hpp"
+#include "world_setup.hpp"
 #include "contract_screens_adapter.hpp"
 #include "database_adapter.hpp"
 #include "date_adapter.hpp"
@@ -10,8 +10,8 @@
 namespace cm::aot::setup_start {
 // The loader shares a frame across media selection, extraction, legacy
 // header conversions and construction of the individual world services.
-struct LoadArchive : Configuration {
-    using Configuration::Configuration;
+struct LoadArchive : WorldSetup {
+    using WorldSetup::WorldSetup;
     Word text() const { return c.toc(-0x4e18); }
     Word temp() const { return at(0xee4); }
     Word label() const { return at(0xfe4); }
@@ -75,7 +75,9 @@ struct LoadArchive : Configuration {
         c.put8(load(4, -0x63d0), 1);
         return false;
     }
+    // The final two services share the last progress label.
     void progress(Word step, Word back) {
+        if (step == 46) step = 45;
         invoke<0x10743120>(back, {manager.base, label(), step, 45, Word(-1)});
     }
     bool stage(Word step, Word back) {
@@ -107,23 +109,8 @@ struct LoadArchive : Configuration {
             for (unsigned n = 0; n != 4; ++n) c.put32(a + n * 4, c.r(10 - n));
             c.put8(a + 16, c.r(6));
             for (unsigned n = 0; n != 4; ++n) c.put32(b + n * 4, c.r(n == 3 ? 0 : 5 - n));
-            while (flag(c.u8(c.r(12)))) {
-                const auto left = c.u8(c.r(12));
-                keep(12, c.r(12) + 1);
-                const auto right = c.u8(c.r(16));
-                keep(16, c.r(16) + 1);
-                c.put8(c.r(11), left);
-                c.put8(c.r(11) + 1, right);
-                keep(11, c.r(11) + 2);
-            }
-            const auto left = keep(7, c.u8(a));
-            c.put8(name, left + c.u8(b));
-            const auto result = invoke<0x1077fee0>(0x10346d14, {0, 0, name, at(0xc0c)});
-            c.set(2, c.u32(at(0x14)));
-            record(Word(std::int16_t(result)));
-            if (!std::int16_t(result)) keep(15, 1);
-            c.compare(0, c.r(15), 0);
-            if (!c.r(15)) {
+            interleaveName(a, b, name, 12, 16, 11);
+            if (!mediaReady(name, at(0xc0c), 15, 0x10346d14)) {
                 invoke<0x10727890>(0x10346d3c, {at(0xe1c), text() + 0x11c4});
                 invoke<0x10727890>(0x10346d4c, {at(0xd54), text() + 0x11ce});
                 invoke<0x10769b60>(0x10346d5c, {at(0xe1c), at(0xd54), 1});

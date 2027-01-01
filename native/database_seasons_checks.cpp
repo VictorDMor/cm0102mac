@@ -79,8 +79,10 @@ std::string survey_country(guest::Cpu& c) {
     std::string name; for(unsigned j=0;j<50 && c.u8(nation + 0xae + j);++j) name+=char(c.u8(nation + 0xae + j));
     return name;
 }
+bool observe_creation(State&);
 bool observe_croatian_cup_lifecycle(State&);
 bool reject_dialog(State& s) {
+    if(observe_creation(s))return true;
     if(observe_croatian_cup_lifecycle(s))return true;
 #ifdef CM_CROATIAN_CUP_REFERENCE
     if(croatian_cup_reference(s))return true;
@@ -169,6 +171,8 @@ std::vector<std::uint8_t> random_state(State& s) {
     const auto samples=s.memory.copy_out(s.memory.read<4>(0x108b3f04),102000);
     result.insert(result.end(),samples.begin(),samples.end()); return result;
 }
+#include "setup_creation_checks.hpp"
+bool observe_creation(State& s) { return creation_trial.observe(s); }
 void check_extra_division_availability(State& s) {
     guest::Cpu c(s);
     const auto nation=c.u32(c.toc(-0x7b44)+14*0x4c);
@@ -586,6 +590,8 @@ void survey_constructors(State& s) {
         // continue at 0x10344200 on its second pass (r14=2, r13=0x2c progress total, as 0x10346b68..0x10346b7c
         // set them): the first pass only counts progress and everything before is staff/club preparation, skipped here.
         // Every service-creation stage up to the 0x10191cd0 call then runs as the original. Stop when 0x10191cd0 returns.
+        // This fixture needs only the generated prologue before its internal entry.
+        setup_start_diagnostics(s).resume = 0x10343630;
         s.wr<4>(4128,return_sentinel); s.pc=0x10343630; s.budget=s.executed+22;
         try { run_until(s,return_sentinel); }
         catch(const std::runtime_error& e) { if(std::string_view(e.what())!="Native instruction budget exhausted") throw; }
@@ -1169,8 +1175,10 @@ int main(int argc,char**argv) {
         const bool croatia_cup=argc==5 && std::string_view(argv[4])=="--croatia-cup-2000";
         const bool croatia_super=argc==5 && std::string_view(argv[4])=="--croatia-super-cup";
         const bool survey=argc==5 && std::string_view(argv[4])=="--survey-2000";
-        if(argc!=4 && (argc!=5 || (!english_only && !croatia_only && !croatia_second && !croatia_cup && !croatia_super && !survey && std::string_view(argv[4])!="--history-2002")))
-            throw std::runtime_error("Usage: cm-database-seasons-checks PROGRAM GAME PRIVATE_RUNTIME [--history-2002|--english-2000|--croatia-first-2000|--croatia-second-2000|--croatia-cup-2000|--croatia-super-cup|--survey-2000]");
+        const bool creation=argc==7 && std::string_view(argv[4])=="--create-world";
+        if(creation) creation_trial.select(argv[5], argv[6]);
+        if(!creation && argc!=4 && (argc!=5 || (!english_only && !croatia_only && !croatia_second && !croatia_cup && !croatia_super && !survey && std::string_view(argv[4])!="--history-2002")))
+            throw std::runtime_error("Usage: cm-database-seasons-checks PROGRAM GAME PRIVATE_RUNTIME [--history-2002|--english-2000|--croatia-first-2000|--croatia-second-2000|--croatia-cup-2000|--croatia-super-cup|--survey-2000|--create-world PACK ROUTE]");
         const bool history_only=argc==5 && std::string_view(argv[4])=="--history-2002";
         auto state=std::make_unique<State>(); auto& s=*state;
         load_program(s,argv[1]);
@@ -1280,6 +1288,11 @@ int main(int argc,char**argv) {
                 require(c.u16(row+0x2e)>=year && c.u16(row+0x2e)<=year+1,"League start year");
             }
             std::cout<<seasons.packs()[index].label<<": clubs="<<club_count<<" staff="<<staff_count<<" year="<<c.u16(c.toc(-0x7b80)+2)<<std::endl;
+            if(creation) {
+                if(year!=creation_trial.year)continue;
+                creation_trial.build(s,argv[3]);
+                return 0;
+            }
             if(argc==4 && std::ranges::find(checked_dates,year)==checked_dates.end()) {
                 check_club_defaults(s,year);
                 check_start_dates(s,year);

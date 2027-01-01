@@ -9,11 +9,13 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [x] Reconstruct the archive loader (0x10346bc0). Compare real career
-  and quick start round trips, extraction, low resources, allocation
-  failures and recovery in disposable worlds.
-- [ ] Finish the world builder (0x10343630), including database hooks.
-  Keep the preferences and calendar initializer contracts in the final review.
+- [ ] Move the remaining preferences openers, commands and screen
+  (0x1033ce70, 0x1033cf20, 0x1033f840, 0x1033d030) and the calendar
+  initializer (0x103563e0) to direct owners. Retain both the fresh
+  preferences comparison and the separate host options checks.
+- [ ] Confirm the YEAR_RATINGS.CPP boundaries around 0x1044e6c0 next.
+  It had the highest layer-zero self count in six ref-week replays.
+  Only five samples. This ranking is a selection aid, not a speed claim.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -113,9 +115,12 @@ reproduction status together when deciding which behaviour to change.
   The fault was reproduced with both versions of the table writer.
   Refusing media itself failed the load at step 40. A separate
   controlled case with only knowledge present skipped that table on
-  save. Allocation failures were injected. Their ordinary frequency
-  is unknown. Decide how to abort an incomplete load and protect the
-  next save without erasing knowledge before changing either guard.
+  save. The [new career pair](native/setup_creation_checks.hpp) also
+  completed with a null table after refusal at 0x10346590 in step 40.
+  The builder reads the media pointer at 0x103465a8 after allocating
+  knowledge. Allocation failures were injected. Their ordinary frequency
+  is unknown. Decide how to abort incomplete creation or loading and
+  protect the next save before changing any of these guards.
 - [ ] The staff converter tests for versions below 0x3e042 before
   testing for versions below 0x3e038 and 0x3e034. With a stable version
   it cannot select either 16-byte layout. The [loader checks](Tests/setup_start/load_world.hpp)

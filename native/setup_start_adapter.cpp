@@ -25,6 +25,7 @@
 #include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/club_defaults.hpp"
 #include "compat/setup_start/release.hpp"
+#include "compat/setup_start/create_world.hpp"
 #include "compat/setup_start/load_world.hpp"
 #include "compat/setup_start/save_world.hpp"
 #include "compat/setup_start/network_host.hpp"
@@ -41,6 +42,16 @@ constexpr auto owners = std::to_array<Owner>({
 #undef CM_SETUP_START_ENTRY
 });
 } // namespace
+// Independent matches skip database filtering and own their service
+// lifetimes. Use the same frame, dates and staff initialization as a career.
+void setup_start::prepare_match_staff(State& s) {
+    s.pc = 0x10343630;
+    WorldBuilder builder(s, s.pc, nullptr);
+    builder.c.set_lr(return_sentinel);
+    builder.begin();
+    builder.prepareStaff();
+    builder.finish<13>(0xc90, builder.c.r(3));
+}
 bool try_modern_setup_start(State& s, std::uint32_t entry) {
     return compat::dispatch_family<setup_start::entries, owners, setup_start_diagnostics>(s, entry);
 }
