@@ -25,6 +25,7 @@
 #include "transfer_rule_base_adapter.hpp"
 #include "national_transfer_rules_adapter.hpp"
 #include "player_search_adapter.hpp"
+#include "menubar_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
@@ -96,6 +97,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     transfer_rule_base_diagnostics(state).original = original_requested("CM_AOT_TRANSFER_RULE_BASE_ORIGINAL");
     national_transfer_rules_diagnostics(state).original = original_requested("CM_AOT_NATIONAL_TRANSFER_RULES_ORIGINAL");
     player_search_diagnostics(state).original = original_requested("CM_AOT_PLAYER_SEARCH_ORIGINAL");
+    menubar_diagnostics(state).original = original_requested("CM_AOT_MENUBAR_ORIGINAL");
     tournament_awards_diagnostics(state).original = original_requested("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL");
     domestic_awards_diagnostics(state).original = original_requested("CM_AOT_DOMESTIC_AWARDS_ORIGINAL");
     press_news_diagnostics(state).original = original_requested("CM_AOT_PRESS_NEWS_ORIGINAL");

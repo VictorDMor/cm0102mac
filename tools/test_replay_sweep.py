@@ -304,6 +304,41 @@ class CountedRouteTests(unittest.TestCase):
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_PLAYER_SEARCH_ORIGINAL"),
                          ("player_search", set(player_search_audit.ENTRIES)))
 
+    def test_menubar_report_includes_all_entries(self):
+        import menubar_audit
+        self.assertEqual(replay_sweep.counted_adapter("CM_AOT_MENUBAR_ORIGINAL"),
+                         ("menubar", set(menubar_audit.ENTRIES)))
+
+    def test_menu_quit_requires_the_same_nonlocal_exit(self):
+        adapter = ("menubar", {0x102a54b0})
+        jump = "route transfer: menubar 0x102a54b0 call=9 cause=longjmp pc=0x1076f374 lr=0x1076f374 sp=0x700ffe10\n"
+        base = "route count: menubar 0x102a54b0 "
+        old = base + "cpp=0 returned=0 original=9 profile=0 exits=0\n"
+        new = base + "cpp=9 returned=8 original=0 profile=0 exits=1\n"
+
+        def verify(a, b, c):
+            return replay_sweep.verify_counts(adapter, (0, a), (0, b), (0, c), "")[0]
+
+        self.assertEqual(verify(jump + old, jump + new, jump + new), "MATCH")
+        end = jump.replace("longjmp", "end").replace("1076f374", "10bf7b70").replace("lr=0x10bf7b70", "lr=0x10770150")
+        self.assertEqual(verify(end + old, end + new, end + new), "MATCH")
+        self.assertEqual(verify(end + old, end + new, jump + new), "DIFFERS")
+        self.assertEqual(verify(end + old, end.replace("10770150", "10770154") + new, end + new), "DIFFERS")
+        normal = new.replace("returned=8", "returned=9").replace("exits=1", "exits=0")
+        self.assertEqual(verify(old, normal, normal), "MATCH")
+        self.assertEqual(verify(old, new, new), "DIFFERS")
+        self.assertEqual(verify(jump + old, jump + normal, jump + new), "DIFFERS")
+        self.assertEqual(verify(jump + old, jump + new, jump + new.replace("exits=1", "exits=2")), "DIFFERS")
+        for bad in ("", jump + jump, jump.replace("700ffe10", "700ffd10"), jump.replace("call=9", "call=8"),
+                    jump.replace("1076f374", "1076f378"), jump.replace("102a54b0", "102a83a0")):
+            with self.subTest(report=bad):
+                self.assertEqual(verify(bad + old, jump + new, jump + new), "DIFFERS")
+                self.assertEqual(verify(jump + old, bad + new, jump + new), "DIFFERS")
+                self.assertEqual(verify(jump + old, jump + new, bad + new), "DIFFERS")
+        for bad in (jump + jump, jump.replace("call=9", "call=8"), jump.replace("1076f374", "1076f378"),
+                    jump.replace("700ffe10", "00000000"), jump.replace("menubar", "other")):
+            self.assertEqual(verify(bad + old, bad + new, bad + new), "DIFFERS")
+
     def test_tournament_awards_report_includes_all_nine_entries(self):
         import tournament_awards_audit
         self.assertEqual(replay_sweep.counted_adapter("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL"),

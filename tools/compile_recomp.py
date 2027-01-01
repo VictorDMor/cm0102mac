@@ -1597,8 +1597,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                   integer_parsing_hooks=True, allocator_hooks=True, floating_input_hooks=True,
                   training_manager_hooks=True, training_schedule_hooks=True, training_edit_session_hooks=True,
                   forward_copy_hooks=True, zipdir_hooks=True, record_list_hooks=True, virtual_staff_hooks=True,
-                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, file_llist_hooks=True, gui_utils_hooks=True, team_award_hooks=True, award_base_hooks=True, award_screens_hooks=True, transfer_rule_base_hooks=True, national_transfer_rules_hooks=True, player_search_hooks=True, tournament_awards_hooks=True, domestic_awards_hooks=True, press_news_hooks=True, staff_records_hooks=True, year_award_hooks=True, month_award_hooks=True, month_ratings_hooks=True, year_ratings_hooks=True, area_hooks=True, guio_hooks=True, langlib_hooks=True, match_day_hooks=True, network_hooks=True, tcpip_hooks=True, setup_hooks=True, setup_start_hooks=True, ruling_body_hooks=True,
-                  record_utils_hooks=True, linked_text_hooks=True, officials_manager_hooks=True):
+                  squad_manager_hooks=True, key_nation_hooks=True, fixture_filter_hooks=True, match_attendance_hooks=True, stadium_hooks=True, host_country_hooks=True, file_open_hooks=True, file_llist_hooks=True, gui_utils_hooks=True, team_award_hooks=True, award_base_hooks=True, award_screens_hooks=True, transfer_rule_base_hooks=True, national_transfer_rules_hooks=True, player_search_hooks=True, menubar_hooks=True, tournament_awards_hooks=True, domestic_awards_hooks=True, press_news_hooks=True, staff_records_hooks=True, year_award_hooks=True, month_award_hooks=True, month_ratings_hooks=True, year_ratings_hooks=True, area_hooks=True, guio_hooks=True, langlib_hooks=True, match_day_hooks=True, network_hooks=True, tcpip_hooks=True, setup_hooks=True, setup_start_hooks=True, ruling_body_hooks=True,
+                  record_utils_hooks=True, linked_text_hooks=True, officials_manager_hooks=True, restart_game_hooks=True):
     enabled_hooks = {name: value for name, value in locals().items() if name.endswith('_hooks')}
     # Only the six ABI entry points survive in production. References are
     # generated per routine for the checker, so calls between routines can
@@ -2216,7 +2216,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         code.insert(1, '#include "native_drawing.hpp"')
     if any(a >> 12 == page for a in (*ADAPTIVE_GUI_INSTRUCTIONS, ADAPTIVE_BACKGROUND_BOUNDARY)):
         code.insert(1, '#include "adaptive_gui.hpp"')
-    if any(a >> 12 == page for a in RESTART_CALLS):
+    if restart_game_hooks and any(a >> 12 == page for a in RESTART_CALLS):
         code.insert(1, '#include "restart_game.hpp"')
     if any(a >> 12 == page for a in HOLIDAY_RETURN_HOOKS):
         code.insert(1, '#include "holiday_return.hpp"')
@@ -2347,7 +2347,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                 raise ValueError("Fixture successful-read boundary changed")
             code.append("{ guest::Cpu c(s); english_rules::loaded_premier_fixture(c, c.sp() + 0x12c); }")
             isolated.add(a)
-        if a in RESTART_CALLS:
+        if restart_game_hooks and a in RESTART_CALLS:
             if item["assembly"] != RESTART_CALLS[a] or a + 4 not in page_addresses:
                 raise ValueError(f"Restart call changed at {a:x}")
             code.append(f"if (restart_game(s, 0x{a:x})) goto i_{a + 4:x};")
@@ -2492,8 +2492,8 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
             if item["assembly"] != "or r3,r27,r27":
                 raise ValueError("Career sidebar boundary changed")
             code.append("append_debugging_sidebar(s);")
-        if a == 0x102a54b0:
-            code.append("if (dispatch_debugging_sidebar(s)) return true;")
+        if a == 0x102a54b0 and a not in adapter_hooks:
+            code.append(production_routes.ORIGINAL_ENTRY_SETUP[a])
         if a == 0x1028b75c:
             if item["assembly"] != "li r13,0xaa":
                 raise ValueError("Fixture Competition button boundary changed")

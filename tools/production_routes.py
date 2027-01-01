@@ -25,6 +25,7 @@ import award_screens_audit
 import transfer_rule_base_audit
 import national_transfer_rules_audit
 import player_search_audit
+import menubar_audit
 import tournament_awards_audit
 import domestic_awards_audit
 import press_news_audit
@@ -99,6 +100,7 @@ _ADAPTERS = {
     "transfer_rule_base": _Adapter(transfer_rule_base_audit, probes=True),
     "national_transfer_rules": _Adapter(national_transfer_rules_audit, probes=True),
     "player_search": _Adapter(player_search_audit, probes=True),
+    "menubar": _Adapter(menubar_audit, probes=True),
     "tournament_awards": _Adapter(tournament_awards_audit, probes=True),
     "domestic_awards": _Adapter(domestic_awards_audit, probes=True),
     "press_news": _Adapter(press_news_audit, probes=True),
@@ -163,6 +165,7 @@ def adapter_hook(name, entry):
 # original invocation consumes its bypass before the first guest step.
 ORIGINAL_ENTRY_SETUP = {
     0x101cca40: "reset_match_debugging();",
+    0x102a54b0: "if (dispatch_debugging_sidebar(s)) return true;",
     0x10343630: ("database_season_limit_leagues(s); new_game_english_conference(s); "
                  "if (s.platform) s.platform->career_started();"),
     0x10346bc0: ("if (s.platform) s.platform->quick_save_load_begin(s); "

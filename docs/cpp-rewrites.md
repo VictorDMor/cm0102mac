@@ -3976,6 +3976,28 @@ object (TOC -0x7bb0) owns two display tables (+0x2c68, +0x12d6b0) and, per human
 - In the run of all entries the interpreter's cases answer the outside routines its answered unit routines would reach
   (network send, file lookups, graph_carbon drawing): `interpreter_outside_answers` in the checker.
 
+## Career menu bar and chat
+
+[MENUBAR.CPP](../native/compat/menubar/entries.inc) has 15 entries selected
+by `CM_AOT_MENUBAR_ORIGINAL`. The sixteenth entry, 0x102aac90, stays with
+[engine initialization](../native/engine_initialization.cpp). It registers
+the array of 16 sessions, each 252 bytes. The constructors, destructors and
+region name comparison are reached through descriptors.
+
+The [command handler](../native/compat/menubar/action.hpp) checks for a
+Mac debugging command before creating its frame. The generated path makes
+this check after the selector declines. The [host tests](../Tests/menubar/host.hpp)
+exercise both routes. Restart goes through the original empty call only in
+the isolated comparison. The Mac path exits at the same continuation and
+lets the host reopen the app. Quick save can interrupt the normal timed save
+even while a modal is open. Keep its staging and cleanup around the writer.
+
+The [route observer](../native/compat/replay/checks/menu_exit.hpp) keeps
+nonlocal exits separate from returns. The last menu command in save-load
+leaves via the main loop's `longjmp`. In ref-week the recording stops
+inside the command. Each exception must match the original, including the
+call number, stop address, link register and stack pointer.
+
 ## COMP.CPP: the base competition class
 
 53 routines (0x1044fed0..0x10453394, `tools/comp_audit.py`), native-first: `native/comp_*.cpp`. The audit's docstring

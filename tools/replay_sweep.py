@@ -14,6 +14,8 @@ With a transcript every mode compares file writes, including the strict replay.
 With --verify-routes a pair compares per-entry calls across all three runs.
 This covers adapters that preserve the original instruction count. It requires
 a positive call count on the requested family and rejects mixed routes.
+A menu can quit via longjmp or reach the end of a recording within its last
+command. The observed cause, call number and guest context must all agree.
 With --relaxed every run takes --relax --state-digest: imports compare only their
 order, so a capture runs past where strict inputs stop it, and MATCH needs the
 original and every C++ run to print the same import digest, state digest outside
@@ -197,9 +199,25 @@ def verify_counts(adapter, original, rewrite, production, note):
     """Require unambiguous selection and the same calls at each audited entry."""
     family, entries = adapter
     expected = None
+    expected_jump = None
     for mode, result in (("original", original), ("C++", rewrite), ("production", production)):
         calls = {}
-        for line in result[1].splitlines():
+        lines = result[1].splitlines()
+        jumps = [line for line in lines if line.startswith("route transfer:")]
+        final_call = None
+        if jumps:
+            jump = re.fullmatch(r"route transfer: menubar 0x102a54b0 call=([1-9]\d*) cause=(longjmp|end) "
+                                r"pc=(0x[0-9a-f]{8}) lr=(0x[0-9a-f]{8}) sp=(0x[0-9a-f]{8})", jumps[0])
+            if family != "menubar" or len(jumps) != 1 or not jump or not all(int(v, 16) for v in jump.groups()[2:]):
+                return "DIFFERS", f"{mode}: invalid menu transfer"
+            if jump[2] == "longjmp" and (jump[3] != "0x1076f374" or jump[4] != jump[3]):
+                return "DIFFERS", f"{mode}: wrong menu longjmp target"
+            final_call = int(jump[1])
+        if expected_jump is None:
+            expected_jump = jumps
+        if jumps != expected_jump:
+            return "DIFFERS", f"{mode}: different menu transfer"
+        for line in lines:
             if not line.startswith("route count:"):
                 continue
             match = re.fullmatch(r"route count: (\w+) (0x[0-9a-f]{8}) cpp=(\d+) returned=(\d+) "
@@ -210,9 +228,13 @@ def verify_counts(adapter, original, rewrite, production, note):
             if pc not in entries or pc in calls:
                 return "DIFFERS", f"{mode}: unexpected or duplicate entry {pc:#x}"
             cpp, returned, old, profile, exits = map(int, match.groups()[2:])
-            if profile or exits or cpp != returned or (cpp if mode == "original" else old):
+            # Only native activations have return and exit counters.
+            transferred = final_call is not None and pc == 0x102a54b0 and mode != "original"
+            if profile or exits != int(transferred) or cpp != returned + exits or (cpp if mode == "original" else old):
                 return "DIFFERS", f"{mode}: wrong route or incomplete return at {pc:#x}"
             calls[pc] = old + cpp
+        if final_call is not None and final_call != calls.get(0x102a54b0):
+            return "DIFFERS", f"{mode}: menu transfer outside the final command"
         if entries != calls.keys():
             return "DIFFERS", f"{mode}: missing route counters for {family}"
         if expected is None:
@@ -223,6 +245,8 @@ def verify_counts(adapter, original, rewrite, production, note):
     reached = sum(n > 0 for n in expected.values())
     if not reached:
         return "SAME", f"no calls to {family} recorded"
+    if expected_jump:
+        note = f"{expected_jump[0]}; {note}"
     return "MATCH", f"{family}: {sum(expected.values())} calls across {reached}/{len(entries)} entries; {note}"
 
 

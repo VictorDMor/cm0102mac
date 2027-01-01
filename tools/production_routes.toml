@@ -271,6 +271,17 @@ reference = "make_player_search_reference.py"
 checker = "cm-player-search-checks"
 sources = ["player_search_adapter.cpp"]
 
+[family.menubar]
+audit = "menubar_audit.ENTRIES"
+bindings = "compat/menubar/entries.inc"
+production = "cpp"
+implementation = "menubar"
+symbol = "try_modern_menubar"
+fallback = "none"
+reference = "make_menubar_reference.py"
+checker = "cm-menubar-checks"
+sources = ["menubar_adapter.cpp"]
+
 [family.tournament_awards]
 audit = "tournament_awards_audit.ENTRIES"
 bindings = "compat/tournament_awards/entries.inc"

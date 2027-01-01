@@ -25,6 +25,7 @@
 #include "transfer_rule_base_adapter.hpp"
 #include "national_transfer_rules_adapter.hpp"
 #include "player_search_adapter.hpp"
+#include "menubar_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
@@ -127,6 +128,7 @@ constexpr Route routes[] = {
     {"CM_AOT_TRANSFER_RULE_BASE_ORIGINAL", [](const State& s) { return transfer_rule_base_diagnostics(s).original; }},
     {"CM_AOT_NATIONAL_TRANSFER_RULES_ORIGINAL", [](const State& s) { return national_transfer_rules_diagnostics(s).original; }},
     {"CM_AOT_PLAYER_SEARCH_ORIGINAL", [](const State& s) { return player_search_diagnostics(s).original; }},
+    {"CM_AOT_MENUBAR_ORIGINAL", [](const State& s) { return menubar_diagnostics(s).original; }},
     {"CM_AOT_TOURNAMENT_AWARDS_ORIGINAL", [](const State& s) { return tournament_awards_diagnostics(s).original; }},
     {"CM_AOT_DOMESTIC_AWARDS_ORIGINAL", [](const State& s) { return domestic_awards_diagnostics(s).original; }},
     {"CM_AOT_PRESS_NEWS_ORIGINAL", [](const State& s) { return press_news_diagnostics(s).original; }},

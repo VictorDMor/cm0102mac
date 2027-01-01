@@ -53,11 +53,14 @@ def shape(start, records):
             "return {" + ", ".join(fields) + "};\n}")
 
 
-def isolated_reference(db, userops, name, bodies, *, recursive=(), coverage=False):
+def isolated_reference(db, userops, name, bodies, *, recursive=(), coverage=False, competition_retirement=False):
     # A selected page may have direct, same-page or nested calls in production.
     # The oracle can only execute addresses in the current audited body.
     disabled = {arg: False for arg in inspect.signature(generate_page).parameters
                 if arg.endswith("_hooks") or arg == "guest_context_transfers"}
+    # The menu lists apply the same historical rule on both sides. This
+    # enables the policy at the original site without routing any callee.
+    disabled["competition_retirement_hooks"] = competition_retirement
     units, routes, shapes = [], [], []
     observed = set()
     for start, stop, *_ in bodies:

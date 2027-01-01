@@ -114,6 +114,7 @@
 #include "compat/replay/original_routes.hpp"
 #include "compat/replay/session_ui.hpp"
 #include "compat/replay/checks/route_counts.hpp"
+#include "compat/replay/checks/menu_exit.hpp"
 #include "season_reference.hpp"
 #include "semantic_io_checks.hpp"
 #include "stack_audit.hpp"
@@ -544,7 +545,9 @@ int replay_main(int argc, char** argv) {
         const bool transcript = std::filesystem::exists(capture / "imports.gz");
         if (profile) guest_profiler::reset(4000000);
         for (unsigned run = 0; run < runs; ++run) {
+            replay::MenuExit menu_exit;
             auto state = cm::semantic_io_checks::clone(*initial);
+            if (counts && counts->family == "menubar") menu_exit.observe(*state);
             if (legacy_ui) replay_session_ui(*state).legacy = true;
             state->budget = UINT64_MAX;
             select_original_routes(*state, false, &std::cerr);
@@ -694,7 +697,10 @@ int replay_main(int argc, char** argv) {
             const auto cpu_seconds = double(std::clock() - cpu) / CLOCKS_PER_SEC;
             if (phases) { phases->report(std::cerr); phases.reset(); }
             if (transcript) { require_season_replay_eof(); close_season_replay(); }
-            if (counts) counts->report(*state, std::cout);
+            if (counts) {
+                menu_exit.report(*state, season, std::cout);
+                counts->report(*state, std::cout);
+            }
             state->memory.observer = nullptr;
             if (audit) { state->memory.date_observer = nullptr; audit->report(std::cerr, stack_audit_all); audit_reported = true; }
             // The flipped byte itself is excluded; only its effects on the run count.

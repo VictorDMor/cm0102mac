@@ -208,6 +208,16 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Scouting, screens and news
 
+- [ ] **Menu commands can outlive the selection they need.**
+  With control index -1 the [shortcut handler](native/compat/menubar/shortcut.hpp)
+  still accepts a pending command. Its payload is zero. Both versions
+  fault on a competition read at 0 for 0x7d0 or a club read at 44 for
+  0x7d5 with the [controlled replies](Tests/menubar/shortcut.hpp).
+  [Switching managers](Tests/menubar/navigation.hpp) through 0x3fd also
+  faults at 36 if the missing screen is reported as flagged, or at
+  245 if the current session is absent. Determine which command sources
+  can actually leave these combinations in play before changing them.
+
 - [ ] **A protected standalone search includes the manager password.**
   The [setter](native/compat/player_search/assignment.hpp) copies the
   same field used by [manager setup](native/compat/setup_start/identity.hpp).
@@ -353,6 +363,17 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 - [ ] B28. Tab and grid builders still copy after a failed allocation.
 
 #### Files and recovery
+
+- [ ] **A failed save can suppress the save prompt on exit.**
+  The menu updates the last save date on failure in both the
+  [timed](native/compat/menubar/commands.hpp) and manual paths.
+  In the [two-step comparison](Tests/menubar/answers.hpp) an existing
+  save is dated day 59 of 2002, today is day 60 and the dirty flag is
+  clear. Confirming exit offers to save. After the writer returns zero
+  on Save As, the date becomes 60 and both versions call exit directly.
+  Setting the dirty flag restores the prompt. Check how often the flag
+  stays clear in play and distinguish failure backoff from the date
+  of a completed write before changing recovery.
 
 - [ ] Annual award recovery. When a forced second offset read fails, the
   first offset survives. Construction can then allocate a fresh shortlist
