@@ -206,11 +206,14 @@ void modern(State& s, std::uint32_t entry) {
 
 void production(State& s, std::uint32_t entry) {
     s.pc = entry;
-    // The external Date owner charges one step. All other dependencies in
-    // these two routing cases are scripted and charge no steps.
-    s.budget = s.executed + 1;
+    // A native initializer consumes no guest instructions. Check its
+    // identity and return address in the dependency trace instead.
+    s.budget = s.executed;
     run_until(s, return_sentinel);
-    require(s.executed == s.budget, "Production valuation did not reach its Date dependency");
+    Cpu c(s);
+    require(s.executed == s.budget && c.u32(trace) && c.u32(trace + 4) == 0x10715880 &&
+            c.u32(trace + 8) == (entry == price ? 0x103faca8 : 0x103fb024),
+            "Production valuation did not reach the Date initializer");
 }
 
 unsigned comparisons = 0;

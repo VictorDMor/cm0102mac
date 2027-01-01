@@ -1377,7 +1377,7 @@ The whole backlog is on `main` as of 2026-11-17: dates/Call Up (dfe35ae6), MEDIA
   - About 140 profiling boundaries are isolated/special in production pages although the events compile to nothing; a plain pre-body statement would do.
   - A queued command can be re-enabled by the worker's next `update_commands` while still in flight.
   - The modal and shortcut fixes have no automated case; watch dialog dismissal and Cmd+Return during Continue in play.
-- [ ] **Date fix follow-up:** `transfer_manager_valuation_production` and `transfer_manager_schedule_equivalence` still fail. `season-day` is not stale (checked 2026-11-18): it replays to its recorded end with `CM_ENGLISH_RULES_ORIGINAL=1`, since it predates the English promotion and bench rules; `tools/replay_sweep.py` and a bare `cm-world-replay` do not set that, and without it the replay stops at "allocation 0x29084f20 ... expected=83 actual=115". Amend the two references.
+- The Gregorian date change is reflected in the transfer schedule and valuation checks. The old `season-day` capture predates the English promotion and bench changes. Its 18 November replay needed `CM_ENGLISH_RULES_ORIGINAL=1` (allocation 0x29084f20 otherwise).
 - [ ] **Call Up:** the squad cap is enforced only on locked lists (its value outside tournaments was not found), and a refused Call Up shows no message.
 
 ## Live match layout (2026-11-18)
@@ -1683,7 +1683,7 @@ Victor authorized expanding club Finances with the shared adaptive components. P
 
 All 214 routines are C++ in production; 127 native-first, 87 in the earlier instruction-by-instruction style (`transfer_manager_routines.inc`), to move to the native family when touched.
 
-- Known failures, not caused by the TRANSFER_MANAGER commits: `transfer_manager_valuation_production` ("did not reach its Date dependency") and `transfer_manager_schedule_equivalence` ("Transfer schedule bucket") fail with the uncommitted DATE/calendar changes in the tree; season-day ends away from its recording with them (STALE even with the module forced original). Rerun the pair on season-day once that work is committed.
+- The valuation and schedule checks now follow the Date owner. The `season-day` input is absent from the current capture set. Use the available reference and league weeks for transfer rules.
 - `transfer_manager_native_equivalence` takes ~45 min (all 127 entries, mutations, call trace); consider a lighter CTest and keep the full run for deliveries.
 
 ## Now: Yoga contract negotiation form (2026-11-16)

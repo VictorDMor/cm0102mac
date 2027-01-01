@@ -111,12 +111,14 @@ bool observe(State& s) {
                     c.r(6) == c.sp() + 0x40 && c.r(7) == c.sp() + 0x38, "Nation transfer diagnostic split");
             c.put32(c.r(6), 0x5452414e);
             c.put32(c.r(7), 0x43505000);
-            if (production_route && !original_route) s.budget = s.executed + 2;
             break;
+        case 0x10768810:
+            require(back == 0x103fd9dc, "Nation diagnostic version lookup");
+            record(c);
+            return false; // Run the native getter with no guest budget.
         case 0x1077b720:
             require(back == 0x103fd9fc && a == message && b == pool + 0x4c && d == globals + 0x100 &&
                     c.r(8) == 0x3bdd && c.r(9) == pool + 0x23f2, "Nation transfer diagnostic format");
-            if (production_route && !original_route) require(s.executed == s.budget, "Nation transfer version leaf");
             c.put32(a, c.r(8));
             break;
         case 0x10727890:

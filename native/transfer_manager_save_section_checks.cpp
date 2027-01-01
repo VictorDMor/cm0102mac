@@ -1,4 +1,5 @@
 #include "transfer_manager_save.hpp"
+#include "transfer_manager_archive_checks.hpp"
 #include "transfer_manager_check_coverage.hpp"
 #include "semantic_io_checks.hpp"
 #include <ranges>
@@ -48,7 +49,7 @@ void record(Cpu& c) {
     const auto count = c.u32(trace);
     require(count < 400, "Transfer save trace exhausted");
     c.put32(trace, count + 1);
-    auto out = trace + 4 + count * 112;
+    auto out = trace + 4 + count * checks::archive_trace_stride;
     const auto add = [&](std::uint32_t word) { c.put32(out, word); out += 4; };
     add(c.s.pc);
     add(c.lr());
@@ -117,14 +118,15 @@ bool observe(State& s) {
                 c.r(7) >= save_frame + 0x40 && c.r(7) <= save_frame + 0x128, "Transfer save diagnostic source split");
         c.put32(c.r(6), 0x5452414e);
         c.put32(c.r(7), 0x43505000);
-        if (production_route && !original_route) s.budget = s.executed + 2;
         break;
+    case 0x10768810:
+        checks::check_archive_version(c, trace);
+        record(c);
+        return false;
     case 0x1077b720:
         require(a == message && b == pool + 0x4c && d == globals + 0x40 && c.u32(c.r(6)) == 0x5452414e &&
                 c.u32(c.r(7)) == 0x43505000 && c.r(8) == (active.missing_stream ? 0x346 : active.failure.line),
                 "Transfer save diagnostic format");
-        if (production_route && !original_route)
-            require(s.executed == s.budget, "Save diagnostic did not use the two-step version leaf");
         c.put32(message, c.r(8));
         c.put32(effects + 12, c.r(8));
         break;

@@ -88,7 +88,9 @@ class TransferManagerAudit(unittest.TestCase):
 
     def test_direct_and_same_page_calls_keep_the_entry_route(self):
         callee = 0x103ea250
-        for site in (0x10001000, 0x103ea000):
+        # Keep the synthetic cross-page caller off audited game pages.
+        # Page 0x10001 now contains part of an award-screen routine.
+        for site in (0x20001000, 0x103ea000):
             ret = site + 4
             record = {"address": site, "size": 4, "assembly": f"bl 0x{callee:x}",
                       "flow": "UNCONDITIONAL_CALL", "flows": [callee], "fallthrough": ret,

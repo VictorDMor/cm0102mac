@@ -1,4 +1,5 @@
 #include "transfer_manager_load.hpp"
+#include "transfer_manager_archive_checks.hpp"
 #include "transfer_manager_check_coverage.hpp"
 #include "semantic_io_checks.hpp"
 #include <string_view>
@@ -62,7 +63,7 @@ void record(Cpu& c) {
     const auto count = c.u32(trace);
     require(count < 280, "Transfer load trace exhausted");
     c.put32(trace, count + 1);
-    auto out = trace + 4 + count * 112;
+    auto out = trace + 4 + count * checks::archive_trace_stride;
     const auto add = [&](std::uint32_t word) { c.put32(out, word); out += 4; };
     add(c.s.pc);
     add(c.lr());
@@ -138,8 +139,13 @@ bool observe(State& s) {
         default: throw std::runtime_error("Unexpected transfer load object allocation");
         }
         if (active.failure.back == back) answer = 0;
-        if (back == 0x103e1124 && answer) expect_leaf(s, 6);
         break;
+    case 0x10738c00:
+        // The dispatch probe sees the constructor before its six steps.
+        require(back == 0x103e1130 && a == pairs, "Transfer pair list constructor");
+        record(c);
+        expect_leaf(s, 6);
+        return false;
     case init_offer:
         require((back == 0x103dfa54 && a == offer) || (back == 0x103dfcd8 && a == negotiation), "Transfer offer constructor");
         c.put32(a, 0x13579bdf);
@@ -176,8 +182,11 @@ bool observe(State& s) {
                 c.r(7) >= load_frame + 0x44 && c.r(7) <= load_frame + 0x184, "Transfer load diagnostic split");
         c.put32(c.r(6), 0x5452414e);
         c.put32(c.r(7), 0x43505000);
-        expect_leaf(s, 2);
         break;
+    case 0x10768810:
+        checks::check_archive_version(c, trace);
+        record(c);
+        return false;
     case 0x1077b720:
         require(a == message && (b == pool + 0x4c || b == pool + 0x6ff) && d == globals + 0x40 &&
                 c.u32(c.r(6)) == 0x5452414e && c.u32(c.r(7)) == 0x43505000 &&

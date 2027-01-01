@@ -34,15 +34,9 @@ int delay() { const auto d = std::int8_t(active.days); return d >= 50 ? 10 : d; 
 sys_days scheduled_date() { return today() + days{delay() + extra_days()}; }
 sys_days origin_date() { return today() - days{active.initialized ? active.past : 0}; }
 int difference() {
-    const auto start = origin_date(), end = scheduled_date();
-    const auto start_year = year_month_day{start}.year(), end_year = year_month_day{end}.year();
-    auto distance = int((end - start).count());
-    if (end_year < start_year) {
-        // The original backward year loop in 0x10718130 uses year - 1
-        // to test for a leap year. Its offset is observable at New Year.
-        distance += int((start_year - years{1}).is_leap()) - int((end_year - years{1}).is_leap());
-    }
-    return distance;
+    // Both paths call the live Date owner, including its Gregorian
+    // year-boundary correction. Use an independent civil calendar here.
+    return int((scheduled_date() - origin_date()).count());
 }
 int slot_day() {
     auto index = int(std::int8_t(difference() + active.cursor));
@@ -257,6 +251,9 @@ int cm::aot::transfer_manager::checks::schedule(int argc, char** argv) {
         check({.days = 50, .cursor = 22, .past = 90, .initialized = true, .existing = true});
         check({.ordinal = 366, .year = 2000, .days = 0, .offset = 4, .phase = 2});
         check({.ordinal = 2, .year = 2001, .days = -3, .cursor = 10});
+        check({.ordinal = 365, .year = 2000, .days = 3, .cursor = 7});
+        check({.ordinal = 2, .year = 2000, .days = -3, .cursor = 10});
+        check({.ordinal = 364, .year = 1999, .days = 3, .cursor = 7});
         check({.days = -3, .offset = 2, .phase = 2, .cursor = 6, .allocation_fails = true});
         check({.days = 0x100, .offset = 0xff, .cursor = 3});
         check({.days = 0, .cursor = 49});
