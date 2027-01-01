@@ -7,10 +7,11 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## MONTH_RATINGS.CPP reconstruction
+## MONTH_AWARD.CPP reconstruction
 
-- [ ] Follow the corresponding monthly awards table. Check its record layout,
-  the match rows it counts and the comparison callback used to select winners.
+- [ ] Follow the selected monthly player from 0x10442d60 into the award,
+  its history and its announcement. Check the related virtual methods and
+  the actual callers before attributing effects to a career.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -38,6 +39,18 @@ the 29 December review. Keep the symptom, the circumstances and the
 reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
+
+- [ ] Monthly rating follow-ups (additional to the 41 groups above). The
+  [selection check](Tests/month_ratings/world.cpp) uses the actual sort.
+  Two players on two games each average 9 and 5. Both compare equal and
+  repeated selections reverse their order. With three games each, 9 wins
+  both times. The monthly match scan does credit substitutes who played.
+- [ ] Monthly age limit. With a limit of 21 a lone 20-year-old is rejected.
+  One higher-ranked 27-year-old suffices for the younger player to become
+  eligible because the same older row is counted across three passes.
+- [ ] Monthly division. The first appearance fixes the division on the row.
+  When the current club is now in division 12 and the row says 11, neither
+  division can select that player. The unrestricted search still can.
 
 - [ ] Annual award histories (additional to the 41 groups above). The
   [match scan](native/compat/year_ratings/ratings.hpp) checks only slots
@@ -88,6 +101,10 @@ reproduction status together when deciding which behaviour to change.
 
 #### Files and recovery
 
+- [ ] Monthly ratings. A failed resize publishes capacity 303 after three
+  rows and loses the array pointer. Read errors retain partial data and
+  return failure, which the monthly constructor ignores. Trace callers
+  before changing recovery or the archive format.
 - [ ] Annual rating history. Forced reallocation failure after three rows
   publishes capacity 403, loses the old pointer and leaves the count at
   three while stopping the game. Check recovery before changing storage.

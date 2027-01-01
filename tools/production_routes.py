@@ -19,6 +19,7 @@ import squad_manager_audit
 import key_nation_audit
 import file_llist_audit
 import gui_utils_audit
+import month_ratings_audit
 import year_ratings_audit
 import area_audit
 import guio_audit
@@ -80,6 +81,7 @@ _ADAPTERS = {
     "key_nation": _Adapter(key_nation_audit, probes=True, production=key_nation_audit.Production),
     "file_llist": _Adapter(file_llist_audit, probes=True),
     "gui_utils": _Adapter(gui_utils_audit, probes=True),
+    "month_ratings": _Adapter(month_ratings_audit, probes=True),
     "year_ratings": _Adapter(year_ratings_audit, probes=True),
     "area": _Adapter(area_audit, probes=True),
     "guio": _Adapter(guio_audit, probes=True),

@@ -78,6 +78,7 @@
 #include "officials_manager_adapter.hpp"
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
+#include "month_ratings_adapter.hpp"
 #include "year_ratings_adapter.hpp"
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"

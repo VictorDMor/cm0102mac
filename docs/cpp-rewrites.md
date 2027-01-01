@@ -2094,6 +2094,27 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## MONTH_RATINGS.CPP monthly award histories
+
+The [nine routines](../native/compat/month_ratings/entries.inc) include
+the table destructor, the player selector and its sort callback. The
+[monthly scan](../native/compat/month_ratings/ratings.hpp) includes
+reserves whose entry minute differs from -1. It records the division
+and age only at the first appearance of the month. A restricted selection
+checks the stored division and the current club again.
+
+The [comparison](../native/compat/month_ratings/selection.hpp) groups
+players below three appearances as equals. It compares the others by
+descending single-precision average. Selection sorts once, then drops the
+minimum from three through zero. When an age limit applies, the counter
+of older candidates survives every pass. The [world check](../Tests/month_ratings/world.cpp)
+pins the resulting order changes and the age and division filters.
+
+A save contains the count, 12 bytes per row, a month byte and a year
+halfword. Loading can leave partial state. Only a write or growth failure
+clears the game's running flag here. Select the generated family with
+`CM_AOT_MONTH_RATINGS_ORIGINAL=1`.
+
 ## YEAR_RATINGS.CPP annual award histories
 
 The [eight entries](../native/compat/year_ratings/entries.inc) maintain

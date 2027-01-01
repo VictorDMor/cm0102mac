@@ -10,6 +10,7 @@
 #include "squad_manager_adapter.hpp"
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
+#include "month_ratings_adapter.hpp"
 #include "year_ratings_adapter.hpp"
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
@@ -107,6 +108,7 @@ inline void write_network_counts(const State& s, std::string_view family, std::o
 inline constexpr RouteCounts counters[] = {
     {"file_llist", write_counts<file_llist::entries, file_llist_diagnostics>},
     {"gui_utils", write_counts<gui_utils::entries, gui_utils_diagnostics>},
+    {"month_ratings", write_counts<month_ratings::entries, month_ratings_diagnostics>},
     {"year_ratings", write_counts<year_ratings::entries, year_ratings_diagnostics>},
     {"area", write_counts<area::entries, area_diagnostics>},
     {"guio", write_counts<guio::entries, guio_diagnostics>},
