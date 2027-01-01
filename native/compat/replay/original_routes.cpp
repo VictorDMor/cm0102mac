@@ -21,6 +21,7 @@
 #include "gui_utils_adapter.hpp"
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
+#include "press_news_adapter.hpp"
 #include "staff_records_adapter.hpp"
 #include "year_award_adapter.hpp"
 #include "month_award_adapter.hpp"
@@ -85,6 +86,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     gui_utils_diagnostics(state).original = original_requested("CM_AOT_GUI_UTILS_ORIGINAL");
     team_award_diagnostics(state).original = original_requested("CM_AOT_TEAM_AWARD_ORIGINAL");
     award_base_diagnostics(state).original = original_requested("CM_AOT_AWARD_BASE_ORIGINAL");
+    press_news_diagnostics(state).original = original_requested("CM_AOT_PRESS_NEWS_ORIGINAL");
     staff_records_diagnostics(state).original = original_requested("CM_AOT_STAFF_RECORDS_ORIGINAL");
     year_award_diagnostics(state).original = original_requested("CM_AOT_YEAR_AWARD_ORIGINAL");
     month_award_diagnostics(state).original = original_requested("CM_AOT_MONTH_AWARD_ORIGINAL");

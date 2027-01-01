@@ -227,6 +227,17 @@ reference = "make_award_base_reference.py"
 checker = "cm-award-base-checks"
 sources = ["award_base_adapter.cpp"]
 
+[family.press_news]
+audit = "press_news_audit.ENTRIES"
+bindings = "compat/press_news/entries.inc"
+production = "cpp"
+implementation = "press_news"
+symbol = "try_modern_press_news"
+fallback = "none"
+reference = "make_press_news_reference.py"
+checker = "cm-press-news-checks"
+sources = ["press_news_adapter.cpp"]
+
 [family.staff_records]
 audit = "staff_records_audit.ENTRIES"
 bindings = "compat/staff_records/entries.inc"

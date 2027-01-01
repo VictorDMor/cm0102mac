@@ -7,13 +7,6 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## Press and club news
-
-- [ ] Reconstruct the 14 pairs of senders and renderers and the shared
-  draw from 0x100e92d0 to 0x100edf20. Trace the routes from NEWS.CPP
-  and the player, manager, club and competition records through both
-  message lengths. Keep the source name open until independently verified.
-
 ## Gameplay bug roadmap (2026-12-29)
 
 Keep reconstruction moving. These are separate changes for a future decision.
@@ -40,6 +33,18 @@ the 29 December review. Keep the symptom, the circumstances and the
 reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
+
+- [ ] **Discipline fines stop after the fourth payment.** The
+  [competition result](native/comp_stats_result.cpp) counts one point
+  per yellow and four per red. At 66, 91 and 116 points, a controlled
+  Corinthians side with reputation 9047 paid 29641, 55235 and 115470 in
+  internal units. Above 140 the fourth payment of 115470 requires a
+  one-in-ten draw. Incrementing the three-bit category to four makes the
+  next signed read equal to −4. With another card above 140 the account
+  stayed unchanged and there was no draw. Both routes agreed across 24
+  cases. Confirm the intended cap and reset date before any correction.
+  The [notice](native/compat/press_news/fine.hpp) is local for the first
+  fine and for clubs at or below 4750, national otherwise.
 
 - [ ] **The visiting manager gets the home score in the annual standings.**
   The [additions](native/compat/staff_records/result.hpp) at 0x10381b3c
@@ -190,6 +195,33 @@ reproduction status together when deciding which behaviour to change.
 - [ ] B26. Match contact with only the second player present reads the missing first player.
 
 #### Scouting, screens and news
+
+- [ ] **The scout alert looks for the player in the interested club's team.**
+  The [candidate scan](native/shortlist_manager_candidates_value.cpp) at
+  0x10360cfc passes the buying club after the age, reputation and seller
+  checks. The [notice](native/compat/press_news/scout.hpp) checks its
+  selection before sending 4029 to the player's current club. In the
+  [week copy](Tests/press_news/world.cpp) Dyer was in Newcastle's team.
+  All 20 reads were from Arsenal, none from Newcastle. No alert arrived.
+  Putting him in Arsenal's last slot produced one alert with working links.
+  Adding him again to Newcastle had no effect. Both paths used one draw.
+  The same controlled contrast held with Deportivo and Bayern. No natural
+  trigger in the two weeks checked. Decide which match and club to check,
+  including loans, before changing the rule.
+
+- [ ] **Training criticism assumes a current contract.** The negative
+  [report](native/compat/press_news/training_report.hpp) can read address
+  0x50 at 0x100ebe64 when the contract lookup returns zero. Reproduced
+  with a controlled missing dependency only. Check if the contract guard
+  in the daily loop can actually admit this case.
+
+- [ ] **News distribution rules to review.** In the [world checks](Tests/press_news/world.cpp)
+  the transfer denial 4030 reaches a manager at Corinthians at world
+  reputation 8001. At 8000 only selected recipients get it. The shortlist
+  was empty but the nationality and club filters still included Newcastle.
+  Praise uses current reputation above 7250 for the national press.
+  A club above 6250 makes an extra wording draw for a first-team chance.
+  Check whether these different audiences and thresholds should stay.
 
 - [ ] Annual news (additional to the 41 groups above). Changing the
   winner's first-name key from 12719 to 2440 in a [captured copy](Tests/year_award/world.cpp)

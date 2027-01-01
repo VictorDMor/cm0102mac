@@ -1,5 +1,6 @@
 #pragma once
 #include "compat/runtime/source_alert.hpp"
+#include "press_news_adapter.hpp"
 #include "cpp_object_storage_adapter.hpp"
 #include "game_config_adapter.hpp"
 #include "file_screens_adapter.hpp"
@@ -69,6 +70,8 @@ struct Launch : compat::NativeCall {
             owned<try_modern_game_config>(target, back);
         else if constexpr (target == 0x10727890)
             owned<try_modern_localization_format>(target, back);
+        else if constexpr (target == 0x100edaf0)
+            owned<try_modern_press_news>(target, back);
         else if constexpr (target == 0x1076f7d0)
             owned<try_modern_main_program>(target, back);
         else

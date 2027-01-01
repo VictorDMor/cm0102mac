@@ -2,6 +2,7 @@
 #include "day_context.hpp"
 #include "day_draw.hpp"
 #include "engine/training/position_update.hpp"
+#include "press_news_adapter.hpp"
 #include "staff_contracts_adapter.hpp"
 
 namespace cm::aot::training::detail {
@@ -62,7 +63,7 @@ class PositionWeek final : public DayDraw {
         cpu.set(0, value == change ? previous - 5u : Word(value));
         cpu.put8(contract + 0x4c, std::uint8_t(value));
         cpu.set(3, person.address);
-        call.external(0x100eb270, 0x103d1efc);
+        call.owned<try_modern_press_news>(0x100eb270, 0x103d1efc);
     }
 
 public:

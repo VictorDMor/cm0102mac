@@ -1,5 +1,6 @@
 #pragma once
 #include "event.hpp"
+#include "press_news_adapter.hpp"
 #include "shortlist_manager_adapter.hpp"
 
 namespace cm::aot::staff_records {
@@ -154,7 +155,7 @@ template<bool Annual> struct Honour : Event {
         c.compare(0, Int(c.r(0)), 5);
         if (Int(c.r(0)) > 5) {
             c.set({{3, person()}, {4, c.r(30)}, {5, c.r(31)}});
-            external(0x100ed220, Annual ? 0x10384e3c : 0x103859c4);
+            owned<try_modern_press_news>(0x100ed220, Annual ? 0x10384e3c : 0x103859c4);
         }
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "compat/runtime/pool_call.hpp"
+#include "press_news_adapter.hpp"
 #include "staff_records_adapter.hpp"
 #include "compat/runtime/source_alert.hpp"
 #include "match_day_adapter.hpp"
@@ -44,6 +45,8 @@ struct DayCall : compat::PoolCall {
             owned<try_modern_match_day>(target, site + 4);
         else if (target == 0x101ccdb0 || target == 0x101cd5c0)
             owned<try_modern_match_engine>(target, site + 4);
+        else if (target == 0x100ec760 || target == 0x100eccb0)
+            owned<try_modern_press_news>(target, site + 4);
         else if (target == 0x10381630)
             owned<try_modern_staff_records>(target, site + 4);
         else
