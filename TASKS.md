@@ -7,12 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## YEAR_RATINGS.CPP selection and sorting
+## TEAM_AWARD.CPP selections and publication
 
-- [ ] Extend the audited range through the two annual selectors and their
-  six sort callbacks. Verify the 24-byte records, eligibility thresholds
-  and ties through the national award callers. The nine YEAR_AWARD.CPP
-  entries take an already selected podium. Then follow the team awards.
+- [ ] Follow the 15 entries at 0x1044a5d0 through 0x1044bce0, including
+  construction, destruction and the formation supplied to the display.
+  Check position masks, repeated selections, team news and saved histories
+  against the original before switching the production routes.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -41,6 +41,22 @@ reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
 
+- [ ] **Annual winners can depend on a recycled podium.** Both
+  [selectors](native/compat/year_ratings/selection.hpp) look for duplicates
+  in every requested slot before filling the first one. The
+  [French calendar test](Tests/year_ratings/french_calendar.hpp) sets up
+  nine players on a disposable copy and runs the four actual elections on
+  20 December. The allocator returns the same 12 bytes each time. The second
+  and third pointers survive the third election. The fourth reorders the
+  table in place by card points per appearance. For equal 30-game records,
+  10, 7 and 6 points get the places instead of 10, 9 and 8. If a 20-game
+  leader sorts ahead but misses the 25-game cut, the stale pointers now
+  exclude the best two eligible players. Eight points win instead of ten.
+  Clearing just those two slots before the fourth vote restores all three
+  places in the news, annual history and staff records. The player statistics
+  are controlled. Frequency over a full career is unknown. Proposed separate
+  fix: compare only slots filled by this vote, keeping the previous-team
+  exclusion list, sorting, minimum games and RNG intact.
 - [ ] Monthly rating follow-ups (additional to the 41 groups above). The
   [selection check](Tests/month_ratings/world.cpp) uses the actual sort.
   Two players on two games each average 9 and 5. Both compare equal and

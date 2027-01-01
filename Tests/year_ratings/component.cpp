@@ -1,5 +1,7 @@
 #include "compat/year_ratings/archive.hpp"
 #include "compat/year_ratings/ratings.hpp"
+#include "compat/year_ratings/attack.hpp"
+#include "compat/year_ratings/selection.hpp"
 #include "support/isolated_coverage.hpp"
 #include <random>
 
@@ -106,17 +108,25 @@ void lifetime() {
 #include "archive.hpp"
 #include "ratings.hpp"
 #include "boundaries.hpp"
+#include "ranking.hpp"
+#include "selection.hpp"
 
 void report() {
     for (auto& [entry, stats] : suite.totals) {
-        require(stats.faults && stats.changed && stats.interrupted, hex_address(entry) + " boundary checks");
-        require(stats.result_control && stats.call_control, hex_address(entry) + " controls");
+        require(stats.faults && stats.changed && (entry >= 0x1044f2b0 || stats.interrupted), hex_address(entry) + " boundary checks");
+        require(stats.result_control && (entry >= 0x1044f2b0 || stats.call_control), hex_address(entry) + " controls");
         std::cout << hex_address(entry) << " returned " << stats.returned << " sites " << stats.sites.size()
                   << " calls " << stats.continuations.size() << " stops " << stats.interrupted << " faults " << stats.faults
                   << " live " << stats.changed << '\n';
     }
-    const auto observed = check_coverage("YEAR_RATINGS.CPP", suite.totals, year_ratings_shape);
-    require(observed == CoverageTotals{8, 660, 660, 41, 82, 38}, "Year ratings coverage changed");
+    // The second bounds check compares the same registers as the first.
+    // The duplicate scan is reached only when 0 <= filled < requested.
+    constexpr auto reachableSite = [](Word pc) {
+        return pc != 0x1044edd8 && pc != 0x1044eddc && pc != 0x1044f0d4 && pc != 0x1044f0d8;
+    };
+    constexpr auto taken = [](Word pc) { return pc != 0x1044ee0c && pc != 0x1044f108; };
+    const auto observed = check_coverage("YEAR_RATINGS.CPP", suite.totals, year_ratings_shape, reachableSite, taken);
+    require(observed == CoverageTotals{16, 1817, 1813, 165, 326, 52}, "Year ratings coverage changed");
 }
 } // namespace cm::checks::annual
 
@@ -130,6 +140,14 @@ int main() try {
     invalidInputs();
     liveInputs();
     rowAtZero();
+    cardOrder();
+    performanceOrder();
+    attackOrder();
+    rankingEdges();
+    selectors();
+    countryFilters();
+    regionalFilters();
+    selectorBoundaries();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

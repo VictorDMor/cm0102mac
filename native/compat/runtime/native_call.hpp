@@ -16,6 +16,8 @@ class NativeCall {
     GuestNativeScope scope;
     SemanticDependencyDispatch* dependencies;
 
+protected:
+    // Leaf routines can save a register range without moving LR to r0.
     template<unsigned First, bool Restore> void transfer() {
         const auto address = cpu.sp() - 4 * (32 - First);
         if (GuestRegisterFrame::try_transfer<First, Restore>(cpu.s, address)) return;
@@ -29,7 +31,6 @@ class NativeCall {
         }
     }
 
-protected:
     bool needs_dispatch() const {
         return dependencies || dispatch_probe || routine_checker || match_pc_profile_enabled();
     }

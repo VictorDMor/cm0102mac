@@ -66,7 +66,8 @@ public:
         std::filesystem::remove_all(root, ignored);
     }
 
-    Word invoke(auto& world, Word entry, std::initializer_list<Word> args, Access access = Access::append) {
+    Word invoke(auto& world, Word entry, std::initializer_list<Word> args, Access access = Access::append,
+                ExpectedCalls expectedCalls = {}) {
         Contents expected;
         std::vector<std::string> imports;
         unsigned runs = 0;
@@ -88,7 +89,7 @@ public:
                 require(bytes == expected && imports == files.imports, "Award history or import sequence mismatch");
             }
             return value;
-        });
+        }, expectedCalls);
         require(runs == 3 && !imports.empty(), "Expected three disk-backed routes");
         if (access == Access::read) require(expected == contents, "Loading changed the history");
         else {

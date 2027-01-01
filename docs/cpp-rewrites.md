@@ -2162,10 +2162,10 @@ halfword. Loading can leave partial state. Only a write or growth failure
 clears the game's running flag here. Select the generated family with
 `CM_AOT_MONTH_RATINGS_ORIGINAL=1`.
 
-## YEAR_RATINGS.CPP annual award histories
+## YEAR_RATINGS.CPP annual histories and selections
 
-The [eight entries](../native/compat/year_ratings/entries.inc) maintain
-both tables used by the award manager. Its two filters are transition
+Eight of the [sixteen entries](../native/compat/year_ratings/entries.inc)
+maintain both tables used by the award manager. Its two filters are transition
 vectors. The [match scan](../native/compat/year_ratings/ratings.hpp)
 visits twenty rows per side and only calls the filter for the first eleven,
 even if a later row has an entry minute and a rating. A missing assignment
@@ -2179,7 +2179,22 @@ an unsigned stored day with the signed current day and requires equality.
 Reallocation failure publishes the new capacity and clears the pointer
 before issuing the alert. The [world check](../Tests/year_ratings/world.cpp)
 covers the compressed round trip, first append after reload and date reset.
-Use `CM_AOT_YEAR_RATINGS_ORIGINAL=1` to select all eight generated entries.
+
+The two [selectors](../native/compat/year_ratings/selection.hpp) sort the
+table once and retry with a minimum of 25, 20, 15, 10 and 5 appearances.
+The country selector starts at 15 for 2001 with a reset day above 360.
+It combines a saved nationality with the current club, division and age.
+The other selector checks continent, position and an optional list of
+earlier winners. Both compare row addresses against the entire requested
+output, including unused slots. The [French calendar](../Tests/year_ratings/french_calendar.hpp)
+test follows reused slots through four elections to news and both histories.
+
+The six callbacks rank the three accumulated scores, two weighted attacking
+scores and card points. All sort players below three appearances behind
+the others and treat two such players as equal. The [average calculation](../native/compat/runtime/award_ranking.hpp)
+is shared with the monthly table. Each family retains its own transition
+vectors, constants and caller state. Use `CM_AOT_YEAR_RATINGS_ORIGINAL=1`
+to select all sixteen generated entries.
 
 ## AWARD_MANAGER.CPP: award groups, histories and news
 

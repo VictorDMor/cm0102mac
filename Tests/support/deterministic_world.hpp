@@ -7,6 +7,11 @@ namespace cm::checks::isolated {
 // Exercise the generated route, the observed rewrite and an unobserved
 // production path on three independent copies of a captured world.
 enum class RandomDraws { forbidden, compare };
+// For calls through a real caller, count the nested family member.
+struct ExpectedCalls {
+    Word entry = 0;
+    unsigned count = 1;
+};
 template <const auto& Entries, compat::FamilyDiagnostics<Entries.size()>& (*Diagnostics)(State&),
           RandomDraws Draws = RandomDraws::forbidden>
 class DeterministicWorld {
@@ -75,7 +80,8 @@ public:
 
     // A disk-backed fixture can restore its file contents at the same
     // path before each route without sharing the guest or the platform.
-    Word invoke_with(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked, auto around) {
+    Word invoke_with(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked, auto around,
+                     ExpectedCalls expected = {}) {
         const auto name = hex_address(root);
         for (auto* run : {&reference, &modern, &plain}) {
             guest::Cpu c(*run->state);
@@ -85,7 +91,9 @@ public:
                 at += 4;
             }
         }
-        const auto prior = reference.count(root);
+        if (!expected.entry) expected.entry = root;
+        require(expected.count > 0, "Expected a family activation");
+        const auto prior = reference.count(expected.entry);
         const auto execute = [&](Run& run) {
             return around(*run.state, [&] { return run.invoke(root, args); });
         };
@@ -97,7 +105,7 @@ public:
                         run->state->unique == reference.state->unique,
                     name + " return state");
         }
-        require(reference.count(root) == prior + 1, name + " entry");
+        require(reference.count(expected.entry) == prior + expected.count, name + " entry");
         return result;
     }
     void compare(const std::string& phase) const {

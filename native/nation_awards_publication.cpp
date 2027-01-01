@@ -84,15 +84,15 @@ void publish_ranked(Cpu& c,std::uint32_t manager,std::uint32_t date,std::uint32_
     }
     p.call(0x10775170,0x104449ac,{selected});
 }
-void publish_managers(Cpu& c,std::uint32_t date,std::uint32_t award,std::uint32_t ratings,
-                      std::uint32_t filter,std::uint32_t first,std::uint32_t second,std::uint32_t selected_list) {
+void publish_by_position(Cpu& c,std::uint32_t date,std::uint32_t award,std::uint32_t ratings,
+                         std::uint32_t continent,std::uint32_t positions,std::uint32_t statistic,std::uint32_t selected_list) {
     Frame frame(c,0x104449c0,0x110,{.first_gpr=20}); Program p{c};
-    keep(c,{{20,date},{21,ratings},{22,filter},{23,first},{24,second},{25,c.toc(-0x4a18)},
+    keep(c,{{20,date},{21,ratings},{22,continent},{23,positions},{24,statistic},{25,c.toc(-0x4a18)},
             {26,award},{27,selected_list},{28,c.toc(-0x7ba8)},{29,c.toc(-0x7bac)},{31,c.toc(-0x7be0)}});
     const auto selected=p.call(0x10775130,0x10444a04,{12}); c.set(30,selected);
     if (compare(c,selected)==0) { assertion(c,frame,0x10444a20,0x6c,0x44,0x153); return; }
     if (compare_logical(c,ratings)==0) { assertion(c,frame,0x10444a7c,0x4c,0x3c,0x15a); return; }
-    p.call(0x1044efb0,0x10444adc,{ratings,selected,3,filter,first,second,selected_list});
+    p.call(0x1044efb0,0x10444adc,{ratings,selected,3,continent,positions,statistic,selected_list});
     if (compare(c,std::int16_t(c.r(3)),3)<0) { p.call(0x10775170,0x10444af0,{selected}); return; }
     c.put16(frame.at(0x8c),c.u16(date+2)); keep(c,{{25,selected},{29,0}});
     for (unsigned index=0;compare(c,std::int8_t(index),3)<0;++index) {

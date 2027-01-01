@@ -2,6 +2,8 @@
 #include "compat/runtime/family_dispatch.hpp"
 #include "compat/year_ratings/archive.hpp"
 #include "compat/year_ratings/ratings.hpp"
+#include "compat/year_ratings/attack.hpp"
+#include "compat/year_ratings/selection.hpp"
 
 namespace cm::aot {
 namespace {

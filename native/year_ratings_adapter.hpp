@@ -9,7 +9,7 @@ inline constexpr auto entries = std::to_array<std::uint32_t>({
 #undef CM_YEAR_RATINGS_ENTRY
 });
 using Index = compat::EntryIndex<entries>;
-static_assert(entries.size() == 8);
+static_assert(entries.size() == 16);
 } // namespace year_ratings
 
 using YearRatingsDiagnostics = compat::FamilyDiagnostics<year_ratings::entries.size()>;

@@ -10,8 +10,8 @@ void collect_month(Cpu&, std::uint32_t manager);
 void publish_ranked(Cpu&, std::uint32_t manager, std::uint32_t date, std::uint32_t award,
                     std::uint32_t ratings, std::uint32_t filter, std::uint32_t first,
                     std::uint32_t second, std::uint32_t third);
-void publish_managers(Cpu&, std::uint32_t date, std::uint32_t award, std::uint32_t ratings,
-                      std::uint32_t filter, std::uint32_t first, std::uint32_t second,
+void publish_by_position(Cpu&, std::uint32_t date, std::uint32_t award, std::uint32_t ratings,
+                         std::uint32_t continent, std::uint32_t positions, std::uint32_t statistic,
                       std::uint32_t selected);
 void publish_competition_managers(Cpu&, std::uint32_t date, std::uint32_t award, std::uint32_t competition);
 void publish_ratings(Cpu&, std::uint32_t date, std::uint32_t award);
