@@ -9,10 +9,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the 12 generated routines with the region filter, nation
-  ordering and division sizing helpers (0x103559a0, 0x10355c90, 0x10356180
-  and 0x10356220). Check mixed regions, nulls, sort order and the exact
-  clubs selected when a competition has too few or too many entrants.
+- [ ] Continue the eight generated routines with quick-start preparation,
+  automatic setup and its bounded draw (0x10341cb0, 0x10341f50, 0x10342c80).
+  Check region fallback through the parser, retained files and RNG order on
+  temporary volumes with controlled game creation, save and cleanup.
   Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
@@ -90,6 +90,21 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Regional selection and division sizes after the 31 December review
+
+- [ ] At 0x103559a0, mixed groups such as `ASIA, EUROPE` match the
+  European group only. `FOOTBALL` matches `ALL`. Preserve the substring
+  checks and fixed priority while verifying which inputs reach the
+  fallback in automatic setup. Direct country names use a separate path.
+- [ ] At 0x10356180, active Greece and Australia use fixed targets of
+  14 regardless of year. A later season needs an explicit decision on
+  these targets. In a temporary ref-week copy with both flags forced,
+  division one in Greece gained four clubs including one from division
+  two. Division two finished with 11. The Australian league grew to 14.
+  Overflow kept the first 14 in database order. [Paired evidence](native/adaptive_setup_regions_checks.hpp).
+  This fixture was already running a season. Check the pre-season
+  database and later calendar rules before inferring a playable defect.
 
 ### Archive selection and FIFA rules after the 31 December review
 

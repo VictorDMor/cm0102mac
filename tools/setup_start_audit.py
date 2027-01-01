@@ -11,7 +11,8 @@ ENTRIES = (0x103342b0, 0x103344c0, 0x10334550, 0x10334940, 0x10335330, 0x1033550
            0x103408d0, 0x10340d40, 0x10340db0, 0x10340f90, 0x103410b0, 0x10341120, 0x10341340,
            0x103414d0, 0x10341730, 0x103417b0, 0x10343200, 0x1034e8a0, 0x10354eb0, 0x10354fe0,
            0x103551f0, 0x10355450, 0x103554f0, 0x103556e0, 0x103557e0, 0x10355820, 0x103558e0,
-           0x10355cf0, 0x10355d30, 0x10355d60, 0x10355f70)
+           0x103559a0, 0x10355c90, 0x10355cf0, 0x10355d30, 0x10355d60, 0x10355f70, 0x10356180,
+           0x10356220)
 ROUTINES = tuple(row for row in setup_audit.ROUTINES if row[0] in ENTRIES)
 FRAGMENTS = {k: v for k, v in setup_audit.FRAGMENTS.items() if k[0] in ENTRIES}
 RANGES = tuple((start, (end + 15) & ~15) for start, end, *_ in ROUTINES)

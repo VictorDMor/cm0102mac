@@ -284,6 +284,8 @@ inline void compare_nationality(const char* path, const std::filesystem::path& t
         const auto& counts = original ? routes.original_calls : routes.returns;
         const auto before = counts;
         for (auto pc : entries) routes.entry_original[setup_start::Index::find(pc)] = original;
+        constexpr auto compare = setup_start::Index::find(0x10355c90);
+        routes.entry_original[compare] = original;
         c.put8(c.r(2) - 0x35ac, language);
         const auto primary = c.u32(c.toc(-0x7b98)) + c.u32(c.toc(-0x7a10)) * 0x128;
         c.put32(c.toc(-0x64c4), primary);
@@ -346,7 +348,10 @@ inline void compare_nationality(const char* path, const std::filesystem::path& t
             const auto index = setup_start::Index::find(entries[i]);
             require(counts[index] == before[index] + std::array{4u, 5u, 1u}[i], "Nationality route");
         }
-        return std::pair{pages, first};
+        const auto comparisons = counts[compare] - before[compare];
+        require(comparisons > full, "Nationality list skipped the original name ordering callback");
+        if (original) std::cout << "Nationality menu comparisons " << comparisons << '\n';
+        return std::tuple{pages, first, comparisons};
     };
     for (unsigned language : {7u, 9u}) {
         for (unsigned incoming : {0u, 45u}) {
@@ -555,12 +560,14 @@ inline void compare_club_confirmation(const char* path, const std::filesystem::p
 
 #include "adaptive_network_setup_checks.hpp"
 #include "adaptive_setup_archive_checks.hpp"
+#include "adaptive_setup_regions_checks.hpp"
 
 inline void setup_screens(const char* path) {
     Temporary temp;
     initialize_new_screens(temp.path / "Screens.plist");
     compare_network_setup(path, temp.path);
     compare_setup_archive(path);
+    compare_regions(path, temp.path);
     compare_identity(path, temp.path);
     compare_nationality(path, temp.path);
     const auto nation_of_club = [](unsigned club) {

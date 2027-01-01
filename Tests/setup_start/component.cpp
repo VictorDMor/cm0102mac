@@ -9,6 +9,8 @@
 #include "compat/setup_start/warnings.hpp"
 #include "compat/setup_start/boot.hpp"
 #include "compat/setup_start/archive.hpp"
+#include "compat/setup_start/regions.hpp"
+#include "compat/setup_start/divisions.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -582,6 +584,8 @@ void newGames() {
 #include "warnings.hpp"
 #include "boot.hpp"
 #include "archive.hpp"
+#include "regions.hpp"
+#include "divisions.hpp"
 // The surname is reread only when already known empty, with no intervening writes or calls.
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
@@ -595,8 +599,13 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, returnedSite, canTake) ==
-                CoverageTotals{67, 12256, 12252, 684, 1362, 1176},
+                CoverageTotals{71, 12612, 12608, 737, 1468, 1192},
             "Startup coverage");
+    for (auto [pc, returns] : {std::pair{0x103559a0, 37}, {0x10355c90, 6}, {0x10356180, 14}, {0x10356220, 17}}) {
+        const auto& cases = suite.totals.at(pc);
+        require(cases.returned == unsigned(returns) && cases.interrupted == (pc == 0x10356220 ? 2 : 1),
+                "Nation and division case count");
+    }
     for (Word pc : {0x10355820, 0x103558e0, 0x10355d60, 0x10355f70}) {
         const auto& cases = suite.totals.at(pc);
         const bool filter = pc < 0x10355d60;
@@ -727,6 +736,10 @@ int main() try {
     bootCases();
     archiveFilters();
     archiveTransfers();
+    regionCases();
+    nationalityComparisons();
+    selectedDivisionCases();
+    divisionCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

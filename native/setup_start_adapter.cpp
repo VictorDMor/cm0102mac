@@ -19,6 +19,8 @@
 #include "compat/setup_start/warnings.hpp"
 #include "compat/setup_start/boot.hpp"
 #include "compat/setup_start/archive.hpp"
+#include "compat/setup_start/regions.hpp"
+#include "compat/setup_start/divisions.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"

@@ -9,7 +9,7 @@ inline constexpr auto entries = std::to_array<std::uint32_t>({
 #undef CM_SETUP_START_ENTRY
 });
 using Index = compat::EntryIndex<entries>;
-static_assert(entries.size() == 67);
+static_assert(entries.size() == 71);
 } // namespace setup_start
 
 using SetupStartDiagnostics = compat::FamilyDiagnostics<setup_start::entries.size()>;

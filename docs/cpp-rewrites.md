@@ -668,10 +668,11 @@ routine use the [setup adapter](../native/compat/setup). The selector
 loop, start-screen opener, builder, handler, command-line loader, shared appearance helpers,
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
-network setup, resource warnings and archive helpers](../native/compat/setup_start)
+network setup, resource warnings, archive helpers, regional selection
+and division sizes](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. The other 12 routines still run generated code.
+routes. The other eight routines still run generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -697,6 +698,22 @@ For the original file grids, `adaptive_gui_load_browser_state` selects
 separate start-menu and in-career checks. The pre-career checks use the
 start-screen capture if the game-load capture is absent. The synthetic
 file list controls filter results to test the different row colours.
+
+The [regional fallback](../native/compat/setup_start/regions.hpp) checks
+ALL as a substring and then Europe, Eastern Europe, Scandinavia, the
+Americas and Asia in a fixed order. It stops at the first identified
+group. The nationality comparator reads the localized nationality
+field and returns a positive result for an empty left slot, even if the
+right is empty too. The list builder appends only populated choices.
+
+[Division preparation](../native/compat/setup_start/divisions.hpp) targets
+14 teams in each of the first two Greek divisions and the Australian
+league when selected. Surplus clubs go to the lower division in database
+order. The second pass takes clubs from the same country with no division,
+either fallback competition or a strictly lower competition rating.
+It can finish below 14. The [paired checks](../native/adaptive_setup_regions_checks.hpp)
+exercise all four selection combinations, a deliberate overflow and
+a complete nationality sort on copies of ref-week.
 
 With a resident nation table, [New Game](../native/compat/setup_start/new_game.hpp)
 goes straight to the league screen. Otherwise it checks for 4 MB free,
