@@ -1,8 +1,10 @@
 #pragma once
 #include "group.hpp"
+#include "calendar_adapter.hpp"
 #include "compat/runtime/source_alert.hpp"
 #include "cpp_object_storage_adapter.hpp"
 #include "month_ratings_adapter.hpp"
+#include "rule_fixes.hpp"
 #include "stdlib_core_adapter.hpp"
 
 namespace cm::aot::domestic_awards {
@@ -41,8 +43,8 @@ inline constexpr Country northernIreland{0x106b0f30, -0x5da8, -0x7578, -0x419c, 
 inline constexpr Country oldFinland{0x106b1a10, -0x5da4, -0x7594, -0x4198, 8, 77, 0x17};
 inline constexpr Country oldFrance{0x106b2310, -0x5da0, -0x7a00, -0x4194, 9};
 inline constexpr Country oldIreland{0x106b32f0, -0x5d98, -0x7574, -0x418c, 12, 86, 0x17};
-inline constexpr Country poland{0x106b3fc0, -0x5d94, -0x75a8, -0x4188, 21};
-inline constexpr Country russia{0x106b47e0, -0x5d90, -0x758c, -0x4184, 27};
+inline constexpr Country poland{0x106b3fc0, -0x5d94, -0x75a8, -0x4188, Group::polish};
+inline constexpr Country russia{0x106b47e0, -0x5d90, -0x758c, -0x4184, Group::russian};
 inline constexpr Country turkey{0x106b4eb0, -0x5d8c, -0x75b0, -0x4180, 26};
 inline constexpr Country wales{0x106b5420, -0x5d88, -0x757c, -0x417c, 28, 73, 0x11};
 
@@ -84,6 +86,28 @@ struct Constructor : Call {
         c.set({{4, 0x40000}, {0, 0x3e028}});
         c.compare(0, Int(c.r(3)), Int(c.r(0)));
         return Int(c.r(3)) >= Int(c.r(0));
+    }
+
+    // Both monthly callbacks use the base class's month transition.
+    // Old groups can have no table at all. Supply an empty one after
+    // registration or loading, without consuming another archive byte.
+    void startMissingMonth(Group group) {
+        if (c.u32(group.ratings()) || !c.u32(group.awards())) return;
+        c.set(3, 16);
+        owned<try_modern_cpp_object_storage>(0x10773520, 0x10446bc8);
+        const Word table = c.r(3);
+        if (!table) {
+            c.put8(c.toc(-0x7bac), 0);
+            return;
+        }
+        c.set(4, 0);
+        owned<try_modern_month_ratings>(0x10443850, 0x10446bd8);
+        const Word today = c.toc(-0x7b80);
+        c.set(3, today);
+        owned<try_modern_calendar>(0x10718360, 0x104444e4);
+        c.put8(table + 12, c.r(3));
+        c.put16(table + 14, c.u16(today + 2));
+        c.put32(group.ratings(), table);
     }
 
     template<const Country& country> void run() {
@@ -132,6 +156,14 @@ struct Constructor : Call {
             c.set(0, Word(std::int8_t(c.r(3))));
             record(c.r(0));
             loaded = c.r(0);
+            if constexpr (Group::missingMonthTable(country.id)) {
+                // A failed read already registered the prizes and raised
+                // the load error. Do not consume them a second time.
+                if (!loaded && rule_fixes_enabled()) {
+                    object(bytes);
+                    return restore<31>(bytes);
+                }
+            }
         }
         if (!loaded && (!monthly || monthHistory(country, bytes, start))) {
             if constexpr (monthly) c.set(12, c.u32(c.r(3)));
@@ -141,6 +173,9 @@ struct Constructor : Call {
             c.set(12, c.u32(c.r(12) + 8));
             external(0x10781320, start + (monthly ? 0x138 : 0x9c));
             c.set(2, c.u32(c.sp() + 20));
+        }
+        if constexpr (Group::missingMonthTable(country.id)) {
+            if (rule_fixes_enabled()) startMissingMonth(object(bytes));
         }
         object(bytes);
         restore<monthly ? 28 : 31>(bytes);

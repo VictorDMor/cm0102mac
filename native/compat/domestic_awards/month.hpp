@@ -1,5 +1,7 @@
 #pragma once
+#include "rule_fixes.hpp"
 #include "group.hpp"
+#include "compat/month_award/calendar.hpp"
 #include "month_award_adapter.hpp"
 #include "month_ratings_adapter.hpp"
 #include "staff_records_adapter.hpp"
@@ -9,6 +11,35 @@ struct Monthly : Call {
     guest::Cpu& c = cpu;
     Group group;
     Monthly(State& state, Word entry, Port* port) : Call(state, entry, port), group{c.r(3)} {}
+
+    // Russia has no annual calendar advance. Polish saves can also
+    // have missed a rollover. Derive the season from registered months
+    // so a break never clears the previous winners.
+    void alignSeason(Word slot, Word month, Word year) {
+        if (month >= 12 || !year || slot >= c.u16(group.count()) || !c.u32(group.awards())) return;
+        const auto object = c.u32(Group::slot(c.u32(group.awards()), slot));
+        if (!object) return;
+        const month_award::Award prize{c, object};
+        const int size = prize.size();
+        if (size <= 0 || size > int(month_award::Award::slots)) return;
+        const Word first = c.u8(prize.row(0) + 8);
+        if (first >= 12 || (month + 12 - first) % 12 >= Word(size)) return;
+        const Word start = year - (month < first);
+        const Word current = c.u16(prize.row(0) + 10);
+        if (current == start) return;
+        // A new group built in spring can start in the coming July.
+        // Only an empty calendar may move back to the previous July.
+        if (current > start) {
+            for (int i = 0; i < size; ++i)
+                if (c.u32(prize.row(i)) != Word(-1)) return;
+        }
+        for (int i = 0; i < size; ++i) {
+            const Word row = prize.row(i);
+            c.put16(row + 10, start + (c.u8(row + 8) < first));
+            c.put32(row, Word(-1));
+            c.put32(row + 4, Word(-1));
+        }
+    }
 
     bool extraDivision() {
         c.set(3, c.u32(group.nation()));
@@ -121,7 +152,8 @@ inline void monthGermany(State& s, Port* port) {
     call.c.set(5, Word(-1));
     call.push(0x40);
     call.player(7, -1, 0x1043fdc8);
-    call.player(11, 20, 0x1043fddc);
+    // Both German divisions award Player of the Month, with no youth prize.
+    call.player(11, rule_fixes_enabled() ? -1 : 20, 0x1043fddc);
     call.restore<31>(0x40);
 }
 
@@ -236,6 +268,11 @@ inline void monthOldIreland(State& s, Port* port) {
 inline void monthPoland(State& s, Port* port) {
     Monthly call(s, 0x106b46d0, port);
     call.startManagers(-0x7b58);
+    if (rule_fixes_enabled()) {
+        const Word records = call.c.r(3);
+        const auto month = call.c.u16(records + 20);
+        for (Word slot : {4, 9}) call.alignSeason(slot, month, call.c.u16(records + 22));
+    }
     call.manager(0x106b46fc, 4);
     call.nextDivision(-0x69fc);
     call.manager(0x106b473c, 9);
@@ -255,6 +292,8 @@ inline void monthRussia(State& s, Port* port) {
     c.set(0, c.u8(c.r(3) + 12));
     c.compare(0, Int(c.r(0)), 5);
     if (c.r(0) != 5) {
+        if (rule_fixes_enabled())
+            for (Word slot : {3, 6}) call.alignSeason(slot, c.r(0), c.u16(c.r(3) + 14));
         c.set(4, c.toc(-0x6acc));
         c.set(5, Word(-1));
         c.set(4, c.u32(c.r(4)));

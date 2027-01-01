@@ -28,52 +28,13 @@ code before using a historical observation as a reproduction.
 
 ### Other open findings
 
-These 36 cases and the five priorities above make up the 41 open groups in
-the 29 December review. Keep the symptom, the circumstances and the
-reproduction status together when deciding which behaviour to change.
+The 29 December review listed 41 groups including the five priorities
+above. Later investigations added the findings below. The seven fixes
+approved on 1 January are now in the [original logic catalogue](docs/original-logic-quirks.md#b30-visiting-managers)
+as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Matches, squads and contracts
 
-- [ ] **Discipline fines stop after the fourth payment.** The
-  [competition result](native/comp_stats_result.cpp) counts one point
-  per yellow and four per red. At 66, 91 and 116 points, a controlled
-  Corinthians side with reputation 9047 paid 29641, 55235 and 115470 in
-  internal units. Above 140 the fourth payment of 115470 requires a
-  one-in-ten draw. Incrementing the three-bit category to four makes the
-  next signed read equal to −4. With another card above 140 the account
-  stayed unchanged and there was no draw. Both routes agreed across 24
-  cases. Confirm the intended cap and reset date before any correction.
-  The [notice](native/compat/press_news/fine.hpp) is local for the first
-  fine and for clubs at or below 4750, national otherwise.
-
-- [ ] **The visiting manager gets the home score in the annual standings.**
-  The [additions](native/compat/staff_records/result.hpp) at 0x10381b3c
-  and 0x10381b4c reuse the home value for
-  both international and club jobs. In the long replay, 436 results
-  incremented both managers' match counts. Both earned the same points in
-  two. In the other 434 the visitor gained too much in 245 and too little
-  in 189. The Arsenal human manager won 3–0 at Derby and earned 1944
-  points, but the annual score went from 558 to 694 with Derby's 136.
-  With only those 136 replaced by 1944, an isolated English season close
-  submitted 2502 instead of 694 to the national Hall of Fame. The calendar
-  year's separate world table received 4217 in both copies.
-  A controlled prize date after the replay's 18 English top-flight results
-  put Leeds third with 7030. Accounting for each visitor's own points for
-  just these matches moved Chelsea from 4725 to 6403 and Leeds to 5299.
-  Chelsea then took third and gained 1000 board points. This test
-  used the real ranking routine with partial scores.
-  Keep the monthly, calendar and season totals separate when deciding a fix.
-- [ ] **A cup winner can lose its club reputation bonus at full time.**
-  The [final](native/compat/staff_records/finals.hpp) raises club
-  reputation directly at 0x103834f8. The subsequent
-  match report at 0x101ced90 copies the old target from the team summary
-  over that change. In the recorded 4–1 against Bayern, Liverpool was
-  already above the competition threshold and finished at 8517 from 8498.
-  A controlled replay with the same 19-point match gain and the winner at
-  6200 went to 6950 for the cup, then back to 6219. The manager's boost
-  survived because the final put it in the report. Confirm how to combine
-  the two gains and the club cap before changing the winner, runner-up
-  and third-place paths.
 - [ ] **Third prize can shield a manager in the board review.** The
   [common adjustment](native/compat/award_base/reputation.hpp) gives every
   placed manager with a club 1000 extra points and lifts low values to
@@ -95,18 +56,6 @@ reproduction status together when deciding which behaviour to change.
   baseline. The two halves truncate separately. Check the use of second
   nationality and the intended effect on career mobility before changing
   any award. The tests measure reputation, not job offers.
-- [ ] **A league team of the year can have only ten starters.** The
-  [selector](native/compat/team_award/selection.hpp) can relocate one
-  incumbent. A central specialist may need two moves, a central player
-  going wide and the winger switching sides. The
-  [English league case](Tests/team_award/midfield.hpp) ranks 18 players
-  with controlled positions and 36 starts in 38 games. Both reserve
-  midfield spots fill first. One wing stays empty, with seven substitutes
-  and ten individual awards recorded. Changing the first midfielder's
-  preferred side allows eleven awards. A separate four-player test fills
-  all four places by changing only the order. Check a second relocation
-  after the existing search fails, without changing earlier successes.
-  The frequency in careers is unknown.
 - [ ] **Team awards lose club zero from individual history.** The
   [registration loop](native/compat/team_award/publication.hpp) passes a
   club pointer only for positive keys. In the controlled
@@ -121,17 +70,6 @@ reproduction status together when deciding which behaviour to change.
   weekly sorter visits the highest ratings first. A full pending team
   also attempts an append after failed list allocation. The latter
   requires an induced failure in the component test.
-- [ ] **The World Cup's top scorer can miss the Golden Boot.** The
-  [selector](native/nation_awards_players.cpp) initially requires one
-  start. Later passes lower that minimum without reopening places. In
-  [controlled World Cups](Tests/tournament_awards/cup.hpp) Amoroso scores
-  four in three appearances with 135 minutes. When he comes off the bench
-  every time, three starters take gold, silver and bronze with 3, 2 and 1.
-  Give him one start with the same minutes and he wins. If the one-goal
-  scorer is also always a substitute, the order becomes 3, 2, 4. The same
-  effect occurs with eight goals in seven games. Decide separately whether
-  to count goals regardless of starts for this prize. Other awards share
-  the selector.
 - [ ] **Only the South American award also tests the player's club
   continent.** The [regional filter](native/compat/year_ratings/selection.hpp)
   requires a South American club in addition to the nation check. On
@@ -157,30 +95,6 @@ reproduction status together when deciding which behaviour to change.
   are controlled. Frequency over a full career is unknown. Proposed separate
   fix: compare only slots filled by this vote, keeping the previous-team
   exclusion list, sorting, minimum games and RNG intact.
-- [ ] **Germany's second division uses the junior filter for Player of
-  the Month.** The [two calls](native/compat/domestic_awards/month.hpp)
-  pass no limit for division one and 20 for division two. In both week
-  databases these are the ordinary player awards (57 and 58). In the
-  [controlled comparison](Tests/domestic_awards/limits.hpp) players keep
-  their actual ages, clubs and leagues. Give three players over 20 three
-  appearances each with averages 9, 8 and 7. Only the top division records
-  a winner. Add a 20-year-old averaging 6 to each division. The top
-  division still rewards 9, while the second now records 6 ahead of 9,
-  8 and 7. The staff history grows from one entry to two. English and
-  Scottish junior awards explicitly cap eligibility at 20 and 21.
-  Confirm whether to remove only the German second-division limit.
-- [ ] **Monthly prizes can stay empty in Poland and Russia.** Both
-  [constructors](native/compat/domestic_awards/constructor.hpp) create
-  two monthly prizes but no player ratings table. The common
-  [daily update](native/nation_awards_lifecycle.cpp) returns before the
-  month check when the table is absent. In the [controlled transitions](Tests/domestic_awards/turnover.hpp), two Russian players have three
-  rated appearances each for clubs in their respective divisions. April
-  ends with neither winner. Attaching those ratings alone awards both
-  player prizes (341 and 344). In Poland even an empty table set to July
-  activates both manager prizes (276 and 277) with the same two eligible
-  managers. Each positive control writes two staff records. Verify a
-  complete local season and old saves before changing table creation,
-  the saved presence flag or the shared update.
 - [ ] **The legacy Irish second division repeats the first division's
   manager podium.** With the old prize set selected by a missing key
   at TOC -0x70f0, the last May 1 call in 0x106b3b60 passes the top

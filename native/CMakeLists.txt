@@ -2012,6 +2012,26 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     add_custom_target(cm-staff-records-verification DEPENDS cm-staff-records-checks cm-staff-records-route-checks
         cm-staff-records-world-checks)
 
+    # Explicit play cases keep the original-versus-C++ comparisons above independent.
+    add_test(NAME staff_records_play_edges COMMAND cm-staff-records-checks --play)
+    set_tests_properties(staff_records_play_edges PROPERTIES ENVIRONMENT "CM_RULE_FIXES=1")
+    add_executable(cm-discipline-fines-checks ../Tests/match/discipline_fines.cpp)
+    cm_adapter_checker(cm-discipline-fines-checks)
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
+        foreach(module IN ITEMS staff_records team_award tournament_awards domestic_awards)
+            string(REPLACE "_" "-" target "${module}")
+            add_test(NAME ${module}_play COMMAND cm-${target}-world-checks
+                "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --play)
+            set_tests_properties(${module}_play PROPERTIES ENVIRONMENT "CM_RULE_FIXES=1")
+        endforeach()
+        foreach(mode IN ITEMS original play)
+            add_test(NAME discipline_fines_${mode} COMMAND cm-discipline-fines-checks
+                "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --${mode})
+        endforeach()
+        set_tests_properties(discipline_fines_original PROPERTIES ENVIRONMENT "CM_RULE_FIXES=0")
+        set_tests_properties(discipline_fines_play PROPERTIES ENVIRONMENT "CM_RULE_FIXES=1")
+    endif()
+
     set(CM_YEAR_AWARD_REFERENCE "${CMAKE_BINARY_DIR}/year_award_reference.cpp")
     cm_adapter_reference(year_award "${CM_YEAR_AWARD_REFERENCE}")
     add_executable(cm-year-award-checks ../Tests/year_award/component.cpp "${CM_YEAR_AWARD_REFERENCE}")

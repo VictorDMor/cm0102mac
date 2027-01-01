@@ -5,7 +5,7 @@ struct Scorer { Word id, team; };
 constexpr Scorer leaders[] = {{42090, 5779}, {17261, 5821}, {21196, 5825}, {12017, 5961}};
 
 void goldenBoot(const State& initial, Word games, bool firstStarts, bool fourthStarts,
-                std::array<Word, 3> expected) {
+                std::array<Word, 3> expected, WorldRules rules) {
     auto s = clone(initial);
     Standings data(*s, 195); // July 15
     auto& c = data.c;
@@ -56,7 +56,7 @@ void goldenBoot(const State& initial, Word games, bool firstStarts, bool fourthS
     c.put8(stats + 40, 255);
 
     AwardHistory files;
-    World w(*s, publicationBudget);
+    World w(*s, rules, publicationBudget);
     files.invoke(w, 0x1044c9e0, {address(0), data.date});
     w.compare("World Cup");
     require(files.size(AwardHistory::annual) == 80 && files.size(AwardHistory::teams) == 584 &&
@@ -74,11 +74,13 @@ void goldenBoot(const State& initial, Word games, bool firstStarts, bool fourthS
                 "World Cup starting eleven");
 }
 
-void cup(const State& initial) {
+void cup(const State& initial, WorldRules rules) {
+    const bool play = rules == WorldRules::play;
+    constexpr std::array<Word, 3> leadersByGoals{0, 1, 2}, starters{1, 2, 3}, lateBronze{1, 2, 0};
     for (Word games : {3, 7}) {
-        goldenBoot(initial, games, false, true, {1, 2, 3});
-        goldenBoot(initial, games, true, true, {0, 1, 2});
+        goldenBoot(initial, games, false, true, play ? leadersByGoals : starters, rules);
+        goldenBoot(initial, games, true, true, leadersByGoals, rules);
         // A lower threshold fills a vacant place without re-ranking.
-        goldenBoot(initial, games, false, false, {1, 2, 0});
+        goldenBoot(initial, games, false, false, play ? leadersByGoals : lateBronze, rules);
     }
 }

@@ -314,9 +314,9 @@ void exercise(const State& snapshot, Word first, Word number, bool reserve, Word
         guest::Cpu c(world.state());
         require(reputation(c, data.person(0)) == expected, "First nationality affects home only");
     }
-    if (first == 1429) league(world, data);
+    if (first == 1429) league(world, data, false);
     describe(world, data, number, reserve);
-    if (!reserve && number == 1 && !data.clubId) rotations(world, data);
+    if (!reserve && number == 1 && !data.clubId) rotations(world, data, false);
     world.invoke(0x1044a6d0, {restored, 0});
     world.invoke(0x1044a6d0, {award, 0});
     world.compare("Retire both awards");
@@ -328,9 +328,21 @@ void exercise(const State& snapshot, Word first, Word number, bool reserve, Word
 
 int main(int argc, char** argv) try {
     using namespace cm::checks::teams;
-    require(argc == 2 || (argc == 3 && std::string_view(argv[2]) == "--league"), "Expected captured week");
+    const bool play = argc == 3 && std::string_view(argv[2]) == "--play";
+    require(argc == 2 || play || (argc == 3 && std::string_view(argv[2]) == "--league"), "Expected captured week");
+    require(play == rule_fixes_enabled(), "Unexpected team selection rules");
     auto state = std::make_unique<State>();
     load_match_snapshot(*state, argv[1]);
+    if (play) {
+        const auto data = seed(*state, 1429, 1, false);
+        World world(*state, WorldRules::play);
+        pick(world, data, 0);
+        rotations(world, data, true);
+        for (bool original : {true, false}) allMidfields(world.state(), data, original);
+        league(world, data, true);
+        std::cout << "Eleven starters and seven reserves after one or two moves\n";
+        return 0;
+    }
     if (argc == 3) {
         exercise(*state, 1429, 1, false, 0);
         return 0;

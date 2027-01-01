@@ -19,6 +19,8 @@ inline bool nationalCroatianSecond(guest::Cpu& c) {
 // The award manager owns the group. Its first array contains pointers
 // to a mix of monthly, annual and team awards, in registration order.
 struct Group {
+    static constexpr Word polish = 21, russian = 27;
+    static constexpr bool missingMonthTable(Word id) { return id == polish || id == russian; }
     Word address;
     Word table() const { return address; }
     Word awards() const { return address + 4; }

@@ -2,11 +2,15 @@
 #include "family_trace.hpp"
 #include "guest_abi.hpp"
 #include "rng_core_adapter.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::checks::isolated {
 // Exercise the generated route, the observed rewrite and an unobserved
 // production path on three independent copies of a captured world.
 enum class RandomDraws { forbidden, compare };
+// In a play regression the expected results come from fixture assertions.
+// Run the corrected owner with both RNG routes and with tracing off.
+enum class WorldRules { equivalence, play };
 // For calls through a real caller, count the nested family member.
 struct ExpectedCalls {
     Word entry = 0;
@@ -19,12 +23,13 @@ class DeterministicWorld {
         std::unique_ptr<State> state;
         FamilyTrace trace;
         const bool observed;
-        Run(const State& s, bool original, bool watched, std::uint64_t budget)
-            : state(clone(s)), trace(original || match_pc_profile_enabled()), observed(watched) {
+        Run(const State& s, bool reference, bool watched, std::uint64_t budget, WorldRules rules)
+            : state(clone(s)), trace((reference && rules == WorldRules::equivalence) || match_pc_profile_enabled()),
+              observed(watched) {
             auto& d = Diagnostics(*state);
-            d.original = original;
+            d.original = reference && rules == WorldRules::equivalence;
             if (watched) d.observer = &trace;
-            state->rng_original = original;
+            state->rng_original = reference;
             state->rng_trace = watched;
 
             state->budget = state->executed + budget;
@@ -52,8 +57,18 @@ class DeterministicWorld {
                                                  : d.returns)
                 .at(compat::EntryIndex<Entries>::find(entry));
         }
-        void compare(const Run& other, const std::string& label) const {
-            compare_family(Diagnostics(*state), Diagnostics(*other.state), label + " routes");
+        void compare(const Run& other, const std::string& label, WorldRules rules) const {
+            const auto& a = Diagnostics(*state);
+            const auto& b = Diagnostics(*other.state);
+            if (rules == WorldRules::equivalence) compare_family(a, b, label + " routes");
+            else {
+                constexpr std::array<std::uint64_t, Entries.size()> zero{};
+                const auto direct = [&](const auto& d) {
+                    return !d.original && !d.resume && !d.original_body && d.calls == d.returns &&
+                           d.exits == zero && d.original_calls == zero && d.profile_original_calls == zero;
+                };
+                require(direct(a) && direct(b) && a.calls == b.calls, label + " play routes");
+            }
             if (observed && other.observed) {
                 require(!trace.events.empty() && trace.events == other.trace.events, label + " call and return registers");
                 require(state->rng_ordered_digest == other.state->rng_ordered_digest, label + " RNG order");
@@ -67,12 +82,18 @@ class DeterministicWorld {
         }
     };
 
+    const WorldRules rules;
     Run reference, modern, plain;
 
 public:
     explicit DeterministicWorld(const State& initial, std::uint64_t budget = 50'000'000)
-        : reference(initial, true, true, budget), modern(initial, false, true, budget),
-          plain(initial, false, false, budget) {}
+        : DeterministicWorld(initial, WorldRules::equivalence, budget) {}
+    DeterministicWorld(const State& initial, WorldRules rules, std::uint64_t budget = 50'000'000)
+        : rules(rules), reference(initial, true, true, budget, rules), modern(initial, false, true, budget, rules),
+          plain(initial, false, false, budget, rules) {
+        if (rules == WorldRules::play)
+            require(rule_fixes_enabled() && !match_pc_profile_enabled(), "Expected corrected production route");
+    }
 
     State& state() { return *modern.state; }
     Word invoke(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked = {}) {
@@ -101,7 +122,7 @@ public:
         const auto result = execute(reference);
         for (auto run : {&modern, &plain}) {
             require(execute(*run) == result, name + " result");
-            reference.compare(*run, name);
+            reference.compare(*run, name, rules);
             require(run->state->registers == reference.state->registers &&
                         run->state->unique == reference.state->unique,
                     name + " return state");

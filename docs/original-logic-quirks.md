@@ -5,7 +5,9 @@ The original rules remain the reference for comparisons. Victor approves each co
 B15's unscored slot offer (2026-12-11), B3's captain selection (2026-12-20),
 B16's club job offers (2026-12-21), B17's board reviews (2026-12-24),
 B18's travel factor for match attendance (2026-12-27), B19's kilometre
-curve for known trips and B20's city positions (2026-12-28).
+curve for known trips and B20's city positions (2026-12-28). On 2027-01-01
+Victor approved B30–B36 for the fully reconstructed modules. The same
+fixtures still exercise the original behaviour with corrections disabled.
 
 Two sources:
 
@@ -96,6 +98,13 @@ and file-write digests stayed identical. No change in injury severity was observ
 | 27 | GUI_UTILS 0x1074aa90 | [A missing tab ID leaves the selected action unset](#b27-missing-tab-id). | Define a neutral appearance when the selection is absent. | The caller's register can change a tab's colour and marker. |
 | 28 | GUI_UTILS 0x1074a650 and 0x1074aa90 | [A failed allocation still leads to a copy](#b28-missing-choice-buffer). | Stop before copying if the buffer is missing. | A nonempty grid or tab list can fault under allocation failure. |
 | 29 | GUIO 0x10726ae0 | [Combined colour updates use the last selected colour](#b29-combined-colour-updates). | Convert one colour at a time. | Only single-bit masks at all six direct callers. |
+| 30 | STAFF_RECORDS 0x10381630 | Both managers receive the home season points. | [Credit each manager separately](#b30-visiting-managers). | Club and international standings. |
+| 31 | STAFF_RECORDS and MATCH_DAY 0x101ced90 | The match report overwrites the club bonus. | [Carry the earned bonus into the report](#b31-cup-podium). | Cup winners, runners-up and third place. |
+| 32 | TEAM_AWARD 0x1044aca0 | A single move can leave a feasible eleven incomplete. | [Find a chain of compatible moves](#b32-team-selection). | Team awards with a vacant starting place. |
+| 33 | NATION_AWARDS 0x104455b0 | Starters can fill all three places before substitutes are considered. | [Rank goals from the first pass](#b33-world-cup-golden-boot). | World Cup Golden Boot only. |
+| 34 | POLAND_AWARDS and RUSSIA_AWARDS | Missing ratings tables suppress the monthly callback. | [Start the monthly table](#b34-monthly-awards-in-poland-and-russia). | Both divisions in each country, including existing careers. |
+| 35 | GERMANY_AWARDS 0x1043fda0 | The second division applies a junior age limit. | [Use the ordinary player rule](#b35-german-player-of-the-month). | Second division Player of the Month. |
+| 36 | COMP_STATS 0x104537b0 | Category four reads back as −4. | [Read the three bits as unsigned](#b36-discipline-fines). | Clubs receiving further cards above 140 points. |
 
 Left out as not affecting play: file, path and save-dialog quirks (UTILS, FILE_SCREENS), the French "d'" rule
 (NEWS_SCREENS), copies that skip padding (CLUB_HISTORY, MATCH_MAN 0x1020d7d0), and unreachable code (MATCH_MAN
@@ -318,6 +327,104 @@ and [builder](../native/display_interpreter_build.cpp) pass 1, 2 or 4 at
 each of their six direct sites. Each call therefore reads and writes one
 field. Keep this as a compatibility note unless a caller with a combined
 mask is found.
+
+## B30 visiting managers
+
+The original season additions at 0x10381b3c and 0x10381b4c reuse the
+home score. Of 436 results with two managers in the long recording,
+245 overcredited and 189 undercredited the visitor. In the
+[Derby–Arsenal check](../Tests/staff_records/world.cpp), a 3–0 away win
+earns 1,944 points. The visitor starts on 558 and now submits 2,502 to
+the national Hall of Fame. Adding Derby's 136 produced 694. The separate
+calendar ranking still gets 4,217. The [result](../native/compat/staff_records/result.hpp)
+also credits the visiting manager when there is no home manager.
+
+On copies of all 436 results, both season credits now equal the points
+earned. In the earlier controlled English election using only 18 league
+results, correcting the visiting credits moved Chelsea from 4,725 to
+6,403 and Leeds from 7,030 to 5,299. Chelsea took third and the associated
+1,000 board points. Those partial standings illustrate the effect on a vote.
+
+## B31 cup podium
+
+The [final](../native/compat/staff_records/finals.hpp) credits the club
+immediately. Match day then applies a pending rating from the report.
+In play that target includes the actual bonus, limited by the competition
+threshold and by 750, 350 or 200 for the three places. The combined
+rating stays between 1 and 10,000. A [controlled winner](../Tests/staff_records/world.cpp)
+at 6,200 reaches 6,950 and finishes on 6,969 after a 19-point match gain.
+The original report left 6,219. Above the threshold the same match still
+takes 8,498 to 8,517.
+
+## B32 team selection
+
+The [selector](../native/compat/team_award/selection.hpp) keeps direct
+placements and successful single moves. If a starting place is still
+empty, it searches in formation order for the shortest chain of compatible
+moves. It commits the moves only after finding a vacancy, keeping each
+player's grade, club and shirt. The [English league fixture](../Tests/team_award/midfield.hpp)
+requires a central player to go wide and a winger to change sides.
+The team file now contains eleven starters and seven reserves. The
+individual file grows from ten awards to eleven. An unreachable wing
+remains vacant.
+
+The same fixture checks all 2,401 sets of four midfield profiles with
+at least one of left, right or centre. Trying all 24 assignments per set
+finds 1,593 complete midfields. The original fills 1,551. Play fills all
+1,593 and reaches the maximum possible count for the other 808.
+
+## B33 World Cup Golden Boot
+
+The [shared selector](../native/nation_awards_players.cpp) relaxes the
+minimum number of starts only after allocating places. For the World
+Cup goal prize, play accepts zero starts on the first pass. In the
+[controlled tournament](../Tests/tournament_awards/cup.hpp), Amoroso
+scores four in 135 minutes off the bench. He now wins ahead of three
+and two goals. The original podium had three, two and one. The same
+rule covers eight goals in seven appearances. Sorting and all other
+prizes retain their eligibility rules.
+
+## B34 monthly awards in Poland and Russia
+
+Both [groups](../native/compat/domestic_awards/constructor.hpp) register
+monthly prizes. The shared daily update skips a group without a ratings
+table. Play creates a missing table for the current month, including
+after a successful load with a zero presence byte. There is no attempt
+to recreate past results. If the table is present, the existing loader
+retains its date, appearances and grades. The [archive checks](../Tests/domestic_awards/month_archive.hpp)
+compare both writers, both readers and allocation failure. The original
+reader accepts the standard optional table.
+
+The [monthly selectors](../native/compat/domestic_awards/month.hpp)
+align the award calendar at the first eligible month of a new season.
+Russia has no annual calendar advance. A controlled 13-month sequence
+checks both [Russian player awards](../Tests/domestic_awards/play.hpp)
+from April through November except June, and both [Polish manager
+awards](../Tests/domestic_awards/turnover.hpp) from July through May.
+These tests hold eligibility constant and isolate month-end processing.
+
+## B35 German Player of the Month
+
+Both German titles, 57 and 58, reward the ordinary player of the month.
+The [second call](../native/compat/domestic_awards/month.hpp) now uses
+the same unrestricted age as the first. In the [two-division check](../Tests/domestic_awards/limits.hpp),
+three seniors average 9, 8 and 7 across three appearances each. Division
+two used to give no prize, or reward a 20-year-old averaging 6. Both
+divisions now reward 9. England's and Scotland's junior awards still stop
+at 20 and 21 respectively.
+
+## B36 discipline fines
+
+The [competition result](../native/comp_stats_result.cpp) counts one
+point per yellow and four per red. At a club reputation of 9,047 the
+first three fines are 29,641, 55,235 and 115,470 at 66, 91 and 116
+points. Above 140 a further booking or dismissal triggers a one-in-ten
+draw for 115,470. The fourth payment increments the category to four,
+which the original reads as negative on subsequent matches. Play keeps
+the category at four and continues drawing once per eligible result.
+Existing reset logic and neighbouring flags are unchanged. The
+[balance and ledger checks](../Tests/match/discipline_fines.cpp) cover
+both outcomes and a match without cards.
 
 ## B3 captain selection
 

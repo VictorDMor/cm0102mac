@@ -54,7 +54,8 @@ Word build(World& world, CountryBook book) {
     const auto nation = c.u32(c.toc(-0x7b98)) + c.u32(c.toc(country.nation)) * 296;
     require(c.u32(group) == c.toc(country.vtable) && c.u32(group + 16) == nation && c.u8(group + 20) == 1
             && c.u32(group + 24) == country.id, name + " identity");
-    require(bool(c.u32(group + 12)) == bool(country.monthlyError), name + " monthly ratings");
+    const bool restored = rule_fixes_enabled() && (country.id == owner::poland.id || country.id == owner::russia.id);
+    require(bool(c.u32(group + 12)) == (restored || country.monthlyError), name + " monthly ratings");
     const bool norway = country.id == owner::norway.id;
     const bool national = country.id == owner::croatia.id && owner::nationalCroatianSecond(c);
     Word size = national ? 6 : norway ? 11 : Word(book.list.size());
@@ -86,6 +87,8 @@ Word build(World& world, CountryBook book) {
 #include "turnover.hpp"
 #include "ireland.hpp"
 #include "croatia.hpp"
+#include "month_archive.hpp"
+#include "play.hpp"
 
 void allGroups(const State& initial, bool league) {
     World w(initial);
@@ -130,10 +133,16 @@ int main(int argc, char** argv) try {
     using namespace cm::checks::domestic_world;
     const bool league = argc == 3 && std::string_view(argv[2]) == "--league";
     const bool national = argc == 3 && std::string_view(argv[2]) == "--croatia";
-    require(argc == (league || national ? 3 : 2), "Expected a captured week");
+    const bool play = argc == 3 && std::string_view(argv[2]) == "--play";
+    require(argc == (league || national || play ? 3 : 2), "Expected a captured week");
+    require(play == rule_fixes_enabled(), "Unexpected national award rules");
     auto initial = std::make_unique<State>();
     load_match_snapshot(*initial, argv[1]);
     setup(*initial);
+    if (play) {
+        playChecks(*initial);
+        return 0;
+    }
     if (!league) croatianSeason(*initial, national);
     if (national) return 0;
     for (int version : {0x3e006, 0x3e007, -0x3e008, 0x3e009, -0x3e046}) norwegianArchive(*initial, version, league);

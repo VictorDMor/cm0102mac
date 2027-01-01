@@ -23,6 +23,14 @@
 //   coordinates are available. Retain event interest and rivalry bonuses.
 // - B20, attendance (0x104b0b90, 2026-12-28): supplement verified city positions for
 //   supporter trips without rewriting the database or save records.
+// Approved 2027-01-01 for completed modules:
+// - B30, visitor points (0x10381630): credit each manager's own season points.
+// - B31, cup podium (0x10383410, 0x10383b70, 0x10384020): carry the actual club bonus into the report.
+// - B32, team awards (0x1044aca0): fill a vacant starting place through compatible moves.
+// - B33, World Cup (0x104455b0): rank substitutes by goals from the first pass.
+// - B34, Polish and Russian monthly awards (0x106b3fc0, 0x106b47e0): start missing month tables.
+// - B35, German Player of the Month (0x1043fda0): open both divisions to all ages.
+// - B36, discipline (0x104537b0): keep the top fine category eligible for further draws.
 namespace cm::aot {
 bool rule_fixes_enabled();
 // At the app's start (run_probe, aot_probe.cpp), before the game runs. Prints which rules the session runs.

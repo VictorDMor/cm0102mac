@@ -141,17 +141,24 @@ int main(int argc, char** argv) try {
     using namespace cm::checks;
     using namespace cm::checks::tournament_world;
     const bool league = argc == 3 && std::string_view(argv[2]) == "--league";
-    require(argc == (league ? 3 : 2), "Expected a recorded week");
+    const bool play = argc == 3 && std::string_view(argv[2]) == "--play";
+    require(argc == (league || play ? 3 : 2), "Expected a recorded week");
+    require(play == rule_fixes_enabled(), "Unexpected tournament rules");
     auto s = std::make_unique<State>();
     load_match_snapshot(*s, argv[1]);
     map_world_scratch(*s, world_scratch, 0x10000);
     Cpu(*s).set(2, toc);
     World world(*s);
     groups(world);
+    if (play) {
+        cup(world.state(), WorldRules::play);
+        std::cout << "Golden Boot ordered by goals with and without starts\n";
+        return 0;
+    }
     variants(world.state());
     if (league) {
         standings(world.state());
-        cup(world.state());
+        cup(world.state(), WorldRules::equivalence);
     }
     calendar(world);
     world.check_corruption(address(1) + 20);

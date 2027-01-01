@@ -56,6 +56,14 @@ fills verified gaps and corrects misplaced cities for attendance only.
 Unknown trips keep the previous distance rule.
 Rivalries, important matches and ticket allocations still affect turnout.
 
+The [manager and award rules](docs/original-logic-quirks.md#b30-visiting-managers)
+credit visiting managers with their own season points and preserve cup
+podium bonuses at full time. Team selections can move several players
+to fill a starting place. World Cup goals count equally for substitutes.
+Poland and Russia now issue monthly awards, and both German divisions
+consider players of all ages. Clubs over 140 discipline points remain
+eligible for a fine after their fourth payment.
+
 The opening sequence skips the Feral publisher splash and its wait.
 
 ## How it works

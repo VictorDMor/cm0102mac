@@ -1,4 +1,6 @@
 #include "nation_awards_detail.hpp"
+#include "compat/domestic_awards/group.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::nation_awards {
 using namespace detail;
@@ -15,6 +17,12 @@ std::uint32_t load(Cpu& c, std::uint32_t manager, std::uint32_t file) {
     if (compare(c,std::int8_t(c.u8(frame.at(0x38)))) != 0) {
         const auto month=p.call(0x10773520,0x10446bc8,{16}); c.set(30,month);
         if (compare(c,month) != 0) p.call(0x10443850,0x10446bd8,{month,file});
+        else if (rule_fixes_enabled() && domestic_awards::Group::missingMonthTable(c.u32(manager + 24))) {
+            // A declared payload could not be read. Never replace it
+            // with an empty month as if this were a legacy group.
+            c.put8(c.toc(-0x7bac), 0);
+            return result(c,0);
+        }
         c.put32(manager+12,c.r(30));
     }
     return result(c,1);

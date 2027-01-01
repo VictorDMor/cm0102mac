@@ -2,6 +2,7 @@
 #include "records.hpp"
 #include "comp_adapter.hpp"
 #include "database_adapter.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::staff_records {
 struct Result : Method {
@@ -161,9 +162,10 @@ struct Result : Method {
         owned<try_modern_database>(0x100c7d00, visitor ? 0x10381b30 : 0x10381a00);
         c.set(0, byte(c.r(3)));
         record(c.r(0));
-        // Both annual records receive the HOME score. Without a home
-        // manager r28 still holds the unweighted win/draw/loss value.
-        credit(row(visitor) + (c.r(0) ? nationYear : clubYear), c.r(28));
+        // The original reuses r28 for both sides, even when the home
+        // manager is absent and r28 holds only the unweighted result.
+        const Word seasonPoints = visitor && rule_fixes_enabled() ? points : c.r(28);
+        credit(row(visitor) + (c.r(0) ? nationYear : clubYear), seasonPoints);
     }
     void run() {
         save<24>();

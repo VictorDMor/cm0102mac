@@ -1,7 +1,9 @@
 #include "compat/record_list/layout.hpp"
 #include "match_replay.hpp"
+#include "match_day_adapter.hpp"
 #include "staff_records_adapter.hpp"
 #include "support/award_history.hpp"
+#include "support/return_comparison.hpp"
 #include "support/world_scratch.hpp"
 
 namespace cm::checks::histories {
@@ -107,7 +109,7 @@ void selections(const State& snapshot) {
 
 // Controlled match using the league and manager records of the captured week.
 // The result updates four separate accumulators before either ranking closes.
-void results(State& initial) {
+void results(State& initial, WorldRules rules) {
     guest::Cpu c(initial);
     const auto history = c.u32(c.toc(-0x7b48)), clubs = c.u32(c.toc(-0x7be8));
     const auto home = clubs + 1723 * 584, away = clubs + 550 * 584, league = c.u32(home + 48);
@@ -136,13 +138,14 @@ void results(State& initial) {
     }
     c.put32(country, c.u32(away + 44));
     c.put16(january + 2, 2002);
-    World world(initial);
+    World world(initial, rules);
     guest::Cpu o(world.state());
     world.invoke(0x10381630, {history, match, reports});
     for (Word field : {192, 212, 216})
         require(o.u32(host + field) == c.u32(host + field) + 136 &&
                 o.u32(visitor + field) == c.u32(visitor + field) + 1944, "Separate match points");
-    require(o.u32(host + 196) == 1364 && o.u32(visitor + 196) == 694, "Both get home season points");
+    const Word visitorSeason = rules == WorldRules::play ? 2502 : 694;
+    require(o.u32(host + 196) == 1364 && o.u32(visitor + 196) == visitorSeason, "Season points");
     world.compare("League points");
     auto submit = [&](Word entry, Word arg) {
         Clock clock;
@@ -153,7 +156,7 @@ void results(State& initial) {
         require(clock.calls && clock.calls % 3 == 0, "Ranking timestamp");
     };
     submit(0x103861e0, country);
-    require(o.u32(hall + (700 + 17) * 120 + 104) == 694 && !o.u32(visitor + 196) &&
+    require(o.u32(hall + (700 + 17) * 120 + 104) == visitorSeason && !o.u32(visitor + 196) &&
             o.u32(visitor + 192) == 4217, "Season ranking and reset");
     world.compare("Domestic season");
     submit(0x103868c0, january);
@@ -161,20 +164,92 @@ void results(State& initial) {
             !o.u32(visitor + 212) && !o.u32(visitor + 216), "Calendar ranking and reset");
     world.compare("January rankings");
     world.check_corruption(hall + 17 * 120 + 104);
-    std::cout << "Away manager: 1944 monthly, 136 season, 694 domestic and 4217 calendar\n";
+    std::cout << "Away manager: 1944 monthly, " << visitorSeason << " domestic and 4217 calendar\n";
+}
+
+// Use the actual report consumer, with only a club history to publish.
+// The untouched side has its own match adjustment in the same report.
+void podium(const State& initial, WorldRules rules, Word place, bool away, int rating, int adjustment, int bonus) {
+    constexpr Word entries[] = {0x10383410, 0x10383b70, 0x10384020};
+    auto s = clone(initial);
+    guest::Cpu c(*s);
+    const Word history = c.u32(c.toc(-0x7b48)), clubs = c.u32(c.toc(-0x7be8));
+    const Word home = clubs + 1723 * 584, visitor = clubs + 550 * 584;
+    const Word team = away ? visitor : home, opponent = away ? home : visitor;
+    const Word competition = c.u32(home + 48);
+    c.put32(match, c.u32(competition));
+    c.put32(match + 20, competition);
+    c.put16(competition + 24, 16);
+    c.put32(match + 28, home);
+    c.put32(match + 32, visitor);
+    c.put32(c.toc(-0x7b94), 0);
+    c.put8(c.toc(-0x797c), 0);
+    c.put16(team + 492, rating);
+    c.put32(team + 144, 0);
+    c.put32(team + 128, 0);
+    c.put64(c.u32(history + 16) + 8 * c.u32(team), ~0ull);
+    for (Word i = 0; i < 50; ++i) c.put32(team + 152 + 4 * i, 0);
+    for (Word i : {0, 1}) {
+        const Word side = reports + i * 0x664;
+        c.put32(reports + i * 4, c.u32(i ? visitor : home));
+        c.put32(side + 392, Word(-1));
+        c.put16(side + 402, i == away ? rating + adjustment : 7191);
+        for (Word j = 0; j < 20; ++j) c.put32(side + 404 + 76 * j, Word(-1));
+    }
+    World world(*s, rules);
+    AwardHistory disk;
+    disk.invoke(world, entries[place], {history, team, match, reports});
+    world.compare("Cup podium");
+    guest::Cpu out(world.state());
+    require(out.i16(team + 492) == rating + bonus && disk.size(AwardHistory::clubs) == 56 &&
+            disk.word(8, AwardHistory::clubs) >> 24 == place, "Immediate podium credit and history");
+    // MATCH_DAY uses its own ABI contract (including argument registers,
+    // excluding scratch registers). STAFF_RECORDS above is byte-exact.
+    const auto report = [&](bool original) {
+        auto copy = clone(world.state());
+        guest::Cpu cpu(*copy);
+        match_day_diagnostics(*copy).original = original;
+        cpu.set({{3, match}, {4, reports}});
+        cpu.set_lr(return_sentinel);
+        copy->pc = 0x101ced90;
+        copy->budget = copy->executed + 5'000'000;
+        run_until(*copy, return_sentinel);
+        require(copy->pc == return_sentinel && cpu.sp() == out.sp() && cpu.r(2) == toc, "Match report return");
+        return copy;
+    };
+    auto applied = report(false);
+    if (rules == WorldRules::equivalence) {
+        auto reference = report(true);
+        compare_family(match_day_diagnostics(*reference), match_day_diagnostics(*applied), "Match report routes");
+        abi(reference->registers, applied->registers, 0x101ced90, false, "Match report");
+        memory(*reference, *applied, "Match report");
+    }
+    guest::Cpu after(*applied);
+    const int expected = rating + adjustment + (rules == WorldRules::play ? bonus : 0);
+    require(after.i16(team + 492) == expected && after.i16(opponent + 492) == 7191, "Cup gain after report");
+    std::cout << "Place " << place + 1 << " club rating " << rating << " -> " << rating + bonus
+              << " -> " << expected << '\n';
 }
 } // namespace cm::checks::histories
 
 int main(int argc, char** argv) try {
     using namespace cm::checks::histories;
-    require(argc == 2 || (argc == 3 && std::string_view(argv[2]) == "--league"), "Expected a captured week");
+    const bool play = argc == 3 && std::string_view(argv[2]) == "--play";
+    require(argc == 2 || play || (argc == 3 && std::string_view(argv[2]) == "--league"), "Expected a captured week");
+    require(play == rule_fixes_enabled(), "Unexpected staff record rules");
     auto initial = std::make_unique<State>();
     load_match_snapshot(*initial, argv[1]);
     guest::Cpu(*initial).set(2, toc);
     cm::checks::map_world_scratch(*initial, match, 4096);
     if (argc == 3) {
-        selections(*initial);
-        results(*initial);
+        const auto rules = play ? WorldRules::play : WorldRules::equivalence;
+        if (!play) selections(*initial);
+        podium(*initial, rules, 0, false, 6200, 19, 750);
+        podium(*initial, rules, 1, true, 6200, -19, 350);
+        podium(*initial, rules, 2, false, 6200, 0, 200);
+        podium(*initial, rules, 0, true, 7990, 19, 10);
+        podium(*initial, rules, 0, false, 8498, 19, 0);
+        results(*initial, rules);
     } else histories(*initial);
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

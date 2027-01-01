@@ -19,7 +19,7 @@ void roles(guest::Cpu& c, Word profile, Word i, bool direct) {
 // can fit by moving A to one wing and B across to the other. The
 // original tests single moves only. Compare a single-move control and
 // a different nomination order with exactly the same four profiles.
-void rotations(World& world, const Selection& data) {
+void rotations(World& world, const Selection& data, bool play) {
     guest::Cpu c(world.state());
     const auto place = [](Word index) { return award + 84 + index * 28; };
     const auto assertMidfield = [&](std::array<Word, 4> expected, Word count) {
@@ -34,37 +34,108 @@ void rotations(World& world, const Selection& data) {
         });
     };
     const auto& p = data.players;
-    for (Word scenario : {0, 1, 2}) {
+    for (Word scenario : {0, 1, 2, 3}) {
         world.invoke_with(0x1044b160, {award}, {}, [&](State& s, auto call) {
             guest::Cpu cpu(s);
             for (Word i = 0; i < 4; ++i)
                 roles(cpu, cpu.u32(data.person(i) + 20), i, scenario == 1);
+            // With neither winger able to switch sides, no chain can fit.
+            if (scenario == 3) cpu.put8(cpu.u32(data.person(1) + 20) + 24, 1);
             return call();
         });
         const auto order = scenario == 2 ? std::array{2u, 3u, 0u, 1u} : std::array{0u, 1u, 2u, 3u};
         for (Word i : order) nominate(i, 9.75 - 0.25 * i, c.u32(data.person(i) + 36));
         if (scenario == 0) {
-            assertMidfield({p[0], p[1], p[2], Word(-1)}, 3);
-            const auto before = world.state().memory.copy_out(place(5), 24);
+            if (play) {
+                assertMidfield({p[3], p[0], p[2], p[1]}, 4);
+                for (Word i : {0, 1}) {
+                    const auto row = place(i ? 10 : 6);
+                    require(c.f32(row + 24) == 9.75 - 0.25 * i &&
+                            c.u32(row + 16) == c.u32(c.u32(data.person(i) + 36)), "Moved grade and club");
+                }
+            } else assertMidfield({p[0], p[1], p[2], Word(-1)}, 3);
+            const auto first = place(play ? 6 : 5);
+            const auto before = world.state().memory.copy_out(first, 24);
             const auto other = c.u32(data.person(1) + 36);
             nominate(0, 10.0, other);
             nominate(0, 8.0, other);
-            require(c.f32(place(5) + 24) == 10.0 && world.state().memory.copy_out(place(5), 24) == before,
+            require(c.f32(first + 24) == 10.0 && world.state().memory.copy_out(first, 24) == before,
                     "A second club can improve the grade only");
         } else if (scenario == 1) {
             assertMidfield({p[3], p[1], p[2], p[0]}, 4);
             require(c.f32(place(10) + 24) == 9.75 && c.u32(place(10) + 16) == data.clubId,
                     "One move retains the first selection's grade and club");
-        } else assertMidfield({p[2], p[0], p[3], p[1]}, 4);
-        world.compare("Single relocation and two-move limit");
+        } else if (scenario == 2) assertMidfield({p[2], p[0], p[3], p[1]}, 4);
+        else assertMidfield({p[0], p[1], p[2], Word(-1)}, 3);
+        world.compare("Single relocation, two moves and an unreachable wing");
     }
+}
+
+// Every nonempty combination of left, right and centre for each of
+// four midfielders. Independently try all 24 assignments to find the
+// largest possible midfield, even when no legal four exists.
+void allMidfields(const State& base, const Selection& data, bool original) {
+    constexpr Word slots[]{5, 6, 7, 10}, required[]{4, 1, 4, 2};
+    constexpr Word cases = 7 * 7 * 7 * 7;
+    auto s = clone(base);
+    guest::Cpu c(*s);
+    auto& routes = team_award_diagnostics(*s);
+    routes.original = original;
+    s->budget = s->executed + 100'000'000;
+    const auto call = [&](Word pc) {
+        c.set(3, award);
+        c.set_lr(return_sentinel);
+        s->pc = pc;
+        run_until(*s, return_sentinel);
+        require(s->pc == return_sentinel, "Midfield call returned");
+    };
+    Word full = 0, shortfalls = 0;
+    for (Word test = 0; test < cases; ++test) {
+        call(0x1044b160);
+        Word allowed[4], value = test;
+        for (Word i = 0; i < 4; ++i) {
+            const Word player = data.person(i), profile = c.u32(player + 20);
+            allowed[i] = 1 + value % 7;
+            value /= 7;
+            roles(c, profile, i, false);
+            for (Word bit : {0, 1, 2}) c.put8(profile + 23 + bit, allowed[i] & (1u << bit) ? 20 : 1);
+            c.set({{4, player}, {5, c.u32(player + 36)}, {6, 0}, {7, 0}});
+            c.set_f(1, 9.75 - 0.25 * i);
+            call(0x1044aca0);
+        }
+        std::array<Word, 4> order{0, 1, 2, 3};
+        unsigned best = 0;
+        do {
+            unsigned count = 0;
+            for (Word i = 0; i < 4; ++i) count += (allowed[order[i]] & required[i]) != 0;
+            best = std::max(best, count);
+        } while (std::next_permutation(order.begin(), order.end()));
+        Word seen = 0;
+        for (Word i = 0; i < 4; ++i) {
+            const auto row = award + 84 + 28 * slots[i], key = c.u32(row);
+            if (key == Word(-1)) continue;
+            const auto player = std::ranges::find(data.players, key) - data.players.begin();
+            require(player < 4 && (allowed[player] & required[i]) && !(seen & (1u << player)) &&
+                    c.f32(row + 24) == 9.75 - 0.25 * player, "Valid and unique midfielder");
+            seen |= 1u << player;
+        }
+        const unsigned chosen = std::popcount(seen);
+        require(chosen <= best && c.u8(award + 660) == chosen, "Midfield count");
+        shortfalls += chosen < best;
+        full += chosen == 4;
+    }
+    const auto& calls = original ? routes.original_calls : routes.returns;
+    require(calls[team_award::Index::find(0x1044aca0)] == 4 * cases, "Midfield nomination route");
+    require(shortfalls == (original ? 42u : 0u) && full == (original ? 1551u : 1593u), "Maximum legal midfield");
+    std::cout << (original ? "Original " : "Play ") << full << " complete midfields, " << shortfalls
+              << " shortfalls in " << cases << " combinations\n";
 }
 
 // Take the same constraint through the league selector, including the
 // statistics table, sorting, successive eligibility passes and storage.
 // Each candidate started 36 of 38 matches. The table is in reverse
 // order and the averages fall from 9.75 to 5.5 in quarter-point steps.
-void league(World& world, const Selection& data) {
+void league(World& world, const Selection& data, bool play) {
     constexpr Word stats = award + 0x2400, rows = stats + 0x660, clubs = rows + 0x400;
     constexpr Word annual = award + 0xa00;
     guest::Cpu c(world.state());
@@ -111,9 +182,13 @@ void league(World& world, const Selection& data) {
         disk.invoke(world, 0x10446040, {0, index, annual}, AwardHistory::Access::append, {0x1044b4b0, 1});
         // Both midfield reserve slots fill before the last specialist
         // arrives. He needs A and B to move, or just A in the control.
-        const std::array<Word, 18> order{6, 7, 8, 9, 10, direct ? 5u : 0u, 1, 2, 11, 12, direct ? 0u : Word(-1),
-                                         13, 14, 15, 3, 16, 17, 4};
-        const Word total = direct ? 18 : 17;
+        std::array<Word, 18> order{6, 7, 8, 9, 10, 5, 1, 2, 11, 12, 0, 13, 14, 15, 3, 16, 17, 4};
+        if (!direct && play) std::swap(order[6], order[10]);
+        if (!direct && !play) {
+            order[5] = 0;
+            order[10] = Word(-1);
+        }
+        const Word total = direct || play ? 18 : 17;
         require(disk.size(AwardHistory::teams) == 584 && disk.size() == (total - 7) * 60 &&
                     (disk.word(576, AwardHistory::teams) >> 24) == total, "Team size and number of staff records");
         for (Word slot = 0; slot < order.size(); ++slot) {

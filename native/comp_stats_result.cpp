@@ -19,6 +19,7 @@
 #include "compat/record_utils/query.hpp"
 #include "comp_stats_detail.hpp"
 #include "comp_util.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::comp_stats {
 namespace {
@@ -281,6 +282,11 @@ private:
         const auto owner = c.u32(c.toc(cell::discipline_owner));
         return c.u32(owner) + c.u32(club) * 0x4c + 0x40;
     }
+    // The counter occupies three bits. Tier four is the saturation
+    // point, but a signed extraction turns it into -4 on the next card.
+    static i32 fine_category(u32 byte) {
+        return rule_fixes_enabled() ? i32(byte >> 5) : i32(std::int8_t(byte & 0xe0)) >> 5;
+    }
     // A fine: the club and its category, the amount; then the category goes up by one, and the amount is debited.
     void fine(i32 category, i32 amount, u32 account, u32 fine_back, u32 debit_back) {
         c.set(18, u32(amount));
@@ -289,7 +295,7 @@ private:
         if (club != 0) {
             const auto at = discipline_cell();
             const auto byte = c.u8(at);
-            const auto top = i32(std::int8_t(byte & 0xe0)) >> 5;
+            const auto top = fine_category(byte);
             if (top < 4) c.put8(at, std::uint8_t((byte & 0x1f) | (((top + 1) << 5) & 0xe0)));
         }
         c.set({{3, account}, {4, u32(amount)}});
@@ -447,7 +453,7 @@ private:
         const auto finance = c.u32(c.toc(cell::finance));
         if (finance != 0 && c.u32(c.toc(cell::discipline_owner)) != 0) {
             i32 category = 0;
-            if (club != 0) category = i32(std::int8_t(c.u8(discipline_cell()) & 0xe0)) >> 5;
+            if (club != 0) category = fine_category(c.u8(discipline_cell()));
             c.set(18, u32(category));
             c.set({{3, finance}, {4, club}});
             c.call(club_account, 0x10454e50);

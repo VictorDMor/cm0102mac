@@ -1,5 +1,7 @@
 #pragma once
 #include "squad.hpp"
+#include "rule_fixes.hpp"
+#include <algorithm>
 #include <bit>
 
 namespace cm::aot::staff_records {
@@ -74,6 +76,7 @@ template<unsigned Place> struct Final : SquadEvent {
         constexpr unsigned initial = won ? 4 : 3;
         c.set(won ? 3 : competition, c.u32(fixture() + 20));
         c.set(initial, Word(c.i16(team() + reputation)));
+        const Int before = Int(c.r(initial));
         c.set(0, Word(c.i16(c.r(won ? 3 : competition) + 24)));
         if constexpr (won) c.set(31, c.r(3));
         c.set(0, c.r(0) * 500);
@@ -94,6 +97,15 @@ template<unsigned Place> struct Final : SquadEvent {
             c.set(0, Int(c.r(3)) > 10000 ? 10000 : c.r(3));
         }
         c.put16(team() + reputation, c.r(0));
+        // Match day will replace the club rating with this side's pending
+        // target. Carry only the actual podium gain into that target.
+        if (rule_fixes_enabled()) {
+            const bool away = c.u32(fixture() + 32) == team();
+            if (!away && c.u32(fixture() + 28) != team()) return;
+            const Word target = c.r(stats) + (away ? length : 0) + 402;
+            const Int gain = Int(c.r(0)) - before;
+            c.put16(target, std::clamp<Int>(c.i16(target) + gain, 1, 10000));
+        }
     }
     void prepare() {
         initialize(won ? 0x10383534 : second ? 0x10383c80 : 0x10384134, note);

@@ -1,14 +1,17 @@
 #pragma once
 #include "team.hpp"
 #include "guest_fpu.hpp"
+#include "rule_fixes.hpp"
 #include "squad_manager_adapter.hpp"
 #include "stdlib_core_adapter.hpp"
+#include <array>
 
 namespace cm::aot::team_award {
 
 // The caller supplies candidates in order. A player already picked can
 // improve his score, but keeps his original place, club and shirt number.
-// Otherwise take the first vacancy or move one incumbent to another slot.
+// Prefer the first vacancy, then a single move. In play a chain of moves
+// can also finish an incomplete starting eleven.
 struct Nomination : Method {
     using Method::Method;
     const Word person = c.r(4), club = c.r(5);
@@ -107,17 +110,79 @@ struct Nomination : Method {
         c.put8(team.base + Team::count, c.u8(team.base + Team::count) + 1);
     }
 
-    void relocate(Word source, Word dest) {
+    void movePlayer(Word source, Word dest) {
         const auto from = team.player(source), to = team.player(dest);
         c.set({{4, dest * Team::stride}, {5, source * Team::stride + team.base}});
         for (Word field : {0, 4, 8, 12, 16}) c.put32(to + field, c.u32(from + field));
         c.put8(to + 20, c.u8(from + 20));
         c.set_f(0, c.f32(from + 24));
         c.put_f32(to + 24, c.f(0));
-        place(source, true);
+    }
+
+    void incumbentMask() {
+        c.set(3, c.r(4) * 112);
+        c.set(4, c.u32(c.r(31)));
+        c.set(0, c.r(3) + 20);
+        c.set(3, c.u32(c.r(4) + c.r(0)));
+        owned<try_modern_tactics>(0x10117490, 0x1044af38);
+        c.put16(c.sp() + 0x38, c.r(3));
+        c.set({{3, team.base}, {4, c.sp() + 0x38}});
+        owned<try_modern_team_award>(0x1044b0e0, 0x1044af48);
+    }
+
+    // Only after the original search fails, find the shortest chain of
+    // position changes ending at an empty starting place. Visit each
+    // place once, in formation order. Move backwards so no player is lost.
+    using Masks = std::array<Word, Team::capacity>;
+    void completeEleven(const Masks& direct) {
+        bool incomplete = false;
+        for (Word i = 0; i < 11; ++i)
+            if (c.u32(team.player(i)) == Word(-1)) incomplete = true;
+        if (!incomplete) return;
+
+        constexpr Word candidateSlot = Team::capacity;
+        std::array<Word, Team::capacity> parent, queue;
+        parent.fill(Word(-1));
+        Word end = 0;
+        // Reuse the masks already read in the single-move search.
+        for (Word i = 0; i < Word(places()); ++i) {
+            if (direct[i] == Word(-1)) continue;
+            parent[i] = candidateSlot;
+            queue[end++] = i;
+        }
+        for (Word next = 0; next < end; ++next) {
+            const Word source = queue[next];
+            Word mask = direct[source];
+            if (mask == Word(-1)) {
+                const Word id = c.u32(team.player(source));
+                if (id >= c.u32(c.toc(-0x7be4)) || !c.u32(c.u32(c.r(31)) + id * 112 + 20)) continue;
+                c.set(4, id);
+                incumbentMask();
+                mask = c.u16(c.sp() + 0x38);
+            }
+            for (Word i = 0; i < Word(places()); ++i) {
+                if (parent[i] != Word(-1)) continue;
+                const auto required = c.u16(team.mask(i));
+                if ((mask & required) != required) continue;
+                parent[i] = source;
+                if (c.u32(team.player(i)) != Word(-1)) {
+                    queue[end++] = i;
+                } else if (i < 11) {
+                    Word slot = i;
+                    while (parent[slot] != candidateSlot) {
+                        movePlayer(parent[slot], slot);
+                        slot = parent[slot];
+                    }
+                    return place(slot, true);
+                }
+            }
+        }
     }
 
     void replace() {
+        const bool search = rule_fixes_enabled() && places() >= 11 && places() <= int(Team::capacity);
+        Masks direct;
+        if (search) direct.fill(Word(-1));
         c.set({{28, 0}, {30, 0}, {29, 0}});
         for (int i = 0; i < places(); ++i) {
             c.set(0, c.r(30) + Team::players);
@@ -129,21 +194,19 @@ struct Nomination : Method {
                 c.set(0, c.r(0) & c.r(3));
                 c.compare(0, Int(c.r(3)), Int(c.r(0)));
                 if (c.r(0) == c.r(3)) {
-                    c.set(3, c.r(4) * 112);
-                    c.set(4, c.u32(c.r(31)));
-                    c.set(0, c.r(3) + 20);
-                    c.set(3, c.u32(c.r(4) + c.r(0)));
-                    owned<try_modern_tactics>(0x10117490, 0x1044af38);
-                    c.put16(c.sp() + 0x38, c.r(3));
-                    c.set({{3, team.base}, {4, c.sp() + 0x38}});
-                    owned<try_modern_team_award>(0x1044b0e0, 0x1044af48);
+                    incumbentMask();
                     const auto dest = vacancy(0x38);
-                    if (dest >= 0) return relocate(i, dest);
+                    if (dest >= 0) {
+                        movePlayer(i, dest);
+                        return place(i, true);
+                    }
+                    if (search) direct[i] = c.u16(c.sp() + 0x38);
                 }
             }
             c.set({{30, c.r(30) + Team::stride}, {29, c.r(29) + 2}, {28, Word(i + 1)}});
         }
         c.compare(0, Int(c.r(28)), places());
+        if (search) completeEleven(direct);
     }
 
     void run() {

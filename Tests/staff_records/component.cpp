@@ -110,6 +110,38 @@ Word service(State& s, Word target, unsigned i) {
 #include "description.hpp"
 #include "staff_text.hpp"
 
+void playChecks() {
+    require(rule_fixes_enabled(), "Expected corrected staff record rules");
+    for (bool national : {false, true}) for (Word mask : {2, 3}) {
+        for (Word goals : {0, 1, 2}) {
+            auto s = matchInput(mask, goals, 1, true);
+            Cpu c(*s);
+            c.put8(team(1) + 20, national);
+            const Plan plan{.reply = matchService};
+            Services services(plan);
+            owner::result(*s, &services);
+            const auto points = c.u32(season(1) + 192);
+            require(points && c.u32(season(1) + 212) == points &&
+                    c.u32(season(1) + 196) == 558 + (national ? 0 : points) &&
+                    c.u32(season(1) + 200) == (national ? points : 0), "Visitor credited to the right season");
+        }
+    }
+    for (auto [entry, fn] : {std::pair<Word, Rewrite>{0x10383410, owner::winFinal},
+                             {0x10383b70, owner::loseFinal}, {0x10384020, owner::placeFinal}}) {
+        auto s = finalInput(entry);
+        Cpu c(*s);
+        c.put16(league + 24, 20);
+        c.put16(team(1) + 492, 9930);
+        c.put16(reportData + 402, 5200);
+        c.put16(reportData + 0x664 + 402, 9949);
+        const Plan plan{.reply = FinalService{}};
+        Services services(plan);
+        fn(*s, &services);
+        require(c.u16(team(1) + 492) == 10000 && c.u16(reportData + 0x664 + 402) == 10000 &&
+                c.u16(reportData + 402) == 5200, "Cap podium and report on the right side");
+    }
+}
+
 // Impossibilities in the original instruction graph, checked by address.
 // Each affected function still requires both outcomes everywhere else.
 constexpr bool coveredSite(Word pc) {
@@ -150,8 +182,13 @@ void report() {
 }
 } // namespace cm::checks::histories
 
-int main() try {
+int main(int argc, char** argv) try {
     using namespace cm::checks::histories;
+    if (argc == 2 && std::string_view(argv[1]) == "--play") {
+        playChecks();
+        return 0;
+    }
+    require(argc == 1 && !rule_fixes_enabled(), "Expected original staff record rules");
     histories();
     resets();
     appointments();

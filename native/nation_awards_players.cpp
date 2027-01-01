@@ -1,4 +1,5 @@
 #include "nation_awards_detail.hpp"
+#include "rule_fixes.hpp"
 
 namespace cm::aot::nation_awards {
 using namespace detail;
@@ -132,6 +133,10 @@ void select_nation_players(Cpu& c,std::uint32_t competition,std::uint32_t date,s
             {27,date},{28,age},{29,positions},{30,statistic},{31,0}});
     c.set_f(31,c.f32(c.r(24))); c.set(3,indirect(c,-0x7b5c)); c.set(17,c.u32(c.r(3)+competition*4));
     const auto tournament=c.r(17); if (compare_logical(c,tournament)==0) return;
+    // The World Cup's first prize ranks goals. Its first pass must
+    // include substitutes before any of the three places are filled.
+    const bool goldenBoot = rule_fixes_enabled() && std::int8_t(statistic) == 2 &&
+        competition == indirect(c, -0x7bc0) && award && c.u32(award + 16) == 0 && c.u32(award + 20) == 0;
     p.call(0x10192130,0x1044561c,{c.u32(tournament+4)});
     if (compare(c,std::int8_t(c.r(3)),1)==0 || compare(c,std::int8_t(c.r(3)))==0) c.set(31,1);
     compare_logical(c,tournament);
@@ -155,7 +160,7 @@ void select_nation_players(Cpu& c,std::uint32_t competition,std::uint32_t date,s
                 duplicate(c,frame,0x50,person,c.r(18),15,6);
                 if (compare(c,std::int8_t(c.r(15)))!=0) return false;
                 c.set(4,c.u8(row+13)); c.set(3,std::uint32_t(c.u8(row+12))-c.r(4));
-                if (compare(c,c.r(3),std::int16_t(c.r(19)))<0) return false;
+                if (compare(c,c.r(3),goldenBoot ? 0 : std::int16_t(c.r(19)))<0) return false;
                 c.set(3,std::uint32_t(std::int8_t(age)));
                 if (compare(c,c.r(3),-1)!=0 && compare(c,std::int8_t(c.i16(person+0x5c)),c.r(3))>0) {
                     c.set(16,c.r(16)+1); return false;
