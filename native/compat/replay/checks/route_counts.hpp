@@ -13,6 +13,7 @@
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
 #include "award_screens_adapter.hpp"
+#include "transfer_rule_base_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
@@ -120,6 +121,7 @@ inline constexpr RouteCounts counters[] = {
     {"team_award", write_counts<team_award::entries, team_award_diagnostics>},
     {"award_base", write_counts<award_base::entries, award_base_diagnostics>},
     {"award_screens", write_counts<award_screens::entries, award_screens_diagnostics>},
+    {"transfer_rule_base", write_counts<transfer_rule_base::entries, transfer_rule_base_diagnostics>},
     {"tournament_awards", write_counts<tournament_awards::entries, tournament_awards_diagnostics>},
     {"domestic_awards", write_counts<domestic_awards::entries, domestic_awards_diagnostics>},
     {"press_news", write_counts<press_news::entries, press_news_diagnostics>},

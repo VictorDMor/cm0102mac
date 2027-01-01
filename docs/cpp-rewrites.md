@@ -4175,6 +4175,25 @@ seen) and at its manager. "fog.dat" saves the preference byte and each present s
 - The generated reader inlines `labs` (0x10775550) of the saved game's version: a check sets the version cell
   rather than answering the call. The stack audit of the 20 contract captures shows no reader of this unit's frames.
 
+## Common transfer rules
+
+The [eleven shared entries](../native/compat/transfer_rule_base/entries.inc)
+belong to the base class used by all 27 constructors in
+[the transfer manager](../native/transfer_manager_nations.cpp). No filename
+identifies that class. Keep the routines separate from Spain's adjacent
+overrides. `CM_AOT_TRANSFER_RULE_BASE_ORIGINAL=1` selects the original family.
+
+The base constructor clears the window pointer but leaves its signed count
+alone. Zero means unrestricted. A negative count skips the scan and refuses
+the date. Start and end dates are inclusive. A window crosses New Year only
+when the opening month exceeds the closing month. The countdown returns
+365 for both a closed window and unrestricted transfers.
+
+[Registration](../native/compat/transfer_rule_base/registration.hpp) tests
+equality after each squad slot. The offer test includes the net change in
+players first, then tests for an excess. A zero limit makes the slot order
+observable in the [controlled club example](../Tests/transfer_rule_base/world.cpp).
+
 ## TRANSFER_MANAGER.CPP: the native-first family
 
 The module's first 87 routines (`native/transfer_manager_*.cpp`, `transfer_manager_routines.inc`) were transcribed

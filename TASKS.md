@@ -35,6 +35,15 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Matches, squads and contracts
 
+- [ ] **The first squad slot can change a zero-quota registration.** The
+  [common rule](native/compat/transfer_rule_base/registration.hpp) tests
+  equality after each slot. In both [captured worlds](Tests/transfer_rule_base/world.cpp),
+  a controlled lower-division Turkish club has one counted teammate and
+  the same incoming player. Slot two returns refusal 20. Slot one takes
+  the count straight past zero and the registration check succeeds.
+  The offer test uses a different comparison. Confirm the effect of the
+  other transfer checks before deciding whether to change the rule.
+
 - [ ] **Third prize can shield a manager in the board review.** The
   [common adjustment](native/compat/award_base/reputation.hpp) gives every
   placed manager with a club 1000 extra points and lifts low values to

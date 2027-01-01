@@ -22,6 +22,7 @@
 #include "team_award_adapter.hpp"
 #include "award_base_adapter.hpp"
 #include "award_screens_adapter.hpp"
+#include "transfer_rule_base_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"
@@ -90,6 +91,7 @@ void select_original_routes(State& state, bool recording, std::ostream* report) 
     team_award_diagnostics(state).original = original_requested("CM_AOT_TEAM_AWARD_ORIGINAL");
     award_base_diagnostics(state).original = original_requested("CM_AOT_AWARD_BASE_ORIGINAL");
     award_screens_diagnostics(state).original = original_requested("CM_AOT_AWARD_SCREENS_ORIGINAL");
+    transfer_rule_base_diagnostics(state).original = original_requested("CM_AOT_TRANSFER_RULE_BASE_ORIGINAL");
     tournament_awards_diagnostics(state).original = original_requested("CM_AOT_TOURNAMENT_AWARDS_ORIGINAL");
     domestic_awards_diagnostics(state).original = original_requested("CM_AOT_DOMESTIC_AWARDS_ORIGINAL");
     press_news_diagnostics(state).original = original_requested("CM_AOT_PRESS_NEWS_ORIGINAL");

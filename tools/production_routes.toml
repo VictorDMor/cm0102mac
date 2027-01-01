@@ -238,6 +238,17 @@ reference = "make_award_screens_reference.py"
 checker = "cm-award-screens-checks"
 sources = ["award_screens_adapter.cpp"]
 
+[family.transfer_rule_base]
+audit = "transfer_rule_base_audit.ENTRIES"
+bindings = "compat/transfer_rule_base/entries.inc"
+production = "cpp"
+implementation = "transfer_rule_base"
+symbol = "try_modern_transfer_rule_base"
+fallback = "none"
+reference = "make_transfer_rule_base_reference.py"
+checker = "cm-transfer-rule-base-checks"
+sources = ["transfer_rule_base_adapter.cpp"]
+
 [family.tournament_awards]
 audit = "tournament_awards_audit.ENTRIES"
 bindings = "compat/tournament_awards/entries.inc"
