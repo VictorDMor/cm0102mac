@@ -159,4 +159,17 @@ void registrationChecks() {
     registration(0x104497d0, owner::registerSpain, 8, 8, owner::spainAwards);
     registration(0x10449ea0, owner::registerSweden, 10, 10, owner::swedenAwards);
     registration(0x1044c210, owner::registerUsa, 7, 7, owner::usaAwards);
+    registration(0x106ae140, owner::registerAustralia, 9, 9, owner::australiaAwards);
+    registration(0x106ae940, owner::registerCroatia, 9, 9, owner::croatiaAwards);
+    registration(0x106af0c0, owner::registerFinland, 14, 14, owner::finlandAwards);
+    registration(0x106afb30, owner::registerGreece, 10, 10, owner::greeceAwards);
+    registration(0x106b0350, owner::registerIreland, 18, 18, owner::irelandAwards);
+    registration(0x106b1090, owner::registerNorthernIreland, 13, 13, owner::northernIrelandAwards);
+    registration(0x106b1b70, owner::registerOldFinland, 11, 11, owner::oldFinlandAwards);
+    registration(0x106b23d0, owner::registerOldFrance, 14, 14, owner::oldFranceAwards);
+    registration(0x106b3450, owner::registerOldIreland, 17, 17, owner::oldIrelandAwards);
+    registration(0x106b4080, owner::registerPoland, 10, 10, owner::polandAwards);
+    registration(0x106b48a0, owner::registerRussia, 7, 7, owner::russiaAwards);
+    registration(0x106b4f70, owner::registerTurkey, 6, 6, owner::turkeyAwards);
+    registration(0x106b5580, owner::registerWales, 6, 6, owner::walesAwards);
 }

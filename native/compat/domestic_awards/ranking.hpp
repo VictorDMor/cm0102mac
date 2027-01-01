@@ -8,7 +8,7 @@ struct Ranking : Selection {
     using Selection::Selection;
     void publish(Word back) { owned<try_modern_nation_awards>(0x10444580, back); }
 
-    void national(Word slot, unsigned filter, Int nation, Word back) {
+    void national(Word slot, unsigned filter, Int nation, Word back, Word ratingsOffset = 12) {
         c.set(6, any);
         c.set(0, 0);
         c.put32(c.sp() + 0x38, any);
@@ -24,19 +24,19 @@ struct Ranking : Selection {
         c.set(11, c.u32(group.awards()));
         c.set(6, c.u32(c.r(5)));
         c.set(5, c.u32(Group::slot(c.r(11), slot)));
-        c.set(6, c.u32(c.r(6) + 12));
+        c.set(6, c.u32(c.r(6) + ratingsOffset));
         c.set(filter, c.u32(c.r(filter)));
         publish(back);
     }
     // France and Sweden use different nationality fields, but retain
     // their original ratings object for all these selections.
-    void category(Word slot, Word kind, unsigned filter, Word back) {
+    void category(Word slot, Word kind, unsigned filter, Word back, unsigned ratings = 27) {
         c.set(5, any);
         c.set(0, kind);
         c.put32(c.sp() + 0x38, any);
         c.set(3, group.address);
         c.set(4, today);
-        c.set(6, c.r(27));
+        c.set(6, c.r(ratings));
         c.put32(c.sp() + 0x3c, kind);
         c.set(7, any);
         if (filter != 8) c.set(8, any);
@@ -49,7 +49,9 @@ struct Ranking : Selection {
         publish(back);
     }
 
-    void frenchRankings() {
+    // The national selector keeps the same ratings list for the next
+    // categories. France reads the first list and Ireland the second.
+    void firstNational(Word slot, Word back, unsigned ratings, Word offset) {
         c.set(4, c.toc(-0x7bb4));
         c.set(5, any);
         c.set(0, 0);
@@ -58,16 +60,20 @@ struct Ranking : Selection {
         c.set(4, today);
         c.set(8, any);
         c.set(9, any);
-        c.set(27, c.u32(c.r(6) + 12));
+        c.set(ratings, c.u32(c.r(6) + offset));
         c.set(10, any);
         c.put32(c.sp() + 0x38, any);
-        c.set(6, c.r(27));
+        c.set(6, c.r(ratings));
         c.put32(c.sp() + 0x3c, 0);
         c.put32(c.sp() + 0x40, any);
         c.set(5, c.u32(group.awards()));
         c.set(7, c.u32(c.r(31)));
-        c.set(5, c.u32(Group::slot(c.r(5), 1)));
-        publish(0x1043ef38);
+        c.set(5, c.u32(Group::slot(c.r(5), slot)));
+        publish(back);
+    }
+
+    void frenchRankings(Word back = 0x1043ef38, unsigned ratings = 27) {
+        firstNational(1, back, ratings, 12);
 
         c.set(8, c.u32(c.r(31)));
         c.set(5, any);
@@ -75,7 +81,7 @@ struct Ranking : Selection {
         c.set(3, group.address);
         c.put32(c.sp() + 0x38, any);
         c.set(4, today);
-        c.set(6, c.r(27));
+        c.set(6, c.r(ratings));
         c.set(9, c.r(8));
         c.put32(c.sp() + 0x3c, 0);
         c.set(7, any);
@@ -83,10 +89,10 @@ struct Ranking : Selection {
         c.put32(c.sp() + 0x40, any);
         c.set(5, c.u32(group.awards()));
         c.set(5, c.u32(Group::slot(c.r(5), 2)));
-        publish(0x1043ef74);
+        publish(back + 0x3c);
 
-        category(4, 3, 8, 0x1043efb0);
-        category(5, 4, 8, 0x1043efec);
+        category(4, 3, 8, back + 0x78, ratings);
+        category(5, 4, 8, back + 0xb4, ratings);
     }
 
     void dutchRankings() {

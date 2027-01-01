@@ -6,20 +6,21 @@
 #include "stdlib_core_adapter.hpp"
 
 namespace cm::aot::domestic_awards {
-// IDs are the original manager slots. In particular the two gaps
-// before France and Italy are occupied by other national groups.
+// Legacy variants reuse the corresponding national manager slot.
+// Modern France and Ireland rebuild their lists on very old saves.
 struct Country {
     Word entry;
     Int vtable, nation, source;
     Word id;
     Word monthlyError = 0, format = 0;
+    bool versioned = false;
 };
 inline constexpr Country argentina{0x10435880, -0x620c, -0x7508, -0x4a8c, 3};
 inline constexpr Country belgium{0x10439fe0, -0x61fc, -0x7510, -0x4a60, 4};
 inline constexpr Country brazil{0x1043a840, -0x61f8, -0x7b68, -0x4a5c, 5};
 inline constexpr Country denmark{0x1043c980, -0x61f4, -0x750c, -0x4a58, 6};
 inline constexpr Country england{0x1043d160, -0x61f0, -0x7a10, -0x4a54, 7, 106, 0x13};
-inline constexpr Country france{0x1043e5b0, -0x61ec, -0x7a00, -0x4a50, 9};
+inline constexpr Country france{0x1043e5b0, -0x61ec, -0x7a00, -0x4a50, 9, 0, 0, true};
 inline constexpr Country germany{0x1043f350, -0x61e8, -0x7af4, -0x4a4c, 10, 80, 0x13};
 inline constexpr Country holland{0x1043fe40, -0x61e4, -0x7a28, -0x4a48, 11};
 inline constexpr Country italy{0x10440c70, -0x61dc, -0x7a14, -0x4a40, 13};
@@ -31,6 +32,20 @@ inline constexpr Country spain{0x10449710, -0x61bc, -0x7a18, -0x4a08, 18};
 inline constexpr Country sweden{0x10449de0, -0x61b8, -0x7514, -0x4a04, 19};
 inline constexpr Country usa{0x1044c0b0, -0x61b0, -0x7a20, -0x49f8, 20, 72, 0xf};
 
+inline constexpr Country australia{0x106adfe0, -0x5dbc, -0x7650, -0x41b0, 24, 76, 0x15};
+inline constexpr Country croatia{0x106ae880, -0x5db8, -0x7590, -0x41ac, 23};
+inline constexpr Country finland{0x106aef60, -0x5db4, -0x7594, -0x41a8, 8, 81, 0x13};
+inline constexpr Country greece{0x106afa70, -0x5db0, -0x7598, -0x41a4, 22};
+inline constexpr Country ireland{0x106b01d0, -0x5dac, -0x7574, -0x41a0, 12, 87, 0x13, true};
+inline constexpr Country northernIreland{0x106b0f30, -0x5da8, -0x7578, -0x419c, 25, 82, 0x1c};
+inline constexpr Country oldFinland{0x106b1a10, -0x5da4, -0x7594, -0x4198, 8, 77, 0x17};
+inline constexpr Country oldFrance{0x106b2310, -0x5da0, -0x7a00, -0x4194, 9};
+inline constexpr Country oldIreland{0x106b32f0, -0x5d98, -0x7574, -0x418c, 12, 86, 0x17};
+inline constexpr Country poland{0x106b3fc0, -0x5d94, -0x75a8, -0x4188, 21};
+inline constexpr Country russia{0x106b47e0, -0x5d90, -0x758c, -0x4184, 27};
+inline constexpr Country turkey{0x106b4eb0, -0x5d8c, -0x75b0, -0x4180, 26};
+inline constexpr Country wales{0x106b5420, -0x5d88, -0x757c, -0x417c, 28, 73, 0x11};
+
 struct Constructor : Call {
     using Call::Call;
     guest::Cpu& c = cpu;
@@ -41,20 +56,20 @@ struct Constructor : Call {
         return {c.r(3)};
     }
 
-    bool monthHistory(const Country& country, Word bytes) {
+    bool monthHistory(const Country& country, Word bytes, Word start) {
         c.set(3, 16);
-        owned<try_modern_cpp_object_storage>(0x10773520, country.entry + 0xa4);
+        owned<try_modern_cpp_object_storage>(0x10773520, start + 0xa4);
         c.set(28, c.r(3));
         record(c.r(28));
         if (c.r(28)) {
             c.set(4, 0);
-            owned<try_modern_month_ratings>(0x10443850, country.entry + 0xb4);
+            owned<try_modern_month_ratings>(0x10443850, start + 0xb4);
         }
         c.put32(object(bytes).ratings(), c.r(28));
         c.set(0, c.u32(object(bytes).ratings()));
         c.compare_logical(0, c.r(0), 0);
         if (c.r(0)) return true;
-        compat::source_alert(*this, c.r(31), c.r(30), {country.monthlyError, 0x40, 0x38, country.entry + 0xe4},
+        compat::source_alert(*this, c.r(31), c.r(30), {country.monthlyError, 0x40, 0x38, start + 0xe4},
                              {0, country.format, country.format + 13});
         c.set(3, c.toc(-0x7bac));
         c.set(0, 0);
@@ -62,17 +77,20 @@ struct Constructor : Call {
         return false;
     }
 
-    bool supportedVersion() {
+    bool supportedVersion(Word back) {
         c.set(3, c.toc(-0x7b74));
         c.set(3, c.u32(c.r(3)));
-        owned<try_modern_stdlib_core>(0x10775550, 0x1043e628);
+        owned<try_modern_stdlib_core>(0x10775550, back);
         c.set({{4, 0x40000}, {0, 0x3e028}});
         c.compare(0, Int(c.r(3)), Int(c.r(0)));
         return Int(c.r(3)) >= Int(c.r(0));
     }
 
     template<const Country& country> void run() {
-        constexpr bool monthly = country.monthlyError != 0, french = country.id == france.id;
+        constexpr bool monthly = country.monthlyError != 0;
+        // The extra seven instructions precede the load and shift all
+        // subsequent return addresses, including the allocation errors.
+        constexpr Word start = country.entry + (country.versioned ? 0x1c : 0);
         constexpr Word bytes = monthly ? 0x70 : 0x40;
         constexpr unsigned file = monthly ? 29 : 31;
         save<32>();
@@ -107,21 +125,21 @@ struct Constructor : Call {
         c.put8(object(bytes).active(), c.r(0));
 
         bool loaded = false;
-        if (c.r(file) && (!french || supportedVersion())) {
+        if (c.r(file) && (!country.versioned || supportedVersion(country.entry + (monthly ? 0x8c : 0x78)))) {
             object(bytes);
             c.set(4, c.r(file));
-            owned<try_modern_nation_awards>(0x10446b00, country.entry + (monthly ? 0x8c : french ? 0x94 : 0x78));
+            owned<try_modern_nation_awards>(0x10446b00, start + (monthly ? 0x8c : 0x78));
             c.set(0, Word(std::int8_t(c.r(3))));
             record(c.r(0));
             loaded = c.r(0);
         }
-        if (!loaded && (!monthly || monthHistory(country, bytes))) {
+        if (!loaded && (!monthly || monthHistory(country, bytes, start))) {
             if constexpr (monthly) c.set(12, c.u32(c.r(3)));
             else object(bytes);
             c.set(4, c.r(file));
             if constexpr (!monthly) c.set(12, c.u32(c.r(3)));
             c.set(12, c.u32(c.r(12) + 8));
-            external(0x10781320, country.entry + (monthly ? 0x138 : french ? 0xb8 : 0x9c));
+            external(0x10781320, start + (monthly ? 0x138 : 0x9c));
             c.set(2, c.u32(c.sp() + 20));
         }
         object(bytes);

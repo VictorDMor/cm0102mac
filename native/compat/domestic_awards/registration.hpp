@@ -36,6 +36,7 @@ struct RegistrationFrame {
     unsigned receiver, file, groupId, ordinal, year, message, source;
     Word arrayReturn, errorLine, format, path;
     std::array<SavedCell, 17> cells;
+    unsigned nextYear = 0; // zero when both ends of a season use the same year
 };
 
 struct Registration : Call {
@@ -89,7 +90,7 @@ struct Registration : Call {
         c.set(abi.groupId, c.u32(group().id()));
         if (abi.year) c.set(abi.year, c.u16(c.r(5) + 2));
         c.put16(group().count(), count);
-        if (abi.year == 27) c.set(26, (c.r(27) + 1) & 0xffff);
+        if (abi.nextYear) c.set(abi.nextYear, (c.r(abi.year) + 1) & 0xffff);
         return allocateArray();
     }
 
@@ -138,10 +139,10 @@ struct Registration : Call {
             // The second monthly constructor in a converted pair
             // passes its null stream via r6 before reading the title.
             if (award.archive == Archive::fresh && award.flag) c.set(6, 0);
-            if (abi.year == 24) c.set(6, c.toc(award.title));
+            if (!title && (first || last)) c.set(6, c.toc(award.title));
             c.put32(sp + 0x3c, award.option);
-            if (!title && abi.year != 24) c.set(6, c.toc(award.title));
-            c.put32(sp + 0x40, c.r(abi.year == 27 ? 26 : abi.year));
+            if (!title && !first && !last) c.set(6, c.toc(award.title));
+            c.put32(sp + 0x40, c.r(abi.nextYear ? abi.nextYear : abi.year));
             c.put32(sp + 0x44, file);
             c.put32(sp + 0x48, award.flag);
         } else {
@@ -176,17 +177,19 @@ struct Registration : Call {
 
     // A failed allocation still consumes its array position. Only a
     // successful construction advances the award's internal ordinal.
+    void appendOne(std::span<const AwardSpec> specs, unsigned i, unsigned start, bool final) {
+        const auto position = start + i;
+        const bool tail = i + 1 == specs.size();
+        const unsigned kept = holdingRegister(position);
+        create(specs[i], kept, !position, final && tail);
+        const auto array = c.u32(group().awards());
+        if (tail) c.set(3, array);
+        else c.set({{4, array}, {3, Word(specs[i + 1].type)}});
+        c.put32(Group::slot(array, position), c.r(kept));
+    }
+
     void append(std::span<const AwardSpec> specs, unsigned start, bool final = true) {
-        for (unsigned i = 0; i < specs.size(); ++i) {
-            const auto position = start + i;
-            const bool tail = i + 1 == specs.size();
-            const unsigned kept = holdingRegister(position);
-            create(specs[i], kept, !position, final && tail);
-            const auto array = c.u32(group().awards());
-            if (tail) c.set(3, array);
-            else c.set({{4, array}, {3, Word(specs[i + 1].type)}});
-            c.put32(Group::slot(array, position), c.r(kept));
-        }
+        for (unsigned i = 0; i < specs.size(); ++i) appendOne(specs, i, start, final);
     }
 
     unsigned holdingRegister(unsigned position) const {

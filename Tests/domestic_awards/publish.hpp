@@ -52,13 +52,19 @@ auto dailyInput(Word entry) {
     c.put32(toc - 0x7bb4, manager - 4);
     c.put32(manager - 4, manager);
     c.put32(manager + 12, ratings);
+    c.put32(manager + 16, ratings + 0x40);
+    c.put32(toc - 0x7b80, today);
+    c.put16(today + 2, 2001);
     Word cell = cellsBase;
     for (int offset : {
              0x6738, 0x673c, 0x6754, 0x6758, 0x675c, 0x6760, 0x6764, 0x6768, 0x676c, 0x6770, 0x6780, 0x6784,
              0x6790, 0x6794, 0x6798, 0x67a0, 0x67a4, 0x67a8, 0x67ac, 0x67b0, 0x67b4, 0x67b8, 0x67c0, 0x67c4,
              0x67c8, 0x67cc, 0x67d0, 0x67f0, 0x67f4, 0x6808, 0x680c, 0x683c, 0x6874, 0x6930, 0x6968, 0x6b30,
              0x6b34, 0x6b40, 0x6b4c, 0x6b50, 0x6b58, 0x6b5c, 0x6b64, 0x6b6c, 0x6b70, 0x6b78, 0x6b7c, 0x6b80,
-             0x6b88, 0x7488, 0x7504, 0x750c, 0x7510, 0x7514, 0x7a00, 0x7a14, 0x7a1c, 0x7a28, 0x7af4, 0x7b70}) {
+             0x6b88, 0x7488, 0x7504, 0x750c, 0x7510, 0x7514, 0x7a00, 0x7a14, 0x7a1c, 0x7a28, 0x7af4, 0x7b70,
+             0x698c, 0x699c, 0x69b0, 0x69b4, 0x69fc, 0x6a0c, 0x6a10, 0x6a20, 0x6a40, 0x6a44, 0x6a48, 0x6a4c,
+             0x6a50, 0x6a74, 0x6a78, 0x6ac8, 0x6acc, 0x6ae8, 0x7574, 0x7578, 0x758c, 0x7594, 0x7598, 0x75b0,
+             0x7a44, 0x7b58}) {
         c.put32(toc - offset, cell);
         c.put32(cell, 0x50000 + offset);
         cell += 4;
@@ -90,14 +96,15 @@ void daily(Word entry, Rewrite fn, Word first, Word second = 0, Word advances = 
                 "Only prizes for this date");
     }
     if (advances) {
-        require(result.u32(output + 12) == (entry == 0x10447770 ? 2003u : 2002u), "Rollover year");
+        const bool nextYear = entry == 0x10447770 || entry == 0x106af6c0;
+        require(result.u32(output + 12) == (nextYear ? 2003u : 2002u), "Rollover year");
         c.put16(keyCalendar + 22, 124);
         auto noRollover = suite.compare(*s, fn, {.reply = Publish{}});
         require(!Cpu(*noRollover).u32(output + 8), "Different rollover day");
         c.put16(keyCalendar + 22, 123);
         c.put16(candidate + 2, 65535);
         auto last = suite.compare(*s, fn, {.reply = Publish{}});
-        require(Cpu(*last).u32(output + 12) == (entry == 0x10447770 ? 0u : 65535u), "Rollover wrap");
+        require(Cpu(*last).u32(output + 12) == (nextYear ? 0u : 65535u), "Rollover wrap");
         c.put16(candidate + 2, 2002);
     }
     if (entry == 0x1043df40 || entry == 0x10441bc0) {
@@ -126,4 +133,17 @@ void publishChecks() {
     daily(0x10449bb0, owner::publishSpain, 6);
     daily(0x1044a330, owner::publishSweden, 8);
     daily(0x1044c5b0, owner::publishUsa, 6, 0, 1);
+    daily(0x106ae5a0, owner::publishAustralia, 5, 0, 3);
+    daily(0x106aed10, owner::publishCroatia, 6);
+    daily(0x106af6c0, owner::publishFinland, 8, 0, 4);
+    daily(0x106aff50, owner::publishGreece, 8);
+    daily(0x106b0ab0, owner::publishIreland, 13, 0, 3);
+    daily(0x106b1640, owner::publishNorthernIreland, 9, 0, 2);
+    daily(0x106b2060, owner::publishOldFinland, 8, 0, 1);
+    daily(0x106b2950, owner::publishOldFrance, 4, 8);
+    daily(0x106b3b60, owner::publishOldIreland, 13, 0, 2);
+    daily(0x106b44c0, owner::publishPoland, 6, 0, 2);
+    daily(0x106b4c40, owner::publishRussia, 3);
+    daily(0x106b52a0, owner::publishTurkey, 4);
+    daily(0x106b58d0, owner::publishWales, 4, 0, 1);
 }

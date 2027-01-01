@@ -59,12 +59,16 @@ struct Monthly : Call {
         owned<try_modern_month_award>(0x10442d60, back);
     }
 
-    // Scotland selects by division directly. A winner without a club
+    // Scotland and Russia select by division directly. A winner without a club
     // still reaches registration, with zero in the club field.
     void scottishPlayer(unsigned competition, Word slot, Int age, Word back) {
         c.set(3, c.u32(group.ratings()));
         c.set(5, Word(age));
         c.set(4, c.u32(c.r(competition)));
+        selectAndRegister(slot, back);
+    }
+
+    void selectAndRegister(Word slot, Word back) {
         owned<try_modern_month_ratings>(0x10444180, back);
         c.compare_logical(0, c.r(3), 0);
         if (!c.r(3)) return;
@@ -157,16 +161,117 @@ inline void monthScotland(State& s, Port* port) {
     call.finish<25>(0x60, c.r(3));
 }
 
-inline void monthUsa(State& s, Port* port) {
-    Monthly call(s, 0x1044c7a0, port);
+inline void singlePlayer(State& s, Port* port, Word entry, Word slot) {
+    Monthly call(s, entry, port);
     auto& c = call.c;
     call.save<32>();
     c.set(5, Word(-1));
     call.push(0x40);
     c.set(6, c.u32(call.group.awards()));
     c.set(4, c.u32(call.group.ratings()));
-    c.set(3, c.u32(c.r(6)));
-    call.owned<try_modern_month_award>(0x10442d60, 0x1044c7c0);
+    c.set(3, c.u32(Group::slot(c.r(6), slot)));
+    call.owned<try_modern_month_award>(0x10442d60, entry + 0x20);
     call.restore<32>(0x40);
+}
+
+inline void monthUsa(State& s, Port* port) { singlePlayer(s, port, 0x1044c7a0, 0); }
+inline void monthOldFinland(State& s, Port* port) { singlePlayer(s, port, 0x106b2290, 5); }
+
+inline void monthAustralia(State& s, Port* port) {
+    Monthly call(s, 0x106ae7a0, port);
+    call.startManagers(-0x7a44);
+    call.manager(0x106ae7cc, 1);
+    call.player(2, -1, 0x106ae810);
+    call.player(3, 21, 0x106ae824);
+    call.restore<30>(0x40);
+}
+
+inline void monthFinland(State& s, Port* port) {
+    Monthly call(s, 0x106af940, port);
+    call.startManagers(-0x698c);
+    call.manager(0x106af96c, 6);
+    call.nextDivision(-0x699c);
+    call.manager(0x106af9ac, 11);
+    call.player(5, -1, 0x106af9f0);
+    call.player(10, -1, 0x106afa04);
+    call.restore<30>(0x40);
+}
+
+// Ireland adds a player award before the two manager selections.
+inline void monthIreland(State& s, Port* port) {
+    Monthly call(s, 0x106b0e10, port);
+    call.save<32>();
+    call.spill(31);
+    call.c.set(31, call.c.toc(-0x7b48));
+    call.c.set(5, Word(-1));
+    call.spill(30);
+    call.c.set(30, call.group.address);
+    call.push(0x40);
+    call.player(3, -1, 0x106b0e40);
+    call.nextDivision(-0x69b0);
+    call.manager(0x106b0e50, 10);
+    call.nextDivision(-0x69b4);
+    call.manager(0x106b0e90, 17);
+    call.restore<30>(0x40);
+}
+
+inline void monthNorthernIreland(State& s, Port* port) {
+    Monthly call(s, 0x106b1900, port);
+    call.startManagers(-0x6a4c);
+    call.manager(0x106b192c, 6);
+    call.nextDivision(-0x6a50);
+    call.manager(0x106b196c, 12);
+    call.restore<30>(0x40);
+}
+
+inline void monthOldIreland(State& s, Port* port) {
+    Monthly call(s, 0x106b3eb0, port);
+    call.startManagers(-0x69b0);
+    call.manager(0x106b3edc, 9);
+    call.nextDivision(-0x69b4);
+    call.manager(0x106b3f1c, 16);
+    call.restore<30>(0x40);
+}
+
+inline void monthPoland(State& s, Port* port) {
+    Monthly call(s, 0x106b46d0, port);
+    call.startManagers(-0x7b58);
+    call.manager(0x106b46fc, 4);
+    call.nextDivision(-0x69fc);
+    call.manager(0x106b473c, 9);
+    call.restore<30>(0x40);
+}
+
+inline void monthRussia(State& s, Port* port) {
+    Monthly call(s, 0x106b4da0, port);
+    auto& c = call.c;
+    call.save<32>();
+    call.spill(31);
+    c.set(31, call.group.address);
+    call.spill(30);
+    c.set(30, c.toc(-0x7be0));
+    call.push(0x40);
+    c.set(3, c.u32(call.group.ratings()));
+    c.set(0, c.u8(c.r(3) + 12));
+    c.compare(0, Int(c.r(0)), 5);
+    if (c.r(0) != 5) {
+        c.set(4, c.toc(-0x6acc));
+        c.set(5, Word(-1));
+        c.set(4, c.u32(c.r(4)));
+        call.selectAndRegister(3, 0x106b4ddc);
+        c.set(4, c.toc(-0x6ac8));
+        c.set(5, Word(-1));
+        c.set(3, c.u32(call.group.ratings()));
+        c.set(4, c.u32(c.r(4)));
+        call.selectAndRegister(6, 0x106b4e40);
+    }
+    call.restore<30>(0x40);
+}
+
+inline void monthWales(State& s, Port* port) {
+    Monthly call(s, 0x106b5a70, port);
+    call.startManagers(-0x6ae8);
+    call.manager(0x106b5a9c, 5);
+    call.restore<30>(0x40);
 }
 } // namespace cm::aot::domestic_awards

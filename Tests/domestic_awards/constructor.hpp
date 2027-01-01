@@ -39,6 +39,7 @@ struct Build {
 };
 
 template<const owner::Country& country> void constructor(Word entry, Word id, int tableSlot, int nationSlot, bool monthly) {
+    const bool versioned = entry == 0x1043e5b0 || entry == 0x106b01d0;
     auto s = input(entry);
     Cpu c(*s);
     c.put32(toc + tableSlot, vtable);
@@ -58,7 +59,7 @@ template<const owner::Country& country> void constructor(Word entry, Word id, in
         c.put32(version, test.fileVersion);
         auto actual = suite.compare(*s, fn, {.reply = test, .repeat_unobserved = true});
         Cpu out(*actual);
-        const bool read = test.source && (id != 9 || test.fileVersion >= 0x3e028);
+        const bool read = test.source && (!versioned || test.fileVersion >= 0x3e028);
         const bool loaded = read && (test.loadResult & 255);
         require(out.r(3) == group && out.r(2) == toc && out.u32(group) == vtable && out.u32(group + 24) == id &&
                     out.u8(group + 20) == 1 && out.u32(group + 16) == fixture + 0x2000 + 3 * 296, "National binding");
@@ -69,10 +70,10 @@ template<const owner::Country& country> void constructor(Word entry, Word id, in
     check({0, 0, 0, false});
     check({file, 0x80, 0x3e028, false});
     check({file, 0x100, 0x3e028, false});
-    if (id == 9) check({file, 1, 0x3e027, false});
+    if (versioned) check({file, 1, 0x3e027, false});
     if (monthly) check({file, 0, 0x3e028, true});
     const Build rebuild{file, 0, 0x3e028, false};
-    const unsigned load = id == 9 ? 3 : 2;
+    const unsigned load = versioned ? 3 : 2;
     c.set(4, file);
     c.put32(version, rebuild.fileVersion);
     for (unsigned i = 1; i <= load + (monthly ? 3 : 1); ++i)
@@ -105,4 +106,17 @@ void constructorChecks() {
     constructor<owner::spain>(0x10449710, 18, -0x61bc, -0x7a18, false);
     constructor<owner::sweden>(0x10449de0, 19, -0x61b8, -0x7514, false);
     constructor<owner::usa>(0x1044c0b0, 20, -0x61b0, -0x7a20, true);
+    constructor<owner::australia>(0x106adfe0, 24, -0x5dbc, -0x7650, true);
+    constructor<owner::croatia>(0x106ae880, 23, -0x5db8, -0x7590, false);
+    constructor<owner::finland>(0x106aef60, 8, -0x5db4, -0x7594, true);
+    constructor<owner::greece>(0x106afa70, 22, -0x5db0, -0x7598, false);
+    constructor<owner::ireland>(0x106b01d0, 12, -0x5dac, -0x7574, true);
+    constructor<owner::northernIreland>(0x106b0f30, 25, -0x5da8, -0x7578, true);
+    constructor<owner::oldFinland>(0x106b1a10, 8, -0x5da4, -0x7594, true);
+    constructor<owner::oldFrance>(0x106b2310, 9, -0x5da0, -0x7a00, false);
+    constructor<owner::oldIreland>(0x106b32f0, 12, -0x5d98, -0x7574, true);
+    constructor<owner::poland>(0x106b3fc0, 21, -0x5d94, -0x75a8, false);
+    constructor<owner::russia>(0x106b47e0, 27, -0x5d90, -0x758c, false);
+    constructor<owner::turkey>(0x106b4eb0, 26, -0x5d8c, -0x75b0, false);
+    constructor<owner::wales>(0x106b5420, 28, -0x5d88, -0x757c, true);
 }

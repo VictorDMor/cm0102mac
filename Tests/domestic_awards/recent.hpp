@@ -73,6 +73,19 @@ void recentChecks() {
     team(0x104496b0, owner::recent<owner::scotlandTeam>, {3, 9, 15, 21});
     team(0x10449d90, owner::recent<owner::spainTeam>, {2, 5});
     team(0x1044a580, owner::recent<owner::swedenTeam>, {7, 9});
+    team(0x106ae840, owner::recent<owner::australiaTeam>, {0});
+    team(0x106aef00, owner::recent<owner::croatiaTeam>, {0, 3, 6});
+    team(0x106afa20, owner::recent<owner::finlandTeam>, {8, 13});
+    team(0x106b0180, owner::recent<owner::greeceTeam>, {2, 6});
+    team(0x106b0ee0, owner::recent<owner::irelandTeam>, {4, 11});
+    team(0x106b19c0, owner::recent<owner::northernIrelandTeam>, {1, 7});
+    team(0x106b22c0, owner::recent<owner::oldFinlandTeam>, {7, 10});
+    team(0x106b2ce0, owner::recent<owner::oldFranceTeam>, {6, 10});
+    team(0x106b3f70, owner::recent<owner::oldIrelandTeam>, {3, 10});
+    team(0x106b4790, owner::recent<owner::polandTeam>, {0, 5});
+    team(0x106b4d50, owner::recent<owner::russiaTeam>, {1, 4});
+    team(0x106b53d0, owner::recent<owner::turkeyTeam>, {2, 4});
+    team(0x106b5af0, owner::recent<owner::walesTeam>, {0});
     suite.compare(*input(0x10435b90), owner::noMonthlyAwards, {.repeat_unobserved = true});
     collect(0x10435ab0, owner::collect<0x10435ab0>);
     collect(0x1043bdb0, owner::collect<0x1043bdb0>);
@@ -85,4 +98,13 @@ void recentChecks() {
     collect(0x10449b40, owner::collect<0x10449b40>);
     collect(0x1044a2c0, owner::collect<0x1044a2c0>);
     collect(0x1044c540, owner::collect<0x1044c540>);
+    collect(0x106ae530, owner::collect<0x106ae530>);
+    collect(0x106af650, owner::collect<0x106af650>);
+    collect(0x106b0a40, owner::collect<0x106b0a40>);
+    collect(0x106b15d0, owner::collect<0x106b15d0>);
+    collect(0x106b1ff0, owner::collect<0x106b1ff0>);
+    collect(0x106b3af0, owner::collect<0x106b3af0>);
+    collect(0x106b4bd0, owner::collect<0x106b4bd0>);
+    collect(0x106b5230, owner::collect<0x106b5230>);
+    collect(0x106b5860, owner::collect<0x106b5860>);
 }

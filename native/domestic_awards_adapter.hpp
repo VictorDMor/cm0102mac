@@ -9,7 +9,7 @@ inline constexpr auto entries = std::to_array<std::uint32_t>({
 #undef CM_DOMESTIC_AWARDS_ENTRY
 });
 using Index = compat::EntryIndex<entries>;
-static_assert(entries.size() == 80);
+static_assert(entries.size() == 150);
 } // namespace domestic_awards
 
 using DomesticAwardsDiagnostics = compat::FamilyDiagnostics<domestic_awards::entries.size()>;

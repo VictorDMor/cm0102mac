@@ -23,9 +23,50 @@ inline void registerScotland(State& s, Port* port) { standard<20, scotlandFrame,
 inline void registerSpain(State& s, Port* port) { standard<24, spainFrame, spainAwards>(s, port); }
 inline void registerSweden(State& s, Port* port) { standard<25, swedenFrame, swedenAwards>(s, port); }
 inline void registerUsa(State& s, Port* port) { standard<24, usaFrame, usaAwards>(s, port); }
+inline void registerAustralia(State& s, Port* port) { standard<23, australiaFrame, australiaAwards>(s, port); }
+inline void registerFinland(State& s, Port* port) { standard<23, finlandFrame, finlandAwards>(s, port); }
+inline void registerGreece(State& s, Port* port) { standard<24, greeceFrame, greeceAwards>(s, port); }
+inline void registerIreland(State& s, Port* port) { standard<22, irelandFrame, irelandAwards>(s, port); }
+inline void registerNorthernIreland(State& s, Port* port) { standard<22, northernIrelandFrame, northernIrelandAwards>(s, port); }
+inline void registerOldFinland(State& s, Port* port) { standard<23, oldFinlandFrame, oldFinlandAwards>(s, port); }
+inline void registerOldFrance(State& s, Port* port) { standard<24, oldFranceFrame, oldFranceAwards>(s, port); }
+inline void registerOldIreland(State& s, Port* port) { standard<22, oldIrelandFrame, oldIrelandAwards>(s, port); }
+inline void registerPoland(State& s, Port* port) { standard<22, polandFrame, polandAwards>(s, port); }
+inline void registerRussia(State& s, Port* port) { standard<23, russiaFrame, russiaAwards>(s, port); }
+inline void registerTurkey(State& s, Port* port) { standard<24, turkeyFrame, turkeyAwards>(s, port); }
+inline void registerWales(State& s, Port* port) { standard<23, walesFrame, walesAwards>(s, port); }
+
 
 // Recheck the lower-division selection after constructing the regular
 // awards. The nation and the bit can both change in nested calls.
+// Under the single-table rules the A prizes use the national league.
+// The regional B allocation is suppressed only after storing prize six.
+inline void registerCroatia(State& s, Port* port) {
+    Registration book(s, croatiaFrame, port);
+    auto& c = book.c;
+    book.save<23>();
+    book.load(0);
+    c.set(25, c.r(3));
+    if (nationalCroatianSecond(c)) c.set(30, c.toc(croatia_second::national_division_slot));
+    else book.load(1);
+    c.set(26, c.r(4));
+    book.load(2);
+    c.set(27, 0);
+    book.load(3);
+    book.load(4);
+    book.save_link();
+    const Word count = nationalCroatianSecond(c) ? 6 : 9;
+    c.set(0, count);
+    book.allocate_frame(croatiaFrame.bytes);
+    if (book.allocate(count)) {
+        for (unsigned i = 0; i < std::size(croatiaAwards); ++i) {
+            if (i == 6 && nationalCroatianSecond(c)) break;
+            book.appendOne(croatiaAwards, i, 0, true);
+        }
+    }
+    book.end<23>();
+}
+
 inline void registerEngland(State& s, Port* port) {
     Registration book(s, englandFrame, port);
     book.begin<19, Registration::Layout::english>();

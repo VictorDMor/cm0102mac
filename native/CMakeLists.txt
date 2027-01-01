@@ -1934,6 +1934,17 @@ if(EXISTS "${CM_ORACLE_DIR}/instructions.sqlite")
     cm_adapter_routes(domestic_awards cm-domestic-awards-route-checks)
     add_executable(cm-domestic-awards-world-checks ../Tests/domestic_awards/world.cpp)
     cm_adapter_world(domestic_awards cm-domestic-awards-world-checks)
+    add_test(NAME domestic_awards_croatia_389 COMMAND cm-domestic-awards-checks --croatia)
+    set_tests_properties(domestic_awards_croatia_389 PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
+    if(EXISTS "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot")
+        add_test(NAME domestic_awards_croatia_world COMMAND cm-domestic-awards-world-checks
+            "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --croatia)
+        add_test(NAME domestic_awards_croatia_profile COMMAND cm-domestic-awards-world-checks
+            "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --croatia)
+        set_tests_properties(domestic_awards_croatia_world PROPERTIES ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389")
+        set_tests_properties(domestic_awards_croatia_profile PROPERTIES
+            ENVIRONMENT "CM_COMPETITION_EDITION=cm0001_389;CM_AOT_MATCH_PC_PROFILE=1")
+    endif()
     if(EXISTS "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot")
         add_test(NAME domestic_awards_league COMMAND cm-domestic-awards-world-checks
             "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --league)

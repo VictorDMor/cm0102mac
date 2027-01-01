@@ -116,7 +116,7 @@ inline constexpr AwardSpec denmarkAwards[]{
 inline constexpr RegistrationFrame englandFrame{
     0x1043d2c0, 0xb0, 30, 29, 28, 31, 27, 19, 20, 0x1043d33c, 149, 0x13, 0x58,
     {{{5, -0x7b80}, {21, -0x6874}, {22, -0x67ac}, {24, -0x67a8}, {25, -0x67a4}, {23, -0x67a0},
-      {19, -0x7ba8}, {20, -0x4a54}}}};
+      {19, -0x7ba8}, {20, -0x4a54}}}, 26};
 inline constexpr AwardSpec englandAwards[]{
     {0x1043d3ac, 0x1043d3f4, Prize::annual, -0x6bb4, 0, 8000, 5000, 1, 0, 1},
     {0x1043d404, 0x1043d44c, Prize::annual, -0x6bb8, 0, 7000, 3500, 1, 0, 1},
@@ -181,7 +181,7 @@ inline constexpr AwardSpec franceAwards[]{
 
 inline constexpr RegistrationFrame germanyFrame{
     0x1043f4b0, 0xa0, 29, 30, 28, 31, 27, 22, 23, 0x1043f504, 120, 0x13, 0x58,
-    {{{5, -0x7b80}, {24, -0x673c}, {25, -0x6738}, {22, -0x7ba8}, {23, -0x4a4c}}}};
+    {{{5, -0x7b80}, {24, -0x673c}, {25, -0x6738}, {22, -0x7ba8}, {23, -0x4a4c}}}, 26};
 inline constexpr AwardSpec germanyAwards[]{
     {0x1043f574, 0x1043f5bc, Prize::annual, -0x6de8, 0, 6000, 2000, 1, 0, 1},
     {0x1043f5cc, 0x1043f614, Prize::annual, -0x6dec, 0, 6500, 2000, 1, 0, 1},
@@ -323,7 +323,7 @@ inline constexpr AwardSpec portugalAwards[]{
 inline constexpr RegistrationFrame scotlandFrame{
     0x10448500, 0xb0, 30, 29, 28, 31, 27, 20, 21, 0x1044855c, 136, 0x14, 0x58,
     {{{5, -0x7b80}, {22, -0x67cc}, {23, -0x67c8}, {25, -0x67c4}, {24, -0x67c0}, {20, -0x7ba8},
-      {21, -0x4a0c}}}};
+      {21, -0x4a0c}}}, 26};
 inline constexpr AwardSpec scotlandAwards[]{
     {0x104485cc, 0x10448614, Prize::annual, -0x6bfc, 0, 6000, 2000, 1, 0, 1},
     {0x10448624, 0x1044866c, Prize::annual, -0x6d3c, 0, 5000, 1500, 1, 1, 1},
@@ -395,6 +395,228 @@ inline constexpr AwardSpec usaAwards[]{
     {0x1044c428, 0x1044c470, Prize::annual, -0x6d18, -0x7b70, 5000, 500, 0, 0, 1},
     {0x1044c480, 0x1044c4c8, Prize::annual, -0x6d1c, -0x7b70, 4000, 500, 0, 0, 1},
     {0x1044c4d8, 0x1044c518, Prize::team, -0x6d24, -0x7b70, 3500, 100, 0, 0, 1},
+};
+
+inline constexpr RegistrationFrame australiaFrame{
+    0x106ae140, 0xa0, 25, 26, 28, 27, 30, 23, 24, 0x106ae190, 116, 0x15, 0x58,
+    {{{5, -0x7b80}, {31, -0x7a44}, {23, -0x7ba8}, {24, -0x41b0}}}, 29};
+inline constexpr AwardSpec australiaAwards[]{
+    {0x106ae200, 0x106ae244, Prize::team, -0x6ffc, -0x7a44, 1000, 500, 1, 0, 1},
+    {0x106ae254, 0x106ae2a0, Prize::monthly, -0x7000, -0x7a44, 1500, 700, 9, 4, 0},
+    {0x106ae2b0, 0x106ae2fc, Prize::monthly, -0x7004, -0x7a44, 1000, 500, 9, 4, 1},
+    {0x106ae30c, 0x106ae358, Prize::monthly, -0x7008, -0x7a44, 800, 400, 9, 4, 1},
+    {0x106ae368, 0x106ae3b0, Prize::annual, -0x700c, -0x7a44, 2000, 1000, 1, 0, 1},
+    {0x106ae3c0, 0x106ae408, Prize::annual, -0x7010, -0x7a44, 1500, 750, 1, 0, 1},
+    {0x106ae418, 0x106ae460, Prize::annual, -0x7014, -0x7a44, 1500, 750, 1, 0, 1},
+    {0x106ae470, 0x106ae4b8, Prize::annual, -0x7018, -0x7a44, 1500, 750, 1, 1, 1},
+    {0x106ae4c8, 0x106ae508, Prize::annual, -0x701c, -0x7a44, 1500, 750, 1, 0, 0},
+};
+
+inline constexpr RegistrationFrame croatiaFrame{
+    0x106ae940, 0xa0, 25, 26, 28, 27, 0, 23, 24, 0x106ae988, 104, 0x13, 0x50,
+    {{{29, -0x6a48}, {30, -0x6a44}, {31, -0x6a40}, {23, -0x7ba8}, {24, -0x41ac}}}};
+inline constexpr AwardSpec croatiaAwards[]{
+    {0x106ae9f8, 0x106aea3c, Prize::team, -0x6fdc, -0x6a40, 0, 0, 1, 2, 1},
+    {0x106aea4c, 0x106aea94, Prize::annual, -0x6fd8, -0x6a40, 1500, 800, 1, 0, 1},
+    {0x106aeaa4, 0x106aeaec, Prize::annual, -0x6fe0, -0x6a40, 1200, 600, 1, 1, 1},
+    {0x106aeafc, 0x106aeb40, Prize::team, -0x6fe8, -0x6a44, 0, 0, 1, 2, 1},
+    {0x106aeb50, 0x106aeb98, Prize::annual, -0x6fe4, -0x6a44, 700, 400, 1, 0, 1},
+    {0x106aeba8, 0x106aebf0, Prize::annual, -0x6fec, -0x6a44, 700, 400, 1, 1, 1},
+    {0x106aec00, 0x106aec44, Prize::team, -0x6ff4, -0x6a48, 0, 0, 1, 2, 1},
+    {0x106aec54, 0x106aec9c, Prize::annual, -0x6ff0, -0x6a48, 700, 400, 1, 0, 1},
+    {0x106aecac, 0x106aecf0, Prize::annual, -0x6ff8, -0x6a48, 700, 400, 1, 1, 1},
+};
+
+inline constexpr RegistrationFrame finlandFrame{
+    0x106af0c0, 0xa0, 29, 30, 28, 31, 27, 23, 24, 0x106af10c, 121, 0x13, 0x58,
+    {{{5, -0x7b80}, {26, -0x699c}, {25, -0x698c}, {23, -0x7ba8}, {24, -0x41a8}}}};
+inline constexpr AwardSpec finlandAwards[]{
+    {0x106af17c, 0x106af1c4, Prize::annual, -0x6f4c, 0, 3000, 1500, 0, 0, 1},
+    {0x106af1d4, 0x106af21c, Prize::annual, -0x6f50, 0, 1500, 1000, 0, 0, 1},
+    {0x106af22c, 0x106af274, Prize::annual, -0x6f54, 0, 1000, 500, 0, 0, 1},
+    {0x106af284, 0x106af2c8, Prize::annual, -0x6f58, 0, 2000, 1000, 0, 0, 0},
+    {0x106af2d8, 0x106af320, Prize::annual, -0x6f5c, -0x698c, 2500, 1250, 0, 1, 1},
+    {0x106af330, 0x106af37c, Prize::monthly, -0x6f60, -0x698c, 1000, 500, 4, 9, 1},
+    {0x106af38c, 0x106af3d8, Prize::monthly, -0x7100, -0x698c, 1000, 500, 4, 9, 0},
+    {0x106af3e8, 0x106af42c, Prize::team, -0x6f64, -0x698c, 0, 0, 0, 0, 1},
+    {0x106af43c, 0x106af480, Prize::team, -0x6f68, -0x698c, 0, 0, 0, 0, 1},
+    {0x106af490, 0x106af4d8, Prize::annual, -0x6f6c, -0x699c, 1200, 600, 0, 1, 1},
+    {0x106af4e8, 0x106af534, Prize::monthly, -0x70fc, -0x699c, 500, 200, 4, 9, 1},
+    {0x106af544, 0x106af590, Prize::monthly, -0x7104, -0x699c, 500, 200, 4, 9, 0},
+    {0x106af5a0, 0x106af5e4, Prize::team, -0x6f70, -0x699c, 0, 0, 0, 0, 1},
+    {0x106af5f4, 0x106af634, Prize::team, -0x6f74, -0x699c, 0, 0, 0, 0, 1},
+};
+
+inline constexpr RegistrationFrame greeceFrame{
+    0x106afb30, 0x90, 26, 27, 29, 28, 0, 24, 25, 0x106afb74, 104, 0x12, 0x50,
+    {{{30, -0x6a10}, {31, -0x6a0c}, {24, -0x7ba8}, {25, -0x41a4}}}};
+inline constexpr AwardSpec greeceAwards[]{
+    {0x106afbe4, 0x106afc2c, Prize::annual, -0x7020, 0, 4000, 2000, 1, 0, 1},
+    {0x106afc3c, 0x106afc84, Prize::annual, -0x7024, 0, 4000, 2000, 1, 0, 1},
+    {0x106afc94, 0x106afcd8, Prize::team, -0x7028, -0x6a0c, 0, 0, 1, 0, 1},
+    {0x106afce8, 0x106afd30, Prize::annual, -0x702c, -0x6a0c, 2000, 1000, 1, 0, 1},
+    {0x106afd40, 0x106afd84, Prize::annual, -0x7030, -0x6a0c, 2000, 1000, 1, 0, 0},
+    {0x106afd94, 0x106afddc, Prize::annual, -0x7034, -0x6a0c, 2000, 1000, 1, 1, 1},
+    {0x106afdec, 0x106afe30, Prize::team, -0x7038, -0x6a10, 0, 0, 1, 0, 1},
+    {0x106afe40, 0x106afe88, Prize::annual, -0x703c, -0x6a10, 1000, 500, 1, 0, 1},
+    {0x106afe98, 0x106afedc, Prize::annual, -0x7040, -0x6a10, 1000, 500, 1, 0, 0},
+    {0x106afeec, 0x106aff30, Prize::annual, -0x7044, -0x6a10, 1000, 500, 1, 1, 1},
+};
+
+inline constexpr RegistrationFrame irelandFrame{
+    0x106b0350, 0xa0, 30, 29, 28, 31, 27, 22, 23, 0x106b03a4, 127, 0x13, 0x58,
+    {{{5, -0x7b80}, {24, -0x69b4}, {26, -0x69b0}, {22, -0x7ba8}, {23, -0x41a0}}}, 25};
+inline constexpr AwardSpec irelandAwards[]{
+    {0x106b0414, 0x106b045c, Prize::annual, -0x6f78, 0, 3000, 1500, 1, 0, 1},
+    {0x106b046c, 0x106b04b4, Prize::annual, -0x6f7c, 0, 1500, 750, 1, 0, 1},
+    {0x106b04c4, 0x106b050c, Prize::annual, -0x707c, 0, 0, 0, 1, 0, 1},
+    {0x106b051c, 0x106b0568, Prize::monthly, -0x70f0, 0, 3000, 1500, 8, 3, 1},
+    {0x106b0578, 0x106b05bc, Prize::team, -0x6f80, -0x69b0, 1000, 500, 1, 0, 1},
+    {0x106b05cc, 0x106b0614, Prize::annual, -0x6f84, -0x69b0, 1500, 750, 1, 0, 1},
+    {0x106b0624, 0x106b066c, Prize::annual, -0x6f88, -0x69b0, 500, 250, 1, 0, 1},
+    {0x106b067c, 0x106b06c4, Prize::annual, -0x70b4, -0x69b0, 500, 250, 1, 1, 1},
+    {0x106b06d4, 0x106b0718, Prize::team, -0x6f8c, -0x69b0, 1500, 750, 1, 0, 1},
+    {0x106b0728, 0x106b076c, Prize::annual, -0x6fa0, -0x69b0, 2500, 1200, 1, 0, 0},
+    {0x106b077c, 0x106b07c8, Prize::monthly, -0x6fa4, -0x69b0, 2000, 1000, 8, 3, 0},
+    {0x106b07d8, 0x106b081c, Prize::team, -0x6f90, -0x69b4, 500, 250, 1, 0, 1},
+    {0x106b082c, 0x106b0874, Prize::annual, -0x6f94, -0x69b4, 750, 400, 1, 0, 1},
+    {0x106b0884, 0x106b08cc, Prize::annual, -0x6f98, -0x69b4, 300, 150, 1, 0, 1},
+    {0x106b08dc, 0x106b0924, Prize::annual, -0x70b8, -0x69b4, 500, 250, 1, 1, 1},
+    {0x106b0934, 0x106b0978, Prize::team, -0x6f9c, -0x69b4, 500, 250, 1, 0, 1},
+    {0x106b0988, 0x106b09cc, Prize::annual, -0x6fa8, -0x69b4, 1000, 500, 1, 0, 0},
+    {0x106b09dc, 0x106b0a24, Prize::monthly, -0x6fac, -0x69b4, 1000, 500, 8, 3, 0},
+};
+
+inline constexpr RegistrationFrame northernIrelandFrame{
+    0x106b1090, 0xa0, 28, 29, 31, 30, 27, 22, 23, 0x106b10e4, 122, 0x1c, 0x58,
+    {{{5, -0x7b80}, {25, -0x6a50}, {24, -0x6a4c}, {22, -0x7ba8}, {23, -0x419c}}}, 26};
+inline constexpr AwardSpec northernIrelandAwards[]{
+    {0x106b1154, 0x106b119c, Prize::annual, -0x7080, 0, 3000, 1500, 1, 0, 1},
+    {0x106b11ac, 0x106b11f0, Prize::team, -0x7084, -0x6a4c, 1000, 500, 1, 0, 1},
+    {0x106b1200, 0x106b1248, Prize::annual, -0x7088, -0x6a4c, 1500, 500, 1, 0, 1},
+    {0x106b1258, 0x106b12a0, Prize::annual, -0x708c, -0x6a4c, 500, 250, 1, 0, 1},
+    {0x106b12b0, 0x106b12f8, Prize::annual, -0x7090, -0x6a4c, 500, 250, 1, 1, 1},
+    {0x106b1308, 0x106b134c, Prize::annual, -0x7094, -0x6a4c, 2500, 1200, 1, 0, 0},
+    {0x106b135c, 0x106b13a8, Prize::monthly, -0x7098, -0x6a4c, 2000, 1000, 7, 3, 0},
+    {0x106b13b8, 0x106b13fc, Prize::team, -0x709c, -0x6a50, 500, 250, 1, 0, 1},
+    {0x106b140c, 0x106b1454, Prize::annual, -0x70a0, -0x6a50, 500, 200, 1, 0, 1},
+    {0x106b1464, 0x106b14ac, Prize::annual, -0x70a4, -0x6a50, 500, 250, 1, 0, 1},
+    {0x106b14bc, 0x106b1504, Prize::annual, -0x70a8, -0x6a50, 500, 250, 1, 1, 1},
+    {0x106b1514, 0x106b1558, Prize::annual, -0x70ac, -0x6a50, 1000, 500, 1, 0, 0},
+    {0x106b1568, 0x106b15b0, Prize::monthly, -0x70b0, -0x6a50, 500, 300, 7, 3, 0},
+};
+
+inline constexpr RegistrationFrame oldFinlandFrame{
+    0x106b1b70, 0xa0, 28, 29, 31, 30, 25, 23, 24, 0x106b1bbc, 117, 0x17, 0x58,
+    {{{5, -0x7b80}, {26, -0x699c}, {27, -0x698c}, {23, -0x7ba8}, {24, -0x4198}}}};
+inline constexpr AwardSpec oldFinlandAwards[]{
+    {0x106b1c2c, 0x106b1c74, Prize::annual, -0x6f4c, 0, 3000, 1500, 0, 0, 1},
+    {0x106b1c84, 0x106b1ccc, Prize::annual, -0x6f50, 0, 1500, 1000, 0, 0, 1},
+    {0x106b1cdc, 0x106b1d24, Prize::annual, -0x6f54, 0, 1000, 500, 0, 0, 1},
+    {0x106b1d34, 0x106b1d78, Prize::annual, -0x6f58, 0, 2000, 1000, 0, 0, 0},
+    {0x106b1d88, 0x106b1dd0, Prize::annual, -0x6f5c, -0x698c, 2500, 1250, 0, 1, 1},
+    {0x106b1de0, 0x106b1e2c, Prize::monthly, -0x6f60, -0x698c, 1000, 500, 4, 9, 1},
+    {0x106b1e3c, 0x106b1e80, Prize::team, -0x6f64, -0x698c, 0, 0, 0, 0, 1},
+    {0x106b1e90, 0x106b1ed4, Prize::team, -0x6f68, -0x698c, 0, 0, 0, 0, 1},
+    {0x106b1ee4, 0x106b1f2c, Prize::annual, -0x6f6c, -0x699c, 1200, 600, 0, 1, 1},
+    {0x106b1f3c, 0x106b1f80, Prize::team, -0x6f70, -0x699c, 0, 0, 0, 0, 1},
+    {0x106b1f90, 0x106b1fd0, Prize::team, -0x6f74, -0x699c, 0, 0, 0, 0, 1},
+};
+
+inline constexpr RegistrationFrame oldFranceFrame{
+    0x106b23d0, 0x90, 29, 30, 28, 31, 0, 24, 25, 0x106b2414, 107, 0x16, 0x50,
+    {{{27, -0x67b4}, {26, -0x67b0}, {24, -0x7ba8}, {25, -0x4194}}}};
+inline constexpr AwardSpec oldFranceAwards[]{
+    {0x106b2484, 0x106b24c8, Prize::annual, -0x6d74, 0, 6000, 2500, 1, 0, 0},
+    {0x106b24d8, 0x106b2520, Prize::annual, -0x6c58, 0, 7000, 4500, 0, 0, 1},
+    {0x106b2530, 0x106b2578, Prize::annual, -0x6c5c, 0, 6500, 3500, 0, 0, 1},
+    {0x106b2588, 0x106b25d0, Prize::annual, -0x6c60, 0, 5000, 2000, 1, 0, 1},
+    {0x106b25e0, 0x106b2628, Prize::annual, -0x6c64, 0, 5000, 1500, 0, 0, 1},
+    {0x106b2638, 0x106b2680, Prize::annual, -0x6c68, 0, 0, 0, 0, 0, 1},
+    {0x106b2690, 0x106b26d4, Prize::team, -0x6e64, -0x67b0, 0, 0, 1, 0, 1},
+    {0x106b26e4, 0x106b272c, Prize::annual, -0x6c6c, -0x67b0, 6000, 2000, 1, 0, 1},
+    {0x106b273c, 0x106b2784, Prize::annual, -0x6c70, -0x67b0, 6000, 2500, 1, 0, 1},
+    {0x106b2794, 0x106b27dc, Prize::annual, -0x6c74, -0x67b0, 5500, 1500, 1, 0, 1},
+    {0x106b27ec, 0x106b2830, Prize::team, -0x6e68, -0x67b4, 0, 0, 1, 0, 1},
+    {0x106b2840, 0x106b2888, Prize::annual, -0x6c78, -0x67b4, 4500, 1000, 1, 0, 1},
+    {0x106b2898, 0x106b28e0, Prize::annual, -0x6c7c, -0x67b4, 4500, 1500, 1, 0, 1},
+    {0x106b28f0, 0x106b2934, Prize::annual, -0x6c80, -0x67b4, 4000, 500, 1, 0, 1},
+};
+
+inline constexpr RegistrationFrame oldIrelandFrame{
+    0x106b3450, 0xa0, 30, 29, 28, 31, 27, 22, 23, 0x106b34a4, 126, 0x17, 0x58,
+    {{{5, -0x7b80}, {26, -0x69b4}, {25, -0x69b0}, {22, -0x7ba8}, {23, -0x418c}}}, 24};
+inline constexpr AwardSpec oldIrelandAwards[]{
+    {0x106b3514, 0x106b355c, Prize::annual, -0x6f78, 0, 3000, 1500, 1, 0, 1},
+    {0x106b356c, 0x106b35b4, Prize::annual, -0x6f7c, 0, 1500, 750, 1, 0, 1},
+    {0x106b35c4, 0x106b360c, Prize::annual, -0x707c, 0, 0, 0, 1, 0, 1},
+    {0x106b361c, 0x106b3660, Prize::team, -0x6f80, -0x69b0, 1000, 500, 1, 0, 1},
+    {0x106b3670, 0x106b36b8, Prize::annual, -0x6f84, -0x69b0, 1500, 750, 1, 0, 1},
+    {0x106b36c8, 0x106b3710, Prize::annual, -0x6f88, -0x69b0, 500, 250, 1, 0, 1},
+    {0x106b3720, 0x106b3768, Prize::annual, -0x70b4, -0x69b0, 500, 250, 1, 1, 1},
+    {0x106b3778, 0x106b37bc, Prize::team, -0x6f8c, -0x69b0, 1500, 750, 1, 0, 1},
+    {0x106b37cc, 0x106b3810, Prize::annual, -0x6fa0, -0x69b0, 2500, 1200, 1, 0, 0},
+    {0x106b3820, 0x106b386c, Prize::monthly, -0x6fa4, -0x69b0, 2000, 1000, 8, 3, 0},
+    {0x106b387c, 0x106b38c0, Prize::team, -0x6f90, -0x69b4, 500, 250, 1, 0, 1},
+    {0x106b38d0, 0x106b3918, Prize::annual, -0x6f94, -0x69b4, 750, 400, 1, 0, 1},
+    {0x106b3928, 0x106b3970, Prize::annual, -0x6f98, -0x69b4, 300, 150, 1, 0, 1},
+    {0x106b3980, 0x106b39c8, Prize::annual, -0x70b8, -0x69b4, 500, 250, 1, 1, 1},
+    {0x106b39d8, 0x106b3a1c, Prize::team, -0x6f9c, -0x69b4, 500, 250, 1, 0, 1},
+    {0x106b3a2c, 0x106b3a70, Prize::annual, -0x6fa8, -0x69b4, 1000, 500, 1, 0, 0},
+    {0x106b3a80, 0x106b3ac8, Prize::monthly, -0x6fac, -0x69b4, 1000, 500, 8, 3, 0},
+};
+
+inline constexpr RegistrationFrame polandFrame{
+    0x106b4080, 0xa0, 25, 26, 29, 28, 30, 22, 23, 0x106b40d4, 107, 0x12, 0x58,
+    {{{5, -0x7b80}, {31, -0x69fc}, {24, -0x7b58}, {22, -0x7ba8}, {23, -0x4188}}}, 27};
+inline constexpr AwardSpec polandAwards[]{
+    {0x106b4144, 0x106b4188, Prize::team, -0x6fb0, -0x7b58, 0, 0, 1, 0, 1},
+    {0x106b4198, 0x106b41e0, Prize::annual, -0x6fb4, -0x7b58, 3000, 0, 1, 0, 1},
+    {0x106b41f0, 0x106b4238, Prize::annual, -0x6fb8, -0x7b58, 2000, 0, 1, 0, 1},
+    {0x106b4248, 0x106b428c, Prize::annual, -0x6fbc, -0x7b58, 2500, 1200, 1, 0, 0},
+    {0x106b429c, 0x106b42e8, Prize::monthly, -0x6fc0, -0x7b58, 2000, 1000, 6, 4, 0},
+    {0x106b42f8, 0x106b433c, Prize::team, -0x6fc4, -0x69fc, 0, 0, 1, 0, 1},
+    {0x106b434c, 0x106b4394, Prize::annual, -0x6fc8, -0x69fc, 2000, 0, 1, 0, 1},
+    {0x106b43a4, 0x106b43ec, Prize::annual, -0x6fcc, -0x69fc, 1000, 0, 1, 0, 1},
+    {0x106b43fc, 0x106b4440, Prize::annual, -0x6fd0, -0x69fc, 1500, 1000, 1, 0, 0},
+    {0x106b4450, 0x106b4498, Prize::monthly, -0x6fd4, -0x69fc, 1000, 500, 6, 4, 0},
+};
+
+inline constexpr RegistrationFrame russiaFrame{
+    0x106b48a0, 0xa0, 25, 26, 28, 27, 29, 23, 24, 0x106b48ec, 105, 0x12, 0x58,
+    {{{5, -0x7b80}, {30, -0x6ac8}, {31, -0x6acc}, {23, -0x7ba8}, {24, -0x4184}}}};
+inline constexpr AwardSpec russiaAwards[]{
+    {0x106b495c, 0x106b49a4, Prize::annual, -0x7060, 0, 4000, 2000, 0, 0, 1},
+    {0x106b49b4, 0x106b49f8, Prize::team, -0x7064, -0x6acc, 0, 0, 0, 3, 1},
+    {0x106b4a08, 0x106b4a4c, Prize::team, -0x7068, -0x6acc, 0, 0, 0, 3, 1},
+    {0x106b4a5c, 0x106b4aa8, Prize::monthly, -0x706c, -0x6acc, 4000, 2000, 3, 10, 1},
+    {0x106b4ab8, 0x106b4afc, Prize::team, -0x7070, -0x6ac8, 0, 0, 0, 3, 1},
+    {0x106b4b0c, 0x106b4b50, Prize::team, -0x7074, -0x6ac8, 0, 0, 0, 3, 1},
+    {0x106b4b60, 0x106b4ba8, Prize::monthly, -0x7078, -0x6ac8, 1000, 500, 3, 10, 1},
+};
+
+inline constexpr RegistrationFrame turkeyFrame{
+    0x106b4f70, 0x90, 26, 27, 29, 28, 0, 24, 25, 0x106b4fb4, 100, 0x12, 0x50,
+    {{{30, -0x6a78}, {31, -0x6a74}, {24, -0x7ba8}, {25, -0x4180}}}};
+inline constexpr AwardSpec turkeyAwards[]{
+    {0x106b5024, 0x106b506c, Prize::annual, -0x7048, 0, 3000, 1500, 0, 0, 1},
+    {0x106b507c, 0x106b50c0, Prize::annual, -0x704c, 0, 2000, 1000, 0, 0, 0},
+    {0x106b50d0, 0x106b5114, Prize::team, -0x7050, -0x6a74, 0, 0, 0, 0, 1},
+    {0x106b5124, 0x106b5168, Prize::team, -0x7054, -0x6a74, 0, 0, 0, 0, 1},
+    {0x106b5178, 0x106b51bc, Prize::team, -0x7058, -0x6a78, 0, 0, 0, 0, 1},
+    {0x106b51cc, 0x106b520c, Prize::team, -0x705c, -0x6a78, 0, 0, 0, 0, 1},
+};
+
+inline constexpr RegistrationFrame walesFrame{
+    0x106b5580, 0xa0, 25, 26, 28, 27, 30, 23, 24, 0x106b55d0, 113, 0x11, 0x58,
+    {{{5, -0x7b80}, {31, -0x6ae8}, {23, -0x7ba8}, {24, -0x417c}}}, 29};
+inline constexpr AwardSpec walesAwards[]{
+    {0x106b5640, 0x106b5684, Prize::team, -0x70c0, -0x6ae8, 1000, 500, 1, 0, 1},
+    {0x106b5694, 0x106b56dc, Prize::annual, -0x70c4, -0x6ae8, 1500, 500, 1, 0, 1},
+    {0x106b56ec, 0x106b5734, Prize::annual, -0x70c8, -0x6ae8, 500, 250, 1, 0, 1},
+    {0x106b5744, 0x106b578c, Prize::annual, -0x70cc, -0x6ae8, 500, 250, 1, 1, 1},
+    {0x106b579c, 0x106b57e0, Prize::annual, -0x70d0, -0x6ae8, 2500, 1200, 1, 0, 0},
+    {0x106b57f0, 0x106b5838, Prize::monthly, -0x70d4, -0x6ae8, 2000, 1000, 7, 3, 0},
 };
 
 } // namespace cm::aot::domestic_awards

@@ -12,29 +12,34 @@ class DomesticAwards(ProductionChecks, unittest.TestCase):
     audit = audit
     adapter = "domestic_awards"
     verify = staticmethod(audit.require_domestic_awards_index)
-    instruction_count = 12496
-    gaps = 140, 0
-    call_counts = 16, 0, 1103
-    incoming_digest = "3b27d12e8afbf4b006e1c6d30ab1c9628e4b7c3a9b2ffd55f8e41cef54a0b718"
-    outgoing_digest = "a4b6cdb4e7fb11aebcc245503832173a16c4fb96c2bdf8a977acdb908d7c199c"
+    instruction_count = 19899
+    gaps = 261, 0
+    call_counts = 29, 0, 1755
+    incoming_digest = "33f9f11ce6c01b294286491355eeb7e8d7cd9d8e4126f941b7ef768c4caea6e4"
+    outgoing_digest = "0f4ebcf14cf3e7b6382395c92f8449bb579b7d4aaf1c4862e92b5d56c83cd559"
     root_types = {pc: {"pointer"} for pc in audit.ENTRIES if pc not in {lo for lo, _ in audit.RANGES}}
 
     def test_country_groups(self):
         self.assertFalse(self.tables)
         self.assertEqual(self.vectors & self.addresses, set(self.root_types))
         manager = Path(__file__).resolve().parents[1] / "native/award_manager_lifecycle.cpp"
-        targets = [int(pc, 16) for pc in re.findall(r"NationalGroup\{[^,]+, \{(0x[0-9a-f]+),", manager.read_text())]
-        self.assertEqual([pc for pc in targets if pc in self.addresses], [lo for lo, _ in audit.RANGES])
+        national = manager.read_text().split("array national_groups{")[1].split("};")[0]
+        targets = re.findall(r"\{(0x[0-9a-f]+), 0x10436[0-9a-f]+, 0x10436[0-9a-f]+\}", national)
+        self.assertCountEqual([int(pc, 16) for pc in targets], [lo for lo, _ in audit.RANGES])
 
         sources = gi.source_pools(self.export)
         filename_slots = (-0x4a8c, -0x4a60, -0x4a5c, -0x4a58, -0x4a54, -0x4a50, -0x4a4c, -0x4a48,
-                          -0x4a40, -0x4a3c, -0x4a14, -0x4a10, -0x4a0c, -0x4a08, -0x4a04, -0x49f8)
+                          -0x4a40, -0x4a3c, -0x4a14, -0x4a10, -0x4a0c, -0x4a08, -0x4a04, -0x49f8,
+                          -0x41b0, -0x41ac, -0x41a8, -0x41a4, -0x41a0, -0x419c, -0x4198, -0x4194,
+                          -0x418c, -0x4188, -0x4184, -0x4180, -0x417c)
         table_slots = (-0x620c, -0x61fc, -0x61f8, -0x61f4, -0x61f0, -0x61ec, -0x61e8, -0x61e4,
-                       -0x61dc, -0x61d8, -0x61c8, -0x61c4, -0x61c0, -0x61bc, -0x61b8, -0x61b0)
+                       -0x61dc, -0x61d8, -0x61c8, -0x61c4, -0x61c0, -0x61bc, -0x61b8, -0x61b0,
+                       -0x5dbc, -0x5db8, -0x5db4, -0x5db0, -0x5dac, -0x5da8, -0x5da4, -0x5da0,
+                       -0x5d98, -0x5d94, -0x5d90, -0x5d8c, -0x5d88)
         refs = {}
         for (name, (lo, hi)), source, slot in zip(audit.MODULES.items(), filename_slots, table_slots, strict=True):
             with self.subTest(name=name):
-                self.assertEqual(sources[source], [name + ".CPP"])
+                self.assertEqual(sources[source], [name + (".CPP" if name.isupper() else ".cpp")])
                 self.assertEqual({self.owners[pc] for pc in self.loads(slot) if pc in self.owners}, {lo})
                 table = self.export.word(gi.TOC + slot)
                 descriptors = [self.export.word(table + offset) for offset in range(8, 28, 4)]
@@ -44,7 +49,10 @@ class DomesticAwards(ProductionChecks, unittest.TestCase):
                 self.assertEqual(methods[0], min(own))
                 self.assertIn(methods[1], own)
                 self.assertLessEqual(set(methods) - own, {0x10444550, 0x10435b90, 0x10000700})
-                expected = {lo, methods[0]} if methods[3] != 0x10435b90 else {methods[0]}
+                # Only constructors that allocate their own ratings need the
+                # original diagnostic string for an allocation failure.
+                allocates = any(self.export.target.get(pc) == 0x10773520 for pc in self.bodies[lo][0])
+                expected = {lo, methods[0]} if allocates else {methods[0]}
                 self.assertEqual({self.owners[pc] for pc in self.loads(source)}, expected)
                 refs.update((p, pc) for p, pc in zip(descriptors, methods) if pc in own)
         self.assertEqual(set(refs.values()), set(self.root_types))

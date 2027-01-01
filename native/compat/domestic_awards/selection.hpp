@@ -3,7 +3,7 @@
 
 namespace cm::aot::domestic_awards {
 enum class Nationality { unrestricted, domestic, foreign };
-enum class Scope { clubAndPlayer, club, either };
+enum class Scope { clubAndPlayer, club, player, either };
 
 struct Selection : Daily {
     using Daily::Daily;
@@ -60,14 +60,17 @@ struct Selection : Daily {
         c.put32(c.sp() + 0x38, positions);
         c.set(3, group.address);
         c.set(4, today);
-        if (scope == Scope::either) c.set(6, any);
-        c.set(7, scope == Scope::clubAndPlayer ? c.r(6) : any);
+        if (scope == Scope::either || scope == Scope::player) c.set(6, any);
+        if (scope != Scope::player) c.set(7, scope == Scope::clubAndPlayer ? c.r(6) : any);
         c.set(8, any);
         c.put32(c.sp() + 0x3c, statistic);
         if (scope != Scope::either) c.set(9, any);
         c.set(10, Word(age));
         c.set(5, c.u32(group.awards()));
-        if (scope != Scope::clubAndPlayer) c.set(scope == Scope::club ? 6 : 9, c.u32(c.r(31)));
+        if (scope != Scope::clubAndPlayer) {
+            const unsigned filter = scope == Scope::club ? 6 : scope == Scope::player ? 7 : 9;
+            c.set(filter, c.u32(c.r(31)));
+        }
         c.set(5, c.u32(Group::slot(c.r(5), slot)));
         owned<try_modern_nation_awards>(0x104459a0, back);
     }

@@ -19,7 +19,7 @@ class DeterministicWorld {
         std::unique_ptr<State> state;
         FamilyTrace trace;
         const bool observed;
-        Run(const State& s, bool original, bool watched)
+        Run(const State& s, bool original, bool watched, std::uint64_t budget)
             : state(clone(s)), trace(original || match_pc_profile_enabled()), observed(watched) {
             auto& d = Diagnostics(*state);
             d.original = original;
@@ -27,7 +27,7 @@ class DeterministicWorld {
             state->rng_original = original;
             state->rng_trace = watched;
 
-            state->budget = state->executed + 50000000;
+            state->budget = state->executed + budget;
         }
         Word invoke(Word root, std::initializer_list<Word> args) {
             auto& s = *state;
@@ -70,8 +70,9 @@ class DeterministicWorld {
     Run reference, modern, plain;
 
 public:
-    explicit DeterministicWorld(const State& initial)
-        : reference(initial, true, true), modern(initial, false, true), plain(initial, false, false) {}
+    explicit DeterministicWorld(const State& initial, std::uint64_t budget = 50'000'000)
+        : reference(initial, true, true, budget), modern(initial, false, true, budget),
+          plain(initial, false, false, budget) {}
 
     State& state() { return *modern.state; }
     Word invoke(Word root, std::initializer_list<Word> args, std::initializer_list<Word> stacked = {}) {

@@ -6,6 +6,8 @@
 #include "compat/domestic_awards/month.hpp"
 #include "compat/domestic_awards/publish.hpp"
 #include "compat/domestic_awards/ranked_publication.hpp"
+#include "compat/domestic_awards/national.hpp"
+#include "compat/domestic_awards/variants.hpp"
 
 namespace cm::aot {
 namespace domestic_awards {

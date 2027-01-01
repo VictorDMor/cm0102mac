@@ -149,6 +149,36 @@ reproduction status together when deciding which behaviour to change.
   8 and 7. The staff history grows from one entry to two. English and
   Scottish junior awards explicitly cap eligibility at 20 and 21.
   Confirm whether to remove only the German second-division limit.
+- [ ] **Monthly prizes can stay empty in Poland and Russia.** Both
+  [constructors](native/compat/domestic_awards/constructor.hpp) create
+  two monthly prizes but no player ratings table. The common
+  [daily update](native/nation_awards_lifecycle.cpp) returns before the
+  month check when the table is absent. In the [controlled transitions](Tests/domestic_awards/turnover.hpp), two Russian players have three
+  rated appearances each for clubs in their respective divisions. April
+  ends with neither winner. Attaching those ratings alone awards both
+  player prizes (341 and 344). In Poland even an empty table set to July
+  activates both manager prizes (276 and 277) with the same two eligible
+  managers. Each positive control writes two staff records. Verify a
+  complete local season and old saves before changing table creation,
+  the saved presence flag or the shared update.
+- [ ] **The legacy Irish second division repeats the first division's
+  manager podium.** With the old prize set selected by a missing key
+  at TOC -0x70f0, the last May 1 call in 0x106b3b60 passes the top
+  league again for title 262. The [two-table test](Tests/domestic_awards/ireland.hpp)
+  keeps the Irish prizes and borrows distinct English standings. The
+  first three managers repeat in order, including Manchester United's
+  manager in first place twice. The current 0x106b0ab0 instead records
+  Manchester City's manager first for title 262 and two different
+  podiums. Limit any correction to the legacy selector.
+- [ ] **Check the Croatian weekly lookup in the 3.89 rules.** The port's
+  national second division registers six awards instead of nine. Its
+  May 30 selectors correctly stop at index 5. The original weekly
+  callback still compares indices 0, 3 and 6 on a miss. A [forced annual
+  candidate](Tests/domestic_awards/croatia.hpp) reaches that extra read
+  in the generated and direct routes. Valid weekly awards at 0 and 3
+  already match earlier. No spontaneous out-of-range read or crash was
+  observed. Establish whether a real caller can supply a miss before
+  changing the edition-specific lookup.
 - [ ] **Converted Norwegian prizes can point to the wrong award.** In
   [save formats](Tests/domestic_awards/archive.hpp) with absolute version
   0x3e007 or 0x3e008 and Norway loaded, four discarded annual awards still

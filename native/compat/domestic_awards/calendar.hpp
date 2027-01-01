@@ -40,6 +40,20 @@ struct Daily : Call {
         push(bytes);
     }
 
+    // The group and date occupy r28 and r29. A third cell is kept
+    // below them. Croatia uses the edition's second division in r31.
+    void threeCells(Occasion day, Int low, Int high, Int third) {
+        save<27>();
+        c.set(29, today);
+        c.set(30, c.toc(low));
+        c.set(31, c.toc(high == -0x6a44 && nationalCroatianSecond(c)
+                            ? croatia_second::national_division_slot : high));
+        c.set(28, group.address);
+        c.set(27, c.toc(third));
+        c.set({{4, day.day}, {5, day.month}, {7, Word(day.weekday)}});
+        push(0x70);
+    }
+
     void pair(Word bytes, Occasion day, Int top, Int second) {
         save<32>();
         spill(31);
@@ -66,6 +80,22 @@ struct Daily : Call {
         c.set(7, Word(day.weekday));
         spill(29);
         c.set(29, group.address);
+        push(bytes);
+    }
+
+    // Two-register frame, optionally keeping a league cell in r29.
+    void competition(Word bytes, Occasion day, Int cell = 0) {
+        save<32>();
+        spill(31);
+        c.set(31, today);
+        c.set(5, day.month);
+        spill(30);
+        c.set(30, group.address);
+        c.set(7, Word(day.weekday));
+        if (cell) {
+            spill(29);
+            c.set(29, c.toc(cell));
+        }
         push(bytes);
     }
 

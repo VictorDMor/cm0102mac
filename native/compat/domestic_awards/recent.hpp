@@ -26,6 +26,20 @@ inline constexpr TeamSlots scotlandTeam{0x104496b0, 0x10449700, 4, 4, {3, 9, 15,
 inline constexpr TeamSlots spainTeam{0x10449d90, 0x10449dc8, 2, 2, {2, 5}};
 inline constexpr TeamSlots swedenTeam{0x1044a580, 0x1044a5b8, 2, 2, {7, 9}};
 
+inline constexpr TeamSlots australiaTeam{0x106ae840, 0x106ae86c, 1, 1, {0}};
+inline constexpr TeamSlots croatiaTeam{0x106aef00, 0x106aef44, 3, 3, {0, 3, 6}};
+inline constexpr TeamSlots finlandTeam{0x106afa20, 0x106afa58, 2, 2, {8, 13}};
+inline constexpr TeamSlots greeceTeam{0x106b0180, 0x106b01b8, 2, 2, {2, 6}};
+inline constexpr TeamSlots irelandTeam{0x106b0ee0, 0x106b0f18, 2, 2, {4, 11}};
+inline constexpr TeamSlots northernIrelandTeam{0x106b19c0, 0x106b19f8, 2, 2, {1, 7}};
+inline constexpr TeamSlots oldFinlandTeam{0x106b22c0, 0x106b22f8, 2, 2, {7, 10}};
+inline constexpr TeamSlots oldFranceTeam{0x106b2ce0, 0x106b2d18, 2, 2, {6, 10}};
+inline constexpr TeamSlots oldIrelandTeam{0x106b3f70, 0x106b3fa8, 2, 2, {3, 10}};
+inline constexpr TeamSlots polandTeam{0x106b4790, 0x106b47c8, 2, 2, {0, 5}};
+inline constexpr TeamSlots russiaTeam{0x106b4d50, 0x106b4d88, 2, 2, {1, 4}};
+inline constexpr TeamSlots turkeyTeam{0x106b53d0, 0x106b5408, 2, 2, {2, 4}};
+inline constexpr TeamSlots walesTeam{0x106b5af0, 0x106b5b1c, 1, 1, {0}};
+
 template<const TeamSlots& slots> void recent(State& s, Port* port) {
     Call call(s, slots.entry, port);
     auto& c = call.cpu;

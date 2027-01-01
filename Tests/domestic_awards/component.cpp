@@ -4,6 +4,8 @@
 #include "compat/domestic_awards/month.hpp"
 #include "compat/domestic_awards/publish.hpp"
 #include "compat/domestic_awards/ranked_publication.hpp"
+#include "compat/domestic_awards/national.hpp"
+#include "compat/domestic_awards/variants.hpp"
 #include <bit>
 #include "support/isolated_coverage.hpp"
 #include <random>
@@ -73,8 +75,17 @@ void report() {
 }
 } // namespace cm::checks::domestic
 
-int main() try {
+int main(int argc, char** argv) try {
     using namespace cm::checks::domestic;
+    if (argc == 2 && std::string_view(argv[1]) == "--croatia") {
+        auto list = std::to_array(owner::croatiaAwards);
+        for (auto& spec : list)
+            if (spec.competition == -0x6a44) spec.competition = croatia_second::national_division_slot;
+        registration(0x106ae940, owner::registerCroatia, 6, 6, std::span(list).first(6));
+        daily(0x106aed10, owner::publishCroatia, 4);
+        return 0;
+    }
+    require(argc == 1, "Unexpected option");
     recentChecks();
     constructorChecks();
     registrationChecks();
