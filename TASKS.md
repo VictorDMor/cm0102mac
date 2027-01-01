@@ -137,6 +137,32 @@ reproduction status together when deciding which behaviour to change.
   are controlled. Frequency over a full career is unknown. Proposed separate
   fix: compare only slots filled by this vote, keeping the previous-team
   exclusion list, sorting, minimum games and RNG intact.
+- [ ] **Germany's second division uses the junior filter for Player of
+  the Month.** The [two calls](native/compat/domestic_awards/month.hpp)
+  pass no limit for division one and 20 for division two. In both week
+  databases these are the ordinary player awards (57 and 58). In the
+  [controlled comparison](Tests/domestic_awards/limits.hpp) players keep
+  their actual ages, clubs and leagues. Give three players over 20 three
+  appearances each with averages 9, 8 and 7. Only the top division records
+  a winner. Add a 20-year-old averaging 6 to each division. The top
+  division still rewards 9, while the second now records 6 ahead of 9,
+  8 and 7. The staff history grows from one entry to two. English and
+  Scottish junior awards explicitly cap eligibility at 20 and 21.
+  Confirm whether to remove only the German second-division limit.
+- [ ] **Converted Norwegian prizes can point to the wrong award.** In
+  [save formats](Tests/domestic_awards/archive.hpp) with absolute version
+  0x3e007 or 0x3e008 and Norway loaded, four discarded annual awards still
+  advance the ordinal. The group reads the following ratings correctly.
+  The top-flight player prize is at index 7 but sends index 9 to NEWS.
+  A [controlled monthly award](Tests/domestic_awards/norway.hpp) records
+  title 237 in the staff history. Both versions of the story link to
+  title 238, the other division's manager award. Changing just the index
+  to 7 in a copy of the message restores both links. The second pair
+  stores 13 and 14 in a group of 11. Do not assume a crash from that
+  alone. Fresh construction and 0x3e006, 0x3e009 and the current writer's
+  0x3e046 do not show the gap. Tested with synthetic compressed members,
+  not a complete historical career. Review ordinal allocation and old
+  inbox references separately before changing the conversion.
 - [ ] Monthly rating follow-ups (additional to the 41 groups above). The
   [selection check](Tests/month_ratings/world.cpp) uses the actual sort.
   Two players on two games each average 9 and 5. Both compare equal and
@@ -155,7 +181,8 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Monthly age limit. With a limit of 21 a lone 20-year-old is rejected.
   One higher-ranked 27-year-old suffices for the younger player to become
   eligible because the same older row is counted across three passes.
-  The English and German junior calls use 20. Australia uses 21.
+  The English junior call and German division two use 20. Scotland and
+  Australia use 21. The German title is the regular monthly award.
 - [ ] Monthly division. The first appearance fixes the division on the row.
   When the current club is now in division 12 and the row says 11, neither
   division can select that player. The unrestricted search still can.

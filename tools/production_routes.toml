@@ -227,6 +227,17 @@ reference = "make_award_base_reference.py"
 checker = "cm-award-base-checks"
 sources = ["award_base_adapter.cpp"]
 
+[family.domestic_awards]
+audit = "domestic_awards_audit.ENTRIES"
+bindings = "compat/domestic_awards/entries.inc"
+production = "cpp"
+implementation = "domestic_awards"
+symbol = "try_modern_domestic_awards"
+fallback = "none"
+reference = "make_domestic_awards_reference.py"
+checker = "cm-domestic-awards-checks"
+sources = ["domestic_awards_adapter.cpp"]
+
 [family.press_news]
 audit = "press_news_audit.ENTRIES"
 bindings = "compat/press_news/entries.inc"

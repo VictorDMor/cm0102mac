@@ -1,0 +1,24 @@
+#pragma once
+#include "compat/runtime/native_call.hpp"
+#include "nation_awards_adapter.hpp"
+
+namespace cm::aot::domestic_awards {
+using Word = std::uint32_t;
+using Int = std::int32_t;
+using Port = SemanticDependencyDispatch;
+using Call = compat::NativeCall;
+
+// The award manager owns the group. Its first array contains pointers
+// to a mix of monthly, annual and team awards, in registration order.
+struct Group {
+    Word address;
+    Word table() const { return address; }
+    Word awards() const { return address + 4; }
+    Word count() const { return address + 8; }
+    Word ratings() const { return address + 12; }
+    Word nation() const { return address + 16; }
+    Word active() const { return address + 20; }
+    Word id() const { return address + 24; }
+    static Word slot(Word array, Word index) { return array + index * 4; }
+};
+} // namespace cm::aot::domestic_awards
