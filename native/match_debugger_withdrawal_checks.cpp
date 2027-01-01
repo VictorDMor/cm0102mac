@@ -1,5 +1,6 @@
 #include "match_debugger_factory.hpp"
 #include "match_debugger_diagnostics.hpp"
+#include "match_debugger_interrupt_checks.hpp"
 #include "match_eng_adapter.hpp"
 #include "match_actor_adapter.hpp"
 #include "player_movement_adapter.hpp"
@@ -139,14 +140,16 @@ int main(int argc, char** argv) {
         }
         require(session.withdrawals().size() == 3 && session.steps().size() == 31, "Interventions were confused with completed engine steps");
         const auto retained = session.state().memory.copy_out(session.match_address(), 0xe0bc);
-        Session limited(factory, 300000);
+        Session limited(factory, fresh_match_step_limit);
         (void)limited.step();
-        const auto original_budget = limited.state().budget;
-        const auto before_fault = limited.state().memory.copy_out(limited.match_address(), 0xe0bc);
-        bool faulted = false;
-        try { limited.withdraw_injured_player(0, 8); } catch (const std::runtime_error&) { faulted = true; }
+        auto& interrupted = const_cast<State&>(limited.state());
+        const auto original_budget = interrupted.budget;
+        const auto before_fault = interrupted.memory.copy_out(limited.match_address(), 0xe0bc);
+        const auto injury = limited.match_address() + 0x311c + 8 * 0x1c4 + 0x1c;
+        const auto faulted = interrupt_after_write<1>(interrupted, injury, 1,
+            [&] { limited.withdraw_injured_player(0, 8); });
         require(faulted && limited.execution_state() == ExecutionState::faulted && limited.withdrawals().empty() &&
-            limited.steps().size() == 1 && limited.state().budget == original_budget &&
+            limited.steps().size() == 1 && interrupted.budget == original_budget && interrupted.memory.read<1>(injury) == 1 &&
             limited.state().memory.copy_out(limited.match_address(), 0xe0bc) != before_fault && !limited.failure().empty(),
             "Interrupted withdrawal was reported as accepted or discarded its partial diagnostic state");
         reject_without_effects(limited, [&] { limited.withdraw_injured_player(0, 0); });

@@ -83,14 +83,14 @@ std::int32_t random_below_scaled(Cpu& c, std::int32_t limit) {
 
 // 0x101d3c90. Even a zero bound creates the linkage and back chain and
 // reads both pool addresses. It consumes no sample.
-template<bool setup>
+template<bool publish>
 std::int32_t bounded_draw(Cpu& c, std::int32_t limit) {
-    Frame frame(c, 0x101d3c90, 0x70, {.first_gpr = setup ? 27u : 32u});
+    Frame frame(c, 0x101d3c90, 0x70, {.first_gpr = publish ? 27u : 32u});
     const MatchDrawPool pool(c);
-    if constexpr (setup) c.compare(0, limit, 0);
+    if constexpr (publish) c.compare(0, limit, 0);
     if (!limit) return std::int32_t(result(c, 0));
-    const auto sum = sample<setup>(c, pool, limit);
-    if constexpr (setup) c.compare(0, limit, 0);
+    const auto sum = sample<publish>(c, pool, limit);
+    if constexpr (publish) c.compare(0, limit, 0);
     return std::int32_t(result(c, u(draws::bounded(sum, limit))));
 }
 }  // namespace
@@ -101,6 +101,10 @@ std::int32_t setup_draw(Cpu& c, std::int16_t limit) {
 
 std::int32_t random_below(Cpu& c, std::int32_t limit) {
     if (draws::scaled(limit)) [[unlikely]] return random_below_scaled(c, limit);
+    // Period statistics expose the same saved register area as match setup.
+    // In particular the debugger compares r29 at caller SP - 0x0c after the whistle.
+    if (c.lr() - 0x101f2928u <= 0x101f2f68u - 0x101f2928u) [[unlikely]]
+        return bounded_draw<true>(c, limit);
     return bounded_draw<false>(c, limit);
 }
 

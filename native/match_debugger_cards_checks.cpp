@@ -73,11 +73,14 @@ int main(int argc, char** argv) {
         auto original = Checkpoint(s.state()).restore();
         const auto old_budget = original->budget; original->budget = original->executed + fresh_match_step_limit;
         original_card(*original, s.match_address(), actor(s, 0, 8), actor(s, 1, 8)); original->budget = old_budget;
+        const auto before_card = s.state().executed;
         const auto first = s.change_card(0, 8, CardKind::yellow, true);
         Image(*original).compare(s.state(), "Whole original yellow ABI/effects");
         require(original->executed == s.state().executed && original->native_calls == s.state().native_calls,
             "Original yellow accounting/imports differ");
-        require(first.before == Cards{} && first.after == Cards{1, 0} && first.instructions > 0,
+        // A fully native booking has no generated instructions to count.
+        require(first.before == Cards{} && first.after == Cards{1, 0} &&
+                first.instructions == original->executed - before_card,
             "Original first-yellow bookkeeping is incorrect"); pitch(s, 0, 11);
         const Image booked(s.state()); s.back(); kickoff.compare(s.state(), "Undo yellow");
         require(s.card_edits().empty() && s.events().size() == events, "Undo retained a future card event");

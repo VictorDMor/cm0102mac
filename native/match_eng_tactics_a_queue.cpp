@@ -77,11 +77,11 @@ void build_actor_queue(Cpu& c, std::uint32_t match) {
 
 // 0x101d91b0, the queue's comparator (QSORT4X 0x10768300 calls it through the descriptor), native-first
 // (2026-12-05): native locals and native_fp arithmetic, the same operations in the same order and precision. It
-// calls only leaves and changes no saved register. The frame keeps the original's LR word and back chain. No
-// reader reads its prologue saves, argument words or the conversion and truncation words (stack_contract.py on
-// its five captures; on ref-week, leaving them out keeps the stack audit and both state digests), so they are not
-// written. QSORT4X reads r3.
+// calls only leaves. QSORT4X reads r3. The debugger's awarded goal bypasses normal shot preparation:
+// after kickoff its keeper and reaction tests read the second byte of this saved queue pointer at
+// shot SP + 0x45. The original stmw starts at caller SP - 0x28 with r26.
 std::int32_t compare_actors(Cpu& c, std::uint32_t first, std::uint32_t second) {
+    c.put32(c.sp() - 0x1c, c.r(29));
     Frame frame(c, actor_comparator, 0x90, {});
     const auto doubles = c.toc(-0x52c4);
     const auto a = c.u32(first), b = c.u32(second);

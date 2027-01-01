@@ -1,5 +1,6 @@
 #include "match_debugger_factory.hpp"
 #include "match_debugger_diagnostics.hpp"
+#include "match_debugger_interrupt_checks.hpp"
 #include "match_eng_adapter.hpp"
 #include "match_actor_adapter.hpp"
 #include <chrono>
@@ -95,15 +96,6 @@ std::uint64_t initialize_original(State& state, std::uint32_t match, unsigned te
     }
     return state.executed - start;
 }
-struct CutAfterStaff final : MemoryObserver {
-    State& state; std::uint32_t address; bool reached = false;
-    CutAfterStaff(State& value, std::uint32_t target) : state(value), address(target) {}
-    void mapped(std::uint32_t, std::uint64_t) override {}
-    void cleared(std::uint32_t, std::uint64_t) override {}
-    void written(std::uint32_t target, const std::uint8_t*, std::size_t size) override {
-        if (target == address && size == 4 && state.pc == 0x10223b20) { reached = true; state.budget = state.executed + 1; }
-    }
-};
 }
 
 int main(int argc, char** argv) {
@@ -181,9 +173,9 @@ int main(int argc, char** argv) {
         const auto retained=session.state().memory.copy_out(session.match_address(),0xe0bc);
         Session limited(factory,fresh_match_step_limit);member=unused(limited,0);
         auto& interrupted=const_cast<State&>(limited.state());const auto budget=interrupted.budget;
-        CutAfterStaff cut(interrupted,actor_address(limited.match_address(),0,11)+0x6c);interrupted.memory.observer=&cut;
-        bool faulted=false;try{limited.set_player(0,11,member.staff_id);}catch(const std::runtime_error&){faulted=true;}interrupted.memory.observer=nullptr;
-        require(cut.reached && faulted && limited.execution_state()==ExecutionState::faulted && limited.lineup_edits().empty() && limited.steps().empty() &&
+        const auto faulted = interrupt_after_write<4>(interrupted, actor_address(limited.match_address(), 0, 11) + 0x6c,
+            member.staff, [&] { limited.set_player(0, 11, member.staff_id); });
+        require(faulted && limited.execution_state()==ExecutionState::faulted && limited.lineup_edits().empty() && limited.steps().empty() &&
             interrupted.budget==budget && interrupted.memory.read<4>(actor_address(limited.match_address(),0,11)+0x6c)==member.staff,
             "Partial original player creation was accepted or discarded its faulted state");
         reject_without_effects(limited,[&]{limited.set_position(0,8,-1);});

@@ -1,5 +1,6 @@
 #include "match_debugger_factory.hpp"
 #include "match_debugger_diagnostics.hpp"
+#include "match_debugger_interrupt_checks.hpp"
 #include "match_eng_adapter.hpp"
 #include "match_actor_adapter.hpp"
 #include "match_debugging.hpp"
@@ -112,17 +113,6 @@ std::uint64_t direct_shot(State& state, std::uint32_t match, std::uint32_t actor
     state.wr<4>(4, parent);
     return state.executed - instructions;
 }
-struct CutAfterScore final : MemoryObserver {
-    State& state; std::uint32_t score; bool reached = false;
-    CutAfterScore(State& value, std::uint32_t address) : state(value), score(address) {}
-    void mapped(std::uint32_t, std::uint64_t) override {}
-    void cleared(std::uint32_t, std::uint64_t) override {}
-    void written(std::uint32_t address, const std::uint8_t*, std::size_t size) override {
-        if (address == score && size == 1 && state.pc == 0x102671c0) {
-            reached = true; state.budget = state.executed + 1;
-        }
-    }
-};
 }
 
 int main(int argc, char** argv) {
@@ -191,13 +181,10 @@ int main(int argc, char** argv) {
         Session limited(factory, fresh_match_step_limit); limited.step();
         auto& interrupted = const_cast<State&>(limited.state());
         const auto original_budget = interrupted.budget;
-        CutAfterScore cut(interrupted, limited.match_address() + 0xe03d);
-        interrupted.memory.observer = &cut;
-        bool faulted = false;
-        stage = "partial original budget fault";
-        try { limited.add_goal(0, 8); } catch (const std::runtime_error&) { faulted = true; }
-        interrupted.memory.observer = nullptr;
-        require(cut.reached && faulted && limited.execution_state() == ExecutionState::faulted && limited.goals().empty() &&
+        stage = "partial goal budget fault";
+        const auto faulted = interrupt_after_write<1>(interrupted, limited.match_address() + 0xe03d, 1,
+            [&] { limited.add_goal(0, 8); });
+        require(faulted && limited.execution_state() == ExecutionState::faulted && limited.goals().empty() &&
             limited.steps().size() == 1 && interrupted.budget == original_budget && limited.inspect().home_score == 1 &&
             !limited.failure().empty(), "A partial original goal was accepted or lost its faulted diagnostic state");
         reject_without_effects(limited, [&] { limited.add_goal(0, 0); });

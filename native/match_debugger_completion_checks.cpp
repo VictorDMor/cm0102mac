@@ -2,6 +2,7 @@
 #include "match_debugger_checkpoint.hpp"
 #include "match_debugger_diagnostics.hpp"
 #include "match_eng_adapter.hpp"
+#include "match_official_adapter.hpp"
 #include "player_movement_adapter.hpp"
 #include "semantic_io_checks.hpp"
 #include <chrono>
@@ -43,7 +44,7 @@ struct RefereeRead final : MemoryObserver {
     void written(std::uint32_t, const std::uint8_t*, std::size_t) override {}
     void cleared(std::uint32_t, std::uint64_t) override {}
     void read(std::uint32_t address, const std::uint8_t*, unsigned size) override {
-        if (state.pc == 0x10223378) {
+        if (address == official + 0x24 || state.pc == 0x10223378) {
             require(address == official + 0x24 && size == 1, "Original foul query used an incorrect referee");
             observed = true; throw RefereeReadReady{};
         }
@@ -53,7 +54,7 @@ void referee_query(const State& input, std::uint32_t match) {
     const auto official = std::uint32_t(input.memory.read<4>(match + 0xe034));
     require(official && input.memory.read<4>(official) == 0 && input.memory.read<4>(match + 0xe030) == match,
         "Original referee context is absent or has an incorrect identity");
-    for (bool missing : {false, true}) {
+    for (bool reference : {true, false}) for (bool missing : {false, true}) {
         auto state = clone(input); state->platform = input.platform;
         state->memory.map(fixture, 0x80); state->memory.write<1>(fixture + 0x14, 0); state->memory.write<1>(fixture + 0x24, 1);
         if (missing) state->memory.write<4>(match + 0xe034, 0);
@@ -62,12 +63,16 @@ void referee_query(const State& input, std::uint32_t match) {
         state->wr<4>(24, 1); state->wr<4>(28, 0); state->wr<4>(4128, return_sentinel);
         state->pc = 0x10223100; state->budget = state->executed + 1000;
         bool rejected = false;
+        const auto previous = match_official_declining;
+        match_official_declining = reference;
         try { run_until(*state, return_sentinel); }
         catch (const RefereeReadReady&) {}
         catch (const std::runtime_error& error) {
-            rejected = missing && state->pc == 0x10223378 && std::string_view(error.what()).starts_with("Unmapped data access");
+            rejected = missing && std::string_view(error.what()) == "Unmapped data access at 0x00000024";
         }
+        match_official_declining = previous;
         state->memory.date_observer = nullptr;
+        if (reference) require(state->pc == 0x10223378, "Original referee query used the wrong instruction");
         require(missing ? rejected && !query.observed : query.observed && !rejected,
             "Original referee query or missing-context negative did not discriminate");
     }
@@ -131,9 +136,15 @@ int main(int argc, char** argv) {
                 player_movement_diagnostics(*control).original = true;
                 try { (void)finish(*control, match); }
                 catch (const std::runtime_error& same) {
-                    const auto faulting = invalid_competition ? 0x10464744u : 0x101f958cu;
-                    rejected = std::string_view(error.what()).starts_with("Unmapped data access") && std::string_view(error.what()) == same.what() &&
-                        control->pc <= faulting && faulting - control->pc < 0x100;
+                    // A fixture id of -2 indexes the rule table two slots before
+                    // its base. This world faults on the resulting entry + 8.
+                    // The missing competition record faults on its field + 0x18.
+                    const auto first = invalid_competition ? 0x101fdd3cu : 0x101f9588u;
+                    const auto load = invalid_competition ? 0x101fdd50u : 0x101f958cu;
+                    const auto address = std::uint32_t(control->r<4>(12)) + (invalid_competition ? 8u : 0x18u);
+                    rejected = std::string_view(error.what()) == same.what() &&
+                        error.what() == "Unmapped data access at " + hex_address(address) &&
+                        first <= control->pc && control->pc <= load;
                 }
                 match_eng_original_state = nullptr;
             }
@@ -157,8 +168,8 @@ int main(int argc, char** argv) {
         require(session.execution_state() == ExecutionState::completed && session.inspect() == final_inspection &&
             session.events().size() == event_count, "Redo lost full time or the final football state");
         completed.compare(session.state(), "Redo actual completion");
-        std::cout << "PASS: 100 Arsenal/Manchester United actual ticks, original referee query and missing-context negative; Cruzeiro/Manchester United seed 12345, " << prefix + final_ticks << " actual ticks, full time "
-            << clock_seconds(final_inspection) << "s, original/C++23 final state and instruction agreement, 2 original-fault negatives, full-time event, undo/redo and completed-step rejection\n";
+        std::cout << "PASS: 100 Arsenal/Manchester United actual ticks, both referee paths and missing-context negatives; Cruzeiro/Manchester United seed 12345, " << prefix + final_ticks << " actual ticks, full time "
+            << clock_seconds(final_inspection) << "s, original/C++23 final state and tick agreement, 2 original-fault negatives, full-time event, undo/redo and completed-step rejection\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
