@@ -109,8 +109,9 @@ PLAYER_REGEN_CASES("retire_decision") {
             append(memory, entry_pattern());
             append(memory, {w8(person + 0x5d, 46), w16(date, fill.day), w16(table + 5 * 0x4c + 0x16, fill.row_day), w8(table + 5 * 0x4c + 0x1c, fill.row_flag)});
             cases.push_back({.entry = entry, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                             .answers = {{competition_of_club, fill.comp}}, .nth_answers = {{days_between, 1, 100}},
-                             .label = std::string("retire_decision: traced dates ") + fill.what + scan});
+                             .label = std::string("retire_decision: traced dates ") + fill.what + scan,
+                             .answers = {{competition_of_club, fill.comp}},
+                             .nth_answers = {{days_between, 1, 100}}});
         }
         // The unsettled path's mod-3 draw, the contract count path's rating draw and the club-free bound's draw.
         {
@@ -121,8 +122,8 @@ PLAYER_REGEN_CASES("retire_decision") {
             append(memory, {w8(person + 0x5d, 36), w8(record + 0x0f, 20), w16(record + 0x0a, 3000), w16(record + 4, 50), w32(person + 0x1c, 0),
                             w32(scenario.r32(person + 0x24) + 0x30, 0), w8(contract_at + 0x44, 10), w8(contract_at + 0x45, 0), w32(contract_at + 0x50, 0)});
             cases.push_back({.entry = entry, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 400}, {days_between, 10}},
-                             .label = "retire_decision: traced mod 3 draw" + scan});
+                             .label = "retire_decision: traced mod 3 draw" + scan,
+                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 400}, {days_between, 10}}});
         }
         if (entry == daily) {
             const auto person = World::at(w.players_club, ++n + 140);
@@ -132,8 +133,8 @@ PLAYER_REGEN_CASES("retire_decision") {
             append(memory, {w8(person + 0x5d, 40), w8(record + 0x0f, 20), w16(record + 0x0a, 3000), w16(record + 4, 50), w32(person + 0x1c, 0), w8(person + 0x63, 100),
                             w8(contract_at + 0x44, 10), w8(contract_at + 0x45, 0), w32(contract_at + 0x50, 0)});
             cases.push_back({.entry = entry, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}},
-                             .label = "retire_decision: traced rating draw"});
+                             .label = "retire_decision: traced rating draw",
+                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}}});
             const auto free_person = World::at(w.players_free, ++n);
             const auto free_record = scenario.r32(free_person + 0x14);
             auto bound_memory = pool.at(0, 0, {2000});
@@ -141,8 +142,8 @@ PLAYER_REGEN_CASES("retire_decision") {
             append(bound_memory, {w8(free_person + 0x5d, 36), w8(free_record + 0x0f, 20), w16(free_record + 0x0a, 3000), w16(free_record + 4, 50), w8(free_record + 0x3c, 40),
                                   w32(free_person + 0x0c, 0), w32(free_person + 0x1c, 0)});
             cases.push_back({.entry = entry, .registers = {{4, free_person}, {5, entry_at}, {19, 0}}, .memory = bound_memory,
-                             .answers = {{manager_holder, holder_at}, {manager_contract, 0}, {days_between, 10}},
-                             .label = "retire_decision: traced bound draw"});
+                             .label = "retire_decision: traced bound draw",
+                             .answers = {{manager_holder, holder_at}, {manager_contract, 0}, {days_between, 10}}});
         }
     }
     // 0x102dd910 returns at once for a person with no club; one whose club a callee clears (a poke at the contract record's lookup) reaches
@@ -153,14 +154,16 @@ PLAYER_REGEN_CASES("retire_decision") {
         append(memory, entry_pattern());
         append(memory, {w8(person + 0x62, 0), w8(person + 0x60, 0), w8(person + 0x5d, 60), w32(person + 0x20, 0)});
         cases.push_back({.entry = initial, .registers = {{4, person}, {5, entry_at}, {19, 5}}, .memory = memory,
-                         .pokes = {{manager_contract, {w32(person + 0x24, 0)}}}, .label = "retire_decision: traced free job draw, club cleared by a callee"});
+                         .label = "retire_decision: traced free job draw, club cleared by a callee",
+                         .pokes = {{manager_contract, {w32(person + 0x24, 0)}}}});
         const auto player = World::at(w.players_club, 62);
         auto fill = pool.at(0, 0, {4});
         append(fill, entry_pattern());
         append(fill, {w8(player + 0x5d, 46)});
         cases.push_back({.entry = initial, .registers = {{4, player}, {5, entry_at}, {19, 0}}, .memory = fill,
-                         .answers = {{competition_of_nation, 5}}, .pokes = {{manager_contract, {w32(player + 0x24, 0)}}},
-                         .label = "retire_decision: traced nation competition, club cleared by a callee"});
+                         .label = "retire_decision: traced nation competition, club cleared by a callee",
+                         .answers = {{competition_of_nation, 5}},
+                         .pokes = {{manager_contract, {w32(player + 0x24, 0)}}}});
     }
     // 0x102de6e0: the two protect-list tests and its two draws.
     {
@@ -169,15 +172,17 @@ PLAYER_REGEN_CASES("retire_decision") {
         auto memory = pool.at(0, 3, {5});
         append(memory, entry_pattern());
         append(memory, {w32(staff_person + 0x24, 0), w32(staff_person + 0x20, 0), w16(staff_record + 0x2a, 10)});
-        cases.push_back({.entry = unattached, .registers = {{4, staff_person}, {5, entry_at}}, .memory = memory, .nth_answers = {{protect_list, 1, 0}},
-                         .label = "retire_decision: traced unattached staff draw"});
+        cases.push_back({.entry = unattached, .registers = {{4, staff_person}, {5, entry_at}}, .memory = memory,
+                         .label = "retire_decision: traced unattached staff draw",
+                         .nth_answers = {{protect_list, 1, 0}}});
         const auto person = World::at(w.players_free, 5);
         const auto record = scenario.r32(person + 0x14);
         auto player_memory = pool.at(0, 3, {5});
         append(player_memory, entry_pattern());
         append(player_memory, {w32(person + 0x24, 0), w32(person + 0x20, 0), w16(date, 100), w16(date + 2, 2001), w16(person + 0x4c, 1), w16(person + 0x4e, 1999), w16(record + 0x0a, 3000)});
-        cases.push_back({.entry = unattached, .registers = {{4, person}, {5, entry_at}}, .memory = player_memory, .nth_answers = {{protect_list, 1, 0}, {protect_list, 2, 0}},
-                         .label = "retire_decision: traced unattached player draw"});
+        cases.push_back({.entry = unattached, .registers = {{4, person}, {5, entry_at}}, .memory = player_memory,
+                         .label = "retire_decision: traced unattached player draw",
+                         .nth_answers = {{protect_list, 1, 0}, {protect_list, 2, 0}}});
     }
     (void)link_table; (void)link;
 }
@@ -238,9 +243,9 @@ PLAYER_REGEN_CASES("retire_decision") {
                 append(memory, {w32(club + 0x30, link), w32(link, 0), w32(scenario.global(link_table_slot), scenario.r32(scenario.global(link_table_slot)) | 1)});
             }
             cases.push_back({.entry = daily, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
+                             .label = std::string("retire_decision: single-precision value ") + floats[n].what + " " + number(n),
                              .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 400}, {days_between, 10},
-                                         {competition_of_club, 5}},
-                             .clear_fpscr = true, .label = std::string("retire_decision: single-precision value ") + floats[n].what + " " + number(n)});
+                                         {competition_of_club, 5}}, .clear_fpscr = true});
         }
     // The exact ratio 0.85 of 0x102dcb20's comparison (+4 against 0.85 * +6, doubles): the cases around the equal and one off.
     for (const int six : {20, 40, 100, 7, 1000, 3333, -20, 0})
@@ -254,8 +259,8 @@ PLAYER_REGEN_CASES("retire_decision") {
                             w16(record + 4, std::uint32_t(four)), w16(record + 0x0a, 6000), w8(person + 0x63, 100), w32(person + 0x1c, 0), w8(contract_at + 0x44, 1),
                             w8(contract_at + 0x45, 0), w32(contract_at + 0x50, 0)});
             cases.push_back({.entry = daily, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}},
-                             .label = "retire_decision: 0.85 ratio six " + number(std::size_t(std::abs(six))) + " delta " + std::to_string(delta)});
+                             .label = "retire_decision: 0.85 ratio six " + number(std::size_t(std::abs(six))) + " delta " + std::to_string(delta),
+                             .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}}});
         }
     // 0x102dd910: age - limit = 10 (limit 31 from three position bytes under 15): 1.0 - 0.1 * 10 is exactly zero separately and
     // -5.55e-17 fused, so the truncation is inexact only fused (FPSCR XX); and the rest of the gaps.
@@ -267,8 +272,9 @@ PLAYER_REGEN_CASES("retire_decision") {
         append(memory, {w8(person + 0x5d, std::uint32_t(31 + gap)), w8(record + 0x0f, 10), w8(record + 0x15, 10), w8(record + 0x14, 10),
                         w16(record + 0x0a, std::uint32_t(2000 + 777 * gap)), w16(record + 4, 40), w8(person + 0x1c, 0)});
         cases.push_back({.entry = initial, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
+                         .label = "retire_decision: initial scan gap " + std::to_string(gap),
                          .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {days_between, 10}, {competition_of_club, 5}},
-                         .clear_fpscr = true, .label = "retire_decision: initial scan gap " + std::to_string(gap)});
+                         .clear_fpscr = true});
     }
 }
 
@@ -288,8 +294,8 @@ PLAYER_REGEN_CASES("retire_decision") {
             append(memory, {w8(person + 0x5d, 36), w8(record + 0x0f, 20), w16(record + 0x0a, 3000), w16(record + 4, 50), w8(record + 0x3c, std::uint32_t(byte)),
                             w32(person + 0x0c, 0), w32(person + 0x24, 0), w32(person + 0x1c, 0)});
             cases.push_back({.entry = daily, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                             .answers = {{manager_holder, holder_at}, {manager_contract, 0}, {days_between, 10}, {competition_of_nation, 0xffffffffu}},
-                             .label = "retire_decision: no club, settled, byte 3c " + std::to_string(byte) + " sample " + number(sample)});
+                             .label = "retire_decision: no club, settled, byte 3c " + std::to_string(byte) + " sample " + number(sample),
+                             .answers = {{manager_holder, holder_at}, {manager_contract, 0}, {days_between, 10}, {competition_of_nation, 0xffffffffu}}});
         }
     for (const std::uint32_t byte_44 : {0x80u, 0xffu, 0x10u}) {
         const auto person = World::at(w.players_club, 300 + byte_44);
@@ -301,8 +307,8 @@ PLAYER_REGEN_CASES("retire_decision") {
         append(memory, {w8(person + 0x5d, 35), w8(record + 0x0f, 20), w16(record + 0x0a, 3000), w16(record + 4, 50), w32(person + 0x1c, 0), w32(club + 0x30, link),
                         w32(link, 0), w32(scenario.r32(scenario.toc(link_table_slot)), 1), w8(contract_at + 0x44, byte_44), w8(contract_at + 0x45, 0), w32(contract_at + 0x50, 0)});
         cases.push_back({.entry = daily, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                         .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 400}, {days_between, 10}},
-                         .label = "retire_decision: club, settled, contract byte 44 " + number(byte_44)});
+                         .label = "retire_decision: club, settled, contract byte 44 " + number(byte_44),
+                         .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 400}, {days_between, 10}}});
     }
     for (const std::uint32_t staff_word : {0x2000u, 0u}) {
         const auto person = World::at(w.players_club, 321 + staff_word);
@@ -312,8 +318,8 @@ PLAYER_REGEN_CASES("retire_decision") {
         append(memory, {w8(person + 0x5d, 40), w8(record + 0x0f, 20), w16(record + 0x0a, 3000), w32(person + 0x1c, staff_word), w8(contract_at + 0x44, 10),
                         w8(contract_at + 0x45, 0), w32(contract_at + 0x50, 0)});
         cases.push_back({.entry = daily, .registers = {{4, person}, {5, entry_at}, {19, 0}}, .memory = memory,
-                         .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}},
-                         .label = "retire_decision: player with a staff record " + number(staff_word)});
+                         .label = "retire_decision: player with a staff record " + number(staff_word),
+                         .answers = {{manager_holder, holder_at}, {manager_contract, contract_at}, {contracts_left, 100}, {days_between, 10}}});
     }
 }
 
@@ -395,8 +401,9 @@ PLAYER_REGEN_CASES("retire_decision") {
             nth.push_back({days_between, 2, pick(distances)});
         }
         cases.push_back({.entry = initial_scan ? initial : daily, .registers = {{4, person}, {5, entry_at}, {19, pick(jobs) | (random() % 2 ? 0x100u : 0u)}},
-                         .memory = memory, .nth_answers = nth, .answers = answers,
-                         .label = "retire_decision: random " + number(n) + (initial_scan ? " initial " : " daily ") + what});
+                         .memory = memory, .label = "retire_decision: random " + number(n) + (initial_scan ? " initial " : " daily ") + what,
+                         .answers = answers,
+                         .nth_answers = nth});
         ++made;
     }
     // r19 on its own: a staff member with no job bytes at all takes the caller's register (every dispatch case).
@@ -439,8 +446,9 @@ PLAYER_REGEN_CASES("retire_decision") {
         nth.push_back({protect_list, 1, random() % 8 == 0});
         nth.push_back({protect_list, 2, random() % 8 == 0});
         std::vector<std::pair<std::uint32_t, std::uint32_t>> answers;
-        cases.push_back({.entry = unattached, .registers = {{4, person}, {5, entry_at}}, .memory = memory, .nth_answers = nth,
-                         .label = "retire_decision: unattached random " + number(n) + " kind " + number(kind)});
+        cases.push_back({.entry = unattached, .registers = {{4, person}, {5, entry_at}}, .memory = memory,
+                         .label = "retire_decision: unattached random " + number(n) + " kind " + number(kind),
+                         .nth_answers = nth});
     }
 }
 
@@ -472,7 +480,8 @@ PLAYER_REGEN_CASES("retire_decision") {
     cases.push_back({.entry = injury, .registers = {{3, regen}, {4, person}, {5, 40}}, .memory = {w32(regen + 8, capacity - 1)},
                      .label = "retire_decision: injury, list A full (growth)"});
     cases.push_back({.entry = injury, .registers = {{3, regen}, {4, person}, {5, 40}}, .memory = {w32(regen + 8, capacity - 1)},
-                     .answers = {{0x107751b0, 0}}, .original_owners = {0x107751b0}, .label = "retire_decision: injury, list A full, the allocator gives no block"});
+                     .label = "retire_decision: injury, list A full, the allocator gives no block", .answers = {{0x107751b0, 0}},
+                     .original_owners = {0x107751b0}});
     cases.push_back({.entry = injury, .registers = {{3, regen}, {4, w.players_free.empty() ? person : World::at(w.players_free, 3)}, {5, 40}},
                      .label = "retire_decision: injury, person with no club"});
 }

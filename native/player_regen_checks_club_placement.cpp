@@ -86,8 +86,8 @@ PLAYER_REGEN_CASES("club_placement") {
         append(memory, {w16(record + 6, 119), w16(record + 0xa, 3000), w16(record + 4, 30), w16(club + 0x1ec, 3000), w8(club + 0x240, 5),
                         w32(club + 0x90, manager)});
         cases.push_back({.entry = rate_full, .registers = {{3, 0}, {4, person}, {5, club}, {6, 30}}, .memory = memory,
-                         .nth_answers = {{human_club, 1, 0}, {human_club, 2, 0}, {human_club, 3, 0}},
-                         .label = "club_placement: traced refill of the full score, draw " + std::to_string(before)});
+                         .label = "club_placement: traced refill of the full score, draw " + std::to_string(before),
+                         .nth_answers = {{human_club, 1, 0}, {human_club, 2, 0}, {human_club, 3, 0}}});
     }
 }
 
@@ -171,7 +171,8 @@ PLAYER_REGEN_CASES("club_placement") {
                                                                                   std::uint32_t(random() % 65536), std::uint32_t(random() % 65536)}));
         std::vector<Case::NthAnswer> answers;
         for (unsigned call = 1; call <= 3; ++call) answers.push_back({human_club, call, std::uint32_t(random() % 2)});
-        cases.push_back({.entry = rate_full, .registers = {{3, 0}, {4, person}, {5, club}, {6, pick(levels)}}, .memory = memory, .nth_answers = answers, .label = "club_placement: full score, " + what});
+        cases.push_back({.entry = rate_full, .registers = {{3, 0}, {4, person}, {5, club}, {6, pick(levels)}}, .memory = memory,
+                         .label = "club_placement: full score, " + what, .nth_answers = answers});
         ++made;
     }
     (void)people;
@@ -212,8 +213,9 @@ PLAYER_REGEN_CASES("club_placement") {
                 what += ", answered gates";
             }
             append(memory, pool.at(pool.end - 2 * (random() % 6), random() % 65536, {std::uint32_t(random() % 65536), std::uint32_t(random() % 65536), std::uint32_t(random() % 65536)}));
-            cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, person}}, .memory = memory, .nth_answers = answers,
-                             .label = "club_placement: best destination of person " + std::to_string(n) + ", " + what});
+            cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, person}}, .memory = memory,
+                             .label = "club_placement: best destination of person " + std::to_string(n) + ", " + what,
+                             .nth_answers = answers});
         }
     }
     // The club code answers a club with the found flag 0 (the flag byte is in the routine's frame, poked before each answer), and the
@@ -222,13 +224,16 @@ PLAYER_REGEN_CASES("club_placement") {
         const auto frame_byte = scenario.sp() - 0x80 + 0x38;
         const auto person = w.player(31);
         for (const std::uint32_t flag : {0u})
-            cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, person}}, .memory = {w32(scenario.toc(club_count_slot), nations * 2 + 8)},
-                             .answers = {{0x100ce320, 1}, {0x100cab10, 0}}, .pokes = {{0x100ce320, {w8(frame_byte, flag)}}},
-                             .label = "club_placement: best destination, club code found flag " + std::to_string(flag)});
+            cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, person}},
+                             .memory = {w32(scenario.toc(club_count_slot), nations * 2 + 8)},
+                             .label = "club_placement: best destination, club code found flag " + std::to_string(flag),
+                             .answers = {{0x100ce320, 1}, {0x100cab10, 0}},
+                             .pokes = {{0x100ce320, {w8(frame_byte, flag)}}}});
         std::vector<Case::NthAnswer> refused;
         for (unsigned call = 1; call <= 8; ++call) refused.push_back({0x103f83c0, call, call % 3 == 1 ? 0u : 1u});
         cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, person}}, .memory = {w32(scenario.toc(club_count_slot), nations * 2 + 8)},
-                         .nth_answers = refused, .answers = {{0x100cab10, 0}}, .label = "club_placement: best destination, the transfer gate refuses some clubs"});
+                         .label = "club_placement: best destination, the transfer gate refuses some clubs", .answers = {{0x100cab10, 0}},
+                         .nth_answers = refused});
     }
     // The real, full scan once (the whole table).
     cases.push_back({.entry = best_destination, .registers = {{3, list_object}, {4, w.player(3)}}, .label = "club_placement: best destination, every club"});
@@ -263,7 +268,8 @@ PLAYER_REGEN_CASES("club_placement") {
                 break;
             default: break;
         }
-        cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .memory = memory, .nth_answers = answers, .label = "club_placement: best club of the list, " + what});
+        cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .memory = memory, .label = "club_placement: best club of the list, " + what,
+                         .nth_answers = answers});
     }
     const auto person = w.player(9);
     const auto slot = array + key_of(person) * 4;
@@ -272,7 +278,8 @@ PLAYER_REGEN_CASES("club_placement") {
     cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .memory = {w32(slot, 0)}, .label = "club_placement: best club, no list"});
     if (list) {
         cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .memory = {w16(list, 0)}, .label = "club_placement: best club, empty list"});
-        cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .answers = {{next_in_list, 0}}, .label = "club_placement: best club, the iterator answers null"});
+        cases.push_back({.entry = best_of_list, .registers = {{3, regen}, {4, person}}, .label = "club_placement: best club, the iterator answers null",
+                         .answers = {{next_in_list, 0}}});
     }
 }
 
@@ -285,10 +292,12 @@ PLAYER_REGEN_CASES("club_placement") {
                          .label = "club_placement: init the nation lists, clubs " + std::to_string(count)});
     cases.push_back({.entry = init_lists, .registers = {{3, list_object}}, .memory = {w32(scenario.toc(nation_count_slot), 0), w32(scenario.toc(club_count_slot), 0)},
                      .label = "club_placement: init the nation lists, no nations and no clubs"});
-    cases.push_back({.entry = init_lists, .registers = {{3, list_object}}, .memory = {w32(scenario.toc(club_count_slot), 200)}, .answers = {{0x10773520, 0}},
-                     .label = "club_placement: init the nation lists, no object"});
-    cases.push_back({.entry = init_lists, .registers = {{3, list_object}}, .answers = {{allocate_block, 0}}, .original_owners = {allocate_block},
-                     .label = "club_placement: init the nation lists, the block allocation fails"});
+    cases.push_back({.entry = init_lists, .registers = {{3, list_object}}, .memory = {w32(scenario.toc(club_count_slot), 200)},
+                     .label = "club_placement: init the nation lists, no object",
+                     .answers = {{0x10773520, 0}}});
+    cases.push_back({.entry = init_lists, .registers = {{3, list_object}}, .label = "club_placement: init the nation lists, the block allocation fails",
+                     .answers = {{allocate_block, 0}},
+                     .original_owners = {allocate_block}});
 }
 
 PLAYER_REGEN_CASES("club_placement") {
@@ -318,7 +327,8 @@ PLAYER_REGEN_CASES("club_placement") {
         for (unsigned call = 1; call <= 2; ++call) answers.push_back({human_club, call, std::uint32_t((n >> call) & 1)});
         if (n % 7 == 3) for (unsigned call = 1; call <= 3; ++call) answers.push_back({contract_record, call, 0});
         answers.push_back({0x104ae570, 1, std::uint32_t(n % 2)});
-        cases.push_back({.entry = sign, .registers = {{3, 0}, {4, person}, {5, club}}, .memory = memory, .nth_answers = answers, .label = "club_placement: sign, " + what});
+        cases.push_back({.entry = sign, .registers = {{3, 0}, {4, person}, {5, club}}, .memory = memory, .label = "club_placement: sign, " + what,
+                         .nth_answers = answers});
     }
     // Unanswered, the real callees run on a real pair (one with a free slot), and the record's expiry around the year + 5.
     for (std::size_t n = 0; n < 6; ++n) {
@@ -332,8 +342,8 @@ PLAYER_REGEN_CASES("club_placement") {
             const auto person = w.player(77), club = w.club(41);
             cases.push_back({.entry = sign, .registers = {{3, 0}, {4, person}, {5, club}},
                              .memory = {w32(club + 0x98, 0), w16(key_row + 0x32, expiry), w16(key_row + 0x30, 0x77), w8(key_row + 0x60, 0xab), w8(key_row + 0x38, 0xcd), w8(key_row + 0x40, 9)},
-                             .answers = {{contract_record, key_row}, {0x10378d30, 0}, {0x1007ee50, 0}, {human_club, human}},
-                             .label = "club_placement: sign, record expiry " + std::to_string(expiry) + " human " + std::to_string(human)});
+                             .label = "club_placement: sign, record expiry " + std::to_string(expiry) + " human " + std::to_string(human),
+                             .answers = {{contract_record, key_row}, {0x10378d30, 0}, {0x1007ee50, 0}, {human_club, human}}});
         }
 }
 }

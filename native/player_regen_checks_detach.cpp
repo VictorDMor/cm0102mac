@@ -79,9 +79,10 @@ PLAYER_REGEN_CASES("detach") {
                     if (job == 5 || job == 12) append(memory, {w32(record + 0x90, person)});
                     if (job == 5) append(memory, {w32(count_cell, answer ? scenario.r32(person) + 0x10 : scenario.r32(person) + 0x11)});
                     std::vector<Case::NthAnswer> nth{{0x1014c2e0, 1, answer}, {0x100d3c40, 1, answer}};
-                    cases.push_back({.entry = detach_staff, .registers = {{3, 0}, {4, person}}, .memory = memory, .nth_answers = nth,
+                    cases.push_back({.entry = detach_staff, .registers = {{3, 0}, {4, person}}, .memory = memory,
+                                     .label = std::string("detach: staff answered, ") + (national ? "national" : "club") + " side job " + std::to_string(job) + " answer " + std::to_string(answer) + " person " + std::to_string(round),
                                      .answers = {{0x101aa680, 0}, {0x101aaa90, 0}, {0x103e9ac0, 0}, {0x103d2b30, 0}, {0x1030f950, 0}},
-                                     .label = std::string("detach: staff answered, ") + (national ? "national" : "club") + " side job " + std::to_string(job) + " answer " + std::to_string(answer) + " person " + std::to_string(round)});
+                                     .nth_answers = nth});
                 }
     for (std::size_t round = 0; round < 3; ++round)
         for (const bool national : {false, true})

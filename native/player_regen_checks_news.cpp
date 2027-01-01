@@ -92,8 +92,9 @@ PLAYER_REGEN_CASES("news") {
         auto memory = pool.at(n % 2 == 0 ? 0 : 1, 100 + std::uint32_t(n), {40000, 1234});
         std::vector<Case::NthAnswer> answers;
         if (n >= 8) for (unsigned call = 1; call <= 12; ++call) answers.push_back({scores, call, call % 3 == 0 ? 400u : 20u});
-        cases.push_back({.entry = youth, .registers = {{3, 0}, {4, person}, {5, club}}, .memory = memory, .nth_answers = answers, .pokes = traced(),
-                         .label = "news: youth promotion of a real pair " + number(std::int64_t(n))});
+        cases.push_back({.entry = youth, .registers = {{3, 0}, {4, person}, {5, club}}, .memory = memory,
+                         .label = "news: youth promotion of a real pair " + number(std::int64_t(n)), .pokes = traced(),
+                         .nth_answers = answers});
     }
     for (std::size_t n = 0; n < 700; ++n) {
         const auto person = World::at(w.players_club, n * 5 + 1), club = World::at(w.clubs_full, n * 11 + 2);
@@ -114,9 +115,10 @@ PLAYER_REGEN_CASES("news") {
         std::vector<Case::NthAnswer> answers;
         const bool scripted = n % 5 != 0;
         if (scripted) for (unsigned call = 1; call <= 12; ++call) answers.push_back({scores, call, std::uint32_t(pick(results))});
-        cases.push_back({.entry = youth, .registers = {{3, std::uint32_t(random())}, {4, person}, {5, club}}, .memory = memory, .nth_answers = answers,
-                         .pokes = traced(), .label = "news: youth promotion, reputation " + number(reputation) + " kind " + number(kind) + " staff mask " + number(mask) +
+        cases.push_back({.entry = youth, .registers = {{3, std::uint32_t(random())}, {4, person}, {5, club}}, .memory = memory,
+                         .label = "news: youth promotion, reputation " + number(reputation) + " kind " + number(kind) + " staff mask " + number(mask) +
                                                       (scripted ? " scripted scores" : " real scores"),
+                         .pokes = traced(), .nth_answers = answers,
                          .clear_fpscr = n % 2 == 0});
     }
     // A null person or club posts nothing.
@@ -135,8 +137,8 @@ void readers_case(const Scenario& scenario, const World& w, std::vector<Case>& c
     std::vector<Write> poke;
     for (std::uint32_t k = 0; k < 30; ++k) poke.push_back(w32(list + k * 4, World::at(w.clubs, n * 31 + k * 7)));
     answers.push_back({readers, readers_count});
-    cases.push_back({.entry = entry, .registers = std::move(registers), .memory = std::move(memory), .answers = std::move(answers),
-                     .pokes = {{set_word, {}}, {readers, poke}}, .label = label});
+    cases.push_back({.entry = entry, .registers = std::move(registers), .memory = std::move(memory), .label = label,
+                     .answers = std::move(answers), .pokes = {{set_word, {}}, {readers, poke}}});
 }
 }
 
@@ -183,13 +185,14 @@ PLAYER_REGEN_CASES("news") {
             const std::string label = "news: " + name + " " + number(std::int64_t(n)) + " reason " + number(reason);
             const auto readers_count = std::array<std::uint32_t, 5>{0, 1, 3, 30, 0x1e1}[random() % 5];
             if (n % 3 == 0) readers_case(scenario, w, cases, entry, frame, n, memory, registers, answers, label + " readers " + number(readers_count), readers_count);
-            else cases.push_back({.entry = entry, .registers = registers, .memory = memory, .answers = answers, .pokes = traced(), .label = label});
+            else cases.push_back({.entry = entry, .registers = registers, .memory = memory, .label = label, .answers = answers, .pokes = traced()});
         }
         // The club of the person is cleared by the first callee (the item's setter): the word for "no club" and what follows with none.
         for (std::size_t n = 0; n < 6 && entry == retirement; ++n) {
             const auto person = World::at(w.staff_club, n + 3);
-            cases.push_back({.entry = entry, .registers = {{4, person}, {5, n % 2 ? 8u : 1u}, {6, 1}}, .answers = {{club_filter, 1}},
-                             .pokes = {{set_word, {w32(person + 0x24, 0)}}}, .label = "news: retirement, club cleared during the call " + number(std::int64_t(n))});
+            cases.push_back({.entry = entry, .registers = {{4, person}, {5, n % 2 ? 8u : 1u}, {6, 1}},
+                             .label = "news: retirement, club cleared during the call " + number(std::int64_t(n)),
+                             .answers = {{club_filter, 1}}, .pokes = {{set_word, {w32(person + 0x24, 0)}}}});
         }
         // A null person posts nothing; the returns of the filters.
         cases.push_back({.entry = entry, .registers = {{4, 0}, {5, 8}, {6, 1}}, .label = "news: " + name + " of nobody"});
@@ -219,7 +222,8 @@ void build_text_case(const Scenario& scenario, std::vector<Case>& cases, const T
     memory.push_back(w32(item_at + 20, name(0x30)));
     for (const auto& [at, value] : t.words) memory.push_back(w32(item_at + 8 + at * 4, value));
     if (t.language >= 0) memory.push_back(w8(language_byte, std::uint32_t(t.language)));
-    cases.push_back({.entry = t.entry, .registers = {{3, 0x1234}, {4, item_at}, {5, t.kind}, {6, out_at}}, .memory = memory, .pokes = traced(get_word), .label = t.label});
+    cases.push_back({.entry = t.entry, .registers = {{3, 0x1234}, {4, item_at}, {5, t.kind}, {6, out_at}}, .memory = memory, .label = t.label,
+                     .pokes = traced(get_word)});
 }
 }
 

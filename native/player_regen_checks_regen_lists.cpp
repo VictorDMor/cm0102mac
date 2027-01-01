@@ -135,16 +135,18 @@ PLAYER_REGEN_CASES("regen_lists") {
             append(memory, w.counted(list_b, count.b));
             append(memory, w.counted(list_c, count.c));
             append(memory, w.counted(list_d, count.d));
-            cases.push_back({.entry = register_regen, .registers = {{3, w.regen}, {4, rec_at}}, .memory = memory, .answers = {{reallocate, 0}},
-                             .label = std::string("regen_lists: traced register, growth of ") + count.name + " fails", .original_owners = {reallocate}});
+            cases.push_back({.entry = register_regen, .registers = {{3, w.regen}, {4, rec_at}}, .memory = memory,
+                             .label = std::string("regen_lists: traced register, growth of ") + count.name + " fails",
+                             .answers = {{reallocate, 0}}, .original_owners = {reallocate}});
         }
         // The test of the pool D growth reads its COUNT: an empty list of capacity 1 reports (and ends the game); a list that is not
         // empty goes on storing through the missing block (both sides stop alike on the unmapped store).
         for (const std::int32_t count_d : {0, 3}) {
             auto memory = record(n);
             append(memory, {w32(w.regen + list_d.capacity, std::uint32_t(count_d) + 1), w32(w.regen + list_d.count, std::uint32_t(count_d))});
-            cases.push_back({.entry = register_regen, .registers = {{3, w.regen}, {4, rec_at}}, .memory = memory, .answers = {{reallocate, 0}},
-                             .label = "regen_lists: traced register, D growth fails with count " + std::to_string(count_d), .original_owners = {reallocate}});
+            cases.push_back({.entry = register_regen, .registers = {{3, w.regen}, {4, rec_at}}, .memory = memory,
+                             .label = "regen_lists: traced register, D growth fails with count " + std::to_string(count_d),
+                             .answers = {{reallocate, 0}}, .original_owners = {reallocate}});
         }
     }
 }
@@ -281,11 +283,13 @@ PLAYER_REGEN_CASES("regen_lists") {
         cases.push_back({.entry = append_player, .registers = {{3, w.regen}, {4, kinds.player_only[n * kinds.player_only.size() / 12]}, {5, std::uint32_t(n)}, {6, 0xffffffff}},
                          .label = "regen_lists: append to D, person " + std::to_string(n)});
     // The allocator fails: C grown by the appender of C (the test on D), D grown by its own.
-    cases.push_back({.entry = append_staff, .registers = {{3, w.regen}, {4, 1}, {5, 2}, {6, 3}}, .memory = w.counted(list_d, cap_d - 1), .answers = {{reallocate, 0}},
-                     .label = "regen_lists: append to C, growth fails", .original_owners = {reallocate}});
+    cases.push_back({.entry = append_staff, .registers = {{3, w.regen}, {4, 1}, {5, 2}, {6, 3}}, .memory = w.counted(list_d, cap_d - 1),
+                     .label = "regen_lists: append to C, growth fails",
+                     .answers = {{reallocate, 0}}, .original_owners = {reallocate}});
     if (!kinds.player_only.empty())
-        cases.push_back({.entry = append_player, .registers = {{3, w.regen}, {4, kinds.player_only[0]}, {5, 2}, {6, 3}}, .memory = w.counted(list_d, cap_d - 1), .answers = {{reallocate, 0}},
-                         .label = "regen_lists: append to D, growth fails", .original_owners = {reallocate}});
+        cases.push_back({.entry = append_player, .registers = {{3, w.regen}, {4, kinds.player_only[0]}, {5, 2}, {6, 3}}, .memory = w.counted(list_d, cap_d - 1),
+                         .label = "regen_lists: append to D, growth fails",
+                         .answers = {{reallocate, 0}}, .original_owners = {reallocate}});
 }
 
 PLAYER_REGEN_CASES("regen_lists") {
@@ -304,8 +308,9 @@ PLAYER_REGEN_CASES("regen_lists") {
         append(memory, {w32(row, 0x11111111), w32(row + 4, 0x22222222), w8(row + 0xc, 0x33), w8(row + 0x14, 0x44), w8(row + 0x19, 0x55), w16(row + 8, 0x6666)});
         cases.push_back({.entry = append_retire, .registers = {{3, w.regen}, {4, key_at}}, .memory = memory, .label = "regen_lists: append to A, count " + std::to_string(count)});
     }
-    cases.push_back({.entry = append_retire, .registers = {{3, w.regen}, {4, key_at}}, .memory = [&] { auto m = retire_entry(key_at, source); append(m, w.counted(list_a, cap_a - 1)); return m; }(),
-                     .answers = {{reallocate, 0}}, .label = "regen_lists: append to A, growth fails", .original_owners = {reallocate}});
+    cases.push_back({.entry = append_retire, .registers = {{3, w.regen}, {4, key_at}},
+                     .memory = [&] { auto m = retire_entry(key_at, source); append(m, w.counted(list_a, cap_a - 1)); return m; }(),
+                     .label = "regen_lists: append to A, growth fails", .answers = {{reallocate, 0}}, .original_owners = {reallocate}});
     // A source in the list itself (the realloc moves the block under it).
     {
         auto memory = retire_entry(w.entry(list_a, 2), source);

@@ -122,32 +122,38 @@ PLAYER_REGEN_CASES("persistence") {
                  image.lists[2].count, image.lists[3].count, image.bytes().size());
     // B and D are empty in the career: five and three entries of what their blocks hold make all eight writes happen.
     const std::array<std::uint32_t, 4> rich{image.lists[0].count, 5, image.lists[2].count, 3};
-    cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich), .archive = archive_with(),
-                     .verify = file_is(counted(scenario, regen, rich).bytes()), .label = "persistence: save, counts " + counts_label(rich)});
-    cases.push_back({.entry = save, .registers = {{3, regen}, {4, 0}}, .archive = archive_with(), .label = "persistence: save, no archive"});
-    cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .archive = archive_with(true), .label = "persistence: save, the open fails"});
+    cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich),
+                     .label = "persistence: save, counts " + counts_label(rich),
+                     .archive = archive_with(), .verify = file_is(counted(scenario, regen, rich).bytes())});
+    cases.push_back({.entry = save, .registers = {{3, regen}, {4, 0}}, .label = "persistence: save, no archive", .archive = archive_with()});
+    cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .label = "persistence: save, the open fails", .archive = archive_with(true)});
     for (unsigned call = 1; call <= 8; ++call)
-        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich), .archive = archive_with(false, call, 0, 0, 0, true),
-                         .label = "persistence: save, write " + number(call) + " fails, handle kept"});
+        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich),
+                         .label = "persistence: save, write " + number(call) + " fails, handle kept",
+                         .archive = archive_with(false, call, 0, 0, 0, true)});
     // Every combination of empty lists, against the independent serialization.
     for (unsigned keep = 15; keep != 0xff; keep = keep == 0 ? 0xff : keep - 1) {
         const auto expected = current(scenario, regen, keep).bytes();
-        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = counts_of(regen, keep, scenario), .archive = archive_with(),
-                         .verify = file_is(expected), .label = "persistence: save, lists kept " + number(keep) + ", " + number(expected.size()) + " bytes"});
+        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = counts_of(regen, keep, scenario),
+                         .label = "persistence: save, lists kept " + number(keep) + ", " + number(expected.size()) + " bytes",
+                         .archive = archive_with(), .verify = file_is(expected)});
     }
     for (const auto& counts : {std::array<std::uint32_t, 4>{1, 1, 1, 1}, std::array<std::uint32_t, 4>{0, 2, 0, 2}}) {
         const auto expected = counted(scenario, regen, counts).bytes();
-        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, counts), .archive = archive_with(),
-                         .verify = file_is(expected), .label = "persistence: save, counts " + counts_label(counts)});
+        cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, counts),
+                         .label = "persistence: save, counts " + counts_label(counts),
+                         .archive = archive_with(), .verify = file_is(expected)});
     }
     // Each write failing (0 items) or short by one item, the handle variable zeroed by the close (the later writes then fail too) or kept.
     for (const bool keep : {false, true})
         for (unsigned call = 1; call <= 8; ++call) {
             if (!keep)
-                cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich), .archive = archive_with(false, call, 0, 0, 0, false),
-                                 .label = "persistence: save, write " + number(call) + " fails, handle zeroed"});
-            cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich), .archive = archive_with(false, 0, call, 0, 0, keep),
-                             .label = "persistence: save, write " + number(call) + " short" + (keep ? ", handle kept" : ", handle zeroed")});
+                cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich),
+                                 .label = "persistence: save, write " + number(call) + " fails, handle zeroed",
+                                 .archive = archive_with(false, call, 0, 0, 0, false)});
+            cases.push_back({.entry = save, .registers = {{3, regen}, {4, archive_state}}, .memory = set_counts(regen, rich),
+                             .label = "persistence: save, write " + number(call) + " short" + (keep ? ", handle kept" : ", handle zeroed"),
+                             .archive = archive_with(false, 0, call, 0, 0, keep)});
         }
 }
 
@@ -157,45 +163,55 @@ PLAYER_REGEN_CASES("persistence") {
     const auto regen = scenario.global(regen_slot);
     const std::array<std::uint32_t, 4> rich{current(scenario, regen, 15).lists[0].count, 5, current(scenario, regen, 15).lists[2].count, 3};
     const auto full = counted(scenario, regen, rich);
-    cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()), .archive = archive_with(),
-                     .verify = lists_are(regen, full), .label = "persistence: load, the reference image"});
-    cases.push_back({.entry = load, .registers = {{3, regen}, {4, 0}}, .memory = preload(full.bytes()), .archive = archive_with(), .label = "persistence: load, no archive"});
-    cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()), .archive = archive_with(true),
-                     .label = "persistence: load, the open fails (no retire.dat)"});
+    cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()),
+                     .label = "persistence: load, the reference image",
+                     .archive = archive_with(), .verify = lists_are(regen, full)});
+    cases.push_back({.entry = load, .registers = {{3, regen}, {4, 0}}, .memory = preload(full.bytes()), .label = "persistence: load, no archive",
+                     .archive = archive_with()});
+    cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()),
+                     .label = "persistence: load, the open fails (no retire.dat)",
+                     .archive = archive_with(true)});
     for (unsigned call = 1; call <= 8; ++call)
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()), .archive = archive_with(false, 0, 0, call, 0),
-                         .label = "persistence: load, read " + number(call) + " fails"});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()),
+                         .label = "persistence: load, read " + number(call) + " fails",
+                         .archive = archive_with(false, 0, 0, call, 0)});
     for (unsigned call = 1; call <= 4; ++call)
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()), .nth_answers = {{allocator, call, 0}},
-                         .archive = archive_with(), .original_owners = {allocator}, .label = "persistence: load, the allocator refuses list " + number(call)});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()),
+                         .label = "persistence: load, the allocator refuses list " + number(call),
+                         .nth_answers = {{allocator, call, 0}}, .original_owners = {allocator}, .archive = archive_with()});
     // The round trip of every combination of empty lists and of small counts.
     for (unsigned keep = 15; keep != 0xff; keep = keep == 0 ? 0xff : keep - 1) {
         const auto kept = current(scenario, regen, keep);
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(kept.bytes()), .archive = archive_with(),
-                         .verify = lists_are(regen, kept), .label = "persistence: load, lists kept " + number(keep)});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(kept.bytes()),
+                         .label = "persistence: load, lists kept " + number(keep),
+                         .archive = archive_with(), .verify = lists_are(regen, kept)});
     }
     for (const auto& counts : {std::array<std::uint32_t, 4>{1, 1, 1, 1}, std::array<std::uint32_t, 4>{0, 2, 0, 2}}) {
         const auto image = counted(scenario, regen, counts);
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(image.bytes()), .archive = archive_with(),
-                         .verify = lists_are(regen, image), .label = "persistence: load, counts " + counts_label(counts)});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(image.bytes()),
+                         .label = "persistence: load, counts " + counts_label(counts),
+                         .archive = archive_with(), .verify = lists_are(regen, image)});
     }
     for (unsigned call = 1; call <= 8; ++call)
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()), .archive = archive_with(false, 0, 0, 0, call),
-                         .label = "persistence: load, read " + number(call) + " short"});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(full.bytes()),
+                         .label = "persistence: load, read " + number(call) + " short",
+                         .archive = archive_with(false, 0, 0, 0, call)});
     // Truncated files (the last read comes up short), a count the file cannot hold, a negative count.
     const auto bytes = full.bytes();
     for (const std::size_t cut : {4u, 8u, 0x1cu, 0x20u}) {
         if (bytes.size() <= cut) continue;
         Bytes shorter(bytes.begin(), bytes.end() - std::ptrdiff_t(cut));
-        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(shorter), .archive = archive_with(),
-                         .label = "persistence: load, file short by " + number(cut)});
+        cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(shorter),
+                         .label = "persistence: load, file short by " + number(cut),
+                         .archive = archive_with()});
     }
     for (const std::uint32_t wild : {0xffffffffu, 0x80000000u + 7, 500u, 100000u})
         for (std::size_t n = 0; n < 4; ++n) {
             auto image = counted(scenario, regen, rich);
             image.lists[n].count = wild;  // the count word only: the entries are as before
-            cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(image.bytes()), .archive = archive_with(),
-                             .label = "persistence: load, list " + number(n) + " count " + std::to_string(wild)});
+            cases.push_back({.entry = load, .registers = {{3, regen}, {4, archive_state}}, .memory = preload(image.bytes()),
+                             .label = "persistence: load, list " + number(n) + " count " + std::to_string(wild),
+                             .archive = archive_with()});
         }
 }
 }

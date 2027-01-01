@@ -879,7 +879,7 @@ bool summary(const RoutineChecker* checker) {
 }
 
 int main(int argc, char** argv) {
-    const auto usage = "usage: cm-comp-util-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--corrupt-draw] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production]\n";
+    const auto usage = "usage: cm-player-regen-checks [--world SNAPSHOT] [--all N] [--every N] [--mutate K] [--mutated-calls N] [--seed N] [--only 0x..,0x..] [--corrupt] [--corrupt-draw] [--no-cases] [--strict] [--require-all] [--show-faults] [--call-trace] [--show-sites] [--corrupt-trace] [--argument-masks FILE] [--null-page] [--production]\n";
     try {
         for (int n = 1; n < argc; ++n) {
             const std::string_view option(argv[n]);
@@ -971,6 +971,10 @@ int main(int argc, char** argv) {
         if (!options.world.empty()) {
             auto state = std::make_unique<State>();
             load_match_snapshot(*state, options.world);
+            // Week snapshots stop inside an import. Direct test calls
+            // bypass the caller that restores the game's TOC.
+            guest::Cpu cpu(*state);
+            if (!cpu.r(2)) cpu.set(2, real_toc);
             state->memory.map(scratch_base, scratch_size);  // for a case's own rows; nothing of the game's lives here
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;
