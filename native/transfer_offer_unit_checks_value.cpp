@@ -40,8 +40,8 @@ struct Builder {
 
 // An offer's 0x54 bytes in the scratch area: every word written, then the terms.
 struct Terms {
-    std::uint32_t exchange = 0, buyer = 0, player = 0, fee = 0, instalments = 0, extra = 0;
-    std::uint32_t kind = 0xb, kind_byte = 0, instalment_months = 0, extra_count = 0, sell_on = 0, months = 0;
+    std::uint32_t exchange = 0, buyer = 0, player = 0, fee = 0, club_bonus = 0, international_bonus = 0;
+    std::uint32_t kind = 0xb, kind_byte = 0, club_games = 0, caps = 0, sell_on = 0, months = 0;
 };
 void write_offer(Builder& b, std::uint32_t at, const Terms& t) {
     for (std::uint32_t word = 0; word < 0x54; word += 4) b.put(4, at + word, 0);
@@ -51,10 +51,10 @@ void write_offer(Builder& b, std::uint32_t at, const Terms& t) {
     b.put(1, at + 0x11, t.kind);
     b.put(4, at + 0x20, t.fee);
     b.put(1, at + 0x38, t.kind_byte);
-    b.put(4, at + 0x40, t.instalments);
-    b.put(1, at + 0x44, t.instalment_months);
-    b.put(4, at + 0x48, t.extra);
-    b.put(1, at + 0x4c, t.extra_count);
+    b.put(4, at + 0x40, t.club_bonus);
+    b.put(1, at + 0x44, t.club_games);
+    b.put(4, at + 0x48, t.international_bonus);
+    b.put(1, at + 0x4c, t.caps);
     b.put(1, at + 0x50, t.sell_on);
     b.put(1, at + 0x51, t.months);
 }
@@ -167,10 +167,10 @@ TRANSFER_OFFER_UNIT_CASES("value") {
         t.kind = rng.chance(75) && scenario.r32(record + 0x14) ? 0xb : rng.pick<std::uint32_t>({0, 3, 0x8b});
         t.kind_byte = rng.below(256);
         t.fee = rng.pick<std::uint32_t>({0, 1, 5000, 250000, 1000000, 5547205, 20000000, 0x7fffffff, 0x80000000u, 0xfffff000u, rng.below(30000000)});
-        if (rng.chance(55)) t.instalments = rng.pick<std::uint32_t>({1, 4000, 500000, 3000000, 0x7fffffff, 0xffffff00u, rng.below(9000000)});
-        t.instalment_months = rng.pick<std::uint32_t>({0, 1, 6, 12, 24, 0x7f, 0x80, 0xff, 0x100});
-        if (rng.chance(60)) t.extra = rng.pick<std::uint32_t>({1, 100000, 750000, 4000000, 0x7fffffff, 0xfffff000u, rng.below(5000000)});
-        t.extra_count = rng.pick<std::uint32_t>({0, 1, 3, 10, 20, 0x7f, 0x80, 0xff});
+        if (rng.chance(55)) t.club_bonus = rng.pick<std::uint32_t>({1, 4000, 500000, 3000000, 0x7fffffff, 0xffffff00u, rng.below(9000000)});
+        t.club_games = rng.pick<std::uint32_t>({0, 1, 6, 12, 24, 0x7f, 0x80, 0xff, 0x100});
+        if (rng.chance(60)) t.international_bonus = rng.pick<std::uint32_t>({1, 100000, 750000, 4000000, 0x7fffffff, 0xfffff000u, rng.below(5000000)});
+        t.caps = rng.pick<std::uint32_t>({0, 1, 3, 10, 20, 0x7f, 0x80, 0xff});
         if (rng.chance(55)) t.sell_on = rng.pick<std::uint32_t>({1, 5, 10, 20, 50, 0x7f, 0x80, 0xff, 0x101});
         t.months = rng.pick<std::uint32_t>({0, 1, 3, 6, 7, 9, 12, 13, 14, 24, 0x7f, 0x80, 0xff});
         if (rng.chance(35)) {
@@ -201,8 +201,8 @@ TRANSFER_OFFER_UNIT_CASES("value") {
         b.item.label = std::string(answered ? "value answered " : "value real ") + text(n);
         cases.push_back(std::move(b.item));
     }
-    // The extra's share and the sell-on share with chosen assessments (the first and second calls of 0x10219e40
-    // answered apart): the share is 0.3 + gap / 750, times (1 - extra_count / 200), times (1 - |age - 24| / 15), and
+    // The international appearance bonus and the sell-on share with chosen assessments (the first and second calls of 0x10219e40
+    // answered apart): the share is 0.3 + gap / 750, times (1 - caps / 200), times (1 - |age - 24| / 15), and
     // is capped at 0.75: a gap past 337 at age 24 and no count reaches the cap; a gap of 290 does not.
     {
         std::vector<unsigned> with_contract;
@@ -222,8 +222,8 @@ TRANSFER_OFFER_UNIT_CASES("value") {
                         t.player = person;
                         t.buyer = rng.below(clubs);
                         t.fee = rng.pick<std::uint32_t>({5000, 2000000});
-                        t.extra = rng.pick<std::uint32_t>({1, 750000});
-                        t.extra_count = count;
+                        t.international_bonus = rng.pick<std::uint32_t>({1, 750000});
+                        t.caps = count;
                         t.sell_on = rng.pick<std::uint32_t>({10, 40});
                         Builder b{.item = {.entry = offer_value}};
                         write_offer(b, area, t);
@@ -246,10 +246,10 @@ TRANSFER_OFFER_UNIT_CASES("value") {
         t.buyer = rng.below(clubs);
         t.player = some(people.owned);
         t.fee = rng.pick<std::uint32_t>({0, 5000, 1000000});
-        t.instalments = rng.pick<std::uint32_t>({0, 0, 4000, 0xffffff00u});
-        t.instalment_months = rng.pick<std::uint32_t>({0, 12, 0x80});
-        t.extra = rng.pick<std::uint32_t>({0, 0, 700000, 0xfffff000u});
-        t.extra_count = rng.pick<std::uint32_t>({0, 10, 0xff});
+        t.club_bonus = rng.pick<std::uint32_t>({0, 0, 4000, 0xffffff00u});
+        t.club_games = rng.pick<std::uint32_t>({0, 12, 0x80});
+        t.international_bonus = rng.pick<std::uint32_t>({0, 0, 700000, 0xfffff000u});
+        t.caps = rng.pick<std::uint32_t>({0, 10, 0xff});
         t.sell_on = rng.pick<std::uint32_t>({0, 0, 10, 0x80});
         t.months = rng.pick<std::uint32_t>({0, 6, 0xff});
         t.kind_byte = rng.pick<std::uint32_t>({0, 0x10, 0x18, 0x78, 0x80, 0xf0, 0xf8});
@@ -259,10 +259,10 @@ TRANSFER_OFFER_UNIT_CASES("value") {
             if (rng.chance(25)) value = rng.pick<std::uint32_t>(others);
         };
         vary(other.fee, {1, 5000, 0x80000000u});
-        vary(other.instalments, {0, 1, 4000, 0xffffff00u, 0x7fffffff});
-        vary(other.instalment_months, {0, 1, 12, 0x80, 0x100});
-        vary(other.extra, {0, 1, 700000, 0xfffff000u});
-        vary(other.extra_count, {0, 1, 10, 0xff});
+        vary(other.club_bonus, {0, 1, 4000, 0xffffff00u, 0x7fffffff});
+        vary(other.club_games, {0, 1, 12, 0x80, 0x100});
+        vary(other.international_bonus, {0, 1, 700000, 0xfffff000u});
+        vary(other.caps, {0, 1, 10, 0xff});
         vary(other.sell_on, {0, 1, 10, 0x80, 0xff});
         vary(other.months, {0, 1, 6, 0xff});
         vary(other.kind_byte, {0, 0x10, 0x20, 0x78, 0x7f, 0x80});
@@ -375,8 +375,8 @@ TRANSFER_OFFER_UNIT_CASES("value") {
         t.fee = rng.pick<std::uint32_t>({0, 1, 2, 4000, 90000, 500000, 2500000, 12000000, 0x3fffffff, 0x40000000, 0x7fffffff, 0x80000000u,
                                          0xc0000000u, 0xfffffffeu, rng.below(40000000)});
         if (rng.chance(8)) t.sell_on = 5;
-        if (rng.chance(8)) t.extra = 100;
-        if (rng.chance(8)) t.instalments = 100;
+        if (rng.chance(8)) t.international_bonus = 100;
+        if (rng.chance(8)) t.club_bonus = 100;
         Builder b{.item = {.entry = reshape}};
         write_offer(b, area, t);
         b.item.registers = {{3, area}, {4, record}, {5, rng.next()}, {6, club}};

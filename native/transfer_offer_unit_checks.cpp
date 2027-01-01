@@ -819,6 +819,11 @@ int main(int argc, char** argv) {
         if (!options.world.empty()) {
             auto state = std::make_unique<State>();
             load_match_snapshot(*state, options.world);
+            // Both week captures start at an import with r2 cleared.
+            // These synthetic calls enter game code directly, before
+            // the recorded caller can restore the game's TOC.
+            guest::Cpu cpu(*state);
+            if (!cpu.r(2)) cpu.set(2, Scenario::game_toc);
             state->memory.map(scratch_base, scratch_size);  // for a case's own rows; nothing of the game's lives here
             if (options.null_page) state->memory.map(0, 0x10000);
             state->code_fragment_observer = &inputs;

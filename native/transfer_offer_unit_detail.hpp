@@ -7,6 +7,8 @@
 
 namespace cm::aot::transfer_offer_unit {
 // The offer record (0x54 bytes, the size its file form reads and writes).
+// register_transfer_consideration in transfer_manager_installments.cpp
+// divides +0x20 using +0x51. It queues the two appearance clauses separately.
 namespace field {
 inline constexpr std::uint32_t clubs = 0x00,             // a list of 4-byte rows, or null
                                exchange = 0x04,          // a list of 8-byte rows (person index, status byte at +4), or null
@@ -15,13 +17,13 @@ inline constexpr std::uint32_t clubs = 0x00,             // a list of 4-byte row
                                status = 0x10,            // signed byte
                                kind = 0x11,              // signed byte; 0xb in the offers this unit starts
                                date = 0x14,              // a date (DATE.CPP)
-                               fee = 0x20,               // the amount paid at once
-                               instalments = 0x40,       // amount paid over time
-                               instalment_months = 0x44, // signed byte
-                               extra = 0x48,             // amount due after appearances
-                               extra_count = 0x4c,       // signed byte
-                               sell_on_percent = 0x50,   // signed byte
-                               months = 0x51;            // signed byte
+                               fee = 0x20,               // full agreed fee before splitting payments
+                               club_bonus = 0x40,        // payable at the first-team appearance threshold
+                               club_games = 0x44,
+                               international_bonus = 0x48,
+                               caps = 0x4c,
+                               sell_on_percent = 0x50,
+                               months = 0x51;            // number of payments, zero for immediate settlement
 inline constexpr std::uint32_t size = 0x54;
 }
 // A row of the exchange list.

@@ -300,26 +300,26 @@ TRANSFER_OFFER_UNIT_CASES("record") {
             cases.push_back({.entry = total,
                              .registers = {{3, offer}, {4, flags & 1}, {5, flags & 2}, {6, flags & 4}, {7, flags & 8 ? 0u : 1u}},
                              .label = "total live offer flags " + std::to_string(flags)});
-    for (const std::int32_t instalments : {-5, 0, 1, 250000})
-        for (const std::int32_t extra : {-1, 0, 7, 0x7fffffff}) {
+    for (const std::int32_t club_bonus : {-5, 0, 1, 250000})
+        for (const std::int32_t international_bonus : {-1, 0, 7, 0x7fffffff}) {
             auto memory = blank_offer(0);
             memory.put(offer_area + 0x0c, people[0]);
             memory.put(offer_area + 0x20, 0x7ffffff0);
-            memory.put(offer_area + 0x40, std::uint32_t(instalments));
-            memory.put(offer_area + 0x48, std::uint32_t(extra));
+            memory.put(offer_area + 0x40, std::uint32_t(club_bonus));
+            memory.put(offer_area + 0x48, std::uint32_t(international_bonus));
             memory.put(offer_area + 0x50, 50, 1);
             cases.push_back({.entry = total, .registers = {{3, offer_area}, {4, 0}, {5, 1}, {6, 0}, {7, 1}}, .memory = memory.writes,
-                             .label = "total wrapping " + std::to_string(instalments) + " " + std::to_string(extra)});
+                             .label = "total wrapping " + std::to_string(club_bonus) + " " + std::to_string(international_bonus)});
         }
 
     // 0x10416d30
-    for (const std::int32_t instalments : {-5, 0, 1, 250000})
-        for (const std::int32_t extra : {-1, 0, 7, 0x7fffffff}) {
+    for (const std::int32_t club_bonus : {-5, 0, 1, 250000})
+        for (const std::int32_t international_bonus : {-1, 0, 7, 0x7fffffff}) {
             auto memory = blank_offer(0);
-            memory.put(offer_area + 0x40, std::uint32_t(instalments));
-            memory.put(offer_area + 0x48, std::uint32_t(extra));
+            memory.put(offer_area + 0x40, std::uint32_t(club_bonus));
+            memory.put(offer_area + 0x48, std::uint32_t(international_bonus));
             cases.push_back({.entry = deferred_amount, .registers = {{3, offer_area}}, .memory = memory.writes,
-                             .label = "deferred " + std::to_string(instalments) + " " + std::to_string(extra)});
+                             .label = "deferred " + std::to_string(club_bonus) + " " + std::to_string(international_bonus)});
         }
     for (const auto offer : offers)
         cases.push_back({.entry = deferred_amount, .registers = {{3, offer}}, .label = "deferred live offer"});

@@ -83,7 +83,7 @@ inline constexpr std::uint32_t one = 0x00, noise = 0x08, base_factor = 0x10, thr
                                reputation_ratio = 0x88, gap_share = 0x90, hundred = 0x98, sample_range = 0xa0,
                                level_share = 0xa8, ratio_floor = 0xb0, clause_margin = 0xb8, magic = 0xc0;
 // The same constants by their use where one serves several.
-inline constexpr std::uint32_t two_fifths = factor_1, four_fifths = factor_0, month_scale = factor_m1;
+inline constexpr std::uint32_t two_fifths = factor_1, four_fifths = factor_0, games_scale = factor_m1;
 }
 // The unit's floats (TOC -0x4b90), by offset.
 namespace kf {
@@ -93,19 +93,19 @@ inline constexpr std::uint32_t ratio_floor = 0x0, ratio_ceiling = 0x4, ten = 0x8
 // The return addresses of one inline draw below a bound: the step's redraw and the wide bound's call
 // of 0x10415e50.
 struct BelowSite { std::uint32_t draw, call; };
-// One split of the fee: the months (draw % modulus + base, in tens), the instalments' share
+// One split of the fee: the games (draw % modulus + base, in tens), the bonus share
 // (draw % 11 + share_add, percent-like), and two sell-on draws (5 * (draw % 6), or 5 * (draw % 5 + 1)
 // with `five_steps`); each draw's redraw return address.
 struct Split {
-    std::uint32_t months_back;
-    std::int32_t months_modulus, months_base;
+    std::uint32_t games_back;
+    std::int32_t games_modulus, games_base;
     std::uint32_t share_back;
     std::int32_t share_add;
     std::uint32_t sell_on_a, sell_on_b;
     bool five_steps;
 };
 // Which of the two sell-on draws an offer takes: the lower, or the higher when the valuation gap is
-// large (then optionally capping the instalments by the gap).
+// large (then optionally capping the bonus by the gap).
 enum class SellOn { lower, higher_when_large, higher_and_capped_when_large };
 
 class OfferBuild {
@@ -138,7 +138,7 @@ private:
     std::int32_t gap = 0;               // the seller's two valuations apart (0 for a human seller)
     std::int32_t human_floor = -1;      // a human seller's floor, -1: none
     bool seller_limited = false;        // the ceiling came from the seller's barred finances
-    bool terms_set = false;             // a stage chose instalments, an extra or a sell-on share
+    bool terms_set = false;             // a stage chose an appearance bonus or a sell-on share
     double more_than_fee = 0;           // 1.2 times the fee, as the budget check left it
 
     // ---- the price (transfer_offer_unit_build.cpp) ----
@@ -156,18 +156,18 @@ private:
 
     // ---- the terms (transfer_offer_unit_build_terms.cpp) ----
     bool negotiate();
-    void appearance_extra();
+    void international_bonus();
     void random_terms();
     std::uint32_t revise(std::int32_t prior, std::int32_t current);
     std::uint32_t counter_offer(std::int32_t current);
     void stretch_to_budget();
     void split_fee(const Split& split, SellOn rule);
-    void cap_instalments();
+    void cap_club_bonus();
     std::int32_t percent_of_fee(std::int32_t percent);
-    std::int32_t instalments_for(std::int32_t share);
+    std::int32_t club_bonus_for(std::int32_t share);
     std::int8_t sell_on_share(std::uint32_t back, bool five_steps);
     bool gap_is_large();
-    void months_from(std::uint32_t back, std::int32_t modulus, std::int32_t base);
+    void games_from(std::uint32_t back, std::int32_t modulus, std::int32_t base);
 
     // ---- shared pieces ----
     std::uint32_t transfers() const { return c.u32(c.toc(cell::transfers)); }
@@ -177,7 +177,7 @@ private:
     bool keen() const { return category() == 5 || (category() == 4 && age() < 28); }
     std::int32_t age() const { return std::int8_t(c.u16(player + person::age)); }
     std::int32_t fee() const { return c.i32(offer + field::fee); }
-    std::int32_t months() const { return c.i8(offer + field::instalment_months); }
+    std::int32_t required_games() const { return c.i8(offer + field::club_games); }
     std::int32_t nation_reputation() const { return c.i16(c.u32(player + person::nation) + nation::reputation); }
     double constant(std::uint32_t at) const { return c.f64(pool + at); }
     double single_constant(std::uint32_t at) const { return double(c.f32(floats + at)); }

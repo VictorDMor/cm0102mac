@@ -469,7 +469,7 @@ TRANSFER_OFFER_UNIT_CASES("build") {
     }
 
     // ---- the seller's two valuations apart (0x10085860 answered per call: its first dispatch the price, its
-    // second the lower valuation): the negotiation by the gap, the larger sell-on share and the instalments
+    // second the lower valuation): the negotiation by the gap, the larger sell-on share and the club bonus
     // capped by the gap when it passes three quarters of the price ----
     for (unsigned n = 0; n < 36; ++n) {
         Builder b;
@@ -715,7 +715,7 @@ TRANSFER_OFFER_UNIT_CASES("build") {
         call.with_deal = true;
         push(std::move(b), call, "deal null " + text(n));
     }
-    // A free agent asking a little more than the budget (small gap, no valuation gap): the appearance extra's
+    // A free agent asking a little more than the budget (small gap, no valuation gap): the international bonus's
     // nation tests, then the random terms with scripted draws.
     const auto small_gap = [&](Builder& b, std::uint32_t category, std::int32_t asking, std::int32_t budget) {
         auto call = free_agent(b, category);
@@ -806,8 +806,8 @@ TRANSFER_OFFER_UNIT_CASES("build") {
         push(std::move(b), call, "stretch odd " + text(n));
     }
     for (unsigned n = 0; n < 12; ++n) {
-        // A price of 8000 with a valuation gap far over it: the instalments capped with the price under 10,000
-        // (0x10413c08), by the months' bound or by the share of the gap (a wrapped product).
+        // A price of 8000 with a valuation gap far over it: the club bonus capped with the price under 10,000
+        // (0x10413c08), by the appearance bound or by the share of the gap (a wrapped product).
         Builder b;
         auto call = free_agent(b, 5);
         if (n % 2) reputed(b, call, true, 22);

@@ -31,7 +31,7 @@ std::uint32_t same_terms(Cpu& c, std::uint32_t offer, std::uint32_t other) {
         c.put32(frame.at(theirs), c.u32(other + term));
         c.put32(frame.at(mine), c.u32(offer + term));
         const auto a = amount_at(c, frame.at(mine), first_back);
-        // The original keeps the first read's words in r27/r28, the extra's in r28/r29.
+        // The original keeps the first read's words in r27/r28, the second bonus's in r28/r29.
         if (for_extra) c.set({{28, a.low}, {29, a.high}});
         else c.set({{27, a.high}, {28, a.low}});
         const auto b = amount_at(c, frame.at(theirs), second_back);
@@ -41,17 +41,17 @@ std::uint32_t same_terms(Cpu& c, std::uint32_t offer, std::uint32_t other) {
     bool same;
     read_pair(field::fee, 0x48, 0x4c, 0x10416e44, 0x10416e58, same);
     if (!same) return 0;
-    // Instalments and the extra: a difference (in amount or in months/count) only matters when either side owes something.
+    // Compare appearance thresholds only when at least one offer includes the corresponding bonus.
     c.set(29, 0);
-    read_pair(field::instalments, 0x40, 0x44, 0x10416e98, 0x10416eac, same);
-    const bool instalments_differ = !same || c.i8(other + field::instalment_months) != c.i8(offer + field::instalment_months);
-    if (instalments_differ) c.set(29, 1);
-    if (instalments_differ && (c.i32(other + field::instalments) > 0 || c.i32(offer + field::instalments) > 0)) return 0;
+    read_pair(field::club_bonus, 0x40, 0x44, 0x10416e98, 0x10416eac, same);
+    const bool club_terms_differ = !same || c.i8(other + field::club_games) != c.i8(offer + field::club_games);
+    if (club_terms_differ) c.set(29, 1);
+    if (club_terms_differ && (c.i32(other + field::club_bonus) > 0 || c.i32(offer + field::club_bonus) > 0)) return 0;
     c.set(27, 0);
-    read_pair(field::extra, 0x38, 0x3c, 0x10416f20, 0x10416f34, same, true);
-    const bool extra_differ = !same || c.i8(other + field::extra_count) != c.i8(offer + field::extra_count);
-    if (extra_differ) c.set(27, 1);
-    if (extra_differ && (c.i32(other + field::extra) > 0 || c.i32(offer + field::extra) > 0)) return 0;
+    read_pair(field::international_bonus, 0x38, 0x3c, 0x10416f20, 0x10416f34, same, true);
+    const bool caps_differ = !same || c.i8(other + field::caps) != c.i8(offer + field::caps);
+    if (caps_differ) c.set(27, 1);
+    if (caps_differ && (c.i32(other + field::international_bonus) > 0 || c.i32(offer + field::international_bonus) > 0)) return 0;
     for (const auto term : {field::sell_on_percent, field::months}) {
         const auto theirs = c.i8(other + term), mine = c.i8(offer + term);
         if (theirs != mine && (theirs > 0 || mine > 0)) return 0;
@@ -129,7 +129,7 @@ namespace d {  // the unit's double constants
 inline constexpr std::uint32_t reshape_ratio = 0x30, share_ratio = 0xd8;
 }
 namespace person_field { inline constexpr std::uint32_t contract = 0x0c, profile = 0x14, settled = 0x5e; }
-constexpr std::int32_t sell_on_share = 0x14, instalment_months = 0x14, extra_count = 10;
+constexpr std::int32_t sell_on_share = 0x14, club_games = 0x14, caps = 10;
 // `fee * 2` against the employer's 64-bit amount, signed: the subfc/subfe chain at 0x104173a0..0x104173b0 goes on
 // when the doubled fee (as a signed word) is at least the amount (r3 the high word, r4 the low).
 bool doubled_fee_covered(std::uint32_t fee, std::uint32_t high, std::uint32_t low) {
@@ -148,7 +148,7 @@ void reshape_fee(Cpu& c, std::uint32_t offer, std::uint32_t person, std::uint32_
     if (profile == 0) return;
     const std::int32_t range_start = c.i16(profile + 4), range_end = c.i16(profile + 6);  // read in this order
     if (range_end - range_start < 0x19) return;
-    if (c.i8(offer + field::sell_on_percent) != 0 || c.i32(offer + field::extra) != 0 || c.i32(offer + field::instalments) != 0) return;
+    if (c.i8(offer + field::sell_on_percent) != 0 || c.i32(offer + field::international_bonus) != 0 || c.i32(offer + field::club_bonus) != 0) return;
     const auto employer = invoke(c, find_employer, 0x10417374, {c.u32(c.toc(toc_cell::employers)), club});
     // 0x100f5770 answers in r3:r4 (a 64-bit amount).
     invoke(c, employer_funds, 0x1041738c, {employer, 0, 0, 0, 1, 0});
@@ -181,11 +181,11 @@ void reshape_fee(Cpu& c, std::uint32_t offer, std::uint32_t person, std::uint32_
     const auto contract = c.u32(person + person_field::contract);
     if (contract != 0 && c.i16(contract + 0xac) > 0x1388 && c.u32(person + person_field::profile) != 0 &&
         c.i16(c.u32(person + person_field::profile) + 0xa) > 0x109a && c.u8(person + person_field::settled) == 0) {
-        // A rich buyer for a player above the bar: part of the fee becomes an appearance extra.
+        // A rich buyer for a player above the bar: part of the fee becomes an international appearance bonus.
         const auto converted = convert(0x48, 0x4c, fee);
         c.put32(frame.at(0x40), 0x43300000);
-        c.put32(offer + field::extra, scaled(d::share_ratio, converted, 0x50));
-        c.put8(offer + field::extra_count, std::uint32_t(extra_count));
+        c.put32(offer + field::international_bonus, scaled(d::share_ratio, converted, 0x50));
+        c.put8(offer + field::caps, std::uint32_t(caps));
         const auto again = c.u32(offer + field::fee);
         c.put32(frame.at(0x44), magic_word(again));
         const auto converted_again = to_double(c, fpu, doubles, std::int32_t(again));
@@ -196,8 +196,8 @@ void reshape_fee(Cpu& c, std::uint32_t offer, std::uint32_t person, std::uint32_
         // Otherwise a club well above the player's standing pays part over time.
         const auto converted = convert(0x38, 0x3c, fee);
         c.put32(frame.at(0x48), 0x43300000);
-        c.put32(offer + field::instalments, scaled(d::share_ratio, converted, 0x40));
-        c.put8(offer + field::instalment_months, std::uint32_t(instalment_months));
+        c.put32(offer + field::club_bonus, scaled(d::share_ratio, converted, 0x40));
+        c.put8(offer + field::club_games, std::uint32_t(club_games));
         const auto again = c.u32(offer + field::fee);
         c.put32(frame.at(0x4c), magic_word(again));
         const auto converted_again = to_double(c, fpu, doubles, std::int32_t(again));

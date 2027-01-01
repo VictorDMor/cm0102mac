@@ -6,7 +6,7 @@
 namespace cm::aot::transfer_offer_unit {
 // 0x10411e60: an empty record: its date built, no lists.
 std::uint32_t construct(guest::Cpu& c, std::uint32_t offer);
-// 0x10416d30: what is paid later: the instalments and the appearance extra, each when above zero.
+// 0x10416d30: the positive club and international appearance bonuses.
 std::int32_t deferred_amount(guest::Cpu& c, std::uint32_t offer);
 // 0x10416d60: the status of one player of the offer: the offer's own for its player (a kind-3
 // offer first becomes status 4), an exchange row's for a player in exchange, 4 for anyone else.

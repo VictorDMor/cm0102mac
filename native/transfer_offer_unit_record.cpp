@@ -34,10 +34,10 @@ void fill_new_offer(Cpu& c, std::uint32_t offer, std::uint32_t person, std::uint
     c.put8(offer + field::kind, 0xb);
     c.put32(offer + field::fee, amount);
     c.put8(offer + fee_form, plain ? 1 : 0);
-    c.put32(offer + field::instalments, 0);
-    c.put8(offer + field::instalment_months, 10);
-    c.put32(offer + field::extra, 0);
-    c.put8(offer + field::extra_count, 10);
+    c.put32(offer + field::club_bonus, 0);
+    c.put8(offer + field::club_games, 10);
+    c.put32(offer + field::international_bonus, 0);
+    c.put8(offer + field::caps, 10);
     c.put8(offer + field::sell_on_percent, 0);
     c.put8(offer + field::months, 0);
     c.put32(offer + label_b, 0xffffffff);
@@ -62,8 +62,8 @@ std::uint32_t construct(Cpu& c, std::uint32_t offer) {
 
 std::int32_t deferred_amount(Cpu& c, std::uint32_t offer) {
     std::uint32_t total = 0;
-    if (const auto instalments = c.i32(offer + field::instalments); instalments > 0) total = std::uint32_t(instalments);
-    if (const auto extra = c.i32(offer + field::extra); extra > 0) total += std::uint32_t(extra);
+    if (const auto club_bonus = c.i32(offer + field::club_bonus); club_bonus > 0) total = std::uint32_t(club_bonus);
+    if (const auto extra = c.i32(offer + field::international_bonus); extra > 0) total += std::uint32_t(extra);
     return std::int32_t(total);
 }
 
@@ -166,8 +166,8 @@ std::int32_t total(Cpu& c, std::uint32_t offer, std::uint32_t fee_only_flag, std
     c.set({{26, offer}, {27, by_valuation_flag}, {28, person}, {29, sum}, {30, c.toc(toc::people)},
            {31, c.toc(person_lookup_cell)}});
     if (fee_only == 0) {
-        if (const auto later = c.i32(offer + field::instalments); later > 0) sum += std::uint32_t(later);
-        if (const auto extra = c.i32(offer + field::extra); extra > 0) sum += std::uint32_t(extra);
+        if (const auto later = c.i32(offer + field::club_bonus); later > 0) sum += std::uint32_t(later);
+        if (const auto extra = c.i32(offer + field::international_bonus); extra > 0) sum += std::uint32_t(extra);
         if (const auto percent = c.i8(offer + field::sell_on_percent); percent > 0 && with_sell_on != 0) {
             // The person's value times the percentage, divided by 100 towards zero.
             const auto share = std::int32_t(c.u32(person + 8) * std::uint32_t(std::int32_t(percent)));

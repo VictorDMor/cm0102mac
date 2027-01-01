@@ -10,14 +10,14 @@ namespace cm::aot::transfer_offer_unit {
 // below a tenth of the limit, down to four levels inside one activation, the next level a recursive
 // call. 0 when the limit is 0 (no draw).
 std::int32_t draw_below(guest::Cpu& c, std::int32_t limit);
-// 0x10416840: the offer's value to its buyer: the fee, plus (unless `fee_only`) the instalments and the
-// appearance extra weighted by the player and the clubs, plus (with `with_sell_on`) the sell-on share,
+// 0x10416840: the offer's value to its buyer: the fee, plus (unless `fee_only`) both appearance bonuses
+// weighted by the player and the clubs, plus (with `with_sell_on`) the sell-on share,
 // plus the players in exchange (unless `without_exchange`; `exchange_valued` prices them through
 // 0x10084be0, otherwise by their record's word at +8), the whole scaled by the club's standing (when
 // `by_club_standing`) and truncated through a single-precision multiply.
 std::int32_t offer_value(guest::Cpu& c, std::uint32_t offer, std::int8_t fee_only, std::int8_t without_exchange,
                          std::int8_t exchange_valued, std::int8_t by_club_standing, std::int8_t with_sell_on);
-// 0x10416e10: whether two offers have the same terms: the fee, instalments, extra, sell-on and months
+// 0x10416e10: whether two offers have the same terms: the fee, appearance bonuses, sell-on share and payment term
 // (a difference in a term only counts when one side has it), the kind's high nibble, and the same set of
 // players in exchange.
 std::uint32_t same_terms(guest::Cpu& c, std::uint32_t offer, std::uint32_t other);
@@ -25,7 +25,7 @@ std::uint32_t same_terms(guest::Cpu& c, std::uint32_t offer, std::uint32_t other
 // his value to the fee and counts him out of the club's table at +0x9a0.
 void remove_exchange_player(guest::Cpu& c, std::uint32_t offer, std::uint32_t person);
 // 0x104172f0: a plain fee for a player the club can pay for twice over, reshaped by the clubs' standing
-// into a smaller fee with a sell-on share, instalments or an appearance extra (unfinished terms only).
+// into a smaller fee with a sell-on share, either appearance bonus (unfinished terms only).
 void reshape_fee(guest::Cpu& c, std::uint32_t offer, std::uint32_t person, std::uint32_t club);
 
 namespace value_detail {

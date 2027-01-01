@@ -70,12 +70,12 @@ inline constexpr std::uint32_t value = 0x08, contract = 0x0c, profile = 0x14, ow
 namespace found_field { inline constexpr std::uint32_t club = 0x04, kind = 0x38; }  // the record 0x10082f20 finds
 namespace d {  // the unit's double constants
 inline constexpr std::uint32_t base_weight = 0x00, decay_cap = 0x18, sell_on_ratio = 0x30, sell_on_divisor = 0x98,
-                               month_rate = 0xd0, extra_base = 0xd8, extra_divisor = 0xe0, age_divisor = 0xe8,
+                               appearance_rate = 0xd0, extra_base = 0xd8, extra_divisor = 0xe0, age_divisor = 0xe8,
                                share_divisor = 0xf0, leaving_weight = 0xc8;
 }
 namespace s {  // the unit's float constants
-inline constexpr std::uint32_t base = 0x10, loan_low = 0x14, loan_high = 0x18, short_stay = 0x1c, mid_stay = 0x20,
-                               long_stay = 0x24;
+inline constexpr std::uint32_t base = 0x10, loan_low = 0x14, loan_high = 0x18, short_term = 0x1c, mid_term = 0x20,
+                               long_term = 0x24;
 }
 constexpr std::uint32_t assess = 0x10219e40, find_player = 0x10082f20, value_player = 0x10084be0, find_employer = 0x10103510,
                         employer_relation = 0x100f55b0;
@@ -123,13 +123,13 @@ std::int32_t offer_value(Cpu& c, std::uint32_t offer, std::int8_t fee_only, std:
                                                  std::uint32_t(std::int32_t(std::int16_t(first_assessment * 0x32)))}));
         c.set(16, std::uint32_t(std::int32_t(second_assessment)));
     }
-    // The club's standing with its employer decides how long a stay counts (the months are read again at each test).
+    // The relationship between the clubs affects the weight of the payment term.
     if (club != 0 && by_club_standing != 0 && c.i8(offer + field::months) > 0) {
         const auto employer = invoke(c, find_employer, 0x10416990, {c.u32(c.toc(toc_cell::employers)), club});
         const auto relation = std::int8_t(invoke(c, employer_relation, 0x10416994, {employer}));
         if (relation == 0) {
             const auto months = c.i8(offer + field::months);
-            multiplier = c.f32(floats + (months < 7 ? s::short_stay : months < 13 ? s::mid_stay : s::long_stay));
+            multiplier = c.f32(floats + (months < 7 ? s::short_term : months < 13 ? s::mid_term : s::long_term));
             c.set_f(30, multiplier);
         } else if (relation < 0) {
             if (relation == -2) {
@@ -144,21 +144,21 @@ std::int32_t offer_value(Cpu& c, std::uint32_t offer, std::int8_t fee_only, std:
                 c.set_f(31, weight);
             }
         } else if (relation < 2 && c.i8(offer + field::months) > 12) {  // 1
-            multiplier = c.f32(floats + s::short_stay);
+            multiplier = c.f32(floats + s::short_term);
             c.set_f(30, multiplier);
         }
     }
     if (fee_only == 0 && c.u32(person + person_field::profile) != 0) {
-        // The instalments: weighted by how many months they run.
-        if (const auto instalments = c.i32(offer + field::instalments); instalments > 0) {
-            const auto months = to_double(c, fpu, doubles, c.i8(offer + field::instalment_months));
-            const auto discount = fpu.multiply_add(0x10416a74, c.f64(doubles + d::month_rate), months, c.f64(doubles + d::base_weight));
-            const auto paid = fpu.fmul(to_double(c, fpu, doubles, instalments), discount);
+        // Discount the first-team bonus according to its appearance threshold.
+        if (const auto club_bonus = c.i32(offer + field::club_bonus); club_bonus > 0) {
+            const auto games = to_double(c, fpu, doubles, c.i8(offer + field::club_games));
+            const auto discount = fpu.multiply_add(0x10416a74, c.f64(doubles + d::appearance_rate), games, c.f64(doubles + d::base_weight));
+            const auto paid = fpu.fmul(to_double(c, fpu, doubles, club_bonus), discount);
             fee = uadd(fee, truncate(fpu, fpu.fmul(weight, paid)));
         }
-        // The appearance extra: for a young player, not yet settled, whose clubs' assessment of him is above the
+        // The international appearance bonus applies for a young player, not yet settled, whose clubs' assessment of him is above the
         // other club's rating of itself.
-        if (c.i32(offer + field::extra) > 0 && c.u8(person + person_field::settled) == 0 && age < 0x1c) {
+        if (c.i32(offer + field::international_bonus) > 0 && c.u8(person + person_field::settled) == 0 && age < 0x1c) {
             const std::int32_t wanted = std::int32_t(second_assessment) * 0x41;
             const std::int32_t rating = c.i16(c.u32(person + person_field::contract) + 0xac);
             if (wanted > rating) {
@@ -166,8 +166,8 @@ std::int32_t offer_value(Cpu& c, std::uint32_t offer, std::int8_t fee_only, std:
                 const auto spread = fpu.fdiv(gap, c.f64(doubles + d::extra_divisor));
                 const auto from_prime = to_double(c, fpu, doubles, std::int32_t(std::uint32_t(age) - 0x18u));
                 auto chance = fpu.fadd(c.f64(doubles + d::extra_base), spread);
-                const auto appearances = to_double(c, fpu, doubles, c.i8(offer + field::extra_count));
-                const auto count_factor = fpu.multiply_add(0x10416b44, c.f64(doubles + d::month_rate), appearances,
+                const auto appearances = to_double(c, fpu, doubles, c.i8(offer + field::caps));
+                const auto count_factor = fpu.multiply_add(0x10416b44, c.f64(doubles + d::appearance_rate), appearances,
                                                            c.f64(doubles + d::base_weight));
                 const auto age_taper = fpu.fdiv(std::fabs(from_prime), c.f64(doubles + d::age_divisor));
                 chance = fpu.fmul(chance, count_factor);
@@ -175,7 +175,7 @@ std::int32_t offer_value(Cpu& c, std::uint32_t offer, std::int8_t fee_only, std:
                 const auto cap = c.f64(doubles + d::decay_cap);
                 fpu.fcmp(0, chance, cap);
                 if (chance > cap) chance = cap;
-                const auto extra = to_double(c, fpu, doubles, c.i32(offer + field::extra));
+                const auto extra = to_double(c, fpu, doubles, c.i32(offer + field::international_bonus));
                 fee = uadd(fee, truncate(fpu, fpu.fmul(weight, fpu.fmul(extra, chance))));
             }
         }

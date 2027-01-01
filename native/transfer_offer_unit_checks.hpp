@@ -43,10 +43,11 @@ struct Case {
     std::vector<NthAnswer> nth_answers = {};
 };
 struct Scenario {
+    static constexpr std::uint32_t game_toc = 0x108bba90;
     State& s;
     std::uint32_t match;  // the match object on a match snapshot, 0 on the career
     std::uint32_t r32(std::uint32_t at) const { return std::uint32_t(s.memory.read<4>(at)); }
-    std::uint32_t toc(int slot) const { return r32(0x108bba90 + std::uint32_t(slot)); }
+    std::uint32_t toc(int slot) const { return r32(game_toc + std::uint32_t(slot)); }
     std::uint32_t global(int slot) const { return r32(toc(slot)); }
     // The world's records: club (0x248) and competition (0x6c) tables, and the people
     // (0x70 each, `people()` of them; database_init_detail.hpp's person).

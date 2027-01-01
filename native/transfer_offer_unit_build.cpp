@@ -1,5 +1,5 @@
 // TRANSFER_OFFER.CPP: building a club's offer for a player (0x104126d0), the price and the verdict.
-// The terms (instalments, the appearance extra, the sell-on share) are in transfer_offer_unit_build_terms.cpp.
+// The terms (appearance bonuses and the sell-on share) are in transfer_offer_unit_build_terms.cpp.
 #include "transfer_offer_unit_build_detail.hpp"
 
 namespace cm::aot::transfer_offer_unit {
@@ -95,10 +95,10 @@ void OfferBuild::blank_terms(std::uint8_t fixed) {
     c.put8(offer + offer_more::fixed, fixed);
     c.put8(offer + field::kind, row ? c.u8(row + wanted::kind) : wanted::player);
     c.put8(offer + offer_more::byte_24, 0);
-    c.put32(offer + field::instalments, 0);
-    c.put8(offer + field::instalment_months, 10);
-    c.put32(offer + field::extra, 0);
-    c.put8(offer + field::extra_count, 10);
+    c.put32(offer + field::club_bonus, 0);
+    c.put8(offer + field::club_games, 10);
+    c.put32(offer + field::international_bonus, 0);
+    c.put8(offer + field::caps, 10);
     c.put8(offer + field::sell_on_percent, 0);
     c.put8(offer + field::months, 0);
     c.put32(offer + offer_more::link_b, 0xffffffff);
@@ -419,8 +419,8 @@ std::uint32_t OfferBuild::check_funds() {
         const auto release = to_double(c.i32(player_contract + contract::release_fee));
         fpu.fcmp(0, margin, release);
         if (c.cr(0) & gt) {
-            c.put32(offer + field::instalments, 0);
-            c.put32(offer + field::extra, 0);
+            c.put32(offer + field::club_bonus, 0);
+            c.put32(offer + field::international_bonus, 0);
             c.put8(offer + field::sell_on_percent, 0);
             c.put32(offer + field::fee, c.u32(player_contract + contract::release_fee));
         }
@@ -507,7 +507,7 @@ std::uint32_t OfferBuild::computer_offer() {
         case Verdict::negotiate:
             if (!negotiate()) return 0;
             break;
-        case Verdict::small_gap: appearance_extra(); break;
+        case Verdict::small_gap: international_bonus(); break;
     }
     return settle();
 }

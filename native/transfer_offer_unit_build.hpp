@@ -9,7 +9,7 @@ namespace cm::aot::transfer_offer_unit {
 // null, the word that receives the contract record (operator new'd, 100 bytes) of a player the club signs
 // without a fee. A human club repeats its earlier offer for the player when it has one. A computer club
 // asks the seller's price and its own ceiling, may scale them by the clubs' finances, may split the fee
-// into instalments, an appearance extra and a sell-on share, and revises the fee toward what it can pay.
+// into appearance bonuses and a sell-on share, and revises the fee toward what it can pay.
 // Answers 1 when the offer stands, 0 when the club gives up (the deal, if any, freed again).
 std::uint32_t build_offer(guest::Cpu& c, std::uint32_t offer, std::uint32_t player, std::uint32_t club,
                           std::uint32_t wanted, std::int32_t budget, std::uint32_t fixed, std::uint32_t deal);
