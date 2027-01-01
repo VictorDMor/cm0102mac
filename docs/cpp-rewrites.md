@@ -669,10 +669,10 @@ loop, start-screen opener, builder, handler, command-line loader, shared appeara
 New Game, league, season, manager identity, nationality, team selection,
 appointment, manager status, resuming control, assignment, Hall of Fame,
 network setup, resource warnings, archive helpers, automatic configuration,
-club draws, regional selection, division sizes, club defaults and world cleanup](../native/compat/setup_start)
+club draws, regional selection, division sizes, club defaults, archive writer and world cleanup](../native/compat/setup_start)
 use `CM_AOT_SETUP_START_ORIGINAL=1`.
 Four preferences routines and the calendar initializer have their own
-routes. World creation, loading and saving still run generated code.
+routes. World creation and loading still run generated code.
 
 [Initial setup](../native/compat/setup_start/boot.hpp) keeps the clock in
 milliseconds unless `-seed` parses as an integer. Zero is stored as zero.
@@ -719,6 +719,27 @@ restore the caller's table of contents. The last operation resets the
 date to January 1, 2001 and clears three flags, regardless of the season.
 The [paired cleanup test](../native/adaptive_setup_release_checks.hpp)
 checks both screen modes, including a repeated call on the same world.
+
+The [archive writer](../native/compat/setup_start/save_world.hpp) starts
+the database transfer, writes the [header](../native/compat/setup_start/save_archive.hpp)
+in 16 transfers, visits the resident services and packs the temporary
+files. It saves the Hall of Fame separately and appends the FIFA rules.
+The archive type and compression choice are independent. The settings
+word is sampled several times, including before the final replacement.
+The original writer ignores rename errors. The Mac transaction receives
+the actual result and can restore the old date and flags and report failure.
+Entry setup runs once in the selected owner or its generated fallback.
+A quiet quick save skips all 24 database and 37 outer progress updates
+while retaining their PowerPC link and table of contents.
+
+The [paired archive fixture](../native/adaptive_setup_writer_checks.hpp)
+compares complete serialized output, the separate Hall of Fame file,
+RNG state and heap end in private temporary volumes. It also exercises
+the held deletion, a missing replacement file and a nested save request.
+The database routine writes an incoming 460-byte stack block after
+the 22 directory entries and marker in `index.dat`. The second save
+starts with an identical pattern in that area on both routes. The
+fixture reads the pattern back using the guest archive service.
 
 The [saved game and quick start filters](../native/compat/setup_start/archive.hpp)
 return 1 for archive kinds 22 and 23 respectively, and 2 otherwise. This

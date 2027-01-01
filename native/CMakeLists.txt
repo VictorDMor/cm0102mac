@@ -3366,6 +3366,9 @@ add_test(NAME adaptive_gui_tabbed_pages_state COMMAND cm-adaptive-gui-checks "${
 add_test(NAME adaptive_gui_centered_dialog_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --centered-dialog)
 add_test(NAME adaptive_gui_squad_numbers_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --squad-numbers)
 add_test(NAME adaptive_gui_setup_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --setup)
+# Keep the legacy screen manager's progress calls observable without a live cursor.
+add_test(NAME setup_archive_writer COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --setup-writer)
+set_tests_properties(setup_archive_writer PROPERTIES ENVIRONMENT "CM_SCREEN_MANAGER_ORIGINAL=1")
 add_test(NAME adaptive_gui_team_selection COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/multi-week/initial.snapshot" --team-selection)
 add_test(NAME adaptive_gui_club_confirmation COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --club-confirmation)
 add_test(NAME adaptive_gui_invited_clubs_state COMMAND cm-adaptive-gui-checks "${CM_BENCHMARK_DIR}/world/ref-week/initial.snapshot" --invited-clubs)

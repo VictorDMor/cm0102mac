@@ -2300,7 +2300,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         0x10346dd4: ("lwz r3,-0x7b98(r2)", "if (s.platform) s.platform->career_database_replaced();"),
         # The loader's second pass has just extracted the save's temporary members.
         0x10346ee8: ("extsb. r0,r3", "if (s.platform) s.platform->career_members_extracted(s);"),
-        0x1034ba30: ("mfspr r0,LR", "if (s.platform && !s.platform->quick_save_write_begin(s)) { s.wr<4>(12, 0); s.pc = std::uint32_t(s.r<4>(4128)); return true; }"),
+        0x1034ba30: ("mfspr r0,LR", production_routes.ORIGINAL_ENTRY_SETUP[0x1034ba30]),
         0x1034ddb8: ("beq 0x1034de50", "if (s.platform) s.platform->quick_save_write_mode(s);"),
         0x1034de50: ("lhz r0,0x2(r14)", "if (s.platform) s.platform->quick_save_write_renamed(s);"),
         0x1034de8c: ("lwz r0,0x1798(r1)", "if (s.platform) s.platform->quick_save_write_end(s);"),
@@ -2461,7 +2461,10 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
                 raise ValueError(f"Incomplete quick-save dispatcher boundary at {a:x}")
             if a == 0x102a5688 and 0x102a5784 not in page_addresses:
                 raise ValueError("Incomplete quick-save failure boundary")
-            code.append(hook)
+            # Entry setup belongs to the selected implementation. Only a
+            # generated activation runs this hook through adapter_resume.
+            if a not in adapter_hooks or a not in production_routes.ORIGINAL_ENTRY_SETUP:
+                code.append(hook)
         if competition_retirement_hooks and a == 0x10482ca0:
             if item["assembly"] != "mfspr r0,LR":
                 raise ValueError("Retired cup daily entry no longer matches the audited release")
@@ -2517,7 +2520,7 @@ def generate_page(page, instructions, selected, local_temporaries=True, userops=
         if a == 0x103a72c0:
             code.append("if (dispatch_debug_contract_action(s)) return true;")
         if a == 0x101cca40 and a not in adapter_hooks:
-            code.append("reset_match_debugging();")
+            code.append(production_routes.ORIGINAL_ENTRY_SETUP[a])
         if a == 0x10345bb0:
             code.append("clear_match_result_debugging(s);")
             code.append("if (s.platform) s.platform->career_load_reset();")

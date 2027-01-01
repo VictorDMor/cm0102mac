@@ -12,6 +12,7 @@
 #include "database_save.hpp"
 #include "database_save_detail.hpp"
 #include "guest_values.hpp"
+#include "platform.hpp"
 
 namespace cm::aot::database {
 namespace {
@@ -149,7 +150,10 @@ private:
         if (advance) c.set(19, count + 1);
         c.set({{3, c.r(25)}, {4, frame_.at(progress_buffer)}, {5, guest::extended(std::int16_t(count))}, {6, 0x18},
                {7, 0xffffffff}});
-        c.call(report_progress, at + 4);
+        // Match the generated quiet-save boundary for all 24 database
+        // updates. Preserve the link and TOC even when no screen draws.
+        if (c.s.platform && c.s.platform->quick_save_quiet_progress()) c.link(at + 4);
+        else c.call(report_progress, at + 4);
     }
     // The indexes are resolved again after a failure, only when the loose flag is set.
     void resolve(std::uint32_t at, std::uint32_t argument) {

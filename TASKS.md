@@ -9,11 +9,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 ## SETUP.CPP reconstruction
 
-- [ ] Continue the three generated routines with the archive writer
-  (0x1034ba30), loader (0x10346bc0) and world builder (0x10343630).
-  Check member order, exact bytes and failure exits, including native
-  staging, recovery and database hooks. Keep the preferences and
-  calendar initializer contracts in the final review.
+- [x] Reconstruct the archive writer (0x1034ba30), including the
+  37 progress steps, replacement and recovery. Compare both archive
+  kinds and both compression modes on disposable world copies.
+- [ ] Continue with the loader (0x10346bc0) and world builder (0x10343630).
+  Check member order, extraction, failure exits and database hooks.
+  Keep the preferences and calendar initializer contracts in the final review.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -90,6 +91,34 @@ reproduction status together when deciding which behaviour to change.
 - [ ] Legacy save browsing can close the same file twice or show cleared playing time.
 - [ ] Partial media loads can leave an open stream and an incomplete object.
 - [ ] Mac quick-save cleanup does not establish which career supersedes each temporary copy.
+
+### Career and quick start archives
+
+- [x] During a quiet quick save the C++ database writer still sent 24
+  progress calls to the screen. The generated path sent zero. The port now
+  observes the same flag in both serializers. The [paired archive test](native/adaptive_setup_writer_checks.hpp)
+  checks 24 database updates plus 37 outer updates for a normal save,
+  silence during a quick save and refusal of a nested write.
+- [x] The original proceeds after a failed final rename. The Mac
+  transaction already checks that result. Moving the temporary output
+  just before replacement returned failure, kept the prior file intact
+  and restored the previous date and both saved-state flags.
+- [ ] The writer checks the media service again before saving the manager
+  knowledge table (0x1034d8e4). With only knowledge present it skips
+  the table. With only media present it passes a null table. The [table
+  writer](native/fog_of_war_tables.cpp) reads the slots when masking is
+  enabled. These mismatched lifetimes were injected. Establish whether
+  either can arise during a career before proposing a rule change.
+- [ ] The fines step requires two units of free memory and leaves the
+  incomplete archive in place after a disk or memory failure. Other
+  steps check one unit and request removal. The [controlled tests](Tests/setup_start/save_world.hpp)
+  cover both failures at each step. Check recovery for direct saves
+  separately from the protected Mac replacement path.
+- [ ] The database serializes 460 bytes of incoming stack in `index.dat`.
+  Repeated quick saves on independent copies differed in 12 bytes of
+  that area in one run. A chosen byte pattern survived compression and
+  extraction intact. Keep this contract until the effects of changing
+  the reserved data on old readers are known.
 
 ### Club defaults and attendance after the 31 December review
 

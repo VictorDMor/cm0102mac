@@ -1344,6 +1344,7 @@ void holiday_digest_scene(const char* path) {
 #include "adaptive_squad_numbers_checks.hpp"
 #include "adaptive_latest_scores_checks.hpp"
 #include "adaptive_setup_checks.hpp"
+#include "adaptive_setup_writer_checks.hpp"
 #include "adaptive_club_file_checks.hpp"
 #include "adaptive_text_fit.hpp"
 
@@ -1576,6 +1577,11 @@ int main(int argc, char** argv) {
             Temporary temp;
             initialize_new_screens(temp.path / "Screens.plist");
             compare_club_confirmation(argv[1], temp.path);
+        }
+        else if (argc == 3 && std::string_view(argv[2]) == "--setup-writer") {
+            Temporary temp;
+            initialize_new_screens(temp.path / "Screens.plist");
+            compare_writer(argv[1]);
         }
         else if (argc == 3 && std::string_view(argv[2]) == "--team-selection") {
             Temporary temp;

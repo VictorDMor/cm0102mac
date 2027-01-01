@@ -131,11 +131,18 @@ def adapter_hook(name, entry):
     return f"if (try_modern_{name}(s, {entry:#x})) return true;"
 
 
+# Entry setup runs exactly once. A direct owner does it itself. An
+# original invocation consumes its bypass before the first guest step.
+ORIGINAL_ENTRY_SETUP = {
+    0x101cca40: "reset_match_debugging();",
+    0x1034ba30: ("if (s.platform && !s.platform->quick_save_write_begin(s)) "
+                 "{ s.wr<4>(12, 0); s.pc = std::uint32_t(s.r<4>(4128)); return true; }"),
+}
+
+
 def adapter_resume(name, entry):
     """Only the destination page consumes a one-shot bypass after a decline."""
-    # Starting a viewing session resets the debugger once. A direct
-    # owner does this itself, the bypass does it before the first step.
-    setup = " reset_match_debugging();" if entry == 0x101cca40 else ""
+    setup = " " + ORIGINAL_ENTRY_SETUP[entry] if entry in ORIGINAL_ENTRY_SETUP else ""
     return (f"if (auto& resume = {name}_diagnostics(s).resume; resume == {entry:#x}) "
             "resume = 0;" + setup)
 

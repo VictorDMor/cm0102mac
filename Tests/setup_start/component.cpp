@@ -15,6 +15,7 @@
 #include "compat/setup_start/automatic.hpp"
 #include "compat/setup_start/club_defaults.hpp"
 #include "compat/setup_start/release.hpp"
+#include "compat/setup_start/save_world.hpp"
 #include "compat/setup_start/network_host.hpp"
 #include "compat/setup_start/network_games.hpp"
 #include "compat/setup_start/network_session.hpp"
@@ -596,6 +597,7 @@ void newGames() {
 #include "automatic.hpp"
 #include "club_defaults.hpp"
 #include "release.hpp"
+#include "save_world.hpp"
 // A signed wrapped tenfold word divided by 65535 is within [-32768, 32768].
 // The second scaled sample in the inlined draw is therefore unreachable.
 constexpr bool setupSite(Word pc) {
@@ -605,9 +607,11 @@ constexpr bool setupSite(Word pc) {
 // Appointment rejects a null club at entry. The second null check uses
 // the same pointer in a preserved register after the hire.
 // Release repeats a null test on the non-null path without a new comparison.
+// The second writer space check follows a successful path check. Its
+// two cleanup guards test the same path kept in the preserved r15.
 constexpr bool canTake(Word pc) {
     return pc != 0x1033a564 && pc != 0x103416f4 && pc != 0x1034e10c &&
-           pc != 0x1034e2f0 && pc != 0x1034e314;
+           pc != 0x1034e2f0 && pc != 0x1034e314 && pc != 0x1034bc30 && pc != 0x1034bc68;
 }
 void report() {
     for (const auto& [pc, stats] : suite.totals) {
@@ -618,8 +622,10 @@ void report() {
                 "Missing negative controls");
     }
     require(check_coverage("SETUP.CPP startup", suite.totals, setup_start_shape, setupSite, canTake) ==
-                CoverageTotals{76, 14604, 14381, 917, 1797, 1391},
+                CoverageTotals{77, 16911, 16688, 1144, 2249, 1799},
             "Startup coverage");
+    const auto& writer = suite.totals.at(0x1034ba30);
+    require(writer.returned == 118 && writer.interrupted == 182 && writer.faults == 3, "Archive writer case count");
     const auto& release = suite.totals.at(0x1034dea0);
     const auto& defaults = suite.totals.at(0x1034e550);
     require(release.returned == 69 && release.interrupted == 53 && release.faults == 2 &&
@@ -775,6 +781,7 @@ int main() try {
     automaticCases();
     clubDefaultCases();
     releaseCases();
+    saveCases();
     report();
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';
