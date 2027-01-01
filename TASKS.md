@@ -7,11 +7,10 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## YEAR_RATINGS.CPP reconstruction
+## MONTH_RATINGS.CPP reconstruction
 
-- [ ] Confirm the YEAR_RATINGS.CPP boundaries around 0x1044e6c0 next.
-  It had the highest layer-zero self count in six ref-week replays.
-  Only five samples. This ranking is a selection aid, not a speed claim.
+- [ ] Follow the corresponding monthly awards table. Check its record layout,
+  the match rows it counts and the comparison callback used to select winners.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -39,6 +38,17 @@ the 29 December review. Keep the symptom, the circumstances and the
 reproduction status together when deciding which behaviour to change.
 
 #### Matches, squads and contracts
+
+- [ ] Annual award histories (additional to the 41 groups above). The
+  [match scan](native/compat/year_ratings/ratings.hpp) checks only slots
+  1–11 for credit. Two reserves entered at minutes 65 and 73, with ratings
+  7 and 6. Both passed the first award predicate when called separately.
+  The first remained on six appearances and the second still had no row.
+  Check downstream award selection before deciding how to credit substitutes.
+- [ ] Annual award weight. With a live indexed competition but a missing
+  assignment at match +0x14, 0x1044e6c0 inherits the row offset in r28.
+  A controlled grade 10 in category 4 scored 0 or 38 with offsets 0 or 76.
+  Neither replay sample established this combination in an actual fixture.
 
 - [ ] Match day follow-up (additional to the 41 groups above). Both branches at
   0x101cda78 and 0x101cda80 look up the away club. In the isolated fileResult
@@ -78,6 +88,9 @@ reproduction status together when deciding which behaviour to change.
 
 #### Files and recovery
 
+- [ ] Annual rating history. Forced reallocation failure after three rows
+  publishes capacity 403, loses the old pointer and leaves the count at
+  three while stopping the game. Check recovery before changing storage.
 - [ ] B22. Detect short writes of the host calendar.
 - [ ] B23. Check paths longer than 255 bytes.
 - [ ] B24. Release the history stream on failed writes.

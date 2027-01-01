@@ -2094,6 +2094,25 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## YEAR_RATINGS.CPP annual award histories
+
+The [eight entries](../native/compat/year_ratings/entries.inc) maintain
+both tables used by the award manager. Its two filters are transition
+vectors. The [match scan](../native/compat/year_ratings/ratings.hpp)
+visits twenty rows per side and only calls the filter for the first eleven,
+even if a later row has an entry minute and a rating. A missing assignment
+with an indexed competition preserves the caller's r28 as the weight.
+The three scores are truncated to signed bytes before accumulation.
+
+A [save](../native/compat/year_ratings/archive.hpp) contains a four-byte
+count followed by that many 24-byte rows, including their padding.
+The manager supplies the reset day again on load. The date check compares
+an unsigned stored day with the signed current day and requires equality.
+Reallocation failure publishes the new capacity and clears the pointer
+before issuing the alert. The [world check](../Tests/year_ratings/world.cpp)
+covers the compressed round trip, first append after reload and date reset.
+Use `CM_AOT_YEAR_RATINGS_ORIGINAL=1` to select all eight generated entries.
+
 ## AWARD_MANAGER.CPP: award groups, histories and news
 
 The 21 manager entries (0x10436080–0x10437cc0) include two predicates

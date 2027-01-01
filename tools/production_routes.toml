@@ -205,6 +205,17 @@ reference = "make_gui_utils_reference.py"
 checker = "cm-gui-utils-checks"
 sources = ["gui_utils_adapter.cpp"]
 
+[family.year_ratings]
+audit = "year_ratings_audit.ENTRIES"
+bindings = "compat/year_ratings/entries.inc"
+production = "cpp"
+implementation = "year_ratings"
+symbol = "try_modern_year_ratings"
+fallback = "none"
+reference = "make_year_ratings_reference.py"
+checker = "cm-year-ratings-checks"
+sources = ["year_ratings_adapter.cpp"]
+
 [family.area]
 audit = "area_audit.ENTRIES"
 bindings = "compat/area/entries.inc"

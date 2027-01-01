@@ -19,6 +19,7 @@
 #include "squad_manager_adapter.hpp"
 #include "file_llist_adapter.hpp"
 #include "gui_utils_adapter.hpp"
+#include "year_ratings_adapter.hpp"
 #include "area_adapter.hpp"
 #include "guio_adapter.hpp"
 #include "langlib_adapter.hpp"
@@ -107,6 +108,7 @@ constexpr Route routes[] = {
     {"CM_AOT_SQUAD_MANAGER_ORIGINAL", [](const State& s) { return squad_manager_diagnostics(s).original; }},
     {"CM_AOT_FILE_LLIST_ORIGINAL", [](const State& s) { return file_llist_diagnostics(s).original; }},
     {"CM_AOT_GUI_UTILS_ORIGINAL", [](const State& s) { return gui_utils_diagnostics(s).original; }},
+    {"CM_AOT_YEAR_RATINGS_ORIGINAL", [](const State& s) { return year_ratings_diagnostics(s).original; }},
     {"CM_AOT_AREA_ORIGINAL", [](const State& s) { return area_diagnostics(s).original; }},
     {"CM_AOT_GUIO_ORIGINAL", [](const State& s) { return guio_diagnostics(s).original; }},
     {"CM_AOT_LANGLIB_ORIGINAL", [](const State& s) {
