@@ -260,6 +260,17 @@ reference = "make_national_transfer_rules_reference.py"
 checker = "cm-national-transfer-rules-checks"
 sources = ["national_transfer_rules_adapter.cpp"]
 
+[family.player_search]
+audit = "player_search_audit.ENTRIES"
+bindings = "compat/player_search/entries.inc"
+production = "cpp"
+implementation = "player_search"
+symbol = "try_modern_player_search"
+fallback = "none"
+reference = "make_player_search_reference.py"
+checker = "cm-player-search-checks"
+sources = ["player_search_adapter.cpp"]
+
 [family.tournament_awards]
 audit = "tournament_awards_audit.ENTRIES"
 bindings = "compat/tournament_awards/entries.inc"

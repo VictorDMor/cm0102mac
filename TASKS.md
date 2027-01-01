@@ -208,6 +208,86 @@ as B30–B36. Keep symptoms and reproduction status together for open cases.
 
 #### Scouting, screens and news
 
+- [ ] **A protected standalone search includes the manager password.**
+  The [setter](native/compat/player_search/assignment.hpp) copies the
+  same field used by [manager setup](native/compat/setup_start/identity.hpp).
+  The [writer](native/compat/player_search/files.hpp) exports it intact.
+  On both [recorded worlds](Tests/player_search/world.cpp) a synthetic
+  password survived byte for byte, and changing one byte changed the
+  category check from a match to a mismatch. This was a controlled
+  in-memory export. Confirm which export commands use it before
+  deciding how to protect shared searches and read older files.
+
+- [ ] **A single midfielder's description can depend on an unused slot.**
+  With only one eligible midfielder marked 0x1400, the
+  [opponent report](native/compat/player_search/opponent_players.hpp)
+  tests bit 0 of the second midfielder's flags at 0x10300e94.
+  [Changing only that bit](Tests/player_search/opponent_text.hpp)
+  changes the phrase offset from 0x79a9 to 0x7962 in both versions.
+  Both still link only player 15. Check the intended trait and how often
+  the slot differs across reports before changing the text choice.
+
+- [ ] **An opponent report can pass a stale club address to the transfer check.**
+  The [shortlist](native/compat/player_search/opposition.hpp) reads the
+  last team visited on this update, even with no pending visits. In the
+  [controlled case](Tests/player_search/daily.hpp) one already observed
+  player qualifies. Both versions pass the value left in the stack slot
+  to the [transfer check](native/transfer_manager_permissions.cpp).
+  A nonzero unmapped value faults on the club's nation at offset 44.
+  Check when this can happen during play and which club is intended.
+
+- [ ] **The opponent report can use a row it did not fill.** If the second
+  eligibility check drops the only player, the original and the
+  [rewrite](native/compat/player_search/opposition.hpp) both signal an
+  error but still sort one row. The [test](Tests/player_search/daily.hpp)
+  sees the allocator's old first word copied to the news item. It changes
+  the eligibility response between passes. Check whether the real
+  dependencies can change that response before deciding on a fix.
+
+- [ ] **A stale scout identity can fault in the individual report.**
+  After a negative ID or failed identity check, the [report](native/compat/player_search/individual.hpp)
+  reads the club through a null pointer at 0x102f5958 (address 0x24).
+  [Both implementations](Tests/player_search/recommendations.hpp) fault
+  before the no-club diagnostic. The three match paths validate the
+  scout earlier and both other callers require a successful nation
+  coverage check. No normal-play trigger has been established. Verify
+  whether an intervening call can invalidate the assignment before
+  deciding on a guard.
+
+- [ ] **A missing search history can shift the career stream.** The
+  [career writer](native/compat/player_search/save_game.hpp) requires
+  both a club and a history pointer. The reader expects 22,604 bytes
+  whenever the club is set. In the [controlled sequence](Tests/player_search/save_game.hpp)
+  the standalone loader's history allocation returns null for club 0.
+  The import and career write both succeed. The next read consumes
+  22,604 bytes from the following data and reports success in both
+  implementations. This establishes the mismatched conditions, not the
+  frequency or reachability of allocation failure during play. Establish
+  that separately before deciding how to handle an incomplete assignment.
+
+- [ ] **Standalone search files accept a truncated club history.**
+  The [writer](native/compat/player_search/files.hpp) ignores a failed
+  quiet write, marks the file and reports success. On import the
+  [reader](native/compat/player_search/load_file.hpp) still installs the
+  partial history and reports success, though the history reader skipped
+  registration. A [round trip in memory](Tests/player_search/reader.hpp)
+  accepts 11,302 of 22,604 bytes in both original and C++. The first word
+  changes to the saved one while the last keeps its prior value. This
+  concerns standalone search files. Check short I/O separately before
+  changing the original success or cleanup behavior.
+
+- [ ] **One staff attribute can decide two other scouting strengths.**
+  [The report](native/compat/player_search/traits.hpp) tests the player's
+  byte at +68 and the staff byte at +103 against the high threshold. For
+  both positive flags (16 and 32) it passes staff +100 to the judgment
+  routine. The negative flags use their respective inputs. In a
+  [controlled comparison](Tests/player_search/traits.hpp) both tested
+  attributes stay at 19. Changing only staff +100 from 1 to 19 switches
+  both highlights on, with identical results in the original and C++.
+  The assessment runs the original judgment with controlled database
+  values. Confirm the displayed descriptions and intended inputs before
+  deciding whether to change the arguments.
+
 - [ ] **Going back to the 129th team can hang the award screen.** The
   [previous button](native/compat/award_screens/team.hpp) is disabled on
   the 128th team with 128 records. With one more record it is enabled,

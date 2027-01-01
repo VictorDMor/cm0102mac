@@ -83,6 +83,7 @@
 #include "award_screens_adapter.hpp"
 #include "transfer_rule_base_adapter.hpp"
 #include "national_transfer_rules_adapter.hpp"
+#include "player_search_adapter.hpp"
 #include "tournament_awards_adapter.hpp"
 #include "domestic_awards_adapter.hpp"
 #include "press_news_adapter.hpp"

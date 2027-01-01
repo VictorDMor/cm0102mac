@@ -4175,6 +4175,23 @@ seen) and at its manager. "fog.dat" saves the preference byte and each present s
 - The generated reader inlines `labs` (0x10775550) of the saved game's version: a check sets the version cell
   rather than answering the call. The stack audit of the 20 contract captures shows no reader of this unit's frames.
 
+## Player search and scouting
+
+[PLAYER_SEARCH.CPP](../native/compat/player_search/entries.inc) owns 69 entries.
+Four adjacent callbacks manage the same storage through descriptors but have
+no file attribution. All 73 use `CM_AOT_PLAYER_SEARCH_ORIGINAL=1` for comparison.
+
+The [standalone search](../native/compat/player_search/files.hpp) includes
+the manager password verbatim at header byte 308. Its quiet history transfer
+can fail without failing the export or import. The [career stream](../native/compat/player_search/save_game.hpp)
+has a different contract. With a club set, the reader expects 22,604 history
+bytes even if the writer had no history pointer and skipped them. Keep both
+length and content checks in the [round trips](../Tests/player_search/world.cpp).
+
+Each player's history retains the last ten observations in a ring. A repeat
+search result updates the existing record. News retains the scout's identity, but the link to the
+assignment depends on the current holder when the article is displayed.
+
 ## Common transfer rules
 
 The [eleven shared entries](../native/compat/transfer_rule_base/entries.inc)
