@@ -4171,6 +4171,9 @@ Conference, 6 and below for leagues added later), not the shipped leagues' table
   the club world championship holds (the 1999 withdrawal of a single English club is dated Rules data, with its notice and
   dialog). 0x104c5850 is COMP_UTIL's 0x10463000 word for word but for its constants slot: `comp_util::pooled_draw` takes a
   `PooledCopy` descriptor. Per-byte extra save data (`ExtraByte`) with a save-version gate (+0xb4 reads as 3 up to 0x3e001).
+  The FA Cup daily (0x104c6080) copies both words of each constructed date to sp+0x40 and sp+0x38. In multi-week the
+  second copy leaves a byte at sp+0x3e that CLUB_RECORDS (0x10011bd0) writes as padding after the transfer income year.
+  Comparing just the date fields changed byte 986 of 16 season records even though the final world state matched.
 - ENG_AUTO_CUP (the Auto Windscreens Shield, 15) completed the English cups: a "cup with sections" policy
   (`cup_engine_sections.cpp`: section stages drawn from a club pool, a final built at stage 1, club_event,
   describe_fixture, rank_teams, result_points, record_final_places). advance_stage (the same 47-instruction shape) and

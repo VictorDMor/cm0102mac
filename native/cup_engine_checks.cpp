@@ -461,6 +461,21 @@ void cases(State& s, std::vector<Case>& out) {
                      name + "daily 3 Sep configure fails");
             emit.add(daily, {.registers = regs, .memory = setup, .answers = {{fixture_tree, 0xffffffffu}}}, name + "daily 3 Sep fixture tree fails");
             emit.add(daily, {.registers = regs, .memory = with(date(2, 9, y), {w8(object + 0x45, 0)})}, name + "daily 2 Sep");
+            // The next club archive can reuse both 8-byte date copies.
+            // Seed the bytes the DATE constructor leaves untouched and
+            // require the copies after the FA Cup frame has unwound.
+            const auto frame = std::uint32_t(s.r<4>(4)) - 0x1e0;
+            const auto copies = with(date(2, 9, y), {w8(object + 0x45, 0), w32(frame + 0x4c, 0x00ab0bcd),
+                                                      w32(frame + 0x54, 0x00345678), w32(frame + 0x3c, 0),
+                                                      w32(frame + 0x44, 0)});
+            emit.add(daily, {.registers = regs, .memory = copies, .answers = {{0x10482ca0, 1}},
+                             .verify = [frame](State& st) {
+                                 for (auto at : {0x38u, 0x40u}) {
+                                     if (st.memory.read<4>(frame + at) != st.memory.read<4>(frame + at + 16) ||
+                                         st.memory.read<4>(frame + at + 4) != st.memory.read<4>(frame + at + 20)) return false;
+                                 }
+                                 return st.memory.read<1>(frame + 0x3e) == 11 && st.memory.read<1>(frame + 0x46) == 0x56;
+                             }}, name + "daily archived date padding");
             emit.add(daily, {.registers = regs, .memory = with(date(3, 9, 1999), {w8(object + 0x45, 0), w16(object + 0x40, 1999)})}, name + "daily 3 Sep 1999 set-up");
             for (const std::uint32_t flag : {0u, 1u, 2u})
                 for (const std::uint32_t human : {0u, 1u})

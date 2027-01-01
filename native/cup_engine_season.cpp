@@ -196,7 +196,15 @@ namespace {
 bool is_date(Cpu& c, const Calls& k, std::uint32_t buffer, std::uint32_t date, std::uint32_t day, std::uint32_t month, std::uint32_t year,
              std::size_t nth) {
     const auto made = k(callee::make_date, nth, {buffer, day, month, year, 0xffffffffu});
-    return c.u16(made + 2) == c.u16(date + 2) && c.i16(made) == c.i16(date);
+    // The FA Cup compares a full copy sixteen bytes below each result.
+    // On multi-week, CLUB_RECORDS later sends one byte of this padding
+    // (sp+0x3e after the September test) to its season archive.
+    const auto copy = buffer - 0x10;
+    const auto first = c.u32(made), second = c.u32(made + 4);
+    c.put32(copy, first);
+    const auto given_year = c.u16(date + 2), made_year = c.u16(copy + 2);
+    c.put32(copy + 4, second);
+    return made_year == given_year && c.i16(copy) == c.i16(date);
 }
 }
 std::uint32_t daily_update(Cpu& c, const Profile& p, std::uint32_t object, std::uint32_t date, std::uint32_t phase) {
