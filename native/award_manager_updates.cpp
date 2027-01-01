@@ -71,35 +71,36 @@ void advance_date(Cpu& c, std::uint32_t manager, std::uint32_t date) {
 }
 
 namespace {
-void read_history(Cpu& c, std::uint32_t manager, unsigned field,
-                  std::uint32_t entry, std::uint32_t back, std::uint32_t key,
-                  std::uint32_t output, std::uint32_t limit) {
+void append_history(Cpu& c, std::uint32_t manager, unsigned field,
+                    std::uint32_t entry, std::uint32_t back, std::uint32_t row,
+                    std::uint32_t head, std::uint32_t tail) {
     Frame frame(c, entry, 0x40, {});
-    call(c, 0x10748ce0, back, {c.u32(manager + field), output, limit, key});
+    call(c, 0x10748ce0, back, {c.u32(manager + field), head, tail, row});
 }
 
-void reset_history(Cpu& c, std::uint32_t manager, unsigned field, std::uint32_t entry, std::uint32_t back) {
+void load_history(Cpu& c, std::uint32_t manager, unsigned field, std::uint32_t entry, std::uint32_t back) {
     Frame frame(c, entry, 0x40, {});
+    // The head and tail offsets pass through in r4 and r5.
     call(c, 0x10749fd0, back, {c.u32(manager + field)});
 }
 }
 
-void read_player_history(Cpu& c, std::uint32_t manager, std::uint32_t key,
-                         std::uint32_t output, std::uint32_t limit) {
-    read_history(c, manager, 0, 0x104370f0, 0x10437114, key, output, limit);
+void append_player_history(Cpu& c, std::uint32_t manager, std::uint32_t row,
+                           std::uint32_t head, std::uint32_t tail) {
+    append_history(c, manager, 0, 0x104370f0, 0x10437114, row, head, tail);
 }
 
-void reset_player_history(Cpu& c, std::uint32_t manager) {
-    reset_history(c, manager, 0, 0x10437130, 0x10437144);
+void load_player_history(Cpu& c, std::uint32_t manager) {
+    load_history(c, manager, 0, 0x10437130, 0x10437144);
 }
 
-void read_team_history(Cpu& c, std::uint32_t manager, std::uint32_t key,
-                       std::uint32_t output, std::uint32_t limit) {
-    read_history(c, manager, 4, 0x10437160, 0x10437184, key, output, limit);
+void append_team_history(Cpu& c, std::uint32_t manager, std::uint32_t row,
+                         std::uint32_t head, std::uint32_t tail) {
+    append_history(c, manager, 4, 0x10437160, 0x10437184, row, head, tail);
 }
 
-void reset_team_history(Cpu& c, std::uint32_t manager) {
-    reset_history(c, manager, 4, 0x104371a0, 0x104371b4);
+void load_team_history(Cpu& c, std::uint32_t manager) {
+    load_history(c, manager, 4, 0x104371a0, 0x104371b4);
 }
 
 std::uint32_t find_national_group(Cpu& c, std::uint32_t manager, std::uint32_t nation) {

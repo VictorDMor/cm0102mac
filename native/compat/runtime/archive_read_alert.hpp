@@ -7,7 +7,7 @@ struct ReadAlertText {
     std::uint32_t format, detail, title, description;
 };
 
-// Monthly awards and ratings use two localized buffers after formatting
+// Award and rating archives use two localized buffers after formatting
 // the path, source line and file-specific diagnostic. Their callers retain
 // the title, description, work buffer and source pool in r29, r28, r30, r31.
 inline void archive_read_alert(NativeCall& call, AlertSite site, ReadAlertText text) {

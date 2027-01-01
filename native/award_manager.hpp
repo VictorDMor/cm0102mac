@@ -18,12 +18,12 @@ std::uint32_t find_award_by_label(guest::Cpu& c, std::uint32_t manager, std::uin
 std::uint32_t eligible_for_regional_award(guest::Cpu& c, std::uint32_t club, std::uint32_t person);
 void register_result(guest::Cpu& c, std::uint32_t manager, std::uint32_t participant, std::uint32_t result_record);
 void advance_date(guest::Cpu& c, std::uint32_t manager, std::uint32_t date);
-void read_player_history(guest::Cpu& c, std::uint32_t manager, std::uint32_t key,
-                         std::uint32_t output, std::uint32_t limit);
-void reset_player_history(guest::Cpu& c, std::uint32_t manager);
-void read_team_history(guest::Cpu& c, std::uint32_t manager, std::uint32_t key,
-                       std::uint32_t output, std::uint32_t limit);
-void reset_team_history(guest::Cpu& c, std::uint32_t manager);
+void append_player_history(guest::Cpu& c, std::uint32_t manager, std::uint32_t row,
+                           std::uint32_t head, std::uint32_t tail);
+void load_player_history(guest::Cpu& c, std::uint32_t manager);
+void append_team_history(guest::Cpu& c, std::uint32_t manager, std::uint32_t row,
+                         std::uint32_t head, std::uint32_t tail);
+void load_team_history(guest::Cpu& c, std::uint32_t manager);
 std::uint32_t find_national_group(guest::Cpu& c, std::uint32_t manager, std::uint32_t nation);
 void award_news_subjects(guest::Cpu& c, std::uint32_t manager, unsigned group, unsigned award_index,
                          std::uint32_t message, std::uint32_t subject, std::uint32_t destination);

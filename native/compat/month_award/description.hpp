@@ -1,32 +1,20 @@
 #pragma once
 #include "publication.hpp"
 #include "date_adapter.hpp"
-#include "linked_text_adapter.hpp"
-#include "localization_format_adapter.hpp"
+#include "compat/runtime/award_description.hpp"
 
 namespace cm::aot::month_award {
 
 // A news item carries name indices as well as the winner's ID. A
 // replacement in the staff table can still be named, but is not linked.
-struct Description : Call {
-    using Call::Call;
-    Cpu& c = cpu;
-    const Word object = c.r(3), item = c.r(4), result = c.r(5), detail = c.r(6);
+struct Description : compat::AwardDescription<28> {
+    using AwardDescription::AwardDescription;
     Word role() const { return c.sp() + 0x58; }
     Word shortName() const { return c.sp() + 0x120; }
     Word fullName() const { return c.sp() + 0x1e8; }
-    Word award() const { return c.u32(object + 8); }
-    Word text() const { return c.r(28); }
-    Word pattern(Word offset) const { return c.r(29) + offset; }
     Word key() const { return c.r(27); }
     Word club() const { return c.r(30); }
     Word variant() const { return c.r(21); }
-    Word field(Word index, Word back) {
-        c.set({{3, item}, {4, index}});
-        owned<try_modern_news>(0x102cb570, back);
-        return c.r(3);
-    }
-
     void read() {
         auto index = [&](unsigned reg, Word slot, Word back) {
             const auto id = field(slot, back);
@@ -48,11 +36,6 @@ struct Description : Call {
         c.set(17, Word(std::int8_t(field(14, 0x104433a4))));
     }
 
-    bool flag(Word value) {
-        c.set(0, Word(std::int8_t(value)));
-        record(c.r(0));
-        return c.r(0) != 0;
-    }
     void name(Word buffer, Word mode, Word back) {
         c.set({{3, c.r(26)}, {4, c.r(25)}, {5, c.r(24)}, {9, key()}, {6, buffer}, {7, 200}, {8, mode}});
         owned<try_modern_database>(0x100cb590, back);
@@ -67,21 +50,10 @@ struct Description : Call {
         name(fullName(), 1, 0x104433f0);
         name(shortName(), 5, 0x10443410);
     }
-    void format(Word offset, Word back) {
-        c.set({{3, text()}, {4, pattern(offset)}});
-        owned<try_modern_localization_format>(0x10727890, back);
-    }
     Word month(Word back) {
         c.set(3, c.r(22));
         owned<try_modern_date>(0x107189d0, back);
         return c.r(3);
-    }
-    void arguments(std::initializer_list<Word> words) {
-        Word at = c.sp() + 0x38;
-        for (Word value : words) {
-            c.put32(at, value);
-            at += 4;
-        }
     }
     void unattached() {
         const auto prize = award();
@@ -189,14 +161,6 @@ struct Description : Call {
         }
     }
 
-    void link(Word label, Word type, Word target, Word back) {
-        c.set({{3, result}, {4, label}, {5, type}, {6, target}});
-        owned<try_modern_linked_text>(0x1074bab0, back);
-    }
-    Word person() {
-        c.set(0, c.u32(c.toc(-0x7be0)));
-        return c.r(0) + c.r(13);
-    }
     void links() {
         c.compare(0, Int(club()), -1);
         if (club() != Word(-1)) {

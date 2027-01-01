@@ -205,6 +205,17 @@ reference = "make_gui_utils_reference.py"
 checker = "cm-gui-utils-checks"
 sources = ["gui_utils_adapter.cpp"]
 
+[family.year_award]
+audit = "year_award_audit.ENTRIES"
+bindings = "compat/year_award/entries.inc"
+production = "cpp"
+implementation = "year_award"
+symbol = "try_modern_year_award"
+fallback = "none"
+reference = "make_year_award_reference.py"
+checker = "cm-year-award-checks"
+sources = ["year_award_adapter.cpp"]
+
 [family.month_award]
 audit = "month_award_audit.ENTRIES"
 bindings = "compat/month_award/entries.inc"

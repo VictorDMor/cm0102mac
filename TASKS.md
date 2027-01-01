@@ -7,11 +7,12 @@ the scrollback. Remove ticked items once their commit is pushed.
 
 (none)
 
-## YEAR_AWARD.CPP reconstruction
+## YEAR_RATINGS.CPP selection and sorting
 
-- [ ] Trace the annual ranking into the shortlist, winners, bonuses,
-  news and staff records. Check how the yearly and monthly virtual
-  methods and archive layouts differ. Keep the original rules.
+- [ ] Extend the audited range through the two annual selectors and their
+  six sort callbacks. Verify the 24-byte records, eligibility thresholds
+  and ties through the national award callers. The nine YEAR_AWARD.CPP
+  entries take an already selected podium. Then follow the team awards.
 
 ## Gameplay bug roadmap (2026-12-29)
 
@@ -99,6 +100,13 @@ reproduction status together when deciding which behaviour to change.
 
 #### Scouting, screens and news
 
+- [ ] Annual news (additional to the 41 groups above). Changing the
+  winner's first-name key from 12719 to 2440 in a [captured copy](Tests/year_award/world.cpp)
+  selects a shorter article in all three variants. Third place is absent
+  from the text but remains in the inbox fields, link list, annual history
+  and individual staff history. A key divisible by ten is one of several
+  ways to select this form. Decide if all stories should include the podium.
+
 - [ ] A04. Sorting scouting reports tests the left date twice and can read an absent right date.
 - [ ] A06. A match-screen marker cannot clear through a signed byte compared with −911.
 - [ ] A07. Automatic League tab selection requires two different values for one index.
@@ -111,6 +119,11 @@ reproduction status together when deciding which behaviour to change.
 - [ ] B28. Tab and grid builders still copy after a failed allocation.
 
 #### Files and recovery
+
+- [ ] Annual award recovery. When a forced second offset read fails, the
+  first offset survives. Construction can then allocate a fresh shortlist
+  with the first offset present and the last absent. Check actual callers
+  and the error flag before deciding how to recover incomplete records.
 
 - [ ] Monthly award recovery. The constructor ignores a failed load.
   A forced count of 13 in the 145-byte archive makes the next rollover

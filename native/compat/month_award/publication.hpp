@@ -2,8 +2,7 @@
 #include "calendar.hpp"
 #include "database_adapter.hpp"
 #include "month_ratings_adapter.hpp"
-#include "news_adapter.hpp"
-#include "rng_core_adapter.hpp"
+#include "compat/runtime/award_news.hpp"
 #include "tactics_adapter.hpp"
 #include "transfer_manager_native_adapter.hpp"
 #include <bit>
@@ -124,41 +123,8 @@ struct Registration : Call {
 };
 inline void registerWinner(State& s, Port* port) { Registration(s, 0x10442e10, port).run(); }
 
-struct Publication : Call {
-    using Call::Call;
-    Cpu& c = cpu;
-    Word item() const { return c.sp() + 0xb0; }
-    Word clubs() const { return c.sp() + 0x38; }
-
-    void field(Word index, Word value, Word back) {
-        c.set({{3, item()}, {4, index}, {5, value}});
-        owned<try_modern_news>(0x102cb4b0, back);
-    }
-
-    void variation() {
-        const auto end = c.toc(-0x7b88);
-        const auto current = c.u32(c.r(31));
-        const auto last = c.u32(end);
-        const Word next = current + 2;
-        c.set({{4, current}, {0, last}, {3, next}});
-        c.compare_logical(0, next, last);
-        c.put32(c.r(31), next);
-        if (next > last) {
-            c.set(0, c.toc(-0x7b8c));
-            c.put32(c.r(31), c.r(0));
-            auto& s = c.s;
-            service<0x1077b770, try_modern_rng_core, rng_core_entries>(
-                0x10443100, s.rng_original, s.rng_entry_original, s.rng_original_resume, s.rng_observer);
-            c.set(0, std::uint16_t(c.r(3)));
-            c.put32(c.r(30), c.r(0));
-        }
-        const auto sample = c.u32(c.r(31));
-        const Word salt = c.u32(c.r(30));
-        const Word sum = c.u16(sample) + salt;
-        const Word variant = Word(Int(sum) % 3);
-        c.set({{0, sum - variant}, {6, sum}});
-        field(10, variant, 0x10443140);
-    }
+struct Publication : compat::AwardNews {
+    using AwardNews::AwardNews;
 
     void identity(Word object, Word row, Word person) {
         field(0, c.r(5), 0x10443034);
@@ -258,7 +224,7 @@ struct Publication : Call {
         const auto person = c.r(6) + c.r(0);
         c.set(27, person);
         identity(object, row, person);
-        variation();
+        variation(10, c.r(30), c.r(31), 0x10443100, 0x10443140);
         playerDetails(person, row);
         c.set(25, recipients(person));
         distribute(object);

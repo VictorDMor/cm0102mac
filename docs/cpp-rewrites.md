@@ -2094,6 +2094,28 @@ signed. Publication retains the ratings pointer across related calls while
 reloading the live award array between them. Serialization, selection, ranking
 and publication services belong to the already separate NATION_AWARDS module.
 
+## YEAR_AWARD.CPP annual results and news
+
+The [nine entries](../native/compat/year_award/entries.inc) receive a
+podium from seven national award call sites. [Registration](../native/compat/year_award/podium.hpp)
+appends a 76-byte row before optional publication, then applies the two
+adjustments and registers each nonnegative staff key. The multipliers
+are 1, 0.75 and 0.5, with truncation toward zero before the base call.
+The individual history records include year, season span and rank.
+
+The [archive](../native/compat/year_award/archive.hpp) stores two
+four-byte offsets followed by the optional shortlist. Its configuration
+comes from the caller. A failed read can leave a partial offset pair
+even when construction continues with a new list. The virtual method
+at offset 0x10 returns without inspecting its arguments.
+
+The [world check](../Tests/year_award/world.cpp) compares both disk
+histories, two years of results, compressed reloads and the inbox.
+A first-name index divisible by ten, a nonzero staff field, a special
+story type or the featured award selects a short article. Third place
+can still have a link and a record even when absent from the text.
+Use `CM_AOT_YEAR_AWARD_ORIGINAL=1` to select all nine generated entries.
+
 ## MONTH_AWARD.CPP monthly winners and news
 
 The [nine entries](../native/compat/month_award/entries.inc) cover a
